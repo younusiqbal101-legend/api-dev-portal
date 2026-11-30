@@ -1,0 +1,56 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import YAML from 'yaml';
+import { DevRequestConfig } from '../src/modules/devrequests/devRequest.schema';
+import { generateAll } from '../src/modules/generator';
+
+export const partnerConfig = () =>
+  DevRequestConfig.parse({
+    proxyName: 'customer-accounts-v1',
+    basePath: '/customer-accounts/v1',
+    consumerType: 'PARTNER',
+    resources: [
+      { path: '/accounts', verb: 'GET', operationId: 'listAccounts' },
+      { path: '/accounts', verb: 'POST', operationId: 'createAccount' },
+      { path: '/accounts/{accountId}', verb: 'GET', operationId: 'getAccount', quotaOverride: { limit: 100, interval: 1, timeUnit: 'minute' } },
+    ],
+    security: { authType: 'OAUTH2_CC', mtlsRequired: true, scopes: ['accounts.read'] },
+    traffic: { spikeArrest: '50ps', quota: { limit: 10000, interval: 1, timeUnit: 'day' } },
+    cors: {},
+    ipAllowlist: { enabled: true, cidrs: ['203.0.113.0/24'] },
+    threatProtection: {},
+    target: { serverName: 'customer-core-backend', host: 'customer-core.internal.example.com', basePath: '/core/customers', backendAuth: 'BASIC_FROM_KVM', backendAuthKvm: 'customer-core-creds' },
+    kvms: [{ name: 'customer-core-creds', entries: [{ key: 'username', value: 'svc' }, { key: 'password', value: '', secret: true, secretRef: 'projects/p/secrets/x/versions/1' }] }],
+    sharedFlows: { postFlow: ['sf-logging-v1'], newSharedFlows: [{ name: 'sf-customer-masking-v1' }] },
+    consumers: [{ kind: 'APP_GROUP', consumerName: 'Partner Inc', appGroupName: 'partner-inc', appName: 'partner-inc-accounts', certFingerprint: 'AB:'.repeat(31) + 'AB' }],
+    product: { name: 'customer-accounts-v1-product', displayName: 'Customer Accounts v1' },
+  });
+
+describe('artifact generator', () => {
+  it('generates a complete, consistent bundle', () => {
+    const spec = YAML.parse(fs.readFileSync(path.join(__dirname, '../../../templates/samples/customer-accounts-v1.yaml'), 'utf8'));
+    const files = generateAll({ config: partnerConfig(), specJson: spec, env: 'dev', meta: { title: 'Customer Accounts API', version: '1.0.0', designUrl: 'x', devHost: 'api-dev', branch: 'portal/x' } });
+    const paths = files.map((f) => f.path);
+    expect(paths).toContain('proxies/customer-accounts-v1/apiproxy/proxies/default.xml');
+    expect(paths).toContain('targetservers/dev/customer-core-backend.json');
+    expect(paths).toContain('kvms/dev/customer-core-creds.json');
+    expect(paths).toContain('sharedflows/sf-customer-masking-v1/sharedflowbundle/sf-customer-masking-v1.xml');
+    expect(paths).toContain('products/customer-accounts-v1-product.json');
+
+    // every <Step><Name> in the endpoints must have a matching policy file
+    const policyNames = new Set(paths.filter((p) => p.includes('/policies/')).map((p) => path.basename(p, '.xml')));
+    for (const ep of files.filter((f) => /\/(proxies|targets)\/default\.xml$/.test(f.path))) {
+      for (const m of ep.content.matchAll(/<Step><Name>([^<]+)<\/Name>/g)) expect(policyNames).toContain(m[1]);
+    }
+    const kvm = files.find((f) => f.path.endsWith('customer-core-creds.json'))!.content;
+    expect(kvm).not.toMatch(/"value": ""/); // secret not written as value
+    expect(kvm).toContain('secretManager');
+  });
+
+  it('rejects partner configs without mTLS', () => {
+    const raw: any = partnerConfig();
+    raw.security.mtlsRequired = false;
+    expect(DevRequestConfig.safeParse(raw).success).toBe(false);
+  });
+});

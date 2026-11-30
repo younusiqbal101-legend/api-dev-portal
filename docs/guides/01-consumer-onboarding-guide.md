@@ -1,0 +1,288 @@
+# Consumer Onboarding Guide
+
+**How to request access to an API through the API Developer Portal and start calling it**
+
+Audience: application teams, partners and external developers (portal role **CONSUMER**) · Version 1.0
+
+---
+
+## 1. Overview
+
+Onboarding is self-service and automated. You submit one request in the portal, security governance approves it, and the portal creates your credentials in Apigee automatically. Nobody configures anything by hand.
+
+```
+1 Get a portal account ─▶ 2 Find the API ─▶ 3 Prepare security material ─▶ 4 Submit onboarding request
+                                                                                    │
+8 Go live (separate request) ◀─ 7 Integrate ◀─ 6 Test in sandbox ◀─ 5 Approval + automatic credentials
+```
+
+| Step | Who | Typical time |
+|---|---|---|
+| 1. Get a portal account | You request it; the API platform team creates it | 1 day |
+| 2. Find the API | You | minutes |
+| 3. Prepare security material (certificate, redirect URIs, IP ranges) | You | 1 hour to 1 day (if a certificate must be issued) |
+| 4. Submit the onboarding request | You | 10 minutes |
+| 5. Security approval and automatic provisioning | Security governance, then the portal | approval within the agreed SLA; provisioning takes minutes |
+| 6. Test in the sandbox | You | – |
+| 7. Integrate your application | You | – |
+
+---
+
+## 2. Before you start: choose your consumer type
+
+Your consumer type decides how you authenticate and what you must prepare.
+
+| Consumer type (in the wizard) | Who it is for | Transport | Authentication | You must provide |
+|---|---|---|---|---|
+| **Partner / B2B** | Business partners calling server-to-server | **Mutual TLS** (client certificate) | **OAuth 2.0 client credentials**, token bound to your certificate | Client certificate (PEM, public part only) |
+| **External third party** | External companies calling server-to-server | **Mutual TLS** | **OAuth 2.0 client credentials**, token bound to your certificate | Client certificate (PEM) |
+| **Web / mobile app** | Single-page apps, mobile apps, anything running on a user's device | HTTPS / TLS 1.2+ | **OAuth 2.0 Authorization Code + PKCE** through the identity provider | https redirect URIs and allowed web origins (CORS) |
+| **Internal application** | Systems inside the organisation | HTTPS / TLS 1.2+ | API key (header `x-api-key`), corporate JWT or OAuth 2.0 client credentials, depending on the API | Nothing extra |
+
+Optional for every type: **source IP ranges** (CIDR) if you call from fixed addresses.
+
+> **Never** paste or upload a private key anywhere in the portal. The portal only ever needs the *public* certificate.
+
+---
+
+## 3. Step 1: Get a portal account
+
+1. Ask the API platform team (portal administrators) for an account with the **CONSUMER** role. Give your name, work email and organisation.
+2. When you have the account, open the portal and sign in with your company single sign-on, or with the email and password you were given.
+3. After login you land on the **Dashboard**. The left menu shows **Discover** (Dashboard, API Catalog, Guidelines & Rules) and **Consumers** (Onboarding, My Apps & Sandbox).
+
+---
+
+## 4. Step 2: Find the API you need
+
+1. In the left menu, open **API Catalog**.
+2. Use **Search APIs** (name or description) and the **Domain** filter.
+3. Each card shows the API title, version, consumer type, domain, data classification, and the environments where it is deployed (for example **sandbox** or **dev**).
+   * An orange tag **"design approved – not deployed"** means the API is not available yet, so you cannot request access.
+4. Click a card to open the API page:
+   * **Specification** tab: interactive documentation of every resource, parameter, schema and example. The server URLs are the real gateway URLs.
+   * **Overview** tab: API facts, deployment table (environment, proxy, base path, product, revision) and a link to the design documentation.
+5. Write down the **API product** name shown in the deployments table. This is what you request access to.
+
+---
+
+## 5. Step 3: Prepare your security material
+
+### 5.1 Partner / External: client certificate for mutual TLS
+
+You need an X.509 **client (leaf) certificate** issued for your organisation. The portal checks that:
+
+| Check | Requirement |
+|---|---|
+| Format | PEM (`-----BEGIN CERTIFICATE-----`) |
+| Type | Leaf certificate, **not** a CA certificate |
+| Key | RSA 2048 bits or more (or ECDSA P-256 or stronger) |
+| Validity | Currently valid; total validity at most 825 days |
+
+Example: create a key and a certificate signing request (CSR) with OpenSSL, then have it signed by your organisation's CA or the CA agreed with the API provider.
+
+```bash
+# 1. Private key – keep it secret, never share it
+openssl genrsa -out partner-client.key 2048
+
+# 2. Certificate signing request
+openssl req -new -key partner-client.key -out partner-client.csr \
+  -subj "/C=IN/O=Partner Inc/OU=Integration/CN=partner-inc-orders"
+
+# 3. Send the CSR to your CA; you receive partner-client.crt (PEM)
+
+# 4. Check it before uploading
+openssl x509 -in partner-client.crt -noout -subject -issuer -enddate -fingerprint -sha256
+```
+
+The SHA-256 fingerprint shown by step 4 is what the gateway binds your OAuth tokens to. If you later change the certificate, you must register the new one (see section 11).
+
+### 5.2 Web / mobile app: redirect URIs and origins
+* **Redirect URIs**: the exact https URLs your app receives the authorization code on, for example `https://app.partner.com/callback`. No wildcards, https only.
+* **Allowed web origins**: the origins your browser app runs on, for example `https://app.partner.com`. Wildcards (`*`) are not allowed.
+* Your app must use **PKCE** (code_verifier and code_challenge, S256) and must never contain a client secret.
+
+### 5.3 Optional: source IP ranges
+IPv4 CIDR ranges such as `203.0.113.0/24`, if you call from fixed egress addresses.
+
+---
+
+## 6. Step 4: Submit the onboarding request
+
+Start in one of two ways:
+* From the API page: click **Request access**. The wizard opens with the API already selected.
+* From the menu: **Onboarding** → **New onboarding request**.
+
+The wizard has four steps. Use **Next** and **Back** to move between them. Every step is checked before you can continue.
+
+### 6.1 Wizard step 1: Consumer
+| Field | What to enter | Rules |
+|---|---|---|
+| Consumer type | Partner / B2B · External third party · Web / mobile app · Internal application | required |
+| Organisation | Your company or team name | required |
+| Application name | A name for this integration, e.g. `partner-inc-orders` | lowercase letters, digits and hyphens, 3–63 characters, starting with a letter |
+| Contact first name / last name / email | The technical contact who receives notifications | required; valid email |
+
+> Use one application name per integration or system. If two systems call the API, submit two requests so their credentials can be managed and revoked separately.
+
+### 6.2 Wizard step 2: APIs
+| Field | What to enter |
+|---|---|
+| Which APIs do you need access to? | Select one or more API products. Only APIs deployed through the portal are listed. |
+| Environment | **Sandbox (testing)** (recommended first) or **Development** |
+| Business justification | Why you need access, which business process, expected volume. At least 10 characters. |
+
+### 6.3 Wizard step 3: Security
+What you see depends on the consumer type:
+
+| Consumer type | Fields |
+|---|---|
+| Partner / External | **Client certificate (PEM)**: paste the full content of `partner-client.crt`, including the BEGIN and END lines. When you click **Next**, the portal validates the certificate and shows an error if it fails any check in section 5.1. |
+| Web / mobile app | **Redirect URIs (https)** and **Allowed web origins (CORS)**: type a value and press Enter to add each one |
+| All types | **Source IP ranges** (optional, CIDR) |
+
+### 6.4 Wizard step 4: Review
+Check the summary: consumer, contact, app, APIs, environment, security model and certificate details (subject, SHA-256 fingerprint, expiry). Then click **Submit request**.
+
+You are taken to the request page with status **SUBMITTED**. Security governance is notified automatically.
+
+---
+
+## 7. Step 5: Approval and automatic provisioning
+
+### 7.1 Status of your request
+Open **Onboarding** in the menu to see all your requests.
+
+| Status | Meaning | What you do |
+|---|---|---|
+| SUBMITTED | Waiting for security governance | Wait; you will be notified |
+| REJECTED | Not approved; the reason is under **Review comments** | Fix the issue and submit a new request |
+| PROVISIONING | Approved; the portal is creating your access | Nothing. The page refreshes every few seconds. |
+| ACTIVE | Credentials are ready | Go to **My Apps & Sandbox** |
+| FAILED | A technical step failed | The platform team retries; you are notified |
+
+### 7.2 What the portal does after approval
+The **Automation** panel on the request page shows each step as it runs:
+
+1. **Register client certificate in mTLS trust store** (Partner / External only): your certificate is added to the gateway's trusted list.
+2. **Create developer / AppGroup**: an Apigee AppGroup (your company) for external and partner consumers, or a developer for internal and app consumers.
+3. **Create app and credentials**: an Apigee app with your client ID. The client secret is stored securely in Secret Manager. For partners, your certificate fingerprint is attached to the app.
+4. **Grant access to requested APIs**: the API products are added to your credentials.
+5. **Store credential references**: your credentials appear in the portal.
+
+You receive an in-app notification (bell icon) and an email: **"Credentials ready"**.
+
+---
+
+## 8. Step 6: Get your credentials and test in the sandbox
+
+### 8.1 Credentials
+1. Open **My Apps & Sandbox**.
+2. The **Credentials** table lists every app you own: app, consumer, environment, **Client ID** (copy icon), APIs and created date.
+3. Click **Show secret** to see the client secret.
+   * Copy it straight into your own secret store (vault, key manager).
+   * Every reveal is recorded in the audit log.
+   * Never put the secret in source code, browser apps, tickets or chat.
+
+### 8.2 Sandbox console
+1. In the Credentials table, select the radio button of a **sandbox** credential.
+2. In **Sandbox console**:
+   * choose the HTTP method
+   * enter the path including the API base path, for example `/customer-accounts/v1/accounts`
+   * choose the auth type (**OAuth2 client credentials** or **API key**)
+   * optionally type a JSON request body
+3. Click **Send**. The response panel shows the HTTP status, the time taken and the response body.
+
+The portal fetches the OAuth token for you and only lets you call paths that belong to the APIs on your credential.
+
+> Partner sandbox traffic from the portal does not use your client certificate. Test mTLS from your own system (section 9.1) before you go live.
+
+---
+
+## 9. Step 7: Integrate your application
+
+The gateway host for each environment is shown in the API's **Specification** tab (server URL), for example `https://api-sandbox.example.com`.
+
+### 9.1 Partner / External (mTLS + OAuth 2.0 client credentials)
+```bash
+# 1. Get an access token (mutual TLS + client credentials, HTTP Basic auth)
+curl --cert partner-client.crt --key partner-client.key \
+     -u "$CLIENT_ID:$CLIENT_SECRET" \
+     -d "grant_type=client_credentials&scope=accounts.read" \
+     https://api-sandbox.example.com/oauth/v1/token
+# -> {"access_token":"...","expires_in":"899", ...}
+
+# 2. Call the API with the same certificate and the token
+curl --cert partner-client.crt --key partner-client.key \
+     -H "Authorization: Bearer $ACCESS_TOKEN" \
+     -H "X-Correlation-ID: $(uuidgen)" \
+     https://api-sandbox.example.com/customer-accounts/v1/accounts?limit=20
+```
+* Tokens are short-lived (about 15 minutes). Cache each token and request a new one shortly before it expires; don't request a token per call.
+* Always present the **same certificate** you registered. Another certificate is rejected even if it is valid.
+
+### 9.2 Web / mobile app (Authorization Code + PKCE)
+1. Create `code_verifier` (random, 43–128 characters) and `code_challenge = BASE64URL(SHA256(code_verifier))`.
+2. Redirect the user to the identity provider's authorize endpoint with `response_type=code`, your `client_id`, a registered `redirect_uri`, `scope`, `code_challenge` and `code_challenge_method=S256`.
+3. Exchange the returned code plus the `code_verifier` at the token endpoint for an access token (JWT).
+4. Call the API with `Authorization: Bearer <access_token>` from an allowed origin.
+5. Keep tokens in memory (SPA) or secure storage (mobile). Do not keep long-lived tokens in `localStorage`.
+
+### 9.3 Internal application
+* **API key**: send `x-api-key: <client ID>` in a header. Never put it in the query string.
+* **JWT**: obtain a token from the corporate identity provider for the API's audience and send `Authorization: Bearer <jwt>`.
+
+### 9.4 Good-citizen rules
+| Rule | Why |
+|---|---|
+| Send `X-Correlation-ID` (UUID) on every request and log it | Support can trace your call end to end |
+| Respect `429 Too Many Requests` and back off with retries | Spike arrest and quota protect the backend |
+| Use pagination (`limit`/`offset` or `pageSize`/`pageToken`) | Large responses are capped |
+| Keep payloads within limits (default 512 KB) | Larger requests get 413 |
+| Handle the standard error body `{code, message, correlationId, details}` | Same format for every API |
+
+---
+
+## 10. Troubleshooting
+
+| HTTP / code | Meaning | Fix |
+|---|---|---|
+| 401 `invalid_client` at `/oauth/v1/token` | Wrong client ID or secret, or the app is not approved | Check the credentials in **My Apps & Sandbox**; check the environment |
+| 401 (API call) | Missing, expired or invalid token or API key | Get a new token; check the header name |
+| 403 `MTLS_REQUIRED` | No trusted client certificate was presented | Call with `--cert` and `--key`; use the certificate you registered |
+| 403 `CERTIFICATE_MISMATCH` | The certificate does not match the one bound to your app | Use the registered certificate, or register the new one |
+| 403 (IP) | Your source IP is not in the registered ranges | Call from the registered range or update the ranges |
+| 403 (scope) | Your token lacks the required scope | Request the scope in the token call; check the products granted |
+| 404 `RESOURCE_NOT_FOUND` | Wrong path or method | Compare with the **Specification** tab (base path plus resource) |
+| 400 | Request does not match the API specification | Check required fields, types and lengths in the spec |
+| 413 `PAYLOAD_TOO_LARGE` | Body larger than allowed | Reduce the payload or paginate |
+| 429 | Spike arrest or quota exceeded | Back off and retry; ask for a higher quota if your contract needs it |
+| 502 `BACKEND_ERROR` / 503 / 504 | Backend problem | Retry with backoff; contact support with the `correlationId` |
+
+When you contact support, always give the **correlationId**, the time (with timezone), the environment and your app name.
+
+---
+
+## 11. Managing your access over time
+
+| Need | What to do |
+|---|---|
+| Access to another API | Submit a new onboarding request for that API (or for a new app) |
+| Certificate renewal | Before expiry, submit a request with the new certificate; keep the old one until the new one is active |
+| Lost or leaked secret | Contact the platform team immediately to revoke and reissue |
+| Production access | Production onboarding is a separate, stricter request (planned portal feature); contact the API owner |
+| Contact person changes | Ask a portal administrator to update the contact |
+
+---
+
+## 12. Quick checklist
+
+- [ ] Portal account with the CONSUMER role
+- [ ] API found in **API Catalog**, deployed, product name noted
+- [ ] Consumer type chosen correctly
+- [ ] Partner / External: valid leaf certificate (PEM), private key kept safe
+- [ ] Web / mobile app: https redirect URIs and exact origins, PKCE implemented
+- [ ] Onboarding request submitted with a clear business justification
+- [ ] Credentials received, secret stored in your own vault
+- [ ] Successful sandbox calls (portal console and your own system)
+- [ ] Correlation IDs, retries on 429/5xx, and token caching implemented

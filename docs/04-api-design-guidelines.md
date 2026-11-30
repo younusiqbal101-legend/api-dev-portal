@@ -1,0 +1,202 @@
+# 04 – API Design Guidelines (Apigee X)
+**Owner:** Design Governance · Version 1.0
+
+These guidelines apply to every API published through Apigee X. Rules marked with an id (e.g. `PATH-001`) are
+**enforced automatically** by the portal; `error` rules block upload and submission. Rules can be tuned by design
+governance in *Admin → Governance Rulesets*.
+
+---
+
+## 1. Principles
+1. **API first** – the OpenAPI contract is designed, reviewed and approved *before* implementation. Proxies are generated from it.
+2. **Consumer centric** – model resources around consumer needs, not backend structure; hide backend details.
+3. **Consistency** – one naming style, one error model, one pagination style across the enterprise.
+4. **Secure by default** – every operation authenticated; least privilege scopes; minimal data.
+5. **Evolvable** – additive change within a major version; breaking change ⇒ new major version.
+
+## 2. Specification format
+
+### 2.1 OpenAPI version — `OAS-001`, `OAS-SCHEMA`
+* OpenAPI **3.0.x** (preferred, required for Apigee OASValidation) or 3.1.x; YAML, 2-space indent, UTF-8.
+* Spec must be valid against the OpenAPI meta-schema; external `$ref`s are not allowed (bundle first).
+
+### 2.2 Info object — `INFO-001`
+| Field | Rule |
+|---|---|
+| `info.title` | Human readable, Title Case, no "API" duplication (e.g. *Customer Accounts API*) |
+| `info.description` | ≥ 20 chars, purpose, audience, key concepts (Markdown allowed) |
+| `info.version` | Semantic version `MAJOR.MINOR.PATCH` |
+| `info.contact` | `name` + `email` of the owning team (distribution list) |
+
+### 2.3 Governance metadata — `INFO-002`
+```yaml
+info:
+  x-api-metadata:
+    apiName: customer-accounts        # kebab-case, unique, used for proxy/product names
+    domain: customer                  # business domain (catalog filter)
+    ownerTeam: payments
+    consumerType: PARTNER             # INTERNAL | EXTERNAL | PARTNER | BROWSER_APP
+    dataClassification: CONFIDENTIAL  # PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED
+x-mtls-required: true                 # mandatory for EXTERNAL/PARTNER (SEC-003)
+x-backend:                            # optional – pre-fills the Southbound page and target server
+  name: customer-core-backend
+  host: customer-core.internal.example.com
+  basePath: /core/customers
+```
+
+### 2.4 Servers — `SRV-001`, `SRV-002`
+* HTTPS only. URL = gateway host + base path ending in the **major version**: `https://api.example.com/customer-accounts/v1`.
+* The base path becomes the Apigee proxy base path: `/{api-name}/v{major}`.
+
+## 3. Resources & URIs
+
+### 3.1 Naming — `PATH-001`, `PATH-002`
+| Rule | Good | Bad |
+|---|---|---|
+| lowercase kebab-case segments | `/payment-orders` | `/paymentOrders`, `/Payment_Orders` |
+| camelCase path parameters | `/accounts/{accountId}` | `/accounts/{account_id}` |
+| no trailing slash | `/accounts` | `/accounts/` |
+| version not in resource path | server `/v1` + `/accounts` | `/v1/accounts` in paths |
+| plural nouns for collections | `/accounts`, `/accounts/{accountId}` | `/account` |
+| max depth 3 levels of nesting | `/customers/{customerId}/accounts` | `/a/{a}/b/{b}/c/{c}/d` |
+
+### 3.2 Nouns, not verbs — `PATH-003`
+Use HTTP methods for actions. For non-CRUD operations use a sub-resource noun or the `:action` style under governance approval
+(`POST /payments/{paymentId}/cancellation`). Forbidden segments: `get`, `create`, `update`, `delete`, `list`, `fetch`, …
+
+### 3.3 Query parameters
+camelCase; filtering by field name (`?status=ACTIVE`), sorting `?sort=-createdAt,name`, field selection `?fields=id,name`.
+
+### 3.4 Versioning — `SRV-002`
+* Major version in the URL only (`/v1`). Minor/patch in `info.version`.
+* Breaking changes (removing fields/resources, changing types, making optional → required, changing semantics) require a new major version
+  and a new design. Old versions are deprecated with `Deprecation` and `Sunset` headers and at least 6 months' notice (external).
+
+## 4. Operations
+
+### 4.1 Documentation — `OP-001`, `OP-002`, `OP-003`
+* Unique **camelCase `operationId`** (verbNoun: `listAccounts`, `getAccount`, `createAccount`) – used as Apigee flow name.
+* `summary` (≤ 60 chars) and `description` mandatory; at least one tag declared in global `tags`.
+
+### 4.2 Methods — `OP-004`
+| Method | Use | Body | Idempotent | Success |
+|---|---|---|---|---|
+| GET | read | no | yes | 200 |
+| POST | create / action | yes | no (use `Idempotency-Key`) | 201 + `Location` / 200 / 202 |
+| PUT | full replace | yes | yes | 200 / 204 |
+| PATCH | partial update (`application/merge-patch+json`) | yes | no | 200 |
+| DELETE | remove | no | yes | 204 |
+
+### 4.3 Headers
+| Header | Direction | Rule |
+|---|---|---|
+| `X-Correlation-ID` | req/resp | optional on request; gateway generates if absent and always returns it |
+| `Idempotency-Key` | req | recommended for POST that creates resources/payments |
+| `Location` | resp | for 201 |
+| `Retry-After` | resp | with 429/503 |
+| Custom headers | – | no `X-` prefix for new business headers; prefer body fields |
+
+## 5. Responses & errors
+
+### 5.1 Success — `RESP-001`
+Every operation defines a 2xx response with a schema (except 204).
+
+### 5.2 Mandatory error responses — `RESP-002`
+| Code | When required |
+|---|---|
+| 400 | operation has parameters or a request body |
+| 401, 403 | operation is secured |
+| 404 | path contains parameters |
+| 429 | always (rate limiting) |
+| 500 | always |
+
+Other codes when applicable: 409 conflict, 412 precondition, 415 media type, 422 business validation, 502/503/504 gateway/backend.
+
+### 5.3 Standard error model — `RESP-003`
+```yaml
+Error:
+  type: object
+  required: [code, message, correlationId]
+  properties:
+    code:          { type: string, maxLength: 64,  example: VALIDATION_FAILED }
+    message:       { type: string, maxLength: 512 }
+    correlationId: { type: string, maxLength: 64 }
+    details:
+      type: array
+      maxItems: 50
+      items: { type: object, properties: { field: { type: string }, issue: { type: string } } }
+```
+All 4xx/5xx responses `$ref: '#/components/schemas/Error'`. Gateway-generated errors (Apigee faults) use the same shape. Never return stack traces or backend error bodies.
+
+### 5.4 Examples — `RESP-004`
+Provide `example`/`examples` for successful responses – used by the catalog, sandbox mocks and contract tests.
+
+## 6. Data & schemas
+### 6.1 Naming — `SCHEMA-001`
+camelCase property names; enums UPPER_SNAKE_CASE; booleans as `isX`/`hasX` where natural.
+### 6.2 Reuse — `SCHEMA-002`
+Reusable schemas under `components/schemas`; request/response bodies reference them via `$ref`.
+### 6.3 Types & formats
+| Data | Format |
+|---|---|
+| Date / date-time | ISO-8601 `format: date` / `date-time` (UTC, `Z`) |
+| Money | `{ amount: string (decimal), currency: ISO-4217 }` – never float |
+| Country / language | ISO-3166 alpha-2 / BCP-47 |
+| Identifiers | strings (opaque), `maxLength` set |
+| Phone | E.164 |
+### 6.4 Constraints — `SEC-006`
+Every string has `maxLength` (or `enum`/`format`), every array `maxItems`, numbers `minimum`/`maximum` where meaningful – used by OASValidation and threat protection.
+
+## 7. Collections
+### 7.1 Pagination — `PAG-001`
+Offset style: `limit` (default 20, max 100) + `offset`; response `{ items: [...], total }`.
+Cursor style for large/volatile sets: `pageSize` + `pageToken`; response `{ items, nextPageToken }`.
+### 7.2 Filtering & sorting
+Simple equality filters as query params; ranges `createdFrom`/`createdTo`; sorting `sort=-field`.
+
+## 8. Asynchronous & long-running operations
+Return **202 Accepted** with `Location: /operations/{operationId}`; poll the operation resource or use webhooks (signed with HMAC, retried with backoff).
+
+## 9. Caching
+`Cache-Control` and `ETag` for cacheable GETs; Apigee ResponseCache shared flow only for non-personalised data. Personal/confidential data: `Cache-Control: no-store` (default added by gateway).
+
+## 10. Apigee X specifics
+| Topic | Guideline |
+|---|---|
+| Proxy name | `{apiName}-v{major}` (e.g. `customer-accounts-v1`) |
+| Base path | `/{apiName}/v{major}` |
+| Product | `{apiName}-v{major}-product`; operations limited to designed resources and methods |
+| One proxy per API major version | multiple versions run side by side |
+| OASValidation | the approved spec is embedded in the proxy (`resources/oas/spec.yaml`) to validate requests |
+| Environments | dev → test → prod; sandbox for consumer testing |
+
+## 11. Review checklist (design governance)
+- [ ] Resource model is consumer-centric and consistent with the domain
+- [ ] No backend/technology leakage in names or payloads
+- [ ] Error model, pagination and naming follow this guideline
+- [ ] Data classification correct; sensitive fields minimised
+- [ ] Security scheme matches consumer type (06-security-guidelines §2)
+- [ ] Breaking-change assessment done for new versions
+- [ ] Examples are realistic and contain no real personal data
+
+## 12. Rule index
+| Rule | Section | Default |
+|---|---|---|
+| OAS-001 / OAS-SCHEMA | 2.1 | error |
+| INFO-001 | 2.2 | error |
+| INFO-002 | 2.3 | error |
+| SRV-001 | 2.4 / Security 3.1 | error |
+| SRV-002 | 2.4, 3.4 | error |
+| PATH-001, PATH-002 | 3.1 | error |
+| PATH-003 | 3.2 | error |
+| OP-001, OP-002 | 4.1 | error |
+| OP-003 | 4.1 | warn |
+| OP-004 | 4.2 | error |
+| RESP-001, RESP-002, RESP-003 | 5.1–5.3 | error |
+| RESP-004 | 5.4 | warn |
+| SCHEMA-001 | 6.1 | error |
+| SCHEMA-002 | 6.2 | warn |
+| PAG-001 | 7.1 | warn |
+| SEC-001 … SEC-006 | see 06-security-guidelines | error (SEC-006 warn) |
+
+A complete compliant example: `templates/samples/customer-accounts-v1.yaml`.

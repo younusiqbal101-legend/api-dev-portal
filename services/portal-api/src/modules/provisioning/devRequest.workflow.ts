@@ -1,0 +1,250 @@
+/**
+ * Automation executed after the development reviewer APPROVES a development request.
+ * Order follows dependencies: developers/apps -> artifacts in git -> pipelines -> deploy
+ * (target server, KVM, shared flows BEFORE the proxy that references them) -> product -> access -> docs -> notify.
+ */
+import { config } from '../../config';
+import { query } from '../../db/pool';
+import { registerWorkflow, StepContext } from './engine';
+import { devRequestsRepo } from '../devrequests/devRequests.repository';
+import { designsRepo } from '../designs/designs.repository';
+import { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { generateAll } from '../generator';
+import { productPayload } from '../generator/configGenerator';
+import { apigeeClient } from '../../integrations/apigee/apigee.client';
+import { githubClient } from '../../integrations/github/github.client';
+import { jenkinsClient, jobName, PipelineKind } from '../../integrations/jenkins/jenkins.client';
+import { secretService } from '../../integrations/secrets/secret.service';
+import { confluenceService } from '../confluence/confluence.service';
+import { summarizeSpec } from '../designs/specParser';
+import { notify } from '../notifications/notification.service';
+import { audit } from '../audit/audit.service';
+
+const ENV = () => config.apigee.devEnv;
+
+async function load(ctx: StepContext) {
+  const req = await devRequestsRepo.get(ctx.subjectId);
+  if (!req) throw new Error('Development request not found');
+  const design = await designsRepo.get(req.design_id);
+  const cfg = DevRequestConfig.parse(req.config);
+  return { req, design: design!, cfg, branch: `portal/${cfg.proxyName}` };
+}
+
+async function runPipeline(kind: PipelineKind, artifact: string, branch: string, artifactPath: string) {
+  const job = jobName(kind, artifact);
+  const r = await jenkinsClient.runAndWait(job, { BRANCH: branch, ARTIFACT_NAME: artifact, ARTIFACT_PATH: artifactPath, APIGEE_ENV: ENV(), APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount });
+  if (r.result !== 'SUCCESS') throw new Error(`Pipeline ${job} #${r.number} finished with ${r.result} (${r.url})`);
+  return r;
+}
+
+registerWorkflow({
+  kind: 'DEV_REQUEST',
+  steps: [
+    {
+      key: 'VALIDATE',
+      title: 'Validate development request',
+      run: async (ctx) => {
+        const { cfg, design } = await load(ctx);
+        if (design.status !== 'APPROVED') throw new Error('Design is no longer approved');
+        return { proxyName: cfg.proxyName, environment: ENV() };
+      },
+    },
+    {
+      key: 'APIGEE_DEVELOPERS',
+      title: 'Create developers / AppGroups in Apigee',
+      run: async (ctx) => {
+        const { cfg } = await load(ctx);
+        const owners: { appName: string; kind: string; id: string; created: boolean }[] = [];
+        for (const c of cfg.consumers) {
+          if (c.kind === 'DEVELOPER') {
+            const r = await apigeeClient.ensureDeveloper({ email: c.developerEmail!, firstName: c.firstName ?? c.consumerName, lastName: c.lastName ?? 'Consumer' });
+            owners.push({ appName: c.appName, kind: c.kind, id: r.email, created: r.created });
+          } else {
+            const r = await apigeeClient.ensureAppGroup(c.appGroupName!, c.consumerName, { consumerType: cfg.consumerType });
+            owners.push({ appName: c.appName, kind: c.kind, id: r.name, created: r.created });
+          }
+        }
+        return { owners };
+      },
+    },
+    {
+      key: 'APIGEE_APPS',
+      title: 'Create Developer / AppGroup apps and store client IDs',
+      run: async (ctx) => {
+        const { cfg, req } = await load(ctx);
+        const apps: Record<string, unknown>[] = [];
+        for (const c of cfg.consumers) {
+          const owner = (ctx.vars.owners as any[]).find((o) => o.appName === c.appName);
+          const cred = await apigeeClient.ensureApp(
+            { kind: c.kind, id: owner.id },
+            { name: c.appName, callbackUrl: c.callbackUrl, attributes: { ...c.attributes, consumerType: cfg.consumerType, ...(c.certFingerprint ? { certFingerprint: c.certFingerprint } : {}) } },
+          );
+          const secretRef = await secretService.put(`apigee-${ENV()}-${c.appName}-secret`, cred.consumerSecret, { app: c.appName, env: ENV() });
+          await query(
+            `INSERT INTO consumer_credentials(source, source_id, owner_user_id, consumer_name, developer_email, app_group, app_name, environment, client_id, secret_ref)
+             SELECT 'DEV_REQUEST',$1,$2,$3,$4,$5,$6,$7,$8,$9
+             WHERE NOT EXISTS (SELECT 1 FROM consumer_credentials WHERE app_name=$6 AND environment=$7)`,
+            [req.id, req.assignee_id, c.consumerName, c.developerEmail ?? null, c.appGroupName ?? null, c.appName, ENV(), cred.consumerKey, secretRef],
+          );
+          apps.push({ appName: c.appName, ownerKind: c.kind, ownerId: owner.id, clientId: cred.consumerKey, secretRef });
+        }
+        return { apps };
+      },
+    },
+    {
+      key: 'GENERATE_ARTIFACTS',
+      title: 'Generate proxy, shared flow, target server, KVM, product & README artifacts',
+      run: async (ctx) => {
+        const { cfg, design, branch } = await load(ctx);
+        const files = generateAll({
+          config: cfg,
+          specJson: design.spec_json,
+          env: ENV(),
+          meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch },
+        });
+        return { artifactCount: files.length, artifacts: files.map((f) => f.path) };
+      },
+    },
+    {
+      key: 'GIT_COMMIT',
+      title: 'Commit artifacts to the APIM GitHub repository',
+      run: async (ctx) => {
+        const { cfg, design, branch, req } = await load(ctx);
+        const files = generateAll({
+          config: cfg,
+          specJson: design.spec_json,
+          env: ENV(),
+          meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch },
+        });
+        const commit = await githubClient.commitFiles(branch, files, `feat(${cfg.proxyName}): portal generated artifacts for ${design.name} v${design.version}\n\nDev request: ${req.id}`);
+        return { branch, commitSha: commit.commitSha, commitUrl: commit.url };
+      },
+    },
+    {
+      key: 'JENKINS_PIPELINES',
+      title: 'Create / update Jenkins pipelines',
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        const repo = githubClient.cloneUrl;
+        const base = { BRANCH: branch, APIGEE_ENV: ENV(), APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount };
+        const jobs: { job: string; created: boolean }[] = [];
+        const upsert = async (kind: PipelineKind, name: string, path: string) => {
+          const job = jobName(kind, name);
+          jobs.push({ job, created: await jenkinsClient.upsertJob(kind, job, { ...base, ARTIFACT_NAME: name, ARTIFACT_PATH: path }, repo) });
+        };
+        if (cfg.target.isNew) await upsert('targetserver', cfg.target.serverName, `targetservers/${ENV()}/${cfg.target.serverName}.json`);
+        for (const k of cfg.kvms.filter((x) => x.isNew)) {
+          // KVM pipeline only created when it does not exist yet
+          if (!(await jenkinsClient.jobExists(jobName('kvm', k.name)))) await upsert('kvm', k.name, `kvms/${ENV()}/${k.name}.json`);
+        }
+        for (const s of cfg.sharedFlows.newSharedFlows) await upsert('sharedflow', s.name, `sharedflows/${s.name}/sharedflowbundle`);
+        await upsert('proxy', cfg.proxyName, `proxies/${cfg.proxyName}/apiproxy`);
+        return { jobs };
+      },
+    },
+    {
+      key: 'DEPLOY_TARGET_SERVER',
+      title: 'Deploy target server to dev',
+      skip: async (ctx) => !(await load(ctx)).cfg.target.isNew,
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        const r = await runPipeline('targetserver', cfg.target.serverName, branch, `targetservers/${ENV()}/${cfg.target.serverName}.json`);
+        return { targetServerBuild: r.url };
+      },
+    },
+    {
+      key: 'DEPLOY_KVMS',
+      title: 'Create / update KVMs in dev',
+      skip: async (ctx) => (await load(ctx)).cfg.kvms.length === 0,
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        const builds: string[] = [];
+        for (const k of cfg.kvms) builds.push((await runPipeline('kvm', k.name, branch, `kvms/${ENV()}/${k.name}.json`)).url);
+        return { kvmBuilds: builds };
+      },
+    },
+    {
+      key: 'DEPLOY_SHARED_FLOWS',
+      title: 'Deploy new shared flows to dev',
+      skip: async (ctx) => (await load(ctx)).cfg.sharedFlows.newSharedFlows.length === 0,
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        const builds: string[] = [];
+        for (const s of cfg.sharedFlows.newSharedFlows) builds.push((await runPipeline('sharedflow', s.name, branch, `sharedflows/${s.name}/sharedflowbundle`)).url);
+        return { sharedFlowBuilds: builds };
+      },
+    },
+    {
+      key: 'DEPLOY_PROXY',
+      title: 'Deploy API proxy to dev',
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        const r = await runPipeline('proxy', cfg.proxyName, branch, `proxies/${cfg.proxyName}/apiproxy`);
+        const dep = await apigeeClient.getProxyDeployment(cfg.proxyName, ENV());
+        return { proxyBuild: r.url, proxyRevision: dep.revision ?? 'unknown' };
+      },
+    },
+    {
+      key: 'APIGEE_PRODUCT',
+      title: 'Create / update API product',
+      run: async (ctx) => {
+        const { cfg } = await load(ctx);
+        await apigeeClient.upsertProduct(productPayload(cfg));
+        return { productName: cfg.product.name };
+      },
+    },
+    {
+      key: 'GRANT_PRODUCT_ACCESS',
+      title: 'Grant apps access to the API product',
+      run: async (ctx) => {
+        const { cfg } = await load(ctx);
+        for (const a of ctx.vars.apps as any[]) {
+          await apigeeClient.addProductsToAppKey({ kind: a.ownerKind, id: a.ownerId }, a.appName, a.clientId, [cfg.product.name]);
+          await query(`UPDATE consumer_credentials SET api_products = array(SELECT DISTINCT unnest(api_products || $2::text[])) WHERE client_id=$1`, [a.clientId, [cfg.product.name]]);
+        }
+        return {};
+      },
+    },
+    {
+      key: 'CONFLUENCE_UPDATE',
+      title: 'Update Confluence pages with development details',
+      run: async (ctx) => {
+        const { cfg, design } = await load(ctx);
+        const pages = await confluenceService.publishDesignPages(summarizeSpec(design.spec_json), cfg);
+        await designsRepo.setConfluence(design.id, pages);
+        return { confluenceUrl: pages.url };
+      },
+    },
+    {
+      key: 'RECORD_DEPLOYMENT',
+      title: 'Record deployment & open pull request',
+      run: async (ctx) => {
+        const { cfg, design, branch, req } = await load(ctx);
+        await query(
+          `INSERT INTO api_deployments(design_id, dev_request_id, proxy_name, base_path, environment, revision, product_name, git_commit)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+           ON CONFLICT (proxy_name, environment) DO UPDATE SET revision=EXCLUDED.revision, git_commit=EXCLUDED.git_commit, deployed_at=now(),
+             design_id=EXCLUDED.design_id, dev_request_id=EXCLUDED.dev_request_id, product_name=EXCLUDED.product_name`,
+          [design.id, req.id, cfg.proxyName, cfg.basePath, ENV(), ctx.vars.proxyRevision, cfg.product.name, ctx.vars.commitSha],
+        );
+        const prUrl = await githubClient.ensurePullRequest(branch, `${cfg.proxyName}: ${design.title} v${design.version}`, `Generated by API Developer Portal.\n\nDeployed to **${ENV()}** (revision ${ctx.vars.proxyRevision}).`);
+        return { pullRequestUrl: prUrl };
+      },
+    },
+  ],
+  onSuccess: async (ctx) => {
+    const req = await devRequestsRepo.setStatus(ctx.subjectId, 'DEPLOYED_DEV');
+    await audit(null, 'PROVISIONING_SUCCEEDED', 'dev_request', ctx.subjectId, { runId: ctx.runId });
+    await notify(
+      req!.assignee_id,
+      `Deployed to ${ENV()}: ${ctx.vars.proxyName}`,
+      `All artifacts were generated and deployed to ${ENV()}. Branch ${ctx.vars.branch} is ready for further modification. PR: ${ctx.vars.pullRequestUrl}`,
+      `/dev-requests/${ctx.subjectId}`,
+    );
+  },
+  onFailure: async (ctx, error) => {
+    const req = await devRequestsRepo.setStatus(ctx.subjectId, 'FAILED');
+    await audit(null, 'PROVISIONING_FAILED', 'dev_request', ctx.subjectId, { runId: ctx.runId, error: error.message });
+    await notify(req!.assignee_id, `Provisioning failed: ${ctx.vars.proxyName ?? ''}`, error.message, `/dev-requests/${ctx.subjectId}`);
+  },
+});

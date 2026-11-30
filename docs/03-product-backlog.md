@@ -1,0 +1,198 @@
+# 03 – Product Backlog
+**API Developer Portal for Apigee X** · Version 1.0
+
+Priority: **M** Must · **S** Should · **C** Could. Estimates in story points (SP, Fibonacci).
+Status column reflects the delivered code base: ✅ implemented in this repository · 🔶 partially / stubbed · ⬜ not started.
+
+---
+
+## Epics
+
+| Epic | Title | Goal | SP |
+|---|---|---|---|
+| E1 | Platform foundation | Repo structure, CI, DB, auth, RBAC, audit, notifications | 34 |
+| E2 | Design governance | YAML authoring, lint engine, blocking upload, review workflow | 47 |
+| E3 | Confluence documentation | Northbound / Mediation per resource / Southbound pages from templates | 21 |
+| E4 | Development request | Pre-filled configuration capture with governance validation | 34 |
+| E5 | Development review | Reviewer checklist, approval loop | 8 |
+| E6 | Artifact generation | Proxy, shared flow, target server, KVM, product, README generators | 34 |
+| E7 | Provisioning automation | Apigee, GitHub, Jenkins orchestration, resumable runs | 47 |
+| E8 | API discovery | Catalog, interactive docs | 13 |
+| E9 | Consumer onboarding | mTLS + OAuth CC, PKCE apps, internal; automated provisioning | 34 |
+| E10 | Sandbox | Credential management, sandbox console | 13 |
+| E11 | Governance administration | Rulesets, templates, users, audit UI | 21 |
+| E12 | Promotion & lifecycle (next release) | test/prod promotion, deprecation, versioning | 40 |
+| E13 | Hardening & operations | SSO, queue workers, monitoring, DR, pen test | 34 |
+| E14 | YAML generator from requirement documents | Designer uploads BRD / stories / solution & target design → governed OpenAPI per integration point | 47 |
+
+## User stories
+
+### E1 – Platform foundation
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-101 | As the team, we want a monorepo with backend, frontend, templates and docs so that code is organised consistently | Layout as in README; build scripts per app | M | 3 | ✅ |
+| US-102 | As an admin I want PostgreSQL schema migrations applied automatically on start | Forward-only runner; `schema_migrations` table | M | 3 | ✅ |
+| US-103 | As a user I want to sign in and see only what my roles allow | JWT; `requireRole`; menu filtered by role; 403 page | M | 5 | ✅ |
+| US-104 | As security I want every decision/action audited | audit_log rows for listed actions; filter UI | M | 5 | ✅ |
+| US-105 | As a user I want in-app and e-mail notifications for my tasks | bell with unread count; mark read; SMTP | M | 5 | ✅ |
+| US-106 | As a user I want a dashboard with my work queue | tasks per role with deep links | S | 5 | ✅ |
+| US-107 | As the team we want CI for the portal (typecheck, tests, scans, images, deploy) | `ci/Jenkinsfile` green on main | M | 5 | ✅ |
+| US-108 | As a developer I want a local stack with mocked integrations | `docker compose up` works end-to-end | M | 3 | ✅ |
+
+### E2 – Design governance
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-201 | As a designer I want to upload a YAML file or edit it in an editor | .yaml/.yml/.json ≤ 2 MB; Monaco editor | M | 5 | ✅ |
+| US-202 | As a designer I want live guideline feedback while editing | debounce ≤ 1 s; table of rule/severity/message/location | M | 5 | ✅ |
+| US-203 | As governance I want uploads with violations blocked | 422 + report; nothing persisted; Save disabled in UI | M | 3 | ✅ |
+| US-204 | As governance I want a rule catalogue covering design, documentation and security guidelines | ≥ 20 rules mapped to guideline sections; unit tests | M | 13 | ✅ |
+| US-205 | As a designer I want to edit and resubmit after change requests | edit only in DRAFT/CHANGES_REQUESTED; name/version immutable | M | 3 | ✅ |
+| US-206 | As an approver I want to approve / request changes / reject with comments | comments mandatory unless approve; SoD enforced; owner notified | M | 5 | ✅ |
+| US-207 | As an approver I want to assign an approved design to a developer | developer picker; due date; notes; dev request created & notified | M | 5 | ✅ |
+| US-208 | As a designer I want to see design history and reviews | review timeline on detail page | S | 3 | ✅ |
+| US-209 | As governance I want Spectral-compatible export of the ruleset | `.spectral.yaml` generated for IDE linting | C | 5 | ⬜ |
+
+### E3 – Confluence documentation
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-301 | As governance I want pages generated on submission | root + Northbound + Mediation + child per resource + Southbound | M | 8 | ✅ |
+| US-302 | As governance I want pages updated, not duplicated, on resubmission | upsert by title, version incremented | M | 3 | ✅ |
+| US-303 | As governance I want to maintain the standard templates in the portal | template editor; DB overrides file default | M | 5 | ✅ |
+| US-304 | As a reviewer I want pages enriched with development details after approval | provisioning step re-publishes | M | 3 | ✅ |
+| US-305 | As a designer I want a preview before publishing | preview tab renders all pages | S | 2 | ✅ |
+
+### E4 – Development request
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-401 | As a developer I want the form pre-filled from the YAML | proxy name, base path, resources, consumer type, scopes, backend, product | M | 5 | ✅ |
+| US-402 | As a developer I want security options driven by consumer type | external ⇒ mTLS + OAuth CC enforced; browser ⇒ PKCE/JWT + CORS | M | 5 | ✅ |
+| US-403 | As a developer I want to set quota, spike arrest, CORS, IP allowlist, threat protection | validated inputs, per-resource quota | M | 5 | ✅ |
+| US-404 | As a developer I want to capture target server & endpoint details | host/port/TLS/mTLS/timeouts/backend auth | M | 3 | ✅ |
+| US-405 | As a developer I want to define KVMs with secret entries | secrets moved to Secret Manager on submit | M | 5 | ✅ |
+| US-406 | As a developer I want to attach shared flows to Pre/Post/Target flows and request new ones | multi-select; new SF scaffolded | M | 3 | ✅ |
+| US-407 | As a developer I want to register multiple consumers (developer or AppGroup apps) | list editor; validation per kind | M | 3 | ✅ |
+| US-408 | As a developer I want to validate before submitting | server validation + generator dry run; issue list | M | 5 | ✅ |
+
+### E5 – Development review
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-501 | As a reviewer I want a checklist that must be confirmed before approval | all items mandatory; stored with review | M | 3 | ✅ |
+| US-502 | As a reviewer I want to send the request back with comments | status CHANGES_REQUESTED; developer notified | M | 2 | ✅ |
+| US-503 | As a reviewer I want to see a diff between submissions | JSON diff of configs | C | 3 | ⬜ |
+
+### E6 – Artifact generation
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-601 | Generate proxy endpoint with conditional flow per resource, catch-all 404, fault rules | well-formed XML; every Step has a policy file (unit test) | M | 8 | ✅ |
+| US-602 | Generate policies by configuration (OAuth/APIKey/JWT, SA, Quota, CORS, AC, JTP, OAS, KVM, BA, headers) | naming convention; correct order from flowPlan | M | 8 | ✅ |
+| US-603 | Generate target endpoint + target server JSON | TLS, timeouts, Google auth | M | 3 | ✅ |
+| US-604 | Generate KVM, product, app manifest JSON | no secrets in output | M | 3 | ✅ |
+| US-605 | Scaffold new shared flows | bundle + placeholder policy | M | 2 | ✅ |
+| US-606 | Generate README for developers | resources, pipeline, how to call, workflow | M | 2 | ✅ |
+| US-607 | Generate smoke tests per resource | `tests/smoke/<proxy>.sh` | S | 5 | ⬜ |
+| US-608 | Run apigeelint in the portal before commit | blocking on errors | S | 3 | ⬜ |
+
+### E7 – Provisioning automation
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-701 | Durable step engine with retry/resume | per-step status, output, error; retry from failed step; resume on boot | M | 8 | ✅ |
+| US-702 | Create developers / AppGroups and apps; store client IDs | idempotent; secret to Secret Manager | M | 5 | ✅ |
+| US-703 | Commit artifacts to GitHub in one commit on feature branch | Git Data API; no-op when unchanged | M | 5 | ✅ |
+| US-704 | Create/update Jenkins jobs (KVM job only if new & missing) | config.xml from SCM | M | 5 | ✅ |
+| US-705 | Trigger and await pipelines in dependency order | TS → KVM → SF → proxy; failure stops run | M | 5 | ✅ |
+| US-706 | Create API product and grant apps | operations from enabled resources | M | 3 | ✅ |
+| US-707 | Record deployment, open PR, notify developer | catalog entry; PR link; notification | M | 3 | ✅ |
+| US-708 | Live progress in the UI | polling timeline with links | M | 3 | ✅ |
+| US-709 | Bitbucket support | same interface as GitHub client | C | 5 | ⬜ |
+| US-710 | Queue-based workers for multi-instance | pg-boss / Cloud Tasks | S | 5 | ⬜ |
+
+### E8 – API discovery
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-801 | Browse/search catalog by text and domain | card grid; filters | M | 5 | ✅ |
+| US-802 | Read interactive spec with gateway URLs | Swagger UI; deployment table | M | 5 | ✅ |
+| US-803 | Request access from an API page | onboarding wizard pre-selects product | M | 3 | ✅ |
+
+### E9 – Consumer onboarding
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-901 | Wizard capturing consumer type, org, contact, app, APIs, environment | 4 steps; validation per step | M | 5 | ✅ |
+| US-902 | Partner/external: upload client certificate; validate; fingerprint | expiry/leaf/key-size/validity checks | M | 5 | ✅ |
+| US-903 | Register certificate in LB trust config via pipeline | `apigee-truststore` job | M | 5 | ✅ |
+| US-904 | Browser apps: redirect URIs and origins | https only | M | 2 | ✅ |
+| US-905 | Security approval with comments | SoD; notifications | M | 3 | ✅ |
+| US-906 | Automated developer/AppGroup + app + product grant + credential record | no manual steps | M | 8 | ✅ |
+| US-907 | IdP client registration for PKCE apps (DCR) | client created in IdP with redirect URIs | S | 8 | ⬜ |
+| US-908 | Certificate expiry reminders & rotation | 30/14/7 day notices; upload new cert | S | 5 | ⬜ |
+
+### E10 – Sandbox
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-1001 | See my credentials and reveal secret (audited) | owner only | M | 3 | ✅ |
+| US-1002 | Sandbox console with OAuth token handling | sandbox host only; path whitelist from products | M | 5 | ✅ |
+| US-1003 | Sandbox mock backends generated from OAS examples | Apigee mock target / response from examples | C | 5 | ⬜ |
+
+### E11 – Governance administration
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-1101 | Tune rule severity/enablement and publish ruleset version | history; one active | M | 5 | ✅ |
+| US-1102 | Manage users & roles | create/edit/deactivate | M | 3 | ✅ |
+| US-1103 | Audit log viewer | filters by entity | M | 3 | ✅ |
+| US-1104 | Governance KPIs (top violated rules, lead times) | dashboard | S | 5 | ⬜ |
+| US-1105 | Custom rules authored without code (JSONPath + regex) | admin UI | C | 5 | ⬜ |
+
+### E12 – Promotion & lifecycle (next release)
+| ID | Story | P | SP |
+|---|---|---|---|
+| US-1201 | Promotion request dev → test → prod with approvals and change ticket | M | 13 |
+| US-1202 | Production onboarding (separate from sandbox) with stricter approval | M | 8 |
+| US-1203 | API deprecation & sunset workflow (headers, consumer notices) | S | 8 |
+| US-1204 | Breaking-change detection between spec versions | S | 8 |
+| US-1205 | Consumer key rotation self-service | S | 3 |
+
+### E13 – Hardening & operations
+| ID | Story | P | SP | Status |
+|---|---|---|---|---|
+| US-1301 | OIDC SSO with IdP group → role mapping | M | 8 | 🔶 (extension point) |
+| US-1302 | Workload Identity instead of key files | M | 3 | ⬜ |
+| US-1303 | Metrics & alerting on failed provisioning | M | 5 | ⬜ |
+| US-1304 | Backup/restore & DR runbook | M | 5 | ⬜ |
+| US-1305 | Penetration test & remediation | M | 8 | ⬜ |
+| US-1306 | Frontend & API e2e tests (Playwright) | S | 5 | ⬜ |
+
+### E14 – YAML generator from requirement documents (designer only)
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-1401 | As a designer I want to enter the API context incl. consumer type and classification | wizard step 1; zod-validated | M | 3 | ✅ |
+| US-1402 | As a designer I want to upload BRD, user stories, solution and target design documents | PDF/DOCX/TXT/MD/CSV, 10×10 MB, typed, originals kept with SHA-256 | M | 5 | ✅ |
+| US-1403 | As a designer I want the documents analysed to identify APIs, resources, fields and operations | Claude analyzer (forced tool call, schema-validated) + rule-based fallback | M | 13 | ✅ |
+| US-1404 | As governance I want one YAML per integration point (one proxy each) | blueprint.apis → one result per API | M | 3 | ✅ |
+| US-1405 | As security I want security applied from the consumer type, independent of AI output | deterministic builder; tests per consumer type | M | 5 | ✅ |
+| US-1406 | As governance I want generated YAML compliant with all design rules | 0 errors / 0 warnings on sample docs and messy blueprints (tests) | M | 8 | ✅ |
+| US-1407 | As a designer I want traceability, assumptions and open questions | x-source-refs, traceability table, analysis tab | M | 3 | ✅ |
+| US-1408 | As a designer I want to edit, re-check, preview, download and create a design draft | job page actions; draft enters FR-DES workflow | M | 5 | ✅ |
+| US-1409 | As a designer I want to regenerate a single API with extra instructions | partial regeneration | S | 5 | ⬜ |
+| US-1410 | As security I want PII redaction before documents leave for the AI provider | configurable redaction | S | 5 | ⬜ |
+| US-1411 | As a designer I want OCR for scanned PDFs | tesseract step | C | 3 | ⬜ |
+
+## Release & sprint plan (2-week sprints)
+
+| Sprint | Scope | Outcome |
+|---|---|---|
+| S1 | E1 (US-101…108) | Foundation, auth, CI, local stack |
+| S2 | E2 core (201–205) | Governed YAML upload with blocking lint |
+| S3 | E2 review (206–208), E3 (301–305) | Design review + Confluence pages |
+| S4 | E4 (401–408), E5 (501–502) | Development request & review |
+| S5 | E6 (601–606) | Artifact generators with tests |
+| S6 | E7 (701–708) | End-to-end automation to dev (**MVP 1**) |
+| S7 | E8, E10 | Catalog + sandbox |
+| S8 | E9, E11 | Onboarding + governance admin (**Release 1.0**) |
+| S9 | E14 | YAML generator from documents (**Release 1.1**) |
+| S10+ | E12, E13 | Promotion, SSO hardening, operations |
+
+## Definition of Ready
+* Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).
+
+## Definition of Done
+* Code reviewed (PR), typed, follows 05-development-guidelines; unit tests for business rules; no high vulnerabilities; docs updated (guidelines/rule mapping);
+  demoable in mock mode and verified against the dev Apigee org; audit events emitted for decisions.

@@ -1,0 +1,52 @@
+// CI/CD for the API Developer Portal itself (not the Apigee artifacts – those live in the APIM repo).
+pipeline {
+  agent { label 'docker' }
+  options { timestamps(); timeout(time: 30, unit: 'MINUTES') }
+  environment {
+    REGISTRY = 'europe-docker.pkg.dev/my-gcp-project/devportal'
+    TAG = "${env.GIT_COMMIT.take(8)}"
+  }
+  stages {
+    stage('Backend: install, typecheck, test') {
+      steps {
+        dir('services/portal-api') {
+          sh 'npm ci && npm run lint && npm test'
+        }
+      }
+    }
+    stage('Frontend: install, typecheck, build') {
+      steps {
+        dir('apps/portal-web') {
+          sh 'npm ci && npm run build'
+        }
+      }
+    }
+    stage('Security scans') {
+      parallel {
+        stage('Dependencies') { steps { sh 'cd services/portal-api && npm audit --omit=dev --audit-level=high' } }
+        stage('Secrets') { steps { sh 'gitleaks detect --no-banner --redact' } }
+      }
+    }
+    stage('Images') {
+      when { branch 'main' }
+      steps {
+        sh '''
+          docker build -t $REGISTRY/portal-api:$TAG services/portal-api
+          docker build -t $REGISTRY/portal-web:$TAG apps/portal-web
+          docker push $REGISTRY/portal-api:$TAG
+          docker push $REGISTRY/portal-web:$TAG
+        '''
+      }
+    }
+    stage('Deploy (Cloud Run)') {
+      when { branch 'main' }
+      steps {
+        sh '''
+          gcloud run deploy portal-api --image $REGISTRY/portal-api:$TAG --region europe-west1 --no-allow-unauthenticated \
+            --service-account portal-api@my-gcp-project.iam.gserviceaccount.com --set-secrets JWT_SECRET=portal-jwt:latest,GITHUB_TOKEN=portal-github:latest,JENKINS_API_TOKEN=portal-jenkins:latest,CONFLUENCE_API_TOKEN=portal-confluence:latest
+          gcloud run deploy portal-web --image $REGISTRY/portal-web:$TAG --region europe-west1
+        '''
+      }
+    }
+  }
+}

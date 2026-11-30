@@ -1,0 +1,121 @@
+/**
+ * Environment configuration artifacts committed to the APIM repo and applied by the Jenkins pipelines:
+ *   targetservers/<env>/<name>.json   kvms/<env>/<name>.json   products/<name>.json   apps/<env>/<app>.json
+ *   sharedflows/<name>/sharedflowbundle/**   (scaffold for newly requested shared flows)
+ * Secret KVM values are NEVER written to git – only a Secret Manager reference that the pipeline resolves.
+ */
+import type { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { esc, GeneratedFile, toMatchPath, XML_HEADER } from './xml';
+
+const json = (o: unknown) => JSON.stringify(o, null, 2) + '\n';
+
+export function generateTargetServer(c: DevRequestConfig, env: string): GeneratedFile {
+  const t = c.target;
+  return {
+    path: `targetservers/${env}/${t.serverName}.json`,
+    content: json({
+      name: t.serverName,
+      host: t.host,
+      port: t.port,
+      isEnabled: true,
+      protocol: 'HTTP',
+      sSLInfo: {
+        enabled: t.sslEnabled,
+        enforce: true,
+        ignoreValidationErrors: false,
+        protocols: ['TLSv1.2', 'TLSv1.3'],
+        ...(t.mtls ? { clientAuthEnabled: true, keyStore: t.mtls.keystore, keyAlias: t.mtls.keyAlias, trustStore: t.mtls.truststore } : {}),
+      },
+    }),
+  };
+}
+
+/** Secret entries carry only their Secret Manager reference (set on submission by SecretService). */
+export function generateKvms(c: DevRequestConfig, env: string): GeneratedFile[] {
+  return c.kvms.map((k) => ({
+    path: `kvms/${env}/${k.name}.json`,
+    content: json({
+      name: k.name,
+      encrypted: k.encrypted,
+      entries: k.entries.map((e) => {
+        if (!e.secret) return { name: e.key, value: e.value };
+        if (!e.secretRef) throw new Error(`KVM ${k.name}/${e.key} is secret but has no Secret Manager reference`);
+        return { name: e.key, valueFrom: { secretManager: e.secretRef } };
+      }),
+    }),
+  }));
+}
+
+export function productPayload(c: DevRequestConfig) {
+  const enabled = c.resources.filter((r) => r.enabled);
+  const byPath = new Map<string, Set<string>>();
+  for (const r of enabled) {
+    const p = toMatchPath(r.path);
+    byPath.set(p, (byPath.get(p) ?? new Set()).add(r.verb.toUpperCase()));
+  }
+  return {
+    name: c.product.name,
+    displayName: c.product.displayName,
+    description: c.description ?? '',
+    approvalType: c.product.approvalType,
+    environments: c.product.environments,
+    scopes: c.security.scopes,
+    attributes: [
+      { name: 'access', value: c.consumerType === 'INTERNAL' ? 'internal' : 'private' },
+      { name: 'consumerType', value: c.consumerType },
+    ],
+    operationGroup: {
+      operationConfigType: 'proxy',
+      operationConfigs: [
+        {
+          apiSource: c.proxyName,
+          operations: [...byPath.entries()].map(([resource, methods]) => ({ resource, methods: [...methods] })),
+          quota: { limit: String(c.traffic.quota.limit), interval: String(c.traffic.quota.interval), timeUnit: c.traffic.quota.timeUnit },
+        },
+      ],
+    },
+  };
+}
+
+export function generateProduct(c: DevRequestConfig): GeneratedFile {
+  return { path: `products/${c.product.name}.json`, content: json(productPayload(c)) };
+}
+
+/** App metadata (no credentials) – documents which consumers were onboarded through the portal. */
+export function generateAppManifests(c: DevRequestConfig, env: string): GeneratedFile[] {
+  return c.consumers.map((cons) => ({
+    path: `apps/${env}/${cons.appName}.json`,
+    content: json({
+      appName: cons.appName,
+      kind: cons.kind,
+      owner: cons.kind === 'DEVELOPER' ? cons.developerEmail : cons.appGroupName,
+      consumerName: cons.consumerName,
+      apiProducts: [c.product.name],
+      attributes: { ...cons.attributes, consumerType: c.consumerType, ...(cons.certFingerprint ? { certFingerprint: cons.certFingerprint } : {}) },
+    }),
+  }));
+}
+
+/** Scaffold for a NEW shared flow requested by the developer (pass-through with TODO policy). */
+export function generateSharedFlowScaffold(name: string, description = ''): GeneratedFile[] {
+  const root = `sharedflows/${name}/sharedflowbundle`;
+  return [
+    {
+      path: `${root}/${name}.xml`,
+      content: `${XML_HEADER}<SharedFlowBundle name="${esc(name)}">\n  <DisplayName>${esc(name)}</DisplayName>\n  <Description>${esc(description)}</Description>\n</SharedFlowBundle>\n`,
+    },
+    {
+      path: `${root}/sharedflows/default.xml`,
+      content: `${XML_HEADER}<SharedFlow name="default">\n  <Step><Name>AM-${esc(name)}-Placeholder</Name></Step>\n</SharedFlow>\n`,
+    },
+    {
+      path: `${root}/policies/AM-${name}-Placeholder.xml`,
+      content: `${XML_HEADER}<AssignMessage continueOnError="false" enabled="true" name="AM-${esc(name)}-Placeholder">
+  <!-- TODO: implement shared flow logic. Generated scaffold – replace with real policies. -->
+  <AssignVariable><Name>sharedflow.${esc(name)}.executed</Name><Value>true</Value></AssignVariable>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</AssignMessage>
+`,
+    },
+  ];
+}

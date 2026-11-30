@@ -1,0 +1,260 @@
+/**
+ * Apigee X policy XML templates. Naming convention: <TypePrefix>-<Purpose> (see docs/05-development-guidelines.md §3).
+ */
+import type { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { esc, XML_HEADER } from './xml';
+
+const wrap = (body: string) => XML_HEADER + body.trim() + '\n';
+const errorPayload = (code: string, message: string) =>
+  `{"code":"${code}","message":"${message}","correlationId":"{request.header.X-Correlation-ID}"}`;
+
+export const policies = {
+  correlationId: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-CorrelationId">
+  <AssignVariable>
+    <Name>request.header.X-Correlation-ID</Name>
+    <Template>{firstnonnull(request.header.X-Correlation-ID,messageid)}</Template>
+  </AssignVariable>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</AssignMessage>`),
+
+  cors: (c: DevRequestConfig['cors']) =>
+    wrap(`
+<CORS continueOnError="false" enabled="true" name="CORS-Add">
+  <AllowOrigins>${esc(c.allowOrigins.join(', '))}</AllowOrigins>
+  <AllowMethods>${esc(c.allowMethods.join(', '))}</AllowMethods>
+  <AllowHeaders>${esc(c.allowHeaders.join(', '))}</AllowHeaders>
+  <ExposeHeaders>x-correlation-id</ExposeHeaders>
+  <MaxAge>${c.maxAgeSec}</MaxAge>
+  <AllowCredentials>false</AllowCredentials>
+  <GeneratePreflightResponse>true</GeneratePreflightResponse>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</CORS>`),
+
+  ipAllowlist: (cidrs: string[]) => {
+    const rules = cidrs
+      .map((c) => {
+        const [ip, mask = '32'] = c.split('/');
+        return `      <MatchRule action="ALLOW"><SourceAddress mask="${esc(mask)}">${esc(ip)}</SourceAddress></MatchRule>`;
+      })
+      .join('\n');
+    return wrap(`
+<AccessControl continueOnError="false" enabled="true" name="AC-IP-Allowlist">
+  <IPRules noRuleMatchAction="DENY">
+${rules}
+  </IPRules>
+  <ValidateBasedOn>X_FORWARDED_FOR_ALL_IP</ValidateBasedOn>
+</AccessControl>`);
+  },
+
+  mtlsRequired: () =>
+    wrap(`
+<RaiseFault continueOnError="false" enabled="true" name="RF-mTLS-Required">
+  <FaultResponse>
+    <Set>
+      <StatusCode>403</StatusCode>
+      <ReasonPhrase>Forbidden</ReasonPhrase>
+      <Headers><Header name="Content-Type">application/json</Header></Headers>
+      <Payload contentType="application/json">${errorPayload('MTLS_REQUIRED', 'A valid client certificate is required')}</Payload>
+    </Set>
+  </FaultResponse>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</RaiseFault>`),
+
+  spikeArrest: (rate: string) =>
+    wrap(`
+<SpikeArrest continueOnError="false" enabled="true" name="SA-SpikeArrest">
+  <Identifier ref="proxy.client.ip"/>
+  <Rate>${esc(rate)}</Rate>
+  <UseEffectiveCount>true</UseEffectiveCount>
+</SpikeArrest>`),
+
+  verifyAccessToken: (scopes: string[]) =>
+    wrap(`
+<OAuthV2 continueOnError="false" enabled="true" name="OA-VerifyAccessToken">
+  <Operation>VerifyAccessToken</Operation>
+${scopes.length ? `  <Scope>${esc(scopes.join(' '))}</Scope>\n` : ''}</OAuthV2>`),
+
+  verifyApiKey: () =>
+    wrap(`
+<VerifyAPIKey continueOnError="false" enabled="true" name="VA-VerifyAPIKey">
+  <APIKey ref="request.header.x-api-key"/>
+</VerifyAPIKey>`),
+
+  verifyJwt: (jwt: NonNullable<DevRequestConfig['security']['jwt']>) =>
+    wrap(`
+<VerifyJWT continueOnError="false" enabled="true" name="VJ-VerifyJWT">
+  <Algorithm>RS256</Algorithm>
+  <PublicKey>
+    <JWKS uri="${esc(jwt.jwksUri)}"/>
+  </PublicKey>
+  <Issuer>${esc(jwt.issuer)}</Issuer>
+  <Audience>${esc(jwt.audience)}</Audience>
+  <TimeAllowance>60s</TimeAllowance>
+</VerifyJWT>`),
+
+  /** Quota uses API product settings when present, falls back to proxy configuration. */
+  quota: (name: string, q: DevRequestConfig['traffic']['quota'], identifierRef: string) =>
+    wrap(`
+<Quota continueOnError="false" enabled="true" name="${esc(name)}" type="calendar">
+  <Allow count="${q.limit}" countRef="apiproduct.developer.quota.limit"/>
+  <Interval ref="apiproduct.developer.quota.interval">${q.interval}</Interval>
+  <TimeUnit ref="apiproduct.developer.quota.timeunit">${q.timeUnit}</TimeUnit>
+  <StartTime>2024-01-01 00:00:00</StartTime>
+  <Identifier ref="${esc(identifierRef)}"/>
+  <Distributed>true</Distributed>
+  <Synchronous>true</Synchronous>
+</Quota>`),
+
+  jsonThreatProtection: () =>
+    wrap(`
+<JSONThreatProtection continueOnError="false" enabled="true" name="JTP-JSONThreatProtection">
+  <ArrayElementCount>200</ArrayElementCount>
+  <ContainerDepth>10</ContainerDepth>
+  <ObjectEntryCount>100</ObjectEntryCount>
+  <ObjectEntryNameLength>64</ObjectEntryNameLength>
+  <Source>request</Source>
+  <StringValueLength>8192</StringValueLength>
+</JSONThreatProtection>`),
+
+  payloadTooLarge: () =>
+    wrap(`
+<RaiseFault continueOnError="false" enabled="true" name="RF-PayloadTooLarge">
+  <FaultResponse>
+    <Set>
+      <StatusCode>413</StatusCode>
+      <ReasonPhrase>Payload Too Large</ReasonPhrase>
+      <Payload contentType="application/json">${errorPayload('PAYLOAD_TOO_LARGE', 'Request payload exceeds the allowed size')}</Payload>
+    </Set>
+  </FaultResponse>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</RaiseFault>`),
+
+  oasValidation: (specFile: string) =>
+    wrap(`
+<OASValidation continueOnError="false" enabled="true" name="OAS-ValidateRequest">
+  <OASResource>oas://${esc(specFile)}</OASResource>
+  <Options>
+    <ValidateMessageBody>true</ValidateMessageBody>
+    <AllowUnspecifiedParameters>
+      <Header>true</Header>
+      <Query>false</Query>
+      <Cookie>true</Cookie>
+    </AllowUnspecifiedParameters>
+  </Options>
+  <Source>request</Source>
+</OASValidation>`),
+
+  removeAuthHeaders: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-RemoveAuthHeaders">
+  <Remove>
+    <Headers>
+      <Header name="Authorization"/>
+      <Header name="x-api-key"/>
+    </Headers>
+    <QueryParams>
+      <QueryParam name="apikey"/>
+    </QueryParams>
+  </Remove>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+  <AssignTo createNew="false" transport="http" type="request"/>
+</AssignMessage>`),
+
+  flowCallout: (sharedFlow: string) =>
+    wrap(`
+<FlowCallout continueOnError="false" enabled="true" name="FC-${esc(sharedFlow)}">
+  <SharedFlowBundle>${esc(sharedFlow)}</SharedFlowBundle>
+</FlowCallout>`),
+
+  kvmGetBackendCreds: (kvm: string, apiKey: boolean) =>
+    wrap(`
+<KeyValueMapOperations continueOnError="false" enabled="true" name="KVM-GetBackendCreds" mapIdentifier="${esc(kvm)}">
+  <Scope>environment</Scope>
+  <ExpiryTimeInSecs>300</ExpiryTimeInSecs>
+${
+  apiKey
+    ? `  <Get assignTo="private.backend.apikey"><Key><Parameter>apiKey</Parameter></Key></Get>`
+    : `  <Get assignTo="private.backend.username"><Key><Parameter>username</Parameter></Key></Get>
+  <Get assignTo="private.backend.password"><Key><Parameter>password</Parameter></Key></Get>`
+}
+</KeyValueMapOperations>`),
+
+  basicAuthBackend: () =>
+    wrap(`
+<BasicAuthentication continueOnError="false" enabled="true" name="BA-SetBackendAuth">
+  <Operation>Encode</Operation>
+  <IgnoreUnresolvedVariables>false</IgnoreUnresolvedVariables>
+  <User ref="private.backend.username"/>
+  <Password ref="private.backend.password"/>
+  <AssignTo createNew="false">request.header.Authorization</AssignTo>
+</BasicAuthentication>`),
+
+  apiKeyBackend: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-SetBackendAuth">
+  <Set><Headers><Header name="x-api-key">{private.backend.apikey}</Header></Headers></Set>
+  <IgnoreUnresolvedVariables>false</IgnoreUnresolvedVariables>
+  <AssignTo createNew="false" transport="http" type="request"/>
+</AssignMessage>`),
+
+  securityHeaders: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-SecurityHeaders">
+  <Set>
+    <Headers>
+      <Header name="Strict-Transport-Security">max-age=31536000; includeSubDomains</Header>
+      <Header name="X-Content-Type-Options">nosniff</Header>
+      <Header name="Cache-Control">no-store</Header>
+      <Header name="X-Correlation-ID">{request.header.X-Correlation-ID}</Header>
+    </Headers>
+  </Set>
+  <Remove>
+    <Headers>
+      <Header name="Server"/>
+      <Header name="X-Powered-By"/>
+    </Headers>
+  </Remove>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+  <AssignTo createNew="false" transport="http" type="response"/>
+</AssignMessage>`),
+
+  notFound: () =>
+    wrap(`
+<RaiseFault continueOnError="false" enabled="true" name="RF-NotFound">
+  <FaultResponse>
+    <Set>
+      <StatusCode>404</StatusCode>
+      <ReasonPhrase>Not Found</ReasonPhrase>
+      <Payload contentType="application/json">${errorPayload('RESOURCE_NOT_FOUND', 'No resource matches {request.verb} {proxy.pathsuffix}')}</Payload>
+    </Set>
+  </FaultResponse>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</RaiseFault>`),
+
+  /** Builds the standard error body for any policy fault while keeping the fault's HTTP status. */
+  errorDefault: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-Error-Default">
+  <Set>
+    <Headers><Header name="X-Correlation-ID">{request.header.X-Correlation-ID}</Header></Headers>
+    <Payload contentType="application/json">{"code":"{firstnonnull(fault.name,'GATEWAY_ERROR')}","message":"{escapeJSON(firstnonnull(error.message,'Request could not be processed'))}","correlationId":"{request.header.X-Correlation-ID}"}</Payload>
+  </Set>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+  <AssignTo createNew="false" transport="http" type="response"/>
+</AssignMessage>`),
+
+  /** Backend errors are masked: never leak backend bodies / stack traces. */
+  errorBackend: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-Error-Backend">
+  <Set>
+    <StatusCode>502</StatusCode>
+    <ReasonPhrase>Bad Gateway</ReasonPhrase>
+    <Payload contentType="application/json">${errorPayload('BACKEND_ERROR', 'The backend service returned an error')}</Payload>
+  </Set>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+  <AssignTo createNew="false" transport="http" type="response"/>
+</AssignMessage>`),
+};

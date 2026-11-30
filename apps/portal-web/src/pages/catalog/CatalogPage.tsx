@@ -1,0 +1,40 @@
+import { Card, Col, Empty, Input, Row, Select, Space, Tag, Typography } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../../api';
+import { ConsumerTypeTag, PageHeader } from '../../components/common';
+
+export default function CatalogPage() {
+  const nav = useNavigate();
+  const [q, setQ] = useState<string>();
+  const [domain, setDomain] = useState<string>();
+  const { data, isLoading } = useQuery({ queryKey: ['catalog', q, domain], queryFn: () => api.catalog.list(q, domain) });
+  const domains = useQuery({ queryKey: ['catalog-domains'], queryFn: api.catalog.domains });
+
+  return (
+    <>
+      <PageHeader title="API Catalog" subtitle="Discover governed APIs, read the specification and request access" />
+      <Space style={{ marginBottom: 16 }}>
+        <Input.Search placeholder="Search APIs" allowClear onSearch={(v) => setQ(v || undefined)} style={{ width: 320 }} />
+        <Select placeholder="Domain" allowClear style={{ width: 200 }} onChange={setDomain} options={domains.data?.map((d) => ({ value: d, label: d }))} />
+      </Space>
+      {!isLoading && !data?.length && <Empty description="No approved APIs yet" />}
+      <Row gutter={[16, 16]}>
+        {data?.map((a) => (
+          <Col span={8} key={a.id}>
+            <Card hoverable onClick={() => nav(`/catalog/${a.id}`)} title={<>{a.title} <Tag>v{a.version}</Tag></>} extra={<ConsumerTypeTag type={a.consumer_type} />}>
+              <Typography.Paragraph ellipsis={{ rows: 3 }}>{a.description}</Typography.Paragraph>
+              <Space wrap>
+                {a.domain && <Tag color="blue">{a.domain}</Tag>}
+                {a.data_classification && <Tag>{a.data_classification}</Tag>}
+                {a.deployments.map((d: any) => <Tag color="green" key={d.environment}>{d.environment}</Tag>)}
+                {!a.deployments.length && <Tag color="orange">design approved – not deployed</Tag>}
+              </Space>
+            </Card>
+          </Col>
+        ))}
+      </Row>
+    </>
+  );
+}

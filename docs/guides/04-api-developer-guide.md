@@ -1,0 +1,227 @@
+# API Developer Guide
+
+**Turn an approved design into a deployed Apigee X proxy with the API Developer Portal**
+
+Portal role: **DEVELOPER** · Version 1.0
+
+---
+
+## 1. Your role
+
+Design governance assigns you an **approved** API design. You fill in what the specification cannot know: the proxy, security, traffic, target, KVMs, shared flows, consumers and product. After the development reviewer approves, the portal does all of the build and deployment work:
+
+```
+ASSIGNED ─▶ you fill the form (IN_PROGRESS) ─▶ Validate ─▶ Submit (SUBMITTED)
+   ▲                                                         │
+   └──── CHANGES_REQUESTED ◀── reviewer ─────────────────────┤
+                                                             ▼ approved
+                       PROVISIONING (automatic) ─▶ DEPLOYED_DEV  (or FAILED → Retry)
+```
+
+| Status | Meaning |
+|---|---|
+| ASSIGNED | New request for you; nothing saved yet |
+| IN_PROGRESS | You saved a draft |
+| SUBMITTED | Waiting for the development reviewer |
+| CHANGES_REQUESTED | Reviewer asked for changes; editable again |
+| PROVISIONING | Approved; automation running |
+| DEPLOYED_DEV | Deployed to the dev environment; the branch is ready for you |
+| FAILED | An automation step failed; see the Provisioning tab and **Retry provisioning** |
+
+---
+
+## 2. Find your requests
+* **Dashboard** → *My work queue* → "Develop: <API> v<version>".
+* **Bell icon** / email: "New development request: …" with the designer's notes.
+* **Development governance → Development Requests** (status filter).
+
+Open a request and click **Open development form**. The button is visible to the assignee while the status is ASSIGNED, IN_PROGRESS or CHANGES_REQUESTED.
+
+---
+
+## 3. The development form
+
+The form is **pre-filled from the approved YAML**: proxy name (`{apiName}-v{major}`), base path, consumer type, all resources, scopes, the target from `x-backend`, and the product name (`{apiName}-v{major}-product`). Complete the remaining fields tab by tab. Buttons at the top right:
+
+| Button | What it does |
+|---|---|
+| **Save draft** | Stores your work at any time, without strict checks |
+| **Validate** | Full server validation plus a dry run of the artifact generator; shows a list of issues |
+| **Submit for review** | Validates again, moves secrets to Secret Manager, sends to the reviewer |
+
+### 3.1 Tab: General
+| Field | Rule / guidance |
+|---|---|
+| Proxy name | kebab-case, 3–63 characters; keep the default `{apiName}-v{major}` |
+| Base path | `/{api-name}/v{major}`, e.g. `/customer-accounts/v1` |
+| Consumer type | Read-only, taken from the approved design. It drives the security rules. |
+| Description | Short purpose |
+
+### 3.2 Tab: Resources
+One row per operation in the YAML. You cannot add resources that are not in the approved spec.
+
+| Column | Guidance |
+|---|---|
+| Enabled | Switch an operation off if it should not be exposed yet |
+| Method / Path / Operation | From the YAML (read-only) |
+| Quota override (limit / interval / unit) | Optional stricter limit for expensive operations, e.g. search at 100 per minute |
+| Mediation notes | Transformations or mappings for this resource. They appear on its Confluence Mediation page. |
+
+### 3.3 Tab: Security
+| Field | Guidance |
+|---|---|
+| Authentication / authorization | **OAuth 2.0 client credentials** (external / partner) · **API key** (internal) · **JWT from corporate IdP** (internal) · **OAuth 2.0 auth code + PKCE → JWT** (browser / mobile apps) |
+| Northbound mTLS | Forced on (and locked) for external and partner consumers |
+| Bind token to client cert | Recommended for mTLS; requires a certificate fingerprint per consumer |
+| Required OAuth scopes | Pre-filled from the spec; type and press Enter to add |
+| JWT issuer / Audience / JWKS URI | Shown for the JWT options; all three are required |
+| IP allowlist | Enable it and add CIDRs, e.g. `203.0.113.0/24` |
+| CORS | Enable it and list exact **Allowed origins** (no `*`) and allowed headers |
+
+**Rules the portal enforces:**
+
+| Consumer type | Required |
+|---|---|
+| EXTERNAL / PARTNER | mTLS on + OAuth 2.0 client credentials + a certificate fingerprint for each consumer (when binding is on) |
+| BROWSER_APP | OAuth 2.0 auth code + PKCE → JWT, plus CORS enabled with explicit origins |
+| JWT options | issuer, audience and JWKS URI |
+
+### 3.4 Tab: Traffic & protection
+| Field | Guidance |
+|---|---|
+| Spike arrest | Format `30ps` (per second) or `600pm` (per minute). Smooths bursts per client IP. |
+| Quota limit / Interval / Time unit | Per-app allowance, e.g. 10000 per 1 day. Size it to the backend capacity and the consumer contract. |
+| JSON threat protection | Keep on (limits nesting depth, array sizes and string lengths) |
+| Validate requests against OAS | Keep on. Requests are validated against the approved spec embedded in the proxy. |
+| Max payload (KB) | Default 512; larger requests get 413 |
+
+### 3.5 Tab: Target & KVM
+| Field | Guidance |
+|---|---|
+| Target server name / Create new | `{system}-backend`. Switch **Create new** off to reuse an existing target server. |
+| Host / Port / Target base path | Backend address, e.g. `customer-core.internal.example.com`, 443, `/core/customers` |
+| TLS | Must stay on (southbound TLS is mandatory) |
+| Connect / IO timeout (ms) | Typical values 5000 / 30000, or per the backend SLA |
+| Backend authentication | `NONE`, `GOOGLE_ID_TOKEN` (Cloud Run / IAP), `GOOGLE_ACCESS_TOKEN`, `BASIC_FROM_KVM`, `API_KEY_FROM_KVM` |
+| KVM with backend credentials | Required for the `*_FROM_KVM` options. The KVM must contain `username`/`password` or `apiKey`. |
+| Southbound mTLS (Keystore / Key alias / Truststore) | Optional; fill all three or leave all empty |
+
+**Key value maps**: click **Add KVM** for each map.
+
+| Field | Guidance |
+|---|---|
+| KVM name | kebab-case, e.g. `customer-core-creds` |
+| New KVM | On if the KVM must be created. Its pipeline is only created when it doesn't already exist. |
+| Encrypted | Must be on if any entry is secret |
+| Entries | **Add entry** → key, value, and the **secret / plain** switch |
+
+> Secret values are moved to Google Secret Manager when you submit. They are never stored in the portal database, in git or in Jenkins logs; the KVM file in git holds only a reference.
+
+### 3.6 Tab: Shared flows
+* Pick existing platform shared flows for **Proxy PreFlow**, **Proxy PostFlow**, **Target PreFlow** and **Target PostFlow**, e.g. `sf-logging-v1` in PostFlow. You can also type a name.
+* **Request new shared flows**: name (`sf-<purpose>-v1`) and purpose. The portal scaffolds the bundle and creates its own pipeline; the platform team implements the logic.
+
+### 3.7 Tab: Consumers
+**Add consumer** for each application that should get credentials in dev:
+
+| Field | Guidance |
+|---|---|
+| App type | **Developer app** (an individual developer or internal team) or **AppGroup (company) app** (external organisations; Apigee X AppGroups replace Edge "companies") |
+| Consumer name | Display name |
+| App name | kebab-case, e.g. `partner-inc-accounts` |
+| Developer email / AppGroup name | Developer email for a developer app; AppGroup name for an AppGroup app |
+| First / Last name, Callback URL | Optional |
+| Client cert SHA-256 fingerprint | External / partner: `AB:CD:…`, from `openssl x509 -noout -fingerprint -sha256 -in client.crt` |
+
+### 3.8 Tab: API product
+| Field | Guidance |
+|---|---|
+| Product name | Default `{apiName}-v{major}-product` |
+| Display name | Shown to consumers |
+| Key approval | `manual` (recommended for external) or `auto` |
+| Environments | `dev` by default |
+
+---
+
+## 4. Validate and submit
+
+1. Click **Validate**. Any issues appear in a red **Validation issues** box with a field path (e.g. `security.authType`) and a message:
+   * *External/partner consumers require mTLS*
+   * *Resource X is not in the approved specification*
+   * *Secret entry "password" needs a value*
+   * *Artifact generation dry-run failed: …*
+2. Fix them and **Validate** again until you see *"All checks passed – ready to submit"*.
+3. Click **Submit for review**. The status becomes SUBMITTED and the reviewers are notified.
+
+---
+
+## 5. What happens after approval (automatic)
+
+Open the request → **Provisioning** tab. Each step shows status, time, attempt number and any error:
+
+| # | Step | Result |
+|---|---|---|
+| 1 | Validate development request | Design still approved |
+| 2 | Create developers / AppGroups in Apigee | Consumers exist |
+| 3 | Create Developer / AppGroup apps and store client IDs | Client IDs in the run variables and the credential store; secrets in Secret Manager |
+| 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, product, README |
+| 5 | Commit to the APIM GitHub repository | One commit on branch `portal/<proxy-name>` |
+| 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-sharedflow-…`, `apigee-proxy-…` |
+| 7–10 | Deploy target server → KVMs → shared flows → proxy to dev | Each waits for its Jenkins build |
+| 11 | Create / update API product | Operations from the enabled resources |
+| 12 | Grant apps access to the API product | |
+| 13 | Update Confluence pages | Southbound and Mediation pages show the real configuration |
+| 14 | Record deployment & open pull request | API appears in the catalog; PR to `develop` |
+
+You receive **"Deployed to dev: <proxy>"** with the PR link. Expand **Run variables** to see the commit, the Jenkins build URLs, the revision, the PR, the Confluence URL and the client IDs.
+
+**If a step fails:** the status becomes FAILED, and the failing step shows the error, including the external system's response. Fix the cause outside the portal (e.g. a Jenkins agent or permissions), then click **Retry provisioning**. The run resumes from the failed step, and earlier steps are not repeated.
+
+---
+
+## 6. Continue development on the generated branch
+
+```bash
+git clone <APIM repo> && cd apigee-apim
+git checkout portal/customer-accounts-v1
+```
+
+```
+proxies/customer-accounts-v1/apiproxy/   proxy bundle (proxies/, targets/, policies/, resources/oas/spec.yaml)
+proxies/customer-accounts-v1/README.md   generated developer README – read this first
+targetservers/dev/…json   kvms/dev/…json   products/…json   apps/dev/…json
+```
+
+1. Lint locally: `npx apigeelint -s proxies/<proxy>/apiproxy -f table.js --profile apigeex`.
+2. Push: the Jenkins job `apigee-proxy-<proxy>` lints, imports, deploys to dev and runs `tests/smoke/<proxy>.sh` if it exists.
+3. Review the PR the portal opened to `develop` with your team.
+
+**Regeneration rule:** if the request is changed and provisioned again, generated files are overwritten. Put custom logic in **shared flows**, or in policies prefixed `X-`, and document it in the README.
+
+### Generated request pipeline (for orientation)
+`AM-CorrelationId → CORS-Add* → AC-IP-Allowlist* → RF-mTLS-Required* → SA-SpikeArrest → OA-VerifyAccessToken / VA-VerifyAPIKey / VJ-VerifyJWT → FC-sf-mtls-cert-binding-v1* → Q-Quota → RF-PayloadTooLarge → JTP-JSONThreatProtection → OAS-ValidateRequest → shared flows → AM-RemoveAuthHeaders`, then one conditional flow per operation and a catch-all 404. (* only when configured.)
+
+---
+
+## 7. Test your dev deployment
+```bash
+# API key
+curl -H "x-api-key: $CLIENT_ID" https://api-dev.example.com/customer-accounts/v1/accounts
+# OAuth CC + mTLS
+TOKEN=$(curl -s --cert c.crt --key c.key -u $CLIENT_ID:$SECRET -d grant_type=client_credentials \
+        https://api-dev.example.com/oauth/v1/token | jq -r .access_token)
+curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" https://api-dev.example.com/customer-accounts/v1/accounts
+```
+Also run the negative tests: no token (401), wrong path (404), oversized body (413), invalid body (400).
+
+---
+
+## 8. Developer checklist before submitting
+- [ ] Names follow the conventions (proxy, product, apps, KVM, target server)
+- [ ] Security matches the consumer type; scopes are correct
+- [ ] Spike arrest and quota agreed with the backend owner
+- [ ] Target host, port, base path and timeouts verified with the backend team; TLS on
+- [ ] Secret KVM entries marked **secret** in an **encrypted** KVM
+- [ ] Only approved platform shared flows, or new ones justified
+- [ ] Consumers complete (fingerprints for partners)
+- [ ] **Validate** shows no issues

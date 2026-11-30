@@ -1,0 +1,156 @@
+/**
+ * Apigee X Management API client (https://apigee.googleapis.com/v1).
+ * Auth: Google service account / Workload Identity via google-auth-library (scope cloud-platform).
+ * Required roles: roles/apigee.developerAdmin (developers, apps, appgroups) + roles/apigee.apiAdminV2 (products).
+ * Note: Apigee X replaces Edge "Companies" with **AppGroups** – "Company App" == AppGroup App.
+ */
+import axios, { AxiosError, AxiosInstance } from 'axios';
+import { GoogleAuth } from 'google-auth-library';
+import crypto from 'node:crypto';
+import { config, isMock } from '../../config';
+import { logger } from '../../common/logger';
+
+export interface AppCredential {
+  appName: string;
+  consumerKey: string;
+  consumerSecret: string;
+}
+
+const isStatus = (e: unknown, s: number) => (e as AxiosError)?.response?.status === s;
+
+class ApigeeClient {
+  private auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
+  private http: AxiosInstance = axios.create({ baseURL: `${config.apigee.baseUrl}/organizations/${config.apigee.org}`, timeout: 30000 });
+
+  constructor() {
+    this.http.interceptors.request.use(async (req) => {
+      const token = await this.auth.getAccessToken();
+      req.headers.set('Authorization', `Bearer ${token}`);
+      return req;
+    });
+  }
+
+  private mock<T>(op: string, data: T): T {
+    logger.info({ op, data }, '[apigee:mock]');
+    return data;
+  }
+
+  // ---------------- Health ----------------
+  /** Verifies credentials, org access, environments and the platform artifacts every generated proxy depends on. */
+  async health(platform: { proxies: string[]; sharedFlows: string[] }, envs: string[]) {
+    const client = await this.auth.getClient();
+    const identity = (client as any).email ?? (await this.auth.getCredentials().catch(() => ({} as any))).client_email ?? 'application default credentials';
+    const { data: org } = await this.http.get('');
+    const { data: environments } = await this.http.get('/environments');
+    const missingEnvs = envs.filter((e) => !(environments as string[]).includes(e));
+    const missing: string[] = [];
+    for (const env of envs.filter((e) => !missingEnvs.includes(e))) {
+      for (const p of platform.proxies) {
+        const dep = await this.http.get(`/environments/${env}/apis/${p}/deployments`).catch((e) => (isStatus(e, 404) ? { data: {} } : Promise.reject(e)));
+        if (!dep.data.deployments?.length) missing.push(`proxy ${p} @ ${env}`);
+      }
+      for (const sf of platform.sharedFlows) {
+        const dep = await this.http.get(`/environments/${env}/sharedflows/${sf}/deployments`).catch((e) => (isStatus(e, 404) ? { data: {} } : Promise.reject(e)));
+        if (!dep.data.deployments?.length) missing.push(`shared flow ${sf} @ ${env}`);
+      }
+    }
+    return { identity, org: org.name as string, runtimeType: org.runtimeType as string, environments: environments as string[], missingEnvs, missingPlatform: missing };
+  }
+
+  // ---------------- Developers & AppGroups ----------------
+  async ensureDeveloper(d: { email: string; firstName: string; lastName: string; userName?: string; attributes?: Record<string, string> }) {
+    if (isMock('apigee')) return this.mock('ensureDeveloper', { email: d.email, created: true });
+    try {
+      await this.http.get(`/developers/${encodeURIComponent(d.email)}`);
+      return { email: d.email, created: false };
+    } catch (e) {
+      if (!isStatus(e, 404)) throw e;
+    }
+    await this.http.post('/developers', {
+      email: d.email,
+      firstName: d.firstName,
+      lastName: d.lastName,
+      userName: d.userName ?? d.email.split('@')[0],
+      attributes: Object.entries(d.attributes ?? {}).map(([name, value]) => ({ name, value })),
+    });
+    return { email: d.email, created: true };
+  }
+
+  async ensureAppGroup(name: string, displayName: string, attributes: Record<string, string> = {}) {
+    if (isMock('apigee')) return this.mock('ensureAppGroup', { name, created: true });
+    try {
+      await this.http.get(`/appgroups/${name}`);
+      return { name, created: false };
+    } catch (e) {
+      if (!isStatus(e, 404)) throw e;
+    }
+    await this.http.post('/appgroups', { name, displayName, attributes: Object.entries(attributes).map(([n, value]) => ({ name: n, value })) });
+    return { name, created: true };
+  }
+
+  // ---------------- Apps ----------------
+  /** Creates (or returns existing) Developer App / AppGroup App. Initially without products – products are attached after deployment. */
+  async ensureApp(owner: { kind: 'DEVELOPER' | 'APP_GROUP'; id: string }, app: { name: string; callbackUrl?: string; attributes?: Record<string, string> }): Promise<AppCredential> {
+    if (isMock('apigee'))
+      return this.mock('ensureApp', { appName: app.name, consumerKey: `mock-${crypto.randomBytes(12).toString('hex')}`, consumerSecret: crypto.randomBytes(24).toString('hex') });
+    const base = owner.kind === 'DEVELOPER' ? `/developers/${encodeURIComponent(owner.id)}/apps` : `/appgroups/${owner.id}/apps`;
+    try {
+      const { data } = await this.http.get(`${base}/${app.name}`);
+      const cred = data.credentials?.[0];
+      return { appName: app.name, consumerKey: cred.consumerKey, consumerSecret: cred.consumerSecret };
+    } catch (e) {
+      if (!isStatus(e, 404)) throw e;
+    }
+    const { data } = await this.http.post(base, {
+      name: app.name,
+      callbackUrl: app.callbackUrl,
+      apiProducts: [],
+      attributes: Object.entries(app.attributes ?? {}).map(([name, value]) => ({ name, value })),
+    });
+    const cred = data.credentials?.[0];
+    return { appName: app.name, consumerKey: cred.consumerKey, consumerSecret: cred.consumerSecret };
+  }
+
+  /** Grants an app credential access to API products. */
+  async addProductsToAppKey(owner: { kind: 'DEVELOPER' | 'APP_GROUP'; id: string }, appName: string, consumerKey: string, products: string[]) {
+    if (isMock('apigee')) return this.mock('addProductsToAppKey', { appName, products });
+    const base = owner.kind === 'DEVELOPER' ? `/developers/${encodeURIComponent(owner.id)}/apps` : `/appgroups/${owner.id}/apps`;
+    const { data } = await this.http.post(`${base}/${appName}/keys/${consumerKey}`, { apiProducts: products });
+    return data;
+  }
+
+  // ---------------- Products ----------------
+  async upsertProduct(product: Record<string, any>) {
+    if (isMock('apigee')) return this.mock('upsertProduct', { name: product.name });
+    try {
+      await this.http.get(`/apiproducts/${product.name}`);
+      const { data } = await this.http.put(`/apiproducts/${product.name}`, product);
+      return data;
+    } catch (e) {
+      if (!isStatus(e, 404)) throw e;
+      const { data } = await this.http.post('/apiproducts', product);
+      return data;
+    }
+  }
+
+  async listProducts(): Promise<{ name: string; displayName: string; description?: string }[]> {
+    if (isMock('apigee')) return [];
+    const { data } = await this.http.get('/apiproducts', { params: { expand: true } });
+    return data.apiProduct ?? [];
+  }
+
+  // ---------------- Deployments ----------------
+  async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {
+    if (isMock('apigee')) return { revision: '1', state: 'READY' };
+    try {
+      const { data } = await this.http.get(`/environments/${env}/apis/${proxy}/deployments`);
+      const d = data.deployments?.[0];
+      return { revision: d?.revision, state: d?.state };
+    } catch (e) {
+      if (isStatus(e, 404)) return {};
+      throw e;
+    }
+  }
+}
+
+export const apigeeClient = new ApigeeClient();

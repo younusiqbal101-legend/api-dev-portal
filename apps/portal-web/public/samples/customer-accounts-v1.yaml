@@ -1,0 +1,181 @@
+openapi: 3.0.3
+info:
+  title: Customer Accounts API
+  version: 1.0.0
+  description: Manage customer accounts and their contact details for partner channels.
+  contact:
+    name: Payments API Team
+    email: payments-api@example.com
+  x-api-metadata:
+    apiName: customer-accounts
+    domain: customer
+    ownerTeam: payments
+    consumerType: PARTNER
+    dataClassification: CONFIDENTIAL
+x-mtls-required: true
+x-backend:
+  name: customer-core-backend
+  host: customer-core.internal.example.com
+  port: 443
+  basePath: /core/customers
+  protocol: https
+servers:
+  - url: https://api.example.com/customer-accounts/v1
+tags:
+  - name: accounts
+    description: Customer account operations
+security:
+  - oauth2: [accounts.read]
+paths:
+  /accounts:
+    get:
+      tags: [accounts]
+      operationId: listAccounts
+      summary: List accounts
+      description: Returns a paginated list of customer accounts visible to the calling partner.
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: Page of accounts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountList'
+              example:
+                items: [{ accountId: 'ACC-1001', status: ACTIVE, displayName: 'Jane Doe' }]
+                total: 1
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [accounts]
+      operationId: createAccount
+      summary: Create account
+      description: Creates a new customer account.
+      security:
+        - oauth2: [accounts.write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example: { accountId: 'ACC-1002', status: ACTIVE, displayName: 'John Roe' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /accounts/{accountId}:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: { type: string, maxLength: 32 }
+    get:
+      tags: [accounts]
+      operationId: getAccount
+      summary: Get account
+      description: Returns a single customer account by its identifier.
+      responses:
+        '200':
+          description: Account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example: { accountId: 'ACC-1001', status: ACTIVE, displayName: 'Jane Doe' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://api.example.com/oauth/v1/token
+          scopes:
+            accounts.read: Read accounts
+            accounts.write: Create accounts
+  parameters:
+    limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Missing or invalid token
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Not allowed
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Not found
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: Rate limit exceeded
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ServerError:
+      description: Unexpected error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Account:
+      type: object
+      required: [accountId, status, displayName]
+      properties:
+        accountId: { type: string, maxLength: 32 }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+        displayName: { type: string, maxLength: 120 }
+        email: { type: string, format: email }
+    AccountCreate:
+      type: object
+      required: [displayName]
+      properties:
+        displayName: { type: string, maxLength: 120 }
+        email: { type: string, format: email }
+    AccountList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/Account' }
+        total: { type: integer }
+    Error:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code: { type: string, maxLength: 64 }
+        message: { type: string, maxLength: 512 }
+        correlationId: { type: string, maxLength: 64 }
+        details:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              field: { type: string, maxLength: 128 }
+              issue: { type: string, maxLength: 256 }

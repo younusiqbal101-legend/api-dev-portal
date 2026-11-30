@@ -1,0 +1,368 @@
+# =====================================================================================
+#  API DESIGN TEMPLATE – API Developer Portal (Apigee X)
+# =====================================================================================
+#  HOW TO USE
+#   1. Copy this file and rename it: <api-name>-v<major>.yaml   (e.g. order-management-v1.yaml)
+#   2. Replace every value marked  # CHANGE   and every text in  <angle brackets>.
+#   3. Rename the example resource "items" / "Item" to your resource (e.g. orders / Order).
+#      Keep the naming rules: paths lowercase kebab-case plural nouns, schemas PascalCase,
+#      properties and operationIds camelCase.
+#   4. Delete operations you do not need and copy a block for each extra resource.
+#   5. Upload in the portal: API Designs -> New design -> Upload YAML.
+#      The "Governance check" panel must be green (no errors) before you can save.
+#
+#  This template passes all portal governance rules as-is. Rule ids in comments
+#  (e.g. SRV-002) refer to docs/04-api-design-guidelines.md and docs/06-security-guidelines.md.
+# =====================================================================================
+
+openapi: 3.0.3                                   # OAS-001: keep 3.0.x
+
+info:
+  title: <Business Name> API                     # CHANGE  e.g. "Order Management API"   (INFO-001)
+  version: 1.0.0                                 # CHANGE  semantic version MAJOR.MINOR.PATCH (INFO-001)
+  description: >-                                # CHANGE  at least 20 characters (INFO-001)
+    <Describe the purpose of the API, who uses it and the main business concepts.>
+  contact:                                       # INFO-001: both fields required
+    name: <Owning Team Name>                     # CHANGE
+    email: owning-team@company.com               # CHANGE  team distribution list
+  x-api-metadata:                                # INFO-002: all five fields required
+    apiName: my-api                              # CHANGE  kebab-case, unique; becomes proxy "<apiName>-v<major>"
+    domain: <business-domain>                    # CHANGE  e.g. customer, order, logistics, payments
+    ownerTeam: <owner-team>                      # CHANGE
+    consumerType: INTERNAL                       # CHANGE  INTERNAL | EXTERNAL | PARTNER | BROWSER_APP
+    dataClassification: INTERNAL                 # CHANGE  PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED
+
+# --- Required ONLY when consumerType is EXTERNAL or PARTNER (SEC-003) -------------------
+# x-mtls-required: true
+
+# --- Optional: backend details. Pre-fills the Southbound Confluence page and the developer form.
+x-backend:
+  name: my-api-backend                           # CHANGE  target server name: <system>-backend
+  host: backend.internal.company.com             # CHANGE  backend host (no https://)
+  port: 443
+  basePath: /                                    # CHANGE  backend base path
+  protocol: https
+
+servers:                                         # SRV-001 https only, SRV-002 must end with /v<major>
+  - url: https://api.company.com/my-api/v1       # CHANGE  https://<gateway-host>/<apiName>/v<major>
+    description: API gateway (Apigee X)
+
+tags:                                            # OP-003: every tag used by an operation is declared here
+  - name: items                                  # CHANGE  resource group name
+    description: <Operations on items>           # CHANGE
+
+# Default security for every operation (SEC-001). Operations may override it (see POST below).
+security:
+  - oauth2: [items.read]                         # CHANGE  scope names: <resource>.read / <resource>.write
+
+paths:
+
+  # ===================================================================================
+  #  COLLECTION RESOURCE    /items        (rename "items" to your plural noun - PATH-001/003)
+  # ===================================================================================
+  /items:
+    get:
+      tags: [items]
+      operationId: listItems                     # OP-001 camelCase, unique (verb + Noun)
+      summary: List items                        # OP-002
+      description: <Returns a paginated list of items, optionally filtered.>   # OP-002
+      parameters:
+        - $ref: '#/components/parameters/limit'  # PAG-001 pagination
+        - $ref: '#/components/parameters/offset'
+        - name: status                           # CHANGE  optional filter(s); camelCase names
+          in: query
+          required: false
+          description: Filter by status.
+          schema:
+            $ref: '#/components/schemas/ItemStatus'
+      responses:
+        '200':
+          description: Page of items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemList'
+              example:                           # RESP-004 – realistic but NO real personal data
+                items:
+                  - itemId: ITM-1001
+                    name: Sample item
+                    status: ACTIVE
+                    createdAt: '2026-01-15T10:00:00Z'
+                total: 1
+        '400': { $ref: '#/components/responses/BadRequest' }     # RESP-002 standard errors
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+    post:
+      tags: [items]
+      operationId: createItem
+      summary: Create an item
+      description: <Creates a new item and returns it with its generated identifier.>
+      security:
+        - oauth2: [items.write]                  # write scope for state-changing operations
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:                               # OP-004 POST/PUT/PATCH must have a body
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemCreate'   # SCHEMA-002 reuse via $ref
+            example:
+              name: Sample item
+              description: Example description
+      responses:
+        '201':
+          description: Item created
+          headers:
+            Location:
+              description: URL of the created item
+              schema: { type: string, maxLength: 256 }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+              example:
+                itemId: ITM-1002
+                name: Sample item
+                description: Example description
+                status: ACTIVE
+                createdAt: '2026-01-15T10:05:00Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  # ===================================================================================
+  #  SINGLE RESOURCE    /items/{itemId}       (path parameter camelCase - PATH-001)
+  # ===================================================================================
+  /items/{itemId}:
+    parameters:
+      - name: itemId
+        in: path
+        required: true
+        description: Item identifier.
+        schema: { type: string, maxLength: 32, example: ITM-1001 }
+
+    get:
+      tags: [items]
+      operationId: getItem
+      summary: Get an item
+      description: <Returns a single item by its identifier.>
+      responses:
+        '200':
+          description: Item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+              example:
+                itemId: ITM-1001
+                name: Sample item
+                status: ACTIVE
+                createdAt: '2026-01-15T10:00:00Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }        # required when path has a parameter
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+    patch:                                       # partial update – delete if not needed
+      tags: [items]
+      operationId: updateItem
+      summary: Update an item
+      description: <Partially updates an item; only the supplied fields change.>
+      security:
+        - oauth2: [items.write]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/ItemUpdate'
+            example:
+              status: INACTIVE
+      responses:
+        '200':
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+              example:
+                itemId: ITM-1001
+                name: Sample item
+                status: INACTIVE
+                createdAt: '2026-01-15T10:00:00Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+    delete:                                      # delete if not needed; DELETE has no body (OP-004)
+      tags: [items]
+      operationId: deleteItem
+      summary: Delete an item
+      description: <Deletes an item. Returns 204 when deleted.>
+      security:
+        - oauth2: [items.write]
+      responses:
+        '204':
+          description: Item deleted
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+components:
+
+  # ---------------------------------------------------------------------------------
+  #  SECURITY SCHEMES (SEC-002) – keep the one that matches consumerType, delete the rest
+  #    INTERNAL            : oauth2 clientCredentials, bearerJwt or apiKeyHeader
+  #    EXTERNAL / PARTNER  : oauth2 clientCredentials  + x-mtls-required: true   (SEC-003)
+  #    BROWSER_APP         : oauth2 authorizationCode (PKCE) or openIdConnect    (SEC-004)
+  #    NOT allowed         : http basic, apiKey in query, implicit / password flows
+  #  If you switch scheme, also update the "security:" sections above.
+  # ---------------------------------------------------------------------------------
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://api.company.com/oauth/v1/token      # CHANGE gateway host
+          scopes:
+            items.read: Read items                              # CHANGE scope names
+            items.write: Create, update and delete items
+    # --- BROWSER_APP alternative: replace the flows above with ----------------------
+    #     authorizationCode:
+    #       authorizationUrl: https://idp.company.com/oauth2/authorize
+    #       tokenUrl: https://idp.company.com/oauth2/token
+    #       scopes: { items.read: Read items, items.write: Write items }
+    # --- INTERNAL alternatives ------------------------------------------------------
+    # bearerJwt:
+    #   type: http
+    #   scheme: bearer
+    #   bearerFormat: JWT
+    # apiKeyHeader:
+    #   type: apiKey
+    #   in: header
+    #   name: x-api-key
+
+  # ---------------------------------------------------------------------------------
+  #  REUSABLE PARAMETERS
+  # ---------------------------------------------------------------------------------
+  parameters:
+    limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    offset:
+      name: offset
+      in: query
+      required: false
+      description: Number of items to skip.
+      schema: { type: integer, minimum: 0, default: 0 }
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Unique key so that a retried create does not produce a duplicate.
+      schema: { type: string, maxLength: 64 }
+
+  # ---------------------------------------------------------------------------------
+  #  STANDARD ERROR RESPONSES (RESP-002 / RESP-003) – keep as-is
+  # ---------------------------------------------------------------------------------
+  responses:
+    BadRequest:
+      description: Invalid request
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Missing or invalid credentials
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Not allowed (scope or permission)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Resource not found
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: Conflict with the current state of the resource
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: Rate limit exceeded
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ServerError:
+      description: Unexpected error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  # ---------------------------------------------------------------------------------
+  #  SCHEMAS – rename Item* to your resource. Rules:
+  #   - property names camelCase (SCHEMA-001); enum values UPPER_SNAKE_CASE
+  #   - every string: maxLength, enum or format; every array: maxItems (SEC-006)
+  #   - dates ISO-8601 (format: date / date-time); money as { amount: string, currency: ISO-4217 }
+  #   - never put passwords, tokens, card numbers in query/path parameters (SEC-005)
+  # ---------------------------------------------------------------------------------
+  schemas:
+    ItemStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]                   # CHANGE
+    ItemCreate:                                  # fields the consumer sends on create
+      type: object
+      required: [name]                           # CHANGE
+      properties:
+        name: { type: string, maxLength: 120 }   # CHANGE / add fields
+        description: { type: string, maxLength: 500 }
+    ItemUpdate:                                  # fields that may be changed with PATCH
+      type: object
+      properties:
+        name: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        status: { $ref: '#/components/schemas/ItemStatus' }
+    Item:                                        # representation returned to consumers
+      type: object
+      required: [itemId, name, status, createdAt]
+      properties:
+        itemId: { type: string, maxLength: 32 }
+        name: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        status: { $ref: '#/components/schemas/ItemStatus' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ItemList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/Item' }
+        total: { type: integer, minimum: 0 }
+
+    # Standard error model – keep as-is (RESP-003)
+    Error:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code: { type: string, maxLength: 64 }
+        message: { type: string, maxLength: 512 }
+        correlationId: { type: string, maxLength: 64 }
+        details:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              field: { type: string, maxLength: 128 }
+              issue: { type: string, maxLength: 256 }

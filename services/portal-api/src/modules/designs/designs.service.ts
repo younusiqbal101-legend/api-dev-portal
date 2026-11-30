@@ -1,0 +1,137 @@
+import { BadRequest, Conflict, Forbidden, GovernanceViolation, InvalidState, NotFound } from '../../common/errors';
+import { hasRole } from '../../middleware/auth';
+import type { AuthUser, DesignStatus } from '../../types/domain';
+import { parseSpec } from '../governance/ruleEngine';
+import { lintWithActiveRuleset } from '../governance/governance.service';
+import { summarizeSpec } from './specParser';
+import { designsRepo } from './designs.repository';
+import { confluenceService } from '../confluence/confluence.service';
+import { devRequestsRepo } from '../devrequests/devRequests.repository';
+import { notify, notifyRole } from '../notifications/notification.service';
+import { audit } from '../audit/audit.service';
+import { logger } from '../../common/logger';
+
+/** Parse + lint. Throws 422 (blocks upload) if any error-severity violation exists. */
+async function governSpec(specText: string) {
+  let parsed;
+  try {
+    parsed = parseSpec(specText);
+  } catch (e: any) {
+    throw GovernanceViolation(e.report);
+  }
+  const report = await lintWithActiveRuleset(parsed.doc);
+  if (!report.valid) throw GovernanceViolation(report);
+  return { doc: parsed.doc, report, summary: summarizeSpec(parsed.doc) };
+}
+
+const EDITABLE: DesignStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
+
+export const designsService = {
+  list: designsRepo.list,
+
+  async get(id: string) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    return { ...d, reviews: await designsRepo.reviews(id), devRequests: await devRequestsRepo.listByDesign(id) };
+  },
+
+  async create(specText: string, user: AuthUser) {
+    const { doc, report, summary } = await governSpec(specText);
+    if (await designsRepo.findByNameVersion(summary.name, summary.version))
+      throw Conflict(`API ${summary.name} version ${summary.version} already exists – bump info.version or edit the existing design`);
+    const row = await designsRepo.insert({
+      name: summary.name,
+      version: summary.version,
+      title: summary.title,
+      description: summary.description ?? null,
+      domain: summary.domain ?? null,
+      consumer_type: summary.consumerType,
+      data_classification: summary.dataClassification ?? null,
+      spec_yaml: specText,
+      spec_json: doc,
+      resources: summary.resources,
+      lint_report: report,
+      ruleset_id: report.rulesetId ?? null,
+      owner_id: user.id,
+    });
+    await audit(user.id, 'DESIGN_CREATED', 'design', row!.id, { name: summary.name, version: summary.version });
+    return row;
+  },
+
+  async updateSpec(id: string, specText: string, user: AuthUser) {
+    const existing = await designsRepo.get(id);
+    if (!existing) throw NotFound('API design');
+    if (existing.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the design owner can edit');
+    if (!EDITABLE.includes(existing.status)) throw InvalidState(`Design in status ${existing.status} cannot be edited`);
+    const { doc, report, summary } = await governSpec(specText);
+    if (summary.name !== existing.name || summary.version !== existing.version)
+      throw BadRequest('apiName and info.version cannot change on an existing design; create a new design for a new version');
+    const row = await designsRepo.updateSpec(id, {
+      title: summary.title,
+      description: summary.description ?? null,
+      domain: summary.domain ?? null,
+      consumer_type: summary.consumerType,
+      data_classification: summary.dataClassification ?? null,
+      spec_yaml: specText,
+      spec_json: doc,
+      resources: summary.resources,
+      lint_report: report,
+      ruleset_id: report.rulesetId ?? null,
+    });
+    await audit(user.id, 'DESIGN_UPDATED', 'design', id);
+    return row;
+  },
+
+  /** Submit for design-governance review. Generates Northbound / Mediation (per resource) / Southbound Confluence pages. */
+  async submit(id: string, user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (d.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the design owner can submit');
+    if (!EDITABLE.includes(d.status)) throw InvalidState(`Design in status ${d.status} cannot be submitted`);
+    // Re-lint: the active ruleset may have changed since the upload.
+    const report = await lintWithActiveRuleset(d.spec_json);
+    if (!report.valid) throw GovernanceViolation(report);
+
+    try {
+      const pages = await confluenceService.publishDesignPages(summarizeSpec(d.spec_json), undefined, d.confluence);
+      await designsRepo.setConfluence(id, pages);
+    } catch (e: any) {
+      logger.error({ e, designId: id }, 'confluence publish failed');
+      throw BadRequest(`Confluence page generation failed: ${e.message}`);
+    }
+    const row = await designsRepo.setStatus(id, 'SUBMITTED');
+    await audit(user.id, 'DESIGN_SUBMITTED', 'design', id);
+    await notifyRole('APPROVER', `Design review: ${d.title} v${d.version}`, `${user.name} submitted an API design for review.`, `/designs/${id}`);
+    return row;
+  },
+
+  async review(id: string, decision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED', comments: string | undefined, user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (d.status !== 'SUBMITTED') throw InvalidState('Only submitted designs can be reviewed');
+    if (d.owner_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own design');
+    if (decision !== 'APPROVED' && !comments) throw BadRequest('Comments are mandatory when requesting changes or rejecting');
+    await designsRepo.addReview(id, user.id, decision, comments);
+    const row = await designsRepo.setStatus(id, decision, user.id);
+    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments });
+    await notify(d.owner_id, `Design ${decision.replace('_', ' ').toLowerCase()}: ${d.title}`, comments ?? 'Your API design was approved.', `/designs/${id}`);
+    return row;
+  },
+
+  /** Design governance assigns an approved design to a developer -> creates a development request. */
+  async assign(id: string, input: { assigneeId: string; dueDate?: string; notes?: string }, user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (d.status !== 'APPROVED') throw InvalidState('Only approved designs can be assigned for development');
+    const req = await devRequestsRepo.insert({ design_id: id, assignee_id: input.assigneeId, assigned_by: user.id, due_date: input.dueDate, notes: input.notes });
+    await audit(user.id, 'DEV_REQUEST_ASSIGNED', 'dev_request', req!.id, { designId: id, assigneeId: input.assigneeId });
+    await notify(input.assigneeId, `New development request: ${d.title} v${d.version}`, input.notes ?? 'An approved API design has been assigned to you.', `/dev-requests/${req!.id}`);
+    return req;
+  },
+
+  async confluencePreview(id: string) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    return confluenceService.renderDesignPages(summarizeSpec(d.spec_json));
+  },
+};

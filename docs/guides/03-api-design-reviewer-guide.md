@@ -1,0 +1,156 @@
+# API Design Reviewer Guide
+
+**Review, approve and assign API designs, and run design governance in the API Developer Portal**
+
+Portal role: **APPROVER** (design governance team) · Version 1.0
+
+---
+
+## 1. Your role
+
+You are the quality gate between design and development. You:
+1. **review** submitted designs: approve, request changes or reject
+2. **assign** approved designs to a developer, which creates a development request
+3. **maintain governance**: rule severities (rulesets) and the standard Confluence templates
+
+```
+Designer submits ─▶ YOU review ─┬─ Approve ─▶ YOU assign developer ─▶ Development request
+                                ├─ Request changes ─▶ back to designer
+                                └─ Reject
+```
+
+**Segregation of duties:** the portal will not let you review a design you own. Review buttons are hidden on your own designs, and the server refuses the action.
+
+---
+
+## 2. Find designs waiting for review
+
+* **Dashboard** → *My work queue*: "Review design: <title> v<version>" items, linked straight to the design.
+* **Bell icon**: a notification for every new submission (also sent by email).
+* **Design governance → API Designs** → status filter **SUBMITTED**.
+
+---
+
+## 3. Review a design: step by step
+
+Open the design. The header shows title, version, status and owner. Work through the tabs:
+
+| Tab | What to review |
+|---|---|
+| **Overview** | Consumer type, data classification, domain, description. **Resources** table: is the resource model consumer-centric, complete and consistent with the domain? |
+| **Specification** | Read it as a consumer would: naming, payloads, examples, error responses, pagination |
+| **YAML** | Detail checks: schemas, constraints, extensions |
+| **Governance report** | The design passed all *error* rules or it could not have been saved. Check every **warning** and decide whether it is acceptable. |
+| **Confluence pages** | Published links plus a rendered preview of Northbound, each Mediation page and Southbound. Is the documentation complete and correct? |
+| Side panel **Review history** | Earlier decisions and comments, so you can check that requested changes were made |
+
+### 3.1 Review checklist
+The automated rules cover syntax and conventions. Your review covers what a tool cannot judge:
+
+- [ ] **Business fit**: resources model the consumer's needs, not the backend's tables
+- [ ] **No leakage**: no backend system names, database IDs or technology terms in paths or fields
+- [ ] **Consistency** with existing APIs in the same domain (check the **API Catalog**)
+- [ ] **Data classification** is right, and sensitive fields are minimised (do consumers really need them?)
+- [ ] **Security** matches the consumer type and classification:
+  * EXTERNAL/PARTNER: OAuth2 client credentials + `x-mtls-required: true`
+  * BROWSER_APP: authorization code + PKCE or OIDC
+  * RESTRICTED data: escalate to security governance
+- [ ] **Scopes** are least privilege; read and write are separated
+- [ ] **Errors and edge cases**: 404, 409, 422 where meaningful; idempotency for create and payment operations
+- [ ] **Versioning**: for a new version, the breaking-change assessment is done and the major/minor choice is correct
+- [ ] **Examples** are realistic and contain no real personal data
+- [ ] **Warnings** are fixed or consciously accepted
+
+### 3.2 Record your decision
+1. Click **Review design**.
+2. In the **Design governance review** dialog choose a **Decision**:
+   * **Approve**: the contract is accepted.
+   * **Request changes**: the designer must fix and resubmit (the design becomes editable again).
+   * **Reject**: the design is not accepted.
+3. **Comments** are mandatory for Request changes and Reject, and recommended for Approve. Be specific: name the path, field or rule and say what to change.
+4. Click **Submit review**.
+
+The designer is notified immediately and the decision is written to the audit log.
+
+---
+
+## 4. Assign an approved design to a developer
+
+1. Open the **APPROVED** design and click **Assign to developer**.
+2. Fill in the **Assign development request** dialog:
+
+| Field | Guidance |
+|---|---|
+| Developer | Pick from users with the DEVELOPER role (searchable, shows the team) |
+| Due date | Optional target date |
+| Notes for the developer | Anything not in the spec: backend contacts, environments, known consumers, performance expectations |
+
+3. Click **Assign**. The portal creates a development request (status **ASSIGNED**), notifies the developer and opens the request page.
+
+You can assign the same design more than once if needed. Every request is listed on the design page under **Development requests**.
+
+---
+
+## 5. Follow up
+
+* **Development governance → Development Requests** shows the status of everything you assigned: ASSIGNED, IN_PROGRESS, SUBMITTED, CHANGES_REQUESTED, PROVISIONING, DEPLOYED_DEV or FAILED.
+* After the development reviewer approves, the portal deploys automatically to dev and **updates the Confluence pages** with development details (target server, policies, quotas).
+* The API appears in the **API Catalog** with its deployment and becomes available for consumer onboarding.
+
+---
+
+## 6. Governance administration
+
+### 6.1 Rulesets (Administration → Governance Rulesets)
+Every rule (`OAS-001`, `PATH-003`, `SEC-003`, …) can be enabled or disabled and given a severity:
+
+| Severity | Effect |
+|---|---|
+| **error** | Blocks upload, save and submission |
+| **warn** | Shown to designers and reviewers; does not block |
+| **info** | Informational only |
+
+Steps:
+1. Change the **Enabled** switch or the **Severity** for the rules you want to change.
+2. Click **Publish new version**.
+3. The new version becomes **active** immediately. **Version history** keeps every earlier version for audit.
+
+Impact:
+* new uploads and every **re-submission** are checked against the active version
+* existing designs are not re-checked until they are submitted again
+* announce severity increases to designers in advance
+
+### 6.2 Documentation templates (Administration → Doc Templates)
+The standard Confluence templates: **root**, **northbound**, **mediation** (rendered once per resource) and **southbound**.
+
+* Written in Confluence storage format with Handlebars placeholders, for example `{{spec.title}}`, `{{#each spec.resources}}…{{/each}}`, `{{#if security.mtlsRequired}}…{{/if}}`.
+* Variables available: `spec`, `dev` (after development approval), `plan` (ordered policies), `resource` (mediation only), `target`, `traffic`, `security`, `cors`, `ipAllowlist`, `standardErrors`.
+* Helpers: `eq`, `join`, `inc`, `or`.
+
+To change a template: edit it in the editor → **Save template**. The next submission or provisioning uses it. Check the result in any design's **Confluence pages** preview tab.
+
+### 6.3 Guidelines page
+**Discover → Guidelines & Rules** shows designers the active ruleset. Keep the guideline documents (`docs/04-api-design-guidelines.md`, `docs/06-security-guidelines.md`) in step with rule changes.
+
+---
+
+## 7. Writing good review comments
+
+| Instead of | Write |
+|---|---|
+| "Naming is wrong" | "`/accountDetails` → use `/accounts/{accountId}`; details belong in the resource (guideline §3.1)" |
+| "Security issue" | "Consumer type PARTNER but the scheme is apiKey. Use oauth2 clientCredentials and add x-mtls-required: true (SEC-003)" |
+| "Too much data" | "Remove `dateOfBirth` and `nationalId` from `Account`: not needed by partners, classification CONFIDENTIAL" |
+
+---
+
+## 8. Quick reference
+
+| Action | Where | Button |
+|---|---|---|
+| See pending reviews | Dashboard / API Designs (SUBMITTED) | – |
+| Review | Design page | **Review design** → decision → **Submit review** |
+| Assign | Approved design page | **Assign to developer** → **Assign** |
+| Tune rules | Administration → Governance Rulesets | **Publish new version** |
+| Edit templates | Administration → Doc Templates | **Save template** |
+| Approve consumer onboarding (if you also hold this duty) | Onboarding → request | **Security approval** panel |

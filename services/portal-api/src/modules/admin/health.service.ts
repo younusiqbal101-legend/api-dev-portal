@@ -1,0 +1,136 @@
+/**
+ * Live integration health ("preflight"): checks every external system the portal depends on with the configured
+ * credentials and tells the administrator exactly what is missing. Used by Admin → Integration Health and by
+ * `npm run preflight` (CI / before switching INTEGRATIONS_MODE=live).
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import { config, isMock, IntegrationName } from '../../config';
+import { pool } from '../../db/pool';
+import { apigeeClient } from '../../integrations/apigee/apigee.client';
+import { githubClient } from '../../integrations/github/github.client';
+import { jenkinsClient } from '../../integrations/jenkins/jenkins.client';
+import { confluenceClient } from '../../integrations/confluence/confluence.client';
+import { secretService } from '../../integrations/secrets/secret.service';
+import { verifyMail } from '../notifications/notification.service';
+
+export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'MOCK';
+
+export interface CheckResult {
+  name: string;
+  status: CheckStatus;
+  message: string;
+  hints: string[];
+  durationMs: number;
+}
+
+/** Platform artifacts every generated proxy relies on (deployed by `npm run bootstrap:apim`). */
+export const PLATFORM = { proxies: ['oauth-token-v1'], sharedFlows: ['sf-mtls-cert-binding-v1', 'sf-logging-v1'] };
+
+function describeError(e: any): string {
+  const status = e?.response?.status ?? e?.status;
+  const body = e?.response?.data ? JSON.stringify(e.response.data).slice(0, 300) : '';
+  return [status ? `HTTP ${status}` : null, e?.code, e?.message, body].filter(Boolean).join(' – ');
+}
+
+const authHint = (status: number | undefined, text: string) => (status === 401 || status === 403 ? [text] : []);
+
+async function run(name: string, integration: IntegrationName | null, fn: () => Promise<Omit<CheckResult, 'name' | 'durationMs'>>, onError: (e: any) => string[]): Promise<CheckResult> {
+  const started = Date.now();
+  if (integration && isMock(integration))
+    return { name, status: 'MOCK', message: 'Simulated (INTEGRATIONS_MODE=mock or listed in MOCK_INTEGRATIONS)', hints: [], durationMs: 0 };
+  try {
+    return { name, ...(await fn()), durationMs: Date.now() - started };
+  } catch (e: any) {
+    return { name, status: 'FAIL', message: describeError(e), hints: onError(e), durationMs: Date.now() - started };
+  }
+}
+
+export async function integrationHealth(): Promise<{ mode: string; mocked: string[] | 'all'; checks: CheckResult[] }> {
+  const envs = [config.apigee.devEnv, config.apigee.sandboxEnv];
+  const checks = await Promise.all([
+    run('Database (PostgreSQL)', null, async () => {
+      const { rows } = await pool.query(`SELECT pg_encoding_to_char(encoding) AS enc, version() AS v FROM pg_database WHERE datname=current_database()`);
+      const ok = rows[0].enc === 'UTF8';
+      return { status: ok ? 'OK' : 'FAIL', message: `${rows[0].v.split(',')[0]}, encoding ${rows[0].enc}`, hints: ok ? [] : ['Re-create the database as UTF8 (scripts/create-database.sql)'] };
+    }, () => ['Check DATABASE_URL, network access and credentials']),
+
+    run('Apigee X', 'apigee', async () => {
+      const h = await apigeeClient.health(PLATFORM, envs);
+      const hints: string[] = [];
+      if (h.missingEnvs.length) hints.push(`Environments not found in org ${h.org}: ${h.missingEnvs.join(', ')} – fix APIGEE_DEV_ENV / APIGEE_SANDBOX_ENV`);
+      if (h.missingPlatform.length) hints.push(`Platform artifacts not deployed: ${h.missingPlatform.join('; ')} – run "npm run bootstrap:apim -- --deploy"`);
+      return {
+        status: h.missingEnvs.length ? 'FAIL' : h.missingPlatform.length ? 'WARN' : 'OK',
+        message: `org ${h.org} (${h.runtimeType}) as ${h.identity}; environments: ${h.environments.join(', ')}`,
+        hints,
+      };
+    }, (e) => [
+      ...authHint(e?.response?.status, 'Grant the portal service account roles/apigee.developerAdmin and roles/apigee.apiAdminV2 on the Apigee project'),
+      'Check GOOGLE_APPLICATION_CREDENTIALS (or Workload Identity) and APIGEE_ORG (= GCP project id)',
+    ]),
+
+    run('Secret Manager', 'secrets', async () => {
+      const h = await secretService.health();
+      return { status: 'OK', message: `project ${h.project} reachable`, hints: [] };
+    }, (e) => [
+      ...authHint(e?.response?.status, 'Grant the portal service account roles/secretmanager.admin (or a custom role with secrets.create/addVersion/access) on SECRETS_PROJECT'),
+      'Enable the Secret Manager API (secretmanager.googleapis.com) in the project',
+    ]),
+
+    run('GitHub (APIM repository)', 'github', async () => {
+      const h = await githubClient.health();
+      const hints: string[] = [];
+      if (!h.canPush) hints.push('The token cannot push – use a fine-grained token / GitHub App with "Contents: read & write" and "Pull requests: read & write"');
+      if (!h.baseBranch) hints.push(`Base branch "${config.github.baseBranch}" does not exist – create it or set GITHUB_APIM_BASE_BRANCH`);
+      if (h.missingPipelines.length) hints.push(`ci/Jenkinsfile.{${h.missingPipelines.join(',')}} missing on ${config.github.baseBranch} – run "npm run bootstrap:apim" and merge the PR`);
+      return { status: !h.canPush || !h.baseBranch ? 'FAIL' : h.missingPipelines.length ? 'WARN' : 'OK', message: `${h.fullName}, push=${h.canPush}`, hints };
+    }, (e) => [
+      ...authHint(e?.status, 'GITHUB_TOKEN is invalid or lacks access to the repository (for org repos with SSO, authorise the token for the org)'),
+      ...(e?.status === 404 ? ['Repository not found – check GITHUB_APIM_OWNER / GITHUB_APIM_REPO and that the token can see it'] : []),
+      'For GitHub Enterprise set GITHUB_API_URL=https://<host>/api/v3',
+    ]),
+
+    run('Jenkins', 'jenkins', async () => {
+      const h = await jenkinsClient.health();
+      const hints: string[] = [];
+      if (!h.folder) hints.push(`Folder "${config.jenkins.folder}" not found – create a Folder item with that name (or set JENKINS_FOLDER=)`);
+      if (!h.truststoreJob) hints.push(`Job "${config.jenkins.truststoreJob}" not created yet – it is created on first partner onboarding or by "npm run bootstrap:apim"`);
+      return { status: !h.folder ? 'FAIL' : !h.truststoreJob ? 'WARN' : 'OK', message: `authenticated as ${h.user}`, hints };
+    }, (e) => [
+      ...authHint(e?.response?.status, 'JENKINS_USER / JENKINS_API_TOKEN rejected – create an API token for the bot user; it needs Job/Create, Job/Configure, Job/Build, Job/Read'),
+      'Check JENKINS_URL is reachable from the portal (network / firewall / VPN)',
+    ]),
+
+    run('Confluence', 'confluence', async () => {
+      const h = await confluenceClient.health();
+      return {
+        status: h.parent ? 'OK' : 'WARN',
+        message: `space ${h.space}${h.parent ? `, parent page "${h.parent}"` : ''}`,
+        hints: h.parent ? [] : ['CONFLUENCE_PARENT_PAGE_ID not set – API pages will be created at the space root'],
+      };
+    }, (e) => [
+      ...authHint(e?.response?.status, config.confluence.auth === 'basic'
+        ? 'Cloud: CONFLUENCE_USER = account e-mail, CONFLUENCE_API_TOKEN = API token (id.atlassian.com). Data Center: set CONFLUENCE_AUTH=bearer with a personal access token'
+        : 'Personal access token rejected or lacks space permissions (add, edit pages)'),
+      ...(e?.response?.status === 404 ? ['Space or parent page not found – check CONFLUENCE_SPACE_KEY / CONFLUENCE_PARENT_PAGE_ID; Cloud base URL must end with /wiki'] : []),
+    ]),
+
+    run('E-mail (SMTP)', 'mail', async () => {
+      const h = await verifyMail();
+      return { status: 'OK', message: `${h.host}, from ${h.from}`, hints: [] };
+    }, () => ['Check SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD; port 465 uses implicit TLS, 587 STARTTLS']),
+
+    run('YAML generator analyzer', null, async () => {
+      if (config.specgen.provider !== 'anthropic')
+        return { status: 'OK', message: 'rule-based analyzer (documents stay inside the portal)', hints: ['Set ANTHROPIC_API_KEY to enable the AI analyzer'] };
+      const client = new Anthropic({ apiKey: config.specgen.anthropicApiKey });
+      await client.messages.create({ model: config.specgen.model, max_tokens: 5, messages: [{ role: 'user', content: 'ping' }] });
+      return { status: 'OK', message: `Claude ${config.specgen.model} reachable`, hints: [] };
+    }, (e) => [
+      ...authHint(e?.status, 'ANTHROPIC_API_KEY is invalid'),
+      ...(e?.status === 404 ? [`Model ${config.specgen.model} not available for this key – set SPEC_AI_MODEL`] : []),
+      'The portal needs outbound HTTPS to api.anthropic.com (proxy / firewall)',
+    ]),
+  ]);
+  return { mode: config.mockIntegrations ? 'mock' : 'live', mocked: config.mockIntegrations ? 'all' : config.partiallyMocked, checks };
+}

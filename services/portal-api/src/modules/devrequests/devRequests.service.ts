@@ -1,0 +1,147 @@
+import { BadRequest, Forbidden, InvalidState, NotFound } from '../../common/errors';
+import { hasRole } from '../../middleware/auth';
+import type { AuthUser, DevRequestStatus } from '../../types/domain';
+import { devRequestsRepo } from './devRequests.repository';
+import { designsRepo } from '../designs/designs.repository';
+import { summarizeSpec } from '../designs/specParser';
+import { DevRequestConfig, normalizeConfig } from './devRequest.schema';
+import { defaultConfigForDesign } from '../generator/flowPlan';
+import { generateAll } from '../generator';
+import { config } from '../../config';
+import { secretService } from '../../integrations/secrets/secret.service';
+import { createRun, latestRunFor, startRun } from '../provisioning/engine';
+import { notify, notifyRole } from '../notifications/notification.service';
+import { audit } from '../audit/audit.service';
+
+const EDITABLE: DevRequestStatus[] = ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'];
+
+async function mustGet(id: string) {
+  const r = await devRequestsRepo.get(id);
+  if (!r) throw NotFound('Development request');
+  return r;
+}
+
+export const devRequestsService = {
+  list: (user: AuthUser, status?: string) =>
+    devRequestsRepo.list({ status, assigneeId: hasRole(user, 'REVIEWER', 'APPROVER') ? undefined : user.id }),
+
+  async get(id: string, user: AuthUser) {
+    const r = await mustGet(id);
+    if (r.assignee_id !== user.id && !hasRole(user, 'REVIEWER', 'APPROVER', 'SECURITY')) throw Forbidden();
+    const design = await designsRepo.get(r.design_id);
+    return { ...r, design: { id: design!.id, title: design!.title, version: design!.version, resources: design!.resources, consumer_type: design!.consumer_type }, reviews: await devRequestsRepo.reviews(id), provisioning: await latestRunFor(id) };
+  },
+
+  /** Pre-filled configuration derived from the approved YAML – the developer only completes what the spec cannot know. */
+  async prefill(id: string) {
+    const r = await mustGet(id);
+    if (r.config) return r.config;
+    const design = await designsRepo.get(r.design_id);
+    const s = summarizeSpec(design!.spec_json);
+    const d = defaultConfigForDesign(s.consumerType);
+    return {
+      proxyName: `${s.name}-${s.majorVersion}`,
+      basePath: s.basePath,
+      description: s.title,
+      consumerType: s.consumerType,
+      resources: s.resources.map((x) => ({ path: x.path, verb: x.verb, operationId: x.operationId, enabled: true })),
+      security: { ...d.security, scopes: [...new Set(s.resources.flatMap((x) => x.scopes))] },
+      traffic: d.traffic,
+      cors: d.cors,
+      ipAllowlist: d.ipAllowlist,
+      threatProtection: d.threatProtection,
+      target: {
+        ...d.target,
+        serverName: s.backend?.name ?? `${s.name}-backend`,
+        host: s.backend?.host ?? '',
+        port: s.backend?.port ?? 443,
+        basePath: s.backend?.basePath ?? '/',
+      },
+      kvms: [],
+      sharedFlows: d.sharedFlows,
+      consumers: [],
+      product: { name: `${s.name}-${s.majorVersion}-product`, displayName: `${s.title} ${s.majorVersion}`, approvalType: 'manual', environments: [config.apigee.devEnv] },
+    };
+  },
+
+  /** Save work-in-progress (no strict validation). */
+  async saveDraft(id: string, cfg: unknown, user: AuthUser) {
+    const r = await mustGet(id);
+    if (r.assignee_id !== user.id) throw Forbidden('Only the assigned developer can edit');
+    if (!EDITABLE.includes(r.status)) throw InvalidState(`Request in status ${r.status} cannot be edited`);
+    return devRequestsRepo.saveConfig(id, cfg, r.status === 'CHANGES_REQUESTED' ? 'CHANGES_REQUESTED' : 'IN_PROGRESS');
+  },
+
+  /** Full validation (schema + governance rules + consistency with the approved spec). */
+  async validate(id: string, cfg: unknown) {
+    const r = await mustGet(id);
+    const parsed = DevRequestConfig.safeParse(normalizeConfig(cfg));
+    if (!parsed.success) return { valid: false, issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) };
+    const design = await designsRepo.get(r.design_id);
+    const specOps = new Set((design!.resources as any[]).map((x) => x.operationId));
+    const issues = parsed.data.resources.filter((x) => !specOps.has(x.operationId)).map((x) => ({ path: 'resources', message: `Resource ${x.operationId} is not in the approved specification` }));
+    if (parsed.data.consumerType !== design!.consumer_type) issues.push({ path: 'consumerType', message: `Consumer type must match the approved design (${design!.consumer_type})` });
+    if (!issues.length) {
+      try {
+        generateAll({ config: parsed.data, specJson: design!.spec_json, env: config.apigee.devEnv, meta: { title: '', version: '', designUrl: '', devHost: '', branch: '' } });
+      } catch (e: any) {
+        if (!/Secret Manager reference/.test(e.message)) issues.push({ path: '', message: `Artifact generation dry-run failed: ${e.message}` });
+      }
+    }
+    return { valid: issues.length === 0, issues, config: parsed.data };
+  },
+
+  async submit(id: string, cfg: unknown, user: AuthUser) {
+    const r = await mustGet(id);
+    if (r.assignee_id !== user.id) throw Forbidden('Only the assigned developer can submit');
+    if (!EDITABLE.includes(r.status)) throw InvalidState(`Request in status ${r.status} cannot be submitted`);
+    const v = await this.validate(id, cfg);
+    if (!v.valid) throw BadRequest('Development request is incomplete or violates governance rules', v.issues);
+    const final = v.config!;
+    // Move secret KVM values to Secret Manager – plaintext never persisted.
+    for (const k of final.kvms)
+      for (const e of k.entries)
+        if (e.secret && e.value) {
+          e.secretRef = await secretService.put(`kvm-${config.apigee.devEnv}-${k.name}-${e.key}`, e.value, { kvm: k.name });
+          e.value = '';
+        }
+    await devRequestsRepo.saveConfig(id, final, 'SUBMITTED');
+    await devRequestsRepo.setStatus(id, 'SUBMITTED');
+    await audit(user.id, 'DEV_REQUEST_SUBMITTED', 'dev_request', id);
+    await notifyRole('REVIEWER', `Development review: ${final.proxyName}`, `${user.name} submitted a development request.`, `/dev-requests/${id}`);
+    return mustGet(id);
+  },
+
+  async review(id: string, input: { decision: 'APPROVED' | 'CHANGES_REQUESTED'; comments?: string; checklist?: Record<string, boolean> }, user: AuthUser) {
+    const r = await mustGet(id);
+    if (r.status !== 'SUBMITTED') throw InvalidState('Only submitted requests can be reviewed');
+    if (r.assignee_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own request');
+    if (input.decision === 'CHANGES_REQUESTED' && !input.comments) throw BadRequest('Comments are mandatory when requesting changes');
+    if (input.decision === 'APPROVED' && input.checklist && Object.values(input.checklist).some((v) => !v))
+      throw BadRequest('All review checklist items must be confirmed before approval');
+    await devRequestsRepo.addReview(id, user.id, input.decision, input.comments, input.checklist);
+    await audit(user.id, `DEV_REQUEST_${input.decision}`, 'dev_request', id, { comments: input.comments });
+    if (input.decision === 'CHANGES_REQUESTED') {
+      await devRequestsRepo.setStatus(id, 'CHANGES_REQUESTED');
+      await notify(r.assignee_id, `Changes requested: ${r.config?.proxyName}`, input.comments!, `/dev-requests/${id}`);
+      return mustGet(id);
+    }
+    await devRequestsRepo.setStatus(id, 'APPROVED');
+    const runId = await createRun('DEV_REQUEST', id);
+    await devRequestsRepo.setStatus(id, 'PROVISIONING');
+    startRun(runId);
+    await notify(r.assignee_id, `Approved: ${r.config?.proxyName}`, 'Your request was approved. Automated provisioning has started.', `/dev-requests/${id}`);
+    return { ...(await mustGet(id)), runId };
+  },
+
+  async retry(id: string, user: AuthUser) {
+    const r = await mustGet(id);
+    if (r.status !== 'FAILED') throw InvalidState('Only failed provisioning can be retried');
+    const run = await latestRunFor(id);
+    if (!run) throw NotFound('Provisioning run');
+    await devRequestsRepo.setStatus(id, 'PROVISIONING');
+    await audit(user.id, 'PROVISIONING_RETRY', 'dev_request', id, { runId: run.id });
+    startRun(run.id);
+    return { runId: run.id };
+  },
+};

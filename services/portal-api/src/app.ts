@@ -1,0 +1,52 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import pinoHttp from 'pino-http';
+import { config } from './config';
+import { logger } from './common/logger';
+import { authenticate } from './middleware/auth';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { authRouter } from './modules/auth/auth.routes';
+import { usersRouter } from './modules/users/users.routes';
+import { governanceRouter } from './modules/governance/governance.routes';
+import { designsRouter } from './modules/designs/designs.routes';
+import { devRequestsRouter } from './modules/devrequests/devRequests.routes';
+import { onboardingRouter } from './modules/onboarding/onboarding.routes';
+import { catalogRouter } from './modules/catalog/catalog.routes';
+import { credentialsRouter } from './modules/credentials/credentials.routes';
+import { adminRouter, notificationsRouter } from './modules/admin/admin.routes';
+import { specgenRouter } from './modules/specgen/specgen.routes';
+// workflows register themselves with the provisioning engine on import
+import './modules/provisioning/devRequest.workflow';
+import './modules/provisioning/onboarding.workflow';
+import './modules/provisioning/specGeneration.workflow';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(cors({ origin: config.corsOrigins, credentials: false }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/health' } }));
+
+  app.get('/health', (_req, res) => res.json({ status: 'UP', integrations: config.mockIntegrations ? 'mock' : 'live', mocked: config.mockIntegrations ? 'all' : config.partiallyMocked }));
+
+  const api = express.Router();
+  api.use('/auth', authRouter);
+  api.use(authenticate); // everything below requires a valid portal token
+  api.use('/users', usersRouter);
+  api.use('/governance', governanceRouter);
+  api.use('/designs', designsRouter);
+  api.use('/spec-generation', specgenRouter); // DESIGNER only
+  api.use('/dev-requests', devRequestsRouter);
+  api.use('/onboarding', onboardingRouter);
+  api.use('/catalog', catalogRouter);
+  api.use('/credentials', credentialsRouter);
+  api.use('/admin', adminRouter);
+  api.use('/notifications', notificationsRouter);
+  app.use('/api/v1', api);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

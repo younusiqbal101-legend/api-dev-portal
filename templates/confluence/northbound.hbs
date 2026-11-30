@@ -1,0 +1,52 @@
+<h1>Northbound (Consumer-facing) Interface</h1>
+<p>Describes how consumers call the API on Apigee X.</p>
+
+<h2>1. Endpoint</h2>
+<table><tbody>
+<tr><th>Base URL</th><td><code>{{gatewayUrl}}</code></td></tr>
+<tr><th>Protocol</th><td>HTTPS (TLS 1.2+){{#if security.mtlsRequired}} with mutual TLS (client certificate required){{/if}}</td></tr>
+<tr><th>Consumer type</th><td>{{spec.consumerType}}</td></tr>
+{{#if dev}}<tr><th>Proxy name</th><td>{{dev.proxyName}}</td></tr>
+<tr><th>API product</th><td>{{dev.product.name}} ({{dev.product.displayName}})</td></tr>{{/if}}
+</tbody></table>
+
+<h2>2. Security</h2>
+<table><tbody>
+<tr><th>Authentication</th><td>
+{{#if (eq security.authType "OAUTH2_CC")}}OAuth 2.0 Client Credentials. Obtain a token from <code>POST /oauth/v1/token</code> (grant_type=client_credentials) and send <code>Authorization: Bearer &lt;token&gt;</code>.{{/if}}
+{{#if (eq security.authType "API_KEY")}}API key sent in header <code>x-api-key</code>.{{/if}}
+{{#if (eq security.authType "JWT")}}JWT issued by the corporate IdP, sent as <code>Authorization: Bearer &lt;jwt&gt;</code>.{{/if}}
+{{#if (eq security.authType "OAUTH2_AUTHCODE_JWT")}}OAuth 2.0 Authorization Code + PKCE at the IdP; access token (JWT) sent as <code>Authorization: Bearer</code>.{{/if}}
+</td></tr>
+<tr><th>mTLS</th><td>{{#if security.mtlsRequired}}Required. Client certificate validated at the load balancer trust config{{#if security.certBinding}}; token bound to certificate SHA-256 fingerprint{{/if}}.{{else}}Not required{{/if}}</td></tr>
+<tr><th>Scopes</th><td>{{join security.scopes ", "}}</td></tr>
+<tr><th>IP allowlist</th><td>{{#if ipAllowlist.enabled}}{{join ipAllowlist.cidrs ", "}}{{else}}Not applied{{/if}}</td></tr>
+<tr><th>CORS</th><td>{{#if cors.enabled}}Origins: {{join cors.allowOrigins ", "}}{{else}}Disabled{{/if}}</td></tr>
+</tbody></table>
+<p>Declared security schemes in the specification:</p>
+<table><tbody><tr><th>Scheme</th><th>Type</th><th>Detail</th></tr>
+{{#each spec.securitySchemes}}<tr><td>{{name}}</td><td>{{type}}</td><td>{{detail}}</td></tr>{{/each}}
+</tbody></table>
+
+<h2>3. Traffic management</h2>
+<table><tbody>
+<tr><th>Spike arrest</th><td>{{traffic.spikeArrest}}</td></tr>
+<tr><th>Quota</th><td>{{traffic.quota.limit}} requests / {{traffic.quota.interval}} {{traffic.quota.timeUnit}} (per app)</td></tr>
+</tbody></table>
+
+<h2>4. Resources</h2>
+<table><tbody><tr><th>#</th><th>Method</th><th>Path</th><th>Operation</th><th>Summary</th><th>Scopes</th></tr>
+{{#each spec.resources}}<tr><td>{{inc @index}}</td><td>{{verb}}</td><td><code>{{path}}</code></td><td>{{operationId}}</td><td>{{summary}}</td><td>{{join scopes ", "}}</td></tr>{{/each}}
+</tbody></table>
+
+<h2>5. Standard headers</h2>
+<ul>
+<li><code>X-Correlation-ID</code> – optional on request, always returned; propagated to the backend.</li>
+<li><code>Content-Type: application/json</code> for request bodies.</li>
+</ul>
+
+<h2>6. Error model</h2>
+<p>All errors use the standard error body <code>{"code","message","correlationId","details"}</code>.</p>
+<table><tbody><tr><th>HTTP</th><th>Meaning</th></tr>
+{{#each standardErrors}}<tr><td>{{code}}</td><td>{{meaning}}</td></tr>{{/each}}
+</tbody></table>

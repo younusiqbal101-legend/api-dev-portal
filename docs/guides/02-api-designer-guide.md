@@ -1,0 +1,232 @@
+# API Designer Guide
+
+**Design an API, pass the governance checks and submit it for approval in the API Developer Portal**
+
+Portal role: **DESIGNER** · Version 1.0
+
+---
+
+## 1. Your role in the lifecycle
+
+```
+DESIGNER (you)             DESIGN REVIEWER (APPROVER)          DEVELOPER / DEV REVIEWER
+write OpenAPI YAML  ─▶  review → approve / changes / reject  ─▶  build & deploy on Apigee X
+fix violations           assign to a developer
+submit
+```
+
+You own the **API contract**: an OpenAPI 3 specification that follows the enterprise API design guidelines. The portal:
+* checks your YAML live and **blocks saving while any error-level violation exists**
+* generates the Confluence pages (Northbound, Mediation per resource, Southbound) when you submit
+* notifies the design governance team that your design is ready for review
+
+| Design status | Meaning | Who acts |
+|---|---|---|
+| DRAFT | Saved, editable, not yet submitted | You |
+| SUBMITTED | Waiting for design review; not editable | Design reviewer |
+| CHANGES_REQUESTED | Reviewer asked for changes; editable again | You |
+| APPROVED | Contract accepted; can be assigned for development | Design reviewer |
+| REJECTED | Not accepted | – (create a new design if needed) |
+
+---
+
+## 2. Sign in and find your work
+
+1. Sign in to the portal (single sign-on or email and password).
+2. The **Dashboard** work queue shows your designs that need rework (status CHANGES_REQUESTED).
+3. Menu **Design governance → API Designs** lists designs. Filter by status, search by name, and toggle **Mine / All**.
+4. Menu **Discover → Guidelines & Rules** shows every active rule, its category and its severity. Read it before you start.
+
+---
+
+## 3. What a compliant specification contains
+
+Start from the reference sample: in the editor, click **Load reference sample** (`customer-accounts-v1.yaml`). It passes every rule.
+
+### 3.1 Mandatory header
+```yaml
+openapi: 3.0.3                         # OAS-001: 3.0.x or 3.1.x
+info:
+  title: Customer Accounts API          # INFO-001
+  version: 1.0.0                         # INFO-001: semantic version
+  description: Manage customer accounts and contact details for partner channels.   # >= 20 chars
+  contact: { name: Payments API Team, email: payments-api@example.com }
+  x-api-metadata:                        # INFO-002
+    apiName: customer-accounts           # kebab-case – becomes proxy / product name
+    domain: customer
+    ownerTeam: payments
+    consumerType: PARTNER                # INTERNAL | EXTERNAL | PARTNER | BROWSER_APP
+    dataClassification: CONFIDENTIAL     # PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED
+x-mtls-required: true                    # SEC-003: required for EXTERNAL / PARTNER
+x-backend:                               # optional – pre-fills the Southbound page and the developer form
+  name: customer-core-backend
+  host: customer-core.internal.example.com
+  basePath: /core/customers
+servers:
+  - url: https://api.example.com/customer-accounts/v1   # SRV-001 https, SRV-002 ends with /v{major}
+tags:
+  - name: accounts
+security:
+  - oauth2: [accounts.read]              # SEC-001: every operation secured
+```
+
+### 3.2 Choosing `consumerType`: security follows from it
+| consumerType | Required security scheme (rule) |
+|---|---|
+| EXTERNAL, PARTNER | `oauth2` with `clientCredentials` flow **and** top-level `x-mtls-required: true` (SEC-003) |
+| BROWSER_APP | `oauth2` with `authorizationCode` flow (PKCE) or `openIdConnect` (SEC-004) |
+| INTERNAL | `oauth2`, `openIdConnect`, http `bearer` (JWT) or `apiKey` **in header** |
+| Never allowed | http `basic`, `apiKey` in query, oauth2 `implicit` or `password` flows (SEC-002) |
+
+### 3.3 Operations: every one needs
+* a unique camelCase `operationId` (OP-001), e.g. `listAccounts`, `getAccount`, `createAccount`
+* `summary` and `description` (OP-002)
+* at least one tag declared in the global `tags` list (OP-003, warning)
+* a request body for POST/PUT/PATCH and none for GET/DELETE (OP-004)
+* a 2xx response with a schema, except 204 (RESP-001), plus examples (RESP-004, warning)
+* these error responses (RESP-002):
+
+| Code | Required when |
+|---|---|
+| 400 | the operation has parameters or a body |
+| 401, 403 | the operation is secured |
+| 404 | the path has a parameter, e.g. `/accounts/{accountId}` |
+| 429, 500 | always |
+
+* every 4xx/5xx response referencing the standard Error schema (RESP-003):
+
+```yaml
+components:
+  schemas:
+    Error:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code:          { type: string, maxLength: 64 }
+        message:       { type: string, maxLength: 512 }
+        correlationId: { type: string, maxLength: 64 }
+```
+Tip: define reusable responses (`components/responses/BadRequest` and so on) once and `$ref` them everywhere, as the sample does.
+
+### 3.4 Paths and schemas
+| Rule | Do | Don't |
+|---|---|---|
+| PATH-001 | `/payment-orders/{orderId}` | `/paymentOrders/{order_id}` |
+| PATH-002 | `/accounts` (version in the server URL) | `/accounts/`, `/v1/accounts` |
+| PATH-003 | `POST /accounts` | `/create-account`, `/getAccounts` |
+| SCHEMA-001 | `displayName` | `display_name`, `DisplayName` |
+| SCHEMA-002 (warn) | `$ref: '#/components/schemas/AccountCreate'` | inline request schemas |
+| SEC-005 | token, password or card number in a header or body | `?password=…`, `/cards/{cardNumber}` |
+| SEC-006 (warn) | `maxLength` on strings, `maxItems` on arrays | unbounded strings and arrays |
+| PAG-001 (warn) | `limit` + `offset` (or `pageSize` + `pageToken`) on collection GETs | unpaginated lists |
+
+---
+
+## 3a. Option: generate the YAML from your documents
+
+If you have a BRD, user stories, a solution design or a target design document, use **Design governance → YAML Generator** instead of writing the YAML by hand. The portal:
+* identifies one API per integration point
+* applies the security model for your consumer type and all design guidelines
+* gives you compliant YAML to review, plus a **Create design draft** button that continues with section 5 below
+
+See the **Designer YAML Generation Guide** for details. You can also start from a blank skeleton: in the editor, click **Load blank template**.
+
+## 4. Create a design: step by step
+
+1. Go to **API Designs** and click **New design**.
+2. Provide the YAML in one of these ways:
+   * click **Upload YAML** and choose a `.yaml`, `.yml` or `.json` file (max 2 MB)
+   * paste or type it into the editor on the left
+   * click **Load blank template** (a commented skeleton) or **Load reference sample** and adapt it
+   * click **Generate from documents** to open the YAML Generator
+3. Watch the **Governance check** panel on the right. It re-checks about a second after you stop typing:
+   * red alert: *"N blocking violation(s) – the specification cannot be uploaded until fixed"*
+   * yellow alert: compliant with warnings (saving is allowed)
+   * green alert: fully compliant
+   * the table lists **Severity**, **Rule**, **Message** and **Location** (for example `paths./accounts.get.responses`)
+4. Fix every **error** row. **Warnings** are allowed but are shown to the reviewer, so fix them where you can.
+5. Click **Save design**. The button is disabled while errors exist, and the server checks again on save.
+6. You are taken to the design page with status **DRAFT**.
+
+If save fails with *"API … version … already exists"*, raise `info.version` or edit the existing design instead.
+
+---
+
+## 5. Check your design before submitting
+
+The design page has these tabs:
+
+| Tab | Use it to check |
+|---|---|
+| Overview | consumer type, data classification, domain, description, and the **Resources** table (method, path, operation, summary, scopes) |
+| Specification | how consumers will see the API (Swagger UI) |
+| YAML | the stored source (read-only) |
+| Governance report | all remaining warnings |
+| Confluence pages | a **preview** of the Root, Northbound, every Mediation page (one per resource) and Southbound page that will be published |
+
+To change the YAML, click **Edit YAML**, fix it, and **Save design** again. `apiName` and `info.version` cannot change on an existing design.
+
+---
+
+## 6. Submit for review
+
+1. On the design page, click **Submit for review**.
+2. The portal:
+   * re-checks the spec against the **currently active** ruleset (rules may have changed since you saved)
+   * generates and publishes the Confluence page tree:
+     * `<Title> v1 (1.0.0)`
+       * `… - Northbound`
+       * `… - Mediation`, with one child page per resource: `… - Mediation - GET /accounts`, `… - Mediation - POST /accounts`, …
+       * `… - Southbound`
+   * sets status **SUBMITTED** and notifies design governance
+3. The **Confluence pages** tab now lists the published pages with links.
+
+If submission fails because of a rule change, the governance report shows what to fix. Edit, save and submit again.
+
+---
+
+## 7. Handle review feedback
+
+You are notified (bell icon and email) when the reviewer decides.
+
+| Decision | What you do |
+|---|---|
+| **Approved** | Nothing more. Design governance assigns it to a developer. You can follow it under **Development requests** on the design page. |
+| **Changes requested** | Read the comments under **Review history** → **Edit YAML** → fix → **Save design** → **Submit for review**. The Confluence pages are updated, not duplicated. |
+| **Rejected** | Discuss with design governance. For a new approach, create a new design. |
+
+---
+
+## 8. Versioning your API
+* Additive, backward-compatible changes (new optional field, new resource): raise the **minor** version (1.0.0 → 1.1.0) in a **new design**.
+* Breaking changes (remove or rename a field or resource, change a type, make an optional field required): raise the **major** version (`2.0.0`) and the server URL becomes `/v2`, which deploys as a new proxy.
+* Patch (documentation and examples only): 1.0.0 → 1.0.1.
+
+---
+
+## 9. Common violations and fixes
+
+| Rule | Typical message | Fix |
+|---|---|---|
+| INFO-002 | `info.x-api-metadata is required` | Add the `x-api-metadata` block (section 3.1) |
+| SRV-002 | `Server URL … must end with /v1` | Server URL must end with `/v` plus the major version from `info.version` |
+| PATH-003 | `Path segment "get-accounts" looks like a verb` | Use the noun path `/accounts` with GET |
+| OP-001 | `operationId "GetAccount" must be camelCase` | `getAccount` |
+| RESP-002 | `Missing error responses: 401, 403, 429` | Add `$ref`s to the standard responses |
+| RESP-003 | `Response 404 must reference #/components/schemas/Error` | Point the response content schema to `Error` |
+| SEC-003 | `PARTNER APIs must set top-level x-mtls-required: true` | Add `x-mtls-required: true` and an `oauth2` `clientCredentials` scheme |
+| SEC-002 | `HTTP Basic is not allowed` | Use OAuth2 or JWT bearer |
+| SCHEMA-001 | `Property "account_id" must be camelCase` | `accountId` |
+| OAS-SCHEMA | structural OpenAPI error | Check indentation, required OpenAPI fields and `$ref` targets |
+
+---
+
+## 10. Designer checklist before submitting
+- [ ] Consumer-centric resource names (nouns, plural, kebab-case) with no backend terms
+- [ ] `x-api-metadata` complete; correct `consumerType` and `dataClassification`
+- [ ] Security scheme matches the consumer type; least-privilege scopes per operation
+- [ ] Standard error responses and Error schema everywhere
+- [ ] Pagination on collections; `maxLength`/`maxItems` on inputs
+- [ ] Realistic examples with **no real personal data**
+- [ ] `x-backend` filled in if the backend is known (helps the developer and the Southbound page)
+- [ ] Confluence preview reviewed

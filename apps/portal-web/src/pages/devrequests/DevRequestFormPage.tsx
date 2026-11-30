@@ -1,0 +1,297 @@
+import {
+  Alert, App, Button, Card, Col, Divider, Form, Input, InputNumber, List, Row, Select, Space, Spin, Switch, Table, Tabs, Tag, Typography,
+} from 'antd';
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { api } from '../../api';
+import { errorBody } from '../../api/client';
+import { ConsumerTypeTag, PageHeader } from '../../components/common';
+
+const TIME_UNITS = ['minute', 'hour', 'day', 'month'].map((v) => ({ value: v, label: v }));
+const AUTH_TYPES = [
+  { value: 'OAUTH2_CC', label: 'OAuth 2.0 client credentials (external / partner)' },
+  { value: 'API_KEY', label: 'API key (internal)' },
+  { value: 'JWT', label: 'JWT from corporate IdP (internal)' },
+  { value: 'OAUTH2_AUTHCODE_JWT', label: 'OAuth 2.0 auth code + PKCE → JWT (browser / mobile apps)' },
+];
+// platform shared flows deployed by `npm run bootstrap:apim`; other names can be typed but must already exist in Apigee
+const PLATFORM_SHARED_FLOWS = ['sf-logging-v1', 'sf-mtls-cert-binding-v1'].map((v) => ({ value: v, label: v }));
+const tags = { mode: 'tags' as const, tokenSeparators: [',', ' '], open: false };
+
+/**
+ * Development request form: everything the developer must provide on top of the approved YAML.
+ * Resources come from the spec; security defaults derive from the consumer type; server re-validates on submit.
+ */
+export default function DevRequestFormPage() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { message } = App.useApp();
+  const [form] = Form.useForm();
+  const [issues, setIssues] = useState<{ path: string; message: string }[]>([]);
+  const [busy, setBusy] = useState<string>();
+  const req = useQuery({ queryKey: ['dev-request', id], queryFn: () => api.devRequests.get(id!) });
+  const prefill = useQuery({ queryKey: ['dev-request-prefill', id], queryFn: () => api.devRequests.prefill(id!) });
+  const consumerType = Form.useWatch('consumerType', form);
+  const authType = Form.useWatch(['security', 'authType'], form);
+  const backendAuth = Form.useWatch(['target', 'backendAuth'], form);
+
+  useEffect(() => {
+    if (prefill.data) form.setFieldsValue(prefill.data);
+  }, [prefill.data, form]);
+
+  if (req.isLoading || prefill.isLoading) return <Spin />;
+  const external = consumerType === 'EXTERNAL' || consumerType === 'PARTNER';
+
+  const action = async (kind: 'save' | 'validate' | 'submit') => {
+    const cfg = form.getFieldsValue(true);
+    setBusy(kind);
+    try {
+      if (kind === 'save') {
+        await api.devRequests.save(id!, cfg);
+        message.success('Draft saved');
+      } else if (kind === 'validate') {
+        const r = await api.devRequests.validate(id!, cfg);
+        setIssues(r.issues);
+        r.valid ? message.success('All checks passed – ready to submit') : message.warning(`${r.issues.length} issue(s) found`);
+      } else {
+        await form.validateFields();
+        await api.devRequests.submit(id!, cfg);
+        message.success('Submitted to the development reviewer');
+        nav(`/dev-requests/${id}`);
+      }
+    } catch (e: any) {
+      if (e?.errorFields) return message.error('Please complete the highlighted fields');
+      const b = errorBody(e);
+      if (Array.isArray(b.details)) setIssues(b.details);
+      message.error(b.message);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const tabs = [
+    {
+      key: 'general', label: 'General', children: (
+        <Row gutter={16}>
+          <Col span={12}><Form.Item name="proxyName" label="Proxy name" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/, message: 'kebab-case' }]}><Input /></Form.Item></Col>
+          <Col span={12}><Form.Item name="basePath" label="Base path" rules={[{ required: true, pattern: /^\/[a-z0-9\-/]+\/v\d+$/, message: 'e.g. /customer-accounts/v1' }]}><Input /></Form.Item></Col>
+          <Col span={12}><Form.Item name="consumerType" label="Consumer type (from approved design)"><Select disabled options={['INTERNAL', 'EXTERNAL', 'PARTNER', 'BROWSER_APP'].map((v) => ({ value: v, label: v }))} /></Form.Item></Col>
+          <Col span={24}><Form.Item name="description" label="Description"><Input.TextArea rows={2} /></Form.Item></Col>
+        </Row>
+      ),
+    },
+    {
+      key: 'resources', label: 'Resources', children: (
+        <Form.List name="resources">
+          {(fields) => (
+            <Table size="small" pagination={false} dataSource={fields} rowKey="key"
+              columns={[
+                { title: 'Enabled', width: 80, render: (_, f) => <Form.Item noStyle name={[f.name, 'enabled']} valuePropName="checked"><Switch size="small" /></Form.Item> },
+                { title: 'Method', render: (_, f) => <Tag>{form.getFieldValue(['resources', f.name, 'verb'])}</Tag> },
+                { title: 'Path (from YAML)', render: (_, f) => <code>{form.getFieldValue(['resources', f.name, 'path'])}</code> },
+                { title: 'Operation', render: (_, f) => form.getFieldValue(['resources', f.name, 'operationId']) },
+                { title: 'Quota override (limit / unit)', render: (_, f) => (
+                  <Space.Compact>
+                    <Form.Item noStyle name={[f.name, 'quotaOverride', 'limit']}><InputNumber min={1} placeholder="limit" /></Form.Item>
+                    <Form.Item noStyle name={[f.name, 'quotaOverride', 'interval']} initialValue={1}><InputNumber min={1} style={{ width: 60 }} /></Form.Item>
+                    <Form.Item noStyle name={[f.name, 'quotaOverride', 'timeUnit']} initialValue="minute"><Select options={TIME_UNITS} style={{ width: 100 }} /></Form.Item>
+                  </Space.Compact>
+                ) },
+                { title: 'Mediation notes', render: (_, f) => <Form.Item noStyle name={[f.name, 'mediationNotes']}><Input placeholder="transformations, mapping…" /></Form.Item> },
+              ]} />
+          )}
+        </Form.List>
+      ),
+    },
+    {
+      key: 'security', label: 'Security', children: (
+        <Row gutter={16}>
+          {external && <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="External / partner consumers: mTLS + OAuth 2.0 client credentials are mandatory (security guideline §2.3)." /></Col>}
+          {consumerType === 'BROWSER_APP' && <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="Browser / mobile apps: HTTPS + OAuth 2.0 Authorization Code with PKCE; the proxy validates the IdP JWT. CORS with explicit origins is required." /></Col>}
+          <Col span={12}><Form.Item name={['security', 'authType']} label="Authentication / authorization" rules={[{ required: true }]}><Select options={AUTH_TYPES} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['security', 'mtlsRequired']} label="Northbound mTLS" valuePropName="checked"><Switch disabled={external} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['security', 'certBinding']} label="Bind token to client cert" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={24}><Form.Item name={['security', 'scopes']} label="Required OAuth scopes"><Select {...tags} /></Form.Item></Col>
+          {(authType === 'JWT' || authType === 'OAUTH2_AUTHCODE_JWT') && (
+            <>
+              <Col span={8}><Form.Item name={['security', 'jwt', 'issuer']} label="JWT issuer" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
+              <Col span={8}><Form.Item name={['security', 'jwt', 'audience']} label="Audience" rules={[{ required: true }]}><Input /></Form.Item></Col>
+              <Col span={8}><Form.Item name={['security', 'jwt', 'jwksUri']} label="JWKS URI" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
+            </>
+          )}
+          <Divider orientation="left">IP allowlist</Divider>
+          <Col span={4}><Form.Item name={['ipAllowlist', 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={20}><Form.Item name={['ipAllowlist', 'cidrs']} label="Allowed CIDRs"><Select {...tags} placeholder="203.0.113.0/24" /></Form.Item></Col>
+          <Divider orientation="left">CORS</Divider>
+          <Col span={4}><Form.Item name={['cors', 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={10}><Form.Item name={['cors', 'allowOrigins']} label="Allowed origins (no *)"><Select {...tags} /></Form.Item></Col>
+          <Col span={10}><Form.Item name={['cors', 'allowHeaders']} label="Allowed headers"><Select {...tags} /></Form.Item></Col>
+        </Row>
+      ),
+    },
+    {
+      key: 'traffic', label: 'Traffic & protection', children: (
+        <Row gutter={16}>
+          <Col span={6}><Form.Item name={['traffic', 'spikeArrest']} label="Spike arrest" rules={[{ required: true, pattern: /^\d+(ps|pm)$/, message: 'e.g. 30ps' }]}><Input /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['traffic', 'quota', 'limit']} label="Quota limit" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['traffic', 'quota', 'interval']} label="Interval"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['traffic', 'quota', 'timeUnit']} label="Time unit"><Select options={TIME_UNITS} /></Form.Item></Col>
+          <Col span={8}><Form.Item name={['threatProtection', 'json']} label="JSON threat protection" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={8}><Form.Item name={['threatProtection', 'oasValidation']} label="Validate requests against OAS" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={8}><Form.Item name={['threatProtection', 'maxPayloadKb']} label="Max payload (KB)"><InputNumber min={1} /></Form.Item></Col>
+        </Row>
+      ),
+    },
+    {
+      key: 'target', label: 'Target & KVM', children: (
+        <>
+          <Row gutter={16}>
+            <Col span={8}><Form.Item name={['target', 'serverName']} label="Target server name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col span={4}><Form.Item name={['target', 'isNew']} label="Create new" valuePropName="checked"><Switch /></Form.Item></Col>
+            <Col span={8}><Form.Item name={['target', 'host']} label="Host" rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col span={4}><Form.Item name={['target', 'port']} label="Port"><InputNumber min={1} max={65535} /></Form.Item></Col>
+            <Col span={8}><Form.Item name={['target', 'basePath']} label="Target base path"><Input /></Form.Item></Col>
+            <Col span={4}><Form.Item name={['target', 'sslEnabled']} label="TLS" valuePropName="checked"><Switch /></Form.Item></Col>
+            <Col span={6}><Form.Item name={['target', 'connectTimeoutMs']} label="Connect timeout (ms)"><InputNumber min={100} /></Form.Item></Col>
+            <Col span={6}><Form.Item name={['target', 'ioTimeoutMs']} label="IO timeout (ms)"><InputNumber min={100} /></Form.Item></Col>
+            <Col span={8}><Form.Item name={['target', 'backendAuth']} label="Backend authentication">
+              <Select options={['NONE', 'GOOGLE_ID_TOKEN', 'GOOGLE_ACCESS_TOKEN', 'BASIC_FROM_KVM', 'API_KEY_FROM_KVM'].map((v) => ({ value: v, label: v }))} />
+            </Form.Item></Col>
+            {backendAuth?.endsWith('_FROM_KVM') && <Col span={8}><Form.Item name={['target', 'backendAuthKvm']} label="KVM with backend credentials" rules={[{ required: true }]}><Input /></Form.Item></Col>}
+            <Col span={24}><Typography.Text type="secondary">Southbound mTLS (optional – leave keystore empty to disable)</Typography.Text></Col>
+            <Col span={8}><Form.Item name={['target', 'mtls', 'keystore']} label="Keystore"><Input /></Form.Item></Col>
+            <Col span={8}><Form.Item name={['target', 'mtls', 'keyAlias']} label="Key alias"><Input /></Form.Item></Col>
+            <Col span={8}><Form.Item name={['target', 'mtls', 'truststore']} label="Truststore"><Input /></Form.Item></Col>
+          </Row>
+          <Divider orientation="left">Key value maps</Divider>
+          <Form.List name="kvms">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map((f) => (
+                  <Card key={f.key} size="small" style={{ marginBottom: 8 }} extra={<Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} />}>
+                    <Space wrap>
+                      <Form.Item name={[f.name, 'name']} label="KVM name" rules={[{ required: true }]}><Input /></Form.Item>
+                      <Form.Item name={[f.name, 'isNew']} label="New KVM" valuePropName="checked" initialValue><Switch /></Form.Item>
+                      <Form.Item name={[f.name, 'encrypted']} label="Encrypted" valuePropName="checked" initialValue><Switch /></Form.Item>
+                    </Space>
+                    <Form.List name={[f.name, 'entries']}>
+                      {(entries, ops) => (
+                        <>
+                          {entries.map((e) => (
+                            <Space key={e.key} align="baseline">
+                              <Form.Item name={[e.name, 'key']} rules={[{ required: true }]}><Input placeholder="key" /></Form.Item>
+                              <Form.Item name={[e.name, 'value']}><Input.Password placeholder="value" visibilityToggle /></Form.Item>
+                              <Form.Item name={[e.name, 'secret']} valuePropName="checked"><Switch checkedChildren="secret" unCheckedChildren="plain" /></Form.Item>
+                              <DeleteOutlined onClick={() => ops.remove(e.name)} />
+                            </Space>
+                          ))}
+                          <Button size="small" icon={<PlusOutlined />} onClick={() => ops.add({ secret: false })}>Add entry</Button>
+                        </>
+                      )}
+                    </Form.List>
+                  </Card>
+                ))}
+                <Button icon={<PlusOutlined />} onClick={() => add({ isNew: true, encrypted: true, entries: [] })}>Add KVM</Button>
+                <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>Secret values are moved to Secret Manager on submit and never stored in git or the portal database.</Typography.Paragraph>
+              </>
+            )}
+          </Form.List>
+        </>
+      ),
+    },
+    {
+      key: 'sharedflows', label: 'Shared flows', children: (
+        <Row gutter={16}>
+          <Col span={12}><Form.Item name={['sharedFlows', 'preFlow']} label="Proxy PreFlow"><Select mode="tags" options={PLATFORM_SHARED_FLOWS} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={['sharedFlows', 'postFlow']} label="Proxy PostFlow"><Select mode="tags" options={PLATFORM_SHARED_FLOWS} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={['sharedFlows', 'targetPreFlow']} label="Target PreFlow"><Select mode="tags" options={PLATFORM_SHARED_FLOWS} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={['sharedFlows', 'targetPostFlow']} label="Target PostFlow"><Select mode="tags" options={PLATFORM_SHARED_FLOWS} /></Form.Item></Col>
+          <Col span={24}>
+            <Divider orientation="left">Request new shared flows (scaffolded + own pipeline)</Divider>
+            <Form.List name={['sharedFlows', 'newSharedFlows']}>
+              {(fields, { add, remove }) => (
+                <>
+                  {fields.map((f) => (
+                    <Space key={f.key} align="baseline">
+                      <Form.Item name={[f.name, 'name']} rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/ }]}><Input placeholder="sf-name-v1" /></Form.Item>
+                      <Form.Item name={[f.name, 'description']}><Input placeholder="purpose" style={{ width: 320 }} /></Form.Item>
+                      <DeleteOutlined onClick={() => remove(f.name)} />
+                    </Space>
+                  ))}
+                  <Button icon={<PlusOutlined />} onClick={() => add()}>Add shared flow</Button>
+                </>
+              )}
+            </Form.List>
+          </Col>
+        </Row>
+      ),
+    },
+    {
+      key: 'consumers', label: 'Consumers', children: (
+        <Form.List name="consumers">
+          {(fields, { add, remove }) => (
+            <>
+              {fields.map((f) => (
+                <Card key={f.key} size="small" style={{ marginBottom: 8 }} title={`Consumer ${f.name + 1}`} extra={<Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} />}>
+                  <Row gutter={12}>
+                    <Col span={6}><Form.Item name={[f.name, 'kind']} label="App type" initialValue={external ? 'APP_GROUP' : 'DEVELOPER'}>
+                      <Select options={[{ value: 'DEVELOPER', label: 'Developer app' }, { value: 'APP_GROUP', label: 'AppGroup (company) app' }]} />
+                    </Form.Item></Col>
+                    <Col span={6}><Form.Item name={[f.name, 'consumerName']} label="Consumer name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                    <Col span={6}><Form.Item name={[f.name, 'appName']} label="App name" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/ }]}><Input /></Form.Item></Col>
+                    <Col span={6}><Form.Item noStyle shouldUpdate>{() => form.getFieldValue(['consumers', f.name, 'kind']) === 'APP_GROUP'
+                      ? <Form.Item name={[f.name, 'appGroupName']} label="AppGroup name" rules={[{ required: true }]}><Input /></Form.Item>
+                      : <Form.Item name={[f.name, 'developerEmail']} label="Developer email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item>}
+                    </Form.Item></Col>
+                    <Col span={6}><Form.Item name={[f.name, 'firstName']} label="First name"><Input /></Form.Item></Col>
+                    <Col span={6}><Form.Item name={[f.name, 'lastName']} label="Last name"><Input /></Form.Item></Col>
+                    <Col span={6}><Form.Item name={[f.name, 'callbackUrl']} label="Callback URL"><Input /></Form.Item></Col>
+                    {external && <Col span={6}><Form.Item name={[f.name, 'certFingerprint']} label="Client cert SHA-256 fingerprint" rules={[{ required: true }]}><Input placeholder="AB:CD:…" /></Form.Item></Col>}
+                  </Row>
+                </Card>
+              ))}
+              <Button icon={<PlusOutlined />} onClick={() => add({ kind: external ? 'APP_GROUP' : 'DEVELOPER', attributes: {} })}>Add consumer</Button>
+            </>
+          )}
+        </Form.List>
+      ),
+    },
+    {
+      key: 'product', label: 'API product', children: (
+        <Row gutter={16}>
+          <Col span={8}><Form.Item name={['product', 'name']} label="Product name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+          <Col span={8}><Form.Item name={['product', 'displayName']} label="Display name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+          <Col span={4}><Form.Item name={['product', 'approvalType']} label="Key approval"><Select options={[{ value: 'manual', label: 'manual' }, { value: 'auto', label: 'auto' }]} /></Form.Item></Col>
+          <Col span={4}><Form.Item name={['product', 'environments']} label="Environments"><Select mode="tags" /></Form.Item></Col>
+        </Row>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={`Develop: ${req.data?.design_title} v${req.data?.design_version}`}
+        subtitle={<>Consumer type <ConsumerTypeTag type={req.data?.design.consumer_type ?? ''} /> · resource paths are taken from the approved YAML</>}
+        extra={
+          <>
+            <Button loading={busy === 'save'} onClick={() => action('save')}>Save draft</Button>
+            <Button loading={busy === 'validate'} onClick={() => action('validate')}>Validate</Button>
+            <Button type="primary" loading={busy === 'submit'} onClick={() => action('submit')}>Submit for review</Button>
+          </>
+        }
+      />
+      {issues.length > 0 && (
+        <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Validation issues"
+          description={<List size="small" dataSource={issues} renderItem={(i) => <List.Item><Typography.Text code>{i.path || '–'}</Typography.Text> {i.message}</List.Item>} />} />
+      )}
+      <Card>
+        <Form form={form} layout="vertical" preserve>
+          <Tabs items={tabs} />
+        </Form>
+      </Card>
+    </>
+  );
+}

@@ -1,0 +1,166 @@
+# 05 – Development Guidelines
+**Owner:** API Platform / Development Governance · Version 1.0
+
+Part A covers Apigee X proxy development (what the portal generates and what developers change afterwards).
+Part B covers development of the portal code base itself.
+
+---
+
+# Part A – Apigee X development
+
+## 1. Workflow
+1. Design approved → development request assigned in the portal.
+2. Developer completes the request; reviewer approves → portal generates artifacts, commits to `portal/<proxy>`, creates Jenkins jobs, deploys to **dev**.
+3. Developer continues on the branch for custom logic; every push runs `apigee-proxy-<proxy>` (lint → import → deploy → smoke test).
+4. PR to `develop` (opened by the portal) → code review → merge → release pipeline promotes.
+
+> **Regeneration rule:** re-running provisioning overwrites generated files. Put custom logic in **shared flows** or in policies prefixed `X-`
+> referenced from a dedicated `X-` conditional flow, and document it in the proxy README.
+
+## 2. Naming conventions
+| Artifact | Pattern | Example |
+|---|---|---|
+| Proxy | `{apiName}-v{major}` | `customer-accounts-v1` |
+| Base path | `/{apiName}/v{major}` | `/customer-accounts/v1` |
+| Shared flow | `sf-{purpose}-v{n}` | `sf-logging-v1` |
+| Target server | `{system}-backend` | `customer-core-backend` |
+| KVM | `{proxy-or-system}-{purpose}` | `customer-core-creds` |
+| API product | `{apiName}-v{major}-product` | `customer-accounts-v1-product` |
+| Developer app | `{consumer}-{api}` | `partner-inc-accounts` |
+| AppGroup | `{organisation}` kebab-case | `partner-inc` |
+| Jenkins job | `apigee-{kind}-{name}` | `apigee-proxy-customer-accounts-v1` |
+| Git branch | `portal/{proxy}` · `feature/{ticket}-{desc}` | `portal/customer-accounts-v1` |
+
+### 2.1 Policy name prefixes
+| Prefix | Policy type | Prefix | Policy type |
+|---|---|---|---|
+| `AM-` | AssignMessage | `OA-` | OAuthV2 |
+| `VA-` | VerifyAPIKey | `VJ-` / `GJ-` | VerifyJWT / GenerateJWT |
+| `SA-` | SpikeArrest | `Q-` | Quota |
+| `CORS-` | CORS | `AC-` | AccessControl |
+| `JTP-` / `XTP-` | JSON / XML ThreatProtection | `OAS-` | OASValidation |
+| `RF-` | RaiseFault | `FC-` | FlowCallout |
+| `KVM-` | KeyValueMapOperations | `BA-` | BasicAuthentication |
+| `EV-` | ExtractVariables | `JS-` | JavaScript |
+| `SC-` | ServiceCallout | `RC-` / `LC-` / `PC-` | Response / Lookup / Populate cache |
+| `ML-` | MessageLogging | `AE-` | AccessEntity |
+
+Policy file name = policy name. Display name = policy name.
+
+## 3. Proxy structure & flow order
+Generated order (single source: `services/portal-api/src/modules/generator/flowPlan.ts`):
+
+| Flow | Steps |
+|---|---|
+| Proxy PreFlow request | AM-CorrelationId → CORS-Add* → AC-IP-Allowlist* → RF-mTLS-Required* → SA-SpikeArrest → **authN** (OA-VerifyAccessToken / VA-VerifyAPIKey / VJ-VerifyJWT) → FC-sf-mtls-cert-binding-v1* → Q-Quota → RF-PayloadTooLarge → JTP-JSONThreatProtection → OAS-ValidateRequest → FC-(preFlow SFs) → AM-RemoveAuthHeaders |
+| Conditional flows | one per operation: `(proxy.pathsuffix MatchesPath "/accounts/*") and (request.verb = "GET")`; optional `Q-{operationId}`; final `NotFound` → RF-NotFound |
+| Target PreFlow request | FC-(targetPreFlow SFs) → KVM-GetBackendCreds* → BA-/AM-SetBackendAuth* |
+| Target PostFlow response | FC-(targetPostFlow SFs) |
+| Proxy PostFlow response | AM-SecurityHeaders → FC-(postFlow SFs) |
+| Faults | ProxyEndpoint DefaultFaultRule (AlwaysEnforce): AM-Error-Default + AM-SecurityHeaders; TargetEndpoint FaultRule for 5xx → AM-Error-Backend (502, masked) |
+
+\* only when configured. **Why this order:** cheap rejections first (IP, mTLS, spike) → identity → per-app quota → content inspection → business.
+
+Rules:
+* Spike arrest before authentication (protects the token verification path); quota after authentication (needs `client_id`).
+* Never call ServiceCallout for authentication when a native policy exists.
+* Conditional flows only for routing and per-resource policies; shared logic belongs in PreFlow/PostFlow or shared flows.
+* Use `MatchesPath` with `*` per segment; order more specific paths first (the generator does this).
+
+## 4. Policies – do & don't
+| Topic | Do | Don't |
+|---|---|---|
+| Variables | `private.` prefix for secrets (masked in trace) | log or echo credentials |
+| JavaScript | small, `timeLimit` ≤ 200 ms, unit-tested | business logic, HTTP calls |
+| AssignMessage | `IgnoreUnresolvedVariables=true` only when intended | build JSON by string concat with user input (use `escapeJSON`) |
+| ServiceCallout | timeouts, TargetServer, circuit-break via fault rules | hard-coded URLs |
+| Caching | shared flow with explicit key incl. `client_id` for personalised data | cache responses containing PII without key isolation |
+| Fault handling | standard error shape, preserve status from policy faults | return backend error bodies |
+
+## 5. Shared flows
+* Platform shared flows are owned by the API platform team, versioned in the name (`-v1`, `-v2`), backward compatible within a version.
+* A shared flow must not depend on proxy-specific variables except documented inputs (`sf.<name>.input.*`).
+* New shared flows requested via the portal are scaffolded; implementation requires a platform review.
+
+## 6. Target servers & southbound
+* Always a **TargetServer** (never a hard-coded URL); TLS enabled with `enforce: true`; TLS 1.2+.
+* Southbound mTLS through keystore/alias/truststore references on the TargetServer.
+* Timeouts: connect ≤ 5 s; IO ≤ 30 s (or SLA-based); success.codes include 4xx so backend 4xx propagate; 5xx masked.
+* Backend auth preference: Google ID token (Cloud Run/GKE IAP) > OAuth client credentials > Basic/API key from encrypted KVM.
+
+## 7. KVMs & configuration
+* Environment-scoped, **encrypted** KVMs for any secret. Secret values come from Secret Manager at deploy time (Jenkinsfile.kvm).
+* Cache KVM reads (`ExpiryTimeInSecs` 300) to reduce latency.
+* Non-secret, per-environment configuration may live in KVM JSON in git (`kvms/<env>/<name>.json`).
+
+## 8. Development review checklist (enforced in the portal)
+- [ ] Naming conventions (§2) applied to proxy, product, apps, KVMs
+- [ ] Authentication matches consumer type (EXTERNAL/PARTNER ⇒ mTLS + OAuth CC + cert binding; BROWSER_APP ⇒ PKCE/JWT + CORS)
+- [ ] Spike arrest and quota sized to backend capacity and consumer contract
+- [ ] No secrets in plain text; secret KVM entries flagged secret
+- [ ] Southbound TLS on; timeouts set
+- [ ] Shared flows are approved platform flows or justified new flows
+
+## 9. Source control & CI/CD
+* Trunk: `develop` (integration) and `main` (released). Feature branches `portal/*`, `feature/*`. Protected branches; PR with ≥ 1 reviewer from the platform team.
+* Commit messages: Conventional Commits (`feat(customer-accounts-v1): …`).
+* Pipelines (`templates/apim-repo/ci`):
+
+| Pipeline | Stages |
+|---|---|
+| proxy | auth → apigeelint (`--profile apigeex`, 0 errors) → zip/import → deploy (override) → wait READY → smoke tests |
+| sharedflow | auth → lint → import → deploy → wait |
+| targetserver | validate JSON → create or update |
+| kvm | create (idempotent) → upsert entries (secrets from Secret Manager) |
+| truststore | validate cert → rebuild TrustConfig from `truststore/<env>` |
+
+* Promotion: same artifact, environment-specific config files (`targetservers/<env>`, `kvms/<env>`); never edit in the Apigee UI.
+
+## 10. Testing
+| Level | Tool | Minimum |
+|---|---|---|
+| Static | apigeelint | 0 errors |
+| Unit (JS policies) | mocha / jest with apigee-mock context | every JS resource |
+| Smoke | `tests/smoke/<proxy>.sh` (curl) | each resource happy path + 401 + 404 |
+| Contract | spec-driven (e.g. Schemathesis / Dredd) against dev | all operations |
+| Performance | k6 / JMeter on test env | SLA load + 2× spike |
+| Security | negative tests: no token, wrong scope, wrong cert, oversized payload, invalid JSON, SQLi strings | per release |
+
+## 11. Logging & monitoring
+* Use `sf-logging-v1` (MessageLogging to Cloud Logging) in PostFlow; log correlation id, proxy, client_id, status, latency – **never** payloads with personal data, tokens or keys.
+* Alerting on 5xx rate, latency P95, quota violations per app; Apigee Analytics custom dimensions for consumer and API product.
+
+---
+
+# Part B – Portal code base guidelines
+
+## 12. Architecture rules
+* **Backend modules**: `routes.ts` (HTTP only: parse, authorise, call service) → `service.ts` (business rules, state machine, notifications, audit) → `repository.ts` (SQL only). No SQL in routes, no `req/res` in services.
+* External systems only via `integrations/*` clients; every client supports mock mode.
+* Validation with **zod** at the edge (`validateBody`) and for domain configs (`DevRequestConfig`).
+* Errors: throw `AppError` helpers (`BadRequest`, `Forbidden`, `InvalidState`, `GovernanceViolation`…); never send raw errors.
+* Audit every state transition with `audit(actor, ACTION, entityType, id, details)`.
+* Provisioning: new automation = new `StepDef` (idempotent, returns outputs to persist). Never put long-running work in a request handler.
+* Generators are **pure functions** (input → files) – keep them deterministic and unit-tested.
+
+## 13. Frontend rules
+* Pages in `pages/<area>/`, reusable UI in `components/`, all HTTP in `api/index.ts` (typed), server state via TanStack Query (no ad-hoc global state).
+* Role checks: `RequireRole` for routes, `useAuth().hasRole` for actions – UI checks are convenience; the API is authoritative.
+* Forms: Ant Design `Form` with validation rules mirroring backend zod rules; show server issues verbatim.
+
+## 14. Coding standards
+* TypeScript `strict`; no `any` in new domain code (allowed at integration boundaries); ESLint + Prettier (2 spaces, single quotes, 140 cols).
+* Naming: files `camelCase.ts` for modules, `PascalCase.tsx` for React components; DB snake_case; API JSON camelCase (DB rows exposed as-is in v1 – normalise when adding a public API).
+* SQL: parameterised queries only; migrations forward-only `NNN_description.sql`; never edit an applied migration.
+* Tests: vitest; rule engine and generators must keep 100 % of rules covered by at least one positive and one negative case.
+* Secrets: never commit `.env`; use Secret Manager in deployed environments.
+
+## 15. Adding things – quick reference
+| Task | Where |
+|---|---|
+| New governance rule | `modules/governance/rules.ts` + guideline section + test |
+| New dev-request field | `devRequest.schema.ts` (+ refinement) → generator/flowPlan → `DevRequestFormPage.tsx` → Confluence template |
+| New policy | `generator/flowPlan.ts` (order/purpose) + `generator/policies.ts` (XML) + `proxyGenerator.ts` switch |
+| New provisioning step | `provisioning/*.workflow.ts` |
+| New page | `apps/portal-web/src/pages/...` + route in `App.tsx` + menu in `AppLayout.tsx` |
+| New Confluence variable | `confluence.service.ts buildContext()` + templates |

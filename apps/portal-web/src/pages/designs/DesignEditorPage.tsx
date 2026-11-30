@@ -1,0 +1,88 @@
+import { App, Button, Card, Col, Row, Space, Typography, Upload } from 'antd';
+import { CloudUploadOutlined, FileAddOutlined, SaveOutlined } from '@ant-design/icons';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { api } from '../../api';
+import { errorBody } from '../../api/client';
+import SpecEditor from '../../components/SpecEditor';
+import { LintReportView, PageHeader } from '../../components/common';
+import type { LintReport } from '../../types';
+
+/**
+ * YAML authoring with live governance feedback. Saving (upload) is blocked server-side
+ * while any error-severity violation exists – the button is disabled here for fast feedback.
+ */
+export default function DesignEditorPage() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { message } = App.useApp();
+  const [spec, setSpec] = useState('');
+  const [report, setReport] = useState<LintReport | null>(null);
+  const [linting, setLinting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const timer = useRef<number>();
+
+  useEffect(() => {
+    if (id) api.designs.get(id).then((d) => setSpec(d.spec_yaml));
+  }, [id]);
+
+  useEffect(() => {
+    window.clearTimeout(timer.current);
+    if (!spec.trim()) return setReport(null);
+    timer.current = window.setTimeout(async () => {
+      setLinting(true);
+      try {
+        setReport(await api.governance.lint(spec));
+      } finally {
+        setLinting(false);
+      }
+    }, 700);
+    return () => window.clearTimeout(timer.current);
+  }, [spec]);
+
+  const loadSample = async () => setSpec(await (await fetch('/samples/customer-accounts-v1.yaml')).text());
+  const loadTemplate = async () => setSpec(await (await fetch('/samples/api-design-template.yaml')).text());
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const d = id ? await api.designs.updateSpec(id, spec) : await api.designs.create(spec);
+      message.success('Specification saved');
+      nav(`/designs/${d.id}`);
+    } catch (e) {
+      const b = errorBody(e);
+      if (b.code === 'GOVERNANCE_VIOLATION') setReport(b.details);
+      message.error(b.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={id ? 'Edit API design' : 'New API design'}
+        subtitle="Write or upload an OpenAPI 3 YAML that follows the enterprise API design guidelines"
+        extra={
+          <>
+            <Upload accept=".yaml,.yml,.json" showUploadList={false} beforeUpload={(f) => { f.text().then(setSpec); return false; }}>
+              <Button icon={<CloudUploadOutlined />}>Upload YAML</Button>
+            </Upload>
+            {!id && <Button icon={<FileAddOutlined />} onClick={loadTemplate}>Load blank template</Button>}
+            {!id && <Button icon={<FileAddOutlined />} onClick={loadSample}>Load reference sample</Button>}
+            {!id && <Button onClick={() => nav('/yaml-generator/new')}>Generate from documents</Button>}
+            <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!report?.valid || linting} onClick={save}>Save design</Button>
+          </>
+        }
+      />
+      <Row gutter={16}>
+        <Col span={14}><SpecEditor value={spec} onChange={setSpec} /></Col>
+        <Col span={10}>
+          <Card title={<Space>Governance check {linting && <Typography.Text type="secondary">checking…</Typography.Text>}</Space>} size="small">
+            {report ? <LintReportView report={report} compact /> : <Typography.Text type="secondary">Start typing or upload a specification.</Typography.Text>}
+          </Card>
+        </Col>
+      </Row>
+    </>
+  );
+}

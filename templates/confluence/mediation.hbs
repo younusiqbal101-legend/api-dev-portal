@@ -1,0 +1,43 @@
+<h1>Mediation – {{resource.verb}} {{resource.path}}</h1>
+<table><tbody>
+<tr><th>Operation ID</th><td>{{resource.operationId}}</td></tr>
+<tr><th>Summary</th><td>{{resource.summary}}</td></tr>
+<tr><th>Description</th><td>{{resource.description}}</td></tr>
+<tr><th>Northbound</th><td><code>{{resource.verb}} {{gatewayUrl}}{{resource.path}}</code></td></tr>
+<tr><th>Southbound</th><td>{{#if target}}<code>{{resource.verb}} https://{{target.host}}{{target.basePath}}{{resource.path}}</code> (TargetServer {{target.serverName}}){{else}}{{#if backend}}<code>{{backend.host}}{{backend.basePath}}{{resource.path}}</code>{{else}}To be defined by development{{/if}}{{/if}}</td></tr>
+<tr><th>Secured</th><td>{{#if resource.secured}}Yes – scopes: {{join resource.scopes ", "}}{{else}}No (x-public){{/if}}</td></tr>
+{{#if resourceCfg.quotaOverride}}<tr><th>Quota override</th><td>{{resourceCfg.quotaOverride.limit}} / {{resourceCfg.quotaOverride.interval}} {{resourceCfg.quotaOverride.timeUnit}}</td></tr>{{/if}}
+</tbody></table>
+
+<h2>1. Request</h2>
+<table><tbody><tr><th>Name</th><th>In</th><th>Required</th><th>Type</th></tr>
+{{#each resource.parameters}}<tr><td>{{name}}</td><td>{{in}}</td><td>{{required}}</td><td>{{type}}</td></tr>{{/each}}
+</tbody></table>
+{{#if resource.requestBody}}<p>Body: <code>{{resource.requestBody.contentType}}</code> – schema <strong>{{resource.requestBody.schemaRef}}</strong> (required: {{resource.requestBody.required}})</p>{{/if}}
+
+<h2>2. Request processing (proxy PreFlow, in order)</h2>
+<table><tbody><tr><th>#</th><th>Policy</th><th>Type</th><th>Purpose</th><th>Condition</th></tr>
+{{#each plan.proxyPreFlowRequest}}<tr><td>{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td><td>{{condition}}</td></tr>{{/each}}
+</tbody></table>
+<p>Conditional flow <strong>{{resource.operationId}}</strong>: <code>(proxy.pathsuffix MatchesPath "{{resource.path}}") and (request.verb = "{{resource.verb}}")</code></p>
+
+<h2>3. Target request processing</h2>
+<table><tbody><tr><th>#</th><th>Policy</th><th>Type</th><th>Purpose</th></tr>
+{{#each plan.targetPreFlowRequest}}<tr><td>{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td></tr>{{else}}<tr><td colspan="4">Pass-through (no transformation)</td></tr>{{/each}}
+</tbody></table>
+
+<h2>4. Response processing</h2>
+<table><tbody><tr><th>#</th><th>Policy</th><th>Type</th><th>Purpose</th></tr>
+{{#each plan.targetPostFlowResponse}}<tr><td>T{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td></tr>{{/each}}
+{{#each plan.proxyPostFlowResponse}}<tr><td>P{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td></tr>{{/each}}
+</tbody></table>
+
+<h2>5. Responses</h2>
+<table><tbody><tr><th>Code</th><th>Description</th><th>Schema</th></tr>
+{{#each resource.responses}}<tr><td>{{code}}</td><td>{{description}}</td><td>{{schemaRef}}</td></tr>{{/each}}
+</tbody></table>
+
+<h2>6. Fault handling</h2>
+<p>DefaultFaultRule maps every policy / backend fault to the standard error body. Backend 5xx are returned as 502 with a generic message; backend error bodies are never exposed to consumers.</p>
+
+{{#if resourceCfg.mediationNotes}}<h2>7. Additional mediation notes</h2><p>{{resourceCfg.mediationNotes}}</p>{{/if}}

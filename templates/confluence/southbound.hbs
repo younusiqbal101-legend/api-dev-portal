@@ -1,0 +1,31 @@
+<h1>Southbound (Backend) Interface</h1>
+{{#if target}}
+<table><tbody>
+<tr><th>Target server</th><td>{{target.serverName}}{{#if target.isNew}} (new){{/if}}</td></tr>
+<tr><th>Host / port</th><td><code>{{target.host}}:{{target.port}}</code></td></tr>
+<tr><th>Base path</th><td><code>{{target.basePath}}</code></td></tr>
+<tr><th>TLS</th><td>{{#if target.sslEnabled}}Enabled{{#if target.mtls}} – mutual TLS with keystore <code>{{target.mtls.keystore}}</code> / alias <code>{{target.mtls.keyAlias}}</code>, truststore <code>{{target.mtls.truststore}}</code>{{/if}}{{else}}Disabled (not permitted){{/if}}</td></tr>
+<tr><th>Timeouts</th><td>connect {{target.connectTimeoutMs}} ms, I/O {{target.ioTimeoutMs}} ms</td></tr>
+<tr><th>Backend authentication</th><td>{{target.backendAuth}}{{#if target.backendAuthKvm}} (KVM {{target.backendAuthKvm}}){{/if}}</td></tr>
+</tbody></table>
+{{else}}
+<ac:structured-macro ac:name="note"><ac:rich-text-body><p>Southbound details are captured by the development team after design approval. Information below comes from the <code>x-backend</code> extension in the specification.</p></ac:rich-text-body></ac:structured-macro>
+<table><tbody>
+<tr><th>Backend name</th><td>{{backend.name}}</td></tr>
+<tr><th>Host</th><td>{{backend.host}}</td></tr>
+<tr><th>Base path</th><td>{{backend.basePath}}</td></tr>
+<tr><th>Protocol</th><td>{{or backend.protocol "https"}}</td></tr>
+</tbody></table>
+{{/if}}
+
+<h2>Resource mapping</h2>
+<table><tbody><tr><th>Gateway</th><th>Backend</th></tr>
+{{#each spec.resources}}<tr><td><code>{{verb}} {{path}}</code></td><td><code>{{verb}} {{#if ../target}}{{../target.basePath}}{{else}}{{../backend.basePath}}{{/if}}{{path}}</code></td></tr>{{/each}}
+</tbody></table>
+
+<h2>Network & resilience</h2>
+<ul>
+<li>Apigee X runtime reaches the backend over PSC / VPC peering; no public backend endpoints for CONFIDENTIAL/RESTRICTED data.</li>
+<li>Gateway propagates <code>X-Correlation-ID</code> and strips consumer credentials before forwarding.</li>
+<li>Health-check and load balancing configured on the TargetServer.</li>
+</ul>

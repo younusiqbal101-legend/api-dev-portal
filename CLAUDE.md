@@ -1,0 +1,53 @@
+# CLAUDE.md – API Developer Portal (Apigee X)
+
+Context for Claude Code. Read this first; details are in `docs/` and `docs/guides/`.
+
+## What this is
+Role-based developer portal for API design / security / development governance on **Apigee X**:
+designer YAML (or YAML generated from requirement documents) → governance lint (errors block upload) → Confluence pages →
+design approval → developer request → reviewer approval → automated provisioning (Apigee developer/app, artifacts committed
+to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluence update, PR) → catalog → consumer onboarding
+(mTLS + OAuth CC for partners) → sandbox.
+
+## Layout
+- `services/portal-api` – Node 22 + TypeScript + Express + PostgreSQL. Modules in `src/modules/<feature>/` (routes → service → repository).
+  External systems only via `src/integrations/*` (apigee, github, jenkins, confluence, secrets); each supports mock mode.
+- `apps/portal-web` – React 18 + Vite + Ant Design + TanStack Query. Pages in `src/pages/<area>/`, all HTTP in `src/api/index.ts`.
+- `templates/confluence` – Handlebars page templates · `templates/apim-repo` – Jenkinsfiles + platform proxy/shared flows (bootstrap)
+- `templates/samples` – reference spec, blank design template, sample requirement documents + expected generated YAML
+- `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` role guides, code walkthrough, **08-go-live-guide.md**
+
+## Commands (services/portal-api)
+```
+npm install
+npm run seed            # migrations + demo users (password Portal@12345) + default ruleset
+npm run dev             # API on :4000
+npm test                # vitest: governance rules, artifact generator, YAML generator
+npm run lint            # tsc --noEmit
+npm run preflight       # checks every live integration, prints fixes; exit 1 on failure
+npm run bootstrap:apim  # commit templates/apim-repo to the APIM repo (PR) + create Jenkins jobs; add "-- --deploy" after merge
+```
+Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /api to :4000). Local stack: `docker compose up --build` (web at http://localhost:8081, API :4000).
+
+## Key rules / conventions
+- Database MUST be UTF8 (`services/portal-api/scripts/create-database.sql`); the API refuses to start otherwise.
+  WARNING: `create-database.sql` DROPS the existing `devportal` database and everything in it. Run it only on a new machine
+  or to fix a non-UTF8 database, never on a working database with data you need.
+- `INTEGRATIONS_MODE=mock|live`; in live mode `MOCK_INTEGRATIONS=confluence,mail` keeps listed integrations simulated.
+- Never weaken security in generators: `generator/flowPlan.ts` is the single source of policy order; `specgen/specBuilder.ts`
+  enforces design + security rules regardless of analyzer output.
+- Provisioning steps (`modules/provisioning/*.workflow.ts`) must be idempotent (GET → 404 → create) – runs are resumable.
+- New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
+- TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
+
+## Secrets – important
+- Secrets live only in `services/portal-api/.env` (git-ignored) locally or in Secret Manager in deployed environments.
+- Do NOT print, echo, log, commit or copy secret values (tokens, keys, passwords). Do not `cat .env`; to check a variable is set use
+  e.g. `grep -c '^GITHUB_TOKEN=.\+' .env`. The user fills secret values in `.env` themselves.
+
+## Current goal: go live with real integrations
+Follow `docs/guides/08-go-live-guide.md`, one integration at a time, running `npm run preflight` after each step:
+1. UTF8 database + `npm run seed`  2. Apigee X + Secret Manager (service accounts/roles)  3. GitHub APIM repo + token
+4. Jenkins folder/bot/credentials/agent  5. `npm run bootstrap:apim` → merge PR → `-- --deploy`  6. Confluence  7. SMTP
+8. Claude (optional)  9. end-to-end test (`docs/guides/06-end-to-end-walkthrough.md`)  10. SSO (OIDC) – not built yet (US-1301).
+Changes to cloud resources (gcloud IAM bindings, creating repos/jobs, deployments) need the user's explicit OK before running.

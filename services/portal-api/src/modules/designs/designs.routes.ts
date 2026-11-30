@@ -1,0 +1,59 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
+import { asyncHandler, param, validateBody } from '../../common/http';
+import { BadRequest } from '../../common/errors';
+import { requireRole } from '../../middleware/auth';
+import { designsService } from './designs.service';
+
+export const designsRouter = Router();
+const upload = multer({ limits: { fileSize: 2 * 1024 * 1024 } });
+
+/** Accepts either multipart (field "file") or JSON { spec: "<yaml>" }. */
+const specFromRequest = (req: any): string => {
+  const text = req.file ? req.file.buffer.toString('utf8') : req.body?.spec;
+  if (!text || typeof text !== 'string') throw BadRequest('Provide the OpenAPI YAML as multipart "file" or JSON "spec"');
+  return text;
+};
+
+designsRouter.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const mine = req.query.mine === 'true';
+    res.json(await designsService.list({ status: req.query.status as string, q: req.query.q as string, ownerId: mine ? req.user!.id : undefined }));
+  }),
+);
+
+designsRouter.get('/:id', asyncHandler(async (req, res) => res.json(await designsService.get(param(req, 'id')))));
+
+designsRouter.get('/:id/confluence-preview', asyncHandler(async (req, res) => res.json(await designsService.confluencePreview(param(req, 'id')))));
+
+designsRouter.post(
+  '/',
+  requireRole('DESIGNER'),
+  upload.single('file'),
+  asyncHandler(async (req, res) => res.status(201).json(await designsService.create(specFromRequest(req), req.user!))),
+);
+
+designsRouter.put(
+  '/:id/spec',
+  requireRole('DESIGNER'),
+  upload.single('file'),
+  asyncHandler(async (req, res) => res.json(await designsService.updateSpec(param(req, 'id'), specFromRequest(req), req.user!))),
+);
+
+designsRouter.post('/:id/submit', requireRole('DESIGNER'), asyncHandler(async (req, res) => res.json(await designsService.submit(param(req, 'id'), req.user!))));
+
+designsRouter.post(
+  '/:id/review',
+  requireRole('APPROVER'),
+  validateBody(z.object({ decision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REJECTED']), comments: z.string().max(4000).optional() })),
+  asyncHandler(async (req, res) => res.json(await designsService.review(param(req, 'id'), req.body.decision, req.body.comments, req.user!))),
+);
+
+designsRouter.post(
+  '/:id/assign',
+  requireRole('APPROVER'),
+  validateBody(z.object({ assigneeId: z.string().uuid(), dueDate: z.string().optional(), notes: z.string().max(2000).optional() })),
+  asyncHandler(async (req, res) => res.status(201).json(await designsService.assign(param(req, 'id'), req.body, req.user!))),
+);

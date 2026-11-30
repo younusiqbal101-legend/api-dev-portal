@@ -1,0 +1,202 @@
+/**
+ * Generates the complete Apigee X proxy bundle (apiproxy/...) for a development request.
+ * Output layout inside the APIM repository:  proxies/<proxyName>/apiproxy/**
+ */
+import YAML from 'yaml';
+import type { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { buildFlowPlan, PlannedStep } from './flowPlan';
+import { policies } from './policies';
+import { esc, GeneratedFile, steps, toMatchPath, XML_HEADER } from './xml';
+
+export const OAS_FILE = 'spec.yaml';
+
+function quotaIdentifier(c: DevRequestConfig) {
+  switch (c.security.authType) {
+    case 'API_KEY':
+    case 'OAUTH2_CC':
+      return 'client_id';
+    default:
+      return 'jwt.VJ-VerifyJWT.claim.azp';
+  }
+}
+
+/** Produces the XML for every policy referenced by the plan (+ fault / per-resource policies). */
+function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>): Record<string, string> {
+  const out: Record<string, string> = {};
+  const all: PlannedStep[] = [
+    ...plan.proxyPreFlowRequest,
+    ...plan.proxyPostFlowResponse,
+    ...plan.targetPreFlowRequest,
+    ...plan.targetPostFlowResponse,
+  ];
+  for (const s of all) {
+    if (s.type === 'GoogleAuth') continue;
+    if (s.type === 'FlowCallout') {
+      out[s.policy] = policies.flowCallout(s.policy.replace(/^FC-/, ''));
+      continue;
+    }
+    switch (s.policy) {
+      case 'AM-CorrelationId': out[s.policy] = policies.correlationId(); break;
+      case 'CORS-Add': out[s.policy] = policies.cors(c.cors); break;
+      case 'AC-IP-Allowlist': out[s.policy] = policies.ipAllowlist(c.ipAllowlist.cidrs); break;
+      case 'RF-mTLS-Required': out[s.policy] = policies.mtlsRequired(); break;
+      case 'SA-SpikeArrest': out[s.policy] = policies.spikeArrest(c.traffic.spikeArrest); break;
+      case 'OA-VerifyAccessToken': out[s.policy] = policies.verifyAccessToken(c.security.scopes); break;
+      case 'VA-VerifyAPIKey': out[s.policy] = policies.verifyApiKey(); break;
+      case 'VJ-VerifyJWT': out[s.policy] = policies.verifyJwt(c.security.jwt!); break;
+      case 'Q-Quota': out[s.policy] = policies.quota('Q-Quota', c.traffic.quota, quotaIdentifier(c)); break;
+      case 'RF-PayloadTooLarge': out[s.policy] = policies.payloadTooLarge(); break;
+      case 'JTP-JSONThreatProtection': out[s.policy] = policies.jsonThreatProtection(); break;
+      case 'OAS-ValidateRequest': out[s.policy] = policies.oasValidation(OAS_FILE); break;
+      case 'AM-RemoveAuthHeaders': out[s.policy] = policies.removeAuthHeaders(); break;
+      case 'KVM-GetBackendCreds': out[s.policy] = policies.kvmGetBackendCreds(c.target.backendAuthKvm!, c.target.backendAuth === 'API_KEY_FROM_KVM'); break;
+      case 'BA-SetBackendAuth': out[s.policy] = policies.basicAuthBackend(); break;
+      case 'AM-SetBackendAuth': out[s.policy] = policies.apiKeyBackend(); break;
+      case 'AM-SecurityHeaders': out[s.policy] = policies.securityHeaders(); break;
+      default: throw new Error(`No template for policy ${s.policy}`);
+    }
+  }
+  for (const r of c.resources.filter((x) => x.enabled && x.quotaOverride))
+    out[`Q-${r.operationId}`] = policies.quota(`Q-${r.operationId}`, r.quotaOverride!, quotaIdentifier(c));
+  out['RF-NotFound'] = policies.notFound();
+  out['AM-Error-Default'] = policies.errorDefault();
+  out['AM-Error-Backend'] = policies.errorBackend();
+  return out;
+}
+
+/** When CORS is on, every PreFlow step after CORS must skip preflight (OPTIONS) requests. */
+function withPreflightGuard(list: PlannedStep[], corsEnabled: boolean): PlannedStep[] {
+  if (!corsEnabled) return list;
+  const guard = 'request.verb != "OPTIONS"';
+  return list.map((s) =>
+    ['CORS-Add', 'AM-CorrelationId'].includes(s.policy) ? s : { ...s, condition: s.condition ? `(${s.condition}) and (${guard})` : guard },
+  );
+}
+
+function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>) {
+  const flows = c.resources
+    .filter((r) => r.enabled)
+    // more specific paths first so /customers/* does not shadow /customers/*/accounts
+    .sort((a, b) => b.path.split('/').length - a.path.split('/').length)
+    .map(
+      (r) => `    <Flow name="${esc(r.operationId)}">
+      <Description>${esc(r.verb)} ${esc(r.path)}</Description>
+      <Request>
+${r.quotaOverride ? `        ${`<Step><Name>Q-${esc(r.operationId)}</Name></Step>`}\n` : ''}      </Request>
+      <Response/>
+      <Condition>(proxy.pathsuffix MatchesPath "${esc(toMatchPath(r.path))}") and (request.verb = "${esc(r.verb.toUpperCase())}")</Condition>
+    </Flow>`,
+    )
+    .join('\n');
+
+  const pre = withPreflightGuard(plan.proxyPreFlowRequest, c.cors.enabled);
+  return `${XML_HEADER}<ProxyEndpoint name="default">
+  <Description>${esc(c.description ?? c.proxyName)}</Description>
+  <PreFlow name="PreFlow">
+    <Request>
+${steps(pre)}    </Request>
+    <Response/>
+  </PreFlow>
+  <Flows>
+${flows}
+    <Flow name="NotFound">
+      <Description>Catch-all for undefined resources</Description>
+      <Request>
+        <Step><Name>RF-NotFound</Name></Step>
+      </Request>
+      <Response/>
+      <Condition>request.verb != "OPTIONS"</Condition>
+    </Flow>
+  </Flows>
+  <PostFlow name="PostFlow">
+    <Request/>
+    <Response>
+${steps(plan.proxyPostFlowResponse)}    </Response>
+  </PostFlow>
+  <DefaultFaultRule name="default-fault">
+    <Step><Name>AM-Error-Default</Name></Step>
+    <Step><Name>AM-SecurityHeaders</Name></Step>
+    <AlwaysEnforce>true</AlwaysEnforce>
+  </DefaultFaultRule>
+  <HTTPProxyConnection>
+    <BasePath>${esc(c.basePath)}</BasePath>
+  </HTTPProxyConnection>
+${
+  c.cors.enabled
+    ? `  <RouteRule name="preflight">
+    <Condition>request.verb = "OPTIONS" and request.header.Origin != null</Condition>
+  </RouteRule>
+`
+    : ''
+}  <RouteRule name="default">
+    <TargetEndpoint>default</TargetEndpoint>
+  </RouteRule>
+</ProxyEndpoint>
+`;
+}
+
+function targetEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>) {
+  const t = c.target;
+  const auth =
+    t.backendAuth === 'GOOGLE_ID_TOKEN'
+      ? `    <Authentication>\n      <GoogleIDToken><Audience>https://${esc(t.host)}</Audience></GoogleIDToken>\n    </Authentication>\n`
+      : t.backendAuth === 'GOOGLE_ACCESS_TOKEN'
+        ? `    <Authentication>\n      <GoogleAccessToken><Scopes><Scope>https://www.googleapis.com/auth/cloud-platform</Scope></Scopes></GoogleAccessToken>\n    </Authentication>\n`
+        : '';
+  return `${XML_HEADER}<TargetEndpoint name="default">
+  <Description>Backend ${esc(t.serverName)}</Description>
+  <PreFlow name="PreFlow">
+    <Request>
+${steps(plan.targetPreFlowRequest.filter((s) => s.type !== 'GoogleAuth'))}    </Request>
+    <Response/>
+  </PreFlow>
+  <PostFlow name="PostFlow">
+    <Request/>
+    <Response>
+${steps(plan.targetPostFlowResponse)}    </Response>
+  </PostFlow>
+  <FaultRules>
+    <FaultRule name="backend-error">
+      <Step><Name>AM-Error-Backend</Name></Step>
+      <Condition>(fault.name = "ErrorResponseCode") and (response.status.code >= 500)</Condition>
+    </FaultRule>
+  </FaultRules>
+  <DefaultFaultRule name="default-fault">
+    <Step><Name>AM-Error-Default</Name></Step>
+    <AlwaysEnforce>false</AlwaysEnforce>
+  </DefaultFaultRule>
+  <HTTPTargetConnection>
+${auth}    <LoadBalancer>
+      <Server name="${esc(t.serverName)}"/>
+    </LoadBalancer>
+    <Path>${esc(t.basePath)}</Path>
+    <Properties>
+      <Property name="connect.timeout.millis">${t.connectTimeoutMs}</Property>
+      <Property name="io.timeout.millis">${t.ioTimeoutMs}</Property>
+      <Property name="success.codes">1xx,2xx,3xx,4xx</Property>
+    </Properties>
+  </HTTPTargetConnection>
+</TargetEndpoint>
+`;
+}
+
+export function generateProxyBundle(c: DevRequestConfig, specJson: unknown): GeneratedFile[] {
+  const plan = buildFlowPlan(c);
+  const root = `proxies/${c.proxyName}/apiproxy`;
+  const files: GeneratedFile[] = [
+    {
+      path: `${root}/${c.proxyName}.xml`,
+      content: `${XML_HEADER}<APIProxy name="${esc(c.proxyName)}">
+  <DisplayName>${esc(c.proxyName)}</DisplayName>
+  <Description>${esc(c.description ?? '')} [generated by API Developer Portal]</Description>
+  <BasePaths>${esc(c.basePath)}</BasePaths>
+</APIProxy>
+`,
+    },
+    { path: `${root}/proxies/default.xml`, content: proxyEndpointXml(c, plan) },
+    { path: `${root}/targets/default.xml`, content: targetEndpointXml(c, plan) },
+  ];
+  if (c.threatProtection.oasValidation) files.push({ path: `${root}/resources/oas/${OAS_FILE}`, content: YAML.stringify(specJson) });
+  for (const [name, xml] of Object.entries(policyFiles(c, plan))) files.push({ path: `${root}/policies/${name}.xml`, content: xml });
+  return files;
+}

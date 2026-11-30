@@ -1,0 +1,91 @@
+/**
+ * Commits generated artifacts to the APIM repository as a single commit on a feature branch,
+ * using the Git Data API (blobs -> tree -> commit -> ref). Works with GitHub.com and GitHub Enterprise.
+ * (For Bitbucket, implement the same interface: commitFiles / ensurePullRequest.)
+ */
+import { Octokit } from '@octokit/rest';
+import crypto from 'node:crypto';
+import { config, isMock } from '../../config';
+import { logger } from '../../common/logger';
+import type { GeneratedFile } from '../../modules/generator/xml';
+
+export interface CommitResult {
+  branch: string;
+  commitSha: string;
+  url: string;
+  filesChanged: number;
+}
+
+class GitHubClient {
+  private octokit = new Octokit({ auth: config.github.token, baseUrl: config.github.apiUrl });
+  private repo = { owner: config.github.owner, repo: config.github.repo };
+
+  get cloneUrl() {
+    const host = config.github.apiUrl.includes('api.github.com') ? 'https://github.com' : config.github.apiUrl.replace(/\/api\/v3\/?$/, '');
+    return `${host}/${this.repo.owner}/${this.repo.repo}.git`;
+  }
+
+  async health() {
+    const { data: repo } = await this.octokit.repos.get(this.repo);
+    let baseBranch = true;
+    try {
+      await this.octokit.repos.getBranch({ ...this.repo, branch: config.github.baseBranch });
+    } catch (e: any) {
+      if (e.status !== 404) throw e;
+      baseBranch = false;
+    }
+    const pipelines: string[] = [];
+    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'truststore']) {
+      try {
+        if (baseBranch) await this.octokit.repos.getContent({ ...this.repo, path: `ci/Jenkinsfile.${kind}`, ref: config.github.baseBranch });
+        else pipelines.push(kind);
+      } catch (e: any) {
+        if (e.status !== 404) throw e;
+        pipelines.push(kind);
+      }
+    }
+    return { fullName: repo.full_name as string, canPush: !!repo.permissions?.push, baseBranch, missingPipelines: pipelines };
+  }
+
+  async commitFiles(branch: string, files: GeneratedFile[], message: string): Promise<CommitResult> {
+    if (isMock('github')) {
+      const sha = crypto.createHash('sha1').update(files.map((f) => f.path + f.content).join()).digest('hex');
+      logger.info({ branch, files: files.map((f) => f.path) }, '[github:mock] commit');
+      return { branch, commitSha: sha, url: `https://github.mock/${this.repo.owner}/${this.repo.repo}/commit/${sha}`, filesChanged: files.length };
+    }
+    const base = config.github.baseBranch;
+    // 1. resolve the branch head (create branch from base if missing)
+    let headSha: string;
+    try {
+      const { data } = await this.octokit.git.getRef({ ...this.repo, ref: `heads/${branch}` });
+      headSha = data.object.sha;
+    } catch (e: any) {
+      if (e.status !== 404) throw e;
+      const { data: baseRef } = await this.octokit.git.getRef({ ...this.repo, ref: `heads/${base}` });
+      await this.octokit.git.createRef({ ...this.repo, ref: `refs/heads/${branch}`, sha: baseRef.object.sha });
+      headSha = baseRef.object.sha;
+    }
+    const { data: headCommit } = await this.octokit.git.getCommit({ ...this.repo, commit_sha: headSha });
+    // 2. tree with all files (content inline => blobs created by GitHub)
+    const { data: tree } = await this.octokit.git.createTree({
+      ...this.repo,
+      base_tree: headCommit.tree.sha,
+      tree: files.map((f) => ({ path: f.path, mode: '100644' as const, type: 'blob' as const, content: f.content })),
+    });
+    if (tree.sha === headCommit.tree.sha) return { branch, commitSha: headSha, url: headCommit.html_url, filesChanged: 0 };
+    // 3. commit + move ref
+    const { data: commit } = await this.octokit.git.createCommit({ ...this.repo, message, tree: tree.sha, parents: [headSha] });
+    await this.octokit.git.updateRef({ ...this.repo, ref: `heads/${branch}`, sha: commit.sha });
+    return { branch, commitSha: commit.sha, url: commit.html_url, filesChanged: files.length };
+  }
+
+  async ensurePullRequest(branch: string, title: string, body: string): Promise<string> {
+    if (isMock('github')) return `https://github.mock/${this.repo.owner}/${this.repo.repo}/pull/1`;
+    const { data: open } = await this.octokit.pulls.list({ ...this.repo, head: `${this.repo.owner}:${branch}`, state: 'open' });
+    if (open[0]) return open[0].html_url;
+    const { data } = await this.octokit.pulls.create({ ...this.repo, head: branch, base: config.github.baseBranch, title, body });
+    return data.html_url;
+  }
+}
+
+export const githubClient = new GitHubClient();

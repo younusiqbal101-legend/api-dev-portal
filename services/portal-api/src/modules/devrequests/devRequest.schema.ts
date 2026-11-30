@@ -1,0 +1,166 @@
+import { z } from 'zod';
+
+const NAME = /^[a-z][a-z0-9-]{2,62}$/;
+const name = (what: string) => z.string().regex(NAME, `${what} must be lowercase kebab-case, 3-63 chars`);
+
+export const ResourceConfig = z.object({
+  path: z.string(),
+  verb: z.string(),
+  operationId: z.string(),
+  enabled: z.boolean().default(true),
+  /** optional per-resource quota override (e.g. expensive search operations) */
+  quotaOverride: z.object({ limit: z.number().int().positive(), interval: z.number().int().positive(), timeUnit: z.enum(['minute', 'hour', 'day', 'month']) }).optional(),
+  mediationNotes: z.string().max(2000).optional(),
+});
+
+export const ConsumerConfig = z.object({
+  kind: z.enum(['DEVELOPER', 'APP_GROUP']).describe('Developer App vs AppGroup (company) App in Apigee X'),
+  consumerName: z.string().min(2),
+  developerEmail: z.string().email().optional(),
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  appGroupName: name('AppGroup name').optional(),
+  appName: name('App name'),
+  callbackUrl: z.string().url().optional(),
+  certFingerprint: z.string().regex(/^[A-Fa-f0-9:]{64,95}$/, 'SHA-256 fingerprint').optional(),
+  attributes: z.record(z.string()).default({}),
+});
+
+export const KvmConfig = z.object({
+  name: name('KVM name'),
+  isNew: z.boolean().default(true),
+  encrypted: z.boolean().default(true),
+  entries: z
+    .array(
+      z.object({
+        key: z.string().min(1),
+        value: z.string().default(''), // blanked for secret entries once moved to Secret Manager
+        secret: z.boolean().default(false),
+        secretRef: z.string().optional(), // Secret Manager version resource name
+      }),
+    )
+    .default([]),
+});
+
+export const DevRequestConfig = z
+  .object({
+    proxyName: name('Proxy name'),
+    basePath: z.string().regex(/^\/[a-z0-9\-/]+\/v\d+$/, 'basePath must look like /domain-resource/v1'),
+    description: z.string().max(500).optional(),
+    consumerType: z.enum(['INTERNAL', 'EXTERNAL', 'PARTNER', 'BROWSER_APP']),
+    resources: z.array(ResourceConfig).min(1),
+
+    security: z.object({
+      authType: z.enum(['OAUTH2_CC', 'API_KEY', 'JWT', 'OAUTH2_AUTHCODE_JWT']),
+      mtlsRequired: z.boolean().default(false),
+      scopes: z.array(z.string()).default([]),
+      jwt: z.object({ issuer: z.string().url(), audience: z.string(), jwksUri: z.string().url() }).optional(),
+      certBinding: z.boolean().default(true).describe('bind OAuth client to the mTLS client certificate fingerprint'),
+    }),
+
+    traffic: z.object({
+      spikeArrest: z.string().regex(/^\d+(ps|pm)$/, 'e.g. 30ps or 600pm').default('30ps'),
+      quota: z.object({ limit: z.number().int().positive(), interval: z.number().int().positive().default(1), timeUnit: z.enum(['minute', 'hour', 'day', 'month']) }),
+    }),
+
+    cors: z.object({
+      enabled: z.boolean().default(false),
+      allowOrigins: z.array(z.string()).default([]),
+      allowMethods: z.array(z.string()).default(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']),
+      allowHeaders: z.array(z.string()).default(['authorization', 'content-type', 'x-correlation-id']),
+      maxAgeSec: z.number().int().default(3600),
+    }),
+
+    ipAllowlist: z.object({ enabled: z.boolean().default(false), cidrs: z.array(z.string()).default([]) }),
+
+    threatProtection: z.object({
+      json: z.boolean().default(true),
+      maxPayloadKb: z.number().int().positive().default(512),
+      oasValidation: z.boolean().default(true),
+    }),
+
+    target: z.object({
+      serverName: name('Target server name'),
+      isNew: z.boolean().default(true),
+      host: z.string().min(1),
+      port: z.number().int().min(1).max(65535).default(443),
+      sslEnabled: z.boolean().default(true),
+      mtls: z.object({ keystore: z.string(), keyAlias: z.string(), truststore: z.string() }).optional(),
+      basePath: z.string().default('/'),
+      connectTimeoutMs: z.number().int().default(5000),
+      ioTimeoutMs: z.number().int().default(30000),
+      backendAuth: z.enum(['NONE', 'GOOGLE_ID_TOKEN', 'GOOGLE_ACCESS_TOKEN', 'BASIC_FROM_KVM', 'API_KEY_FROM_KVM']).default('NONE'),
+      backendAuthKvm: z.string().optional(),
+    }),
+
+    kvms: z.array(KvmConfig).default([]),
+
+    sharedFlows: z.object({
+      preFlow: z.array(z.string()).default([]),
+      postFlow: z.array(z.string()).default([]),
+      targetPreFlow: z.array(z.string()).default([]),
+      targetPostFlow: z.array(z.string()).default([]),
+      /** new shared flows requested -> scaffolded in the repo with their own pipeline */
+      newSharedFlows: z.array(z.object({ name: name('Shared flow name'), description: z.string().optional() })).default([]),
+    }),
+
+    consumers: z.array(ConsumerConfig).min(1, 'At least one consumer is required'),
+
+    product: z.object({
+      name: name('Product name'),
+      displayName: z.string().min(3),
+      approvalType: z.enum(['auto', 'manual']).default('manual'),
+      environments: z.array(z.string()).default(['dev']),
+    }),
+  })
+  .superRefine((c, ctx) => {
+    // ---- Security governance enforced at development time (docs/06-security-guidelines.md §2) ----
+    if (['EXTERNAL', 'PARTNER'].includes(c.consumerType)) {
+      if (!c.security.mtlsRequired) ctx.addIssue({ code: 'custom', path: ['security', 'mtlsRequired'], message: 'External/partner consumers require mTLS' });
+      if (c.security.authType !== 'OAUTH2_CC') ctx.addIssue({ code: 'custom', path: ['security', 'authType'], message: 'External/partner consumers require OAuth 2.0 client credentials' });
+      for (const [i, cons] of c.consumers.entries())
+        if (c.security.certBinding && !cons.certFingerprint)
+          ctx.addIssue({ code: 'custom', path: ['consumers', i, 'certFingerprint'], message: 'Client certificate fingerprint is required for certificate-bound tokens' });
+    }
+    if (c.consumerType === 'BROWSER_APP') {
+      if (c.security.authType !== 'OAUTH2_AUTHCODE_JWT') ctx.addIssue({ code: 'custom', path: ['security', 'authType'], message: 'Browser/app consumers must use OAuth2 authorization code + PKCE (JWT validated at the proxy)' });
+      if (!c.cors.enabled || c.cors.allowOrigins.length === 0) ctx.addIssue({ code: 'custom', path: ['cors'], message: 'Browser consumers require CORS with explicit allowed origins' });
+      if (c.cors.allowOrigins.includes('*')) ctx.addIssue({ code: 'custom', path: ['cors', 'allowOrigins'], message: 'Wildcard origin is not allowed' });
+    }
+    if (['JWT', 'OAUTH2_AUTHCODE_JWT'].includes(c.security.authType) && !c.security.jwt)
+      ctx.addIssue({ code: 'custom', path: ['security', 'jwt'], message: 'issuer, audience and jwksUri are required for JWT validation' });
+    if (!c.target.sslEnabled && c.target.port === 443) ctx.addIssue({ code: 'custom', path: ['target', 'sslEnabled'], message: 'Port 443 implies TLS' });
+    if (!c.target.sslEnabled) ctx.addIssue({ code: 'custom', path: ['target', 'sslEnabled'], message: 'Southbound TLS is mandatory' });
+    if (['BASIC_FROM_KVM', 'API_KEY_FROM_KVM'].includes(c.target.backendAuth) && !c.target.backendAuthKvm)
+      ctx.addIssue({ code: 'custom', path: ['target', 'backendAuthKvm'], message: 'KVM name holding backend credentials is required' });
+    if (c.ipAllowlist.enabled && c.ipAllowlist.cidrs.length === 0) ctx.addIssue({ code: 'custom', path: ['ipAllowlist', 'cidrs'], message: 'Provide at least one CIDR' });
+    for (const [i, cons] of c.consumers.entries()) {
+      if (cons.kind === 'DEVELOPER' && !cons.developerEmail) ctx.addIssue({ code: 'custom', path: ['consumers', i, 'developerEmail'], message: 'Developer email is required' });
+      if (cons.kind === 'APP_GROUP' && !cons.appGroupName) ctx.addIssue({ code: 'custom', path: ['consumers', i, 'appGroupName'], message: 'AppGroup name is required' });
+    }
+    for (const [i, k] of c.kvms.entries())
+      for (const e of k.entries) {
+        if (e.secret && !k.encrypted) ctx.addIssue({ code: 'custom', path: ['kvms', i], message: 'Secret entries require an encrypted KVM' });
+        if (e.secret && !e.value && !e.secretRef) ctx.addIssue({ code: 'custom', path: ['kvms', i, 'entries'], message: `Secret entry "${e.key}" needs a value` });
+      }
+  });
+
+export type DevRequestConfig = z.infer<typeof DevRequestConfig>;
+
+/**
+ * Cleans form input before validation: empty strings -> undefined, drops half-filled optional groups
+ * (quota override without limit, southbound mTLS without keystore, JWT block for non-JWT auth).
+ */
+export function normalizeConfig(raw: any): any {
+  const strip = (v: any): any => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '' && x !== null && x !== undefined).map(([k, x]) => [k, strip(x)]));
+    return v;
+  };
+  const c = strip(raw ?? {});
+  for (const r of c.resources ?? []) if (r.quotaOverride && !r.quotaOverride.limit) delete r.quotaOverride;
+  if (c.target?.mtls && !c.target.mtls.keystore) delete c.target.mtls;
+  if (c.security && !['JWT', 'OAUTH2_AUTHCODE_JWT'].includes(c.security.authType)) delete c.security.jwt;
+  return c;
+}
+export type ConsumerConfig = z.infer<typeof ConsumerConfig>;
