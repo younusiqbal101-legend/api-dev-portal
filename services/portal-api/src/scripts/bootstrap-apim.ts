@@ -47,14 +47,22 @@ async function main() {
   console.log(`Committing ${files.length} files to ${config.github.owner}/${config.github.repo} branch ${BRANCH} …`);
   const commit = await githubClient.commitFiles(BRANCH, files, 'chore: bootstrap APIM repository (pipelines, platform proxy and shared flows) via API Developer Portal');
   console.log(`  commit ${commit.commitSha} (${commit.filesChanged} files) ${commit.url}`);
-  const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1). **Merge before the first portal provisioning.**');
-  console.log(`  pull request: ${pr}`);
+  // If the repository already contains these files (no difference to the base branch) no pull request is needed:
+  // the Jenkins jobs read the files from the base branch instead.
+  let jobBranch = BRANCH;
+  if (commit.filesChanged > 0) {
+    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1). **Merge before the first portal provisioning.**');
+    console.log(`  pull request: ${pr}`);
+  } else {
+    jobBranch = config.github.baseBranch;
+    console.log(`  no changes compared with ${config.github.baseBranch} – no pull request needed; Jenkins jobs use ${jobBranch}`);
+  }
 
   // 2. Jenkins jobs
   const repo = githubClient.cloneUrl;
   for (const a of ARTIFACTS) {
     const job = jobName(a.kind, a.name);
-    const created = await jenkinsClient.upsertJob(a.kind, job, { BRANCH, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: ENVS[0], APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount }, repo);
+    const created = await jenkinsClient.upsertJob(a.kind, job, { BRANCH: jobBranch, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: ENVS[0], APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount }, repo);
     console.log(`  Jenkins job ${job} ${created ? 'created' : 'updated'}`);
   }
   const ts = jobName('truststore', '');
@@ -70,7 +78,7 @@ async function main() {
     for (const a of ARTIFACTS) {
       const job = jobName(a.kind, a.name);
       process.stdout.write(`  deploying ${a.name} to ${env} … `);
-      const r = await jenkinsClient.runAndWait(job, { BRANCH, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: env, APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount });
+      const r = await jenkinsClient.runAndWait(job, { BRANCH: jobBranch, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: env, APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount });
       console.log(`${r.result} ${r.url}`);
       if (r.result !== 'SUCCESS') throw new Error(`${job} failed for ${env} – open ${r.url}`);
     }
@@ -80,6 +88,8 @@ async function main() {
 main()
   .then(() => process.exit(0))
   .catch((e) => {
-    console.error('\nBootstrap failed:', e.response?.data ?? e.message);
+    const where = e.config?.url ? `${e.config.method?.toUpperCase() ?? 'GET'} ${e.config.baseURL ?? ''}${e.config.url} (HTTP ${e.response?.status ?? '?'})` : '';
+    const body = typeof e.response?.data === 'string' && e.response.data.includes('<html') ? '(HTML error page from Jenkins)' : e.response?.data ?? e.message;
+    console.error('\nBootstrap failed:', where, body);
     process.exit(1);
   });

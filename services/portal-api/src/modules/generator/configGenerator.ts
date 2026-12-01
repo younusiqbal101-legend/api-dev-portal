@@ -66,13 +66,12 @@ export function productPayload(c: DevRequestConfig) {
     ],
     operationGroup: {
       operationConfigType: 'proxy',
-      operationConfigs: [
-        {
-          apiSource: c.proxyName,
-          operations: [...byPath.entries()].map(([resource, methods]) => ({ resource, methods: [...methods] })),
-          quota: { limit: String(c.traffic.quota.limit), interval: String(c.traffic.quota.interval), timeUnit: c.traffic.quota.timeUnit },
-        },
-      ],
+      // Apigee requires exactly one operation per operation config, so each resource path gets its own config.
+      operationConfigs: [...byPath.entries()].map(([resource, methods]) => ({
+        apiSource: c.proxyName,
+        operations: [{ resource, methods: [...methods] }],
+        quota: { limit: String(c.traffic.quota.limit), interval: String(c.traffic.quota.interval), timeUnit: c.traffic.quota.timeUnit },
+      })),
     },
   };
 }
