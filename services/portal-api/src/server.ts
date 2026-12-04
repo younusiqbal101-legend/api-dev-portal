@@ -8,7 +8,7 @@ import { recoverInterruptedRuns } from './modules/provisioning/engine';
 async function main() {
   await migrate();
   const app = createApp();
-  const server = app.listen(config.port, () =>
+  const server = app.listen(config.port, config.host, () =>
     logger.info({ port: config.port, integrations: config.mockIntegrations ? 'mock' : 'live' }, 'API Developer Portal backend started'),
   );
   await recoverInterruptedRuns();

@@ -4,6 +4,7 @@
  * documentation and implementation never drift.
  */
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { DEFAULT_CORS_HEADERS, DEFAULT_CORS_METHODS } from '../devrequests/devRequest.schema';
 import type { ConsumerType } from '../../types/domain';
 
 export interface PlannedStep {
@@ -35,7 +36,7 @@ export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequ
       certBinding: external,
     },
     traffic: { spikeArrest: '30ps', quota: { limit: 1000, interval: 1, timeUnit: 'minute' } },
-    cors: { enabled: consumerType === 'BROWSER_APP', allowOrigins: [], allowMethods: [], allowHeaders: [], maxAgeSec: 3600 },
+    cors: { enabled: consumerType === 'BROWSER_APP', allowOrigins: [], allowMethods: [...DEFAULT_CORS_METHODS], allowHeaders: [...DEFAULT_CORS_HEADERS], maxAgeSec: 3600 },
     ipAllowlist: { enabled: false, cidrs: [] },
     threatProtection: { json: true, maxPayloadKb: 512, oasValidation: true },
     sharedFlows: { preFlow: [], postFlow: [], targetPreFlow: [], targetPostFlow: [], newSharedFlows: [] },
