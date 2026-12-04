@@ -1,5 +1,5 @@
 import {
-  Alert, App, Button, Card, Col, Divider, Form, Input, InputNumber, List, Row, Select, Space, Spin, Switch, Table, Tabs, Tag, Typography,
+  Alert, App, Button, Card, Col, Divider, Form, Input, InputNumber, List, Radio, Row, Select, Space, Spin, Switch, Table, Tabs, Tag, Typography,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
@@ -17,6 +17,16 @@ const AUTH_TYPES = [
   { value: 'OAUTH2_AUTHCODE_JWT', label: 'OAuth 2.0 auth code + PKCE → JWT (browser / mobile apps)' },
 ];
 // platform shared flows deployed by `npm run bootstrap:apim`; other names can be typed but must already exist in Apigee
+/** Policy = the portal generates the policy in the proxy. Framework = the proxy calls the platform shared flow, which reads these settings from a KVM the portal writes. */
+function ImplementedBy({ name, sharedFlow, disabled }: { name: string; sharedFlow: string; disabled?: boolean }) {
+  return (
+    <Form.Item name={['frameworks', name]} label="Implemented by" initialValue={false}>
+      <Radio.Group optionType="button" disabled={disabled}
+        options={[{ value: false, label: 'Policy' }, { value: true, label: `Framework (${sharedFlow})` }]} />
+    </Form.Item>
+  );
+}
+
 const PLATFORM_SHARED_FLOWS = ['sf-logging-v1', 'sf-mtls-cert-binding-v1'].map((v) => ({ value: v, label: v }));
 const tags = { mode: 'tags' as const, tokenSeparators: [',', ' '], open: false };
 
@@ -36,6 +46,7 @@ export default function DevRequestFormPage() {
   const consumerType = Form.useWatch('consumerType', form);
   const authType = Form.useWatch(['security', 'authType'], form);
   const backendAuth = Form.useWatch(['target', 'backendAuth'], form);
+  const authFramework = Form.useWatch(['frameworks', 'auth'], form);
 
   useEffect(() => {
     if (prefill.data) form.setFieldsValue(prefill.data);
@@ -113,6 +124,8 @@ export default function DevRequestFormPage() {
           <Col span={12}><Form.Item name={['security', 'authType']} label="Authentication / authorization" rules={[{ required: true }]}><Select options={AUTH_TYPES} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['security', 'mtlsRequired']} label="Northbound mTLS" valuePropName="checked"><Switch disabled={external} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['security', 'certBinding']} label="Bind token to client cert" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={12}><ImplementedBy name="auth" sharedFlow="SF-AUTH" disabled={external || !['API_KEY', 'OAUTH2_CC'].includes(authType)} /></Col>
+          {authFramework && <Col span={12}><Alert showIcon type="info" message="Consumers send the API key in the apikey header (not x-api-key). Allowed methods and paths are written to the AuthorizationProxyConfig KVM. OAuth scopes are not checked by SF-AUTH." /></Col>}
           <Col span={24}><Form.Item name={['security', 'scopes']} label="Required OAuth scopes"><Select {...tags} /></Form.Item></Col>
           {(authType === 'JWT' || authType === 'OAUTH2_AUTHCODE_JWT') && (
             <>
@@ -126,6 +139,7 @@ export default function DevRequestFormPage() {
           <Col span={20}><Form.Item name={['ipAllowlist', 'cidrs']} label="Allowed CIDRs"><Select {...tags} placeholder="203.0.113.0/24" /></Form.Item></Col>
           <Divider orientation="left">CORS</Divider>
           <Col span={4}><Form.Item name={['cors', 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={20}><ImplementedBy name="cors" sharedFlow="SF-CORS" disabled={authType !== 'API_KEY' || authFramework} /></Col>
           <Col span={10}><Form.Item name={['cors', 'allowOrigins']} label="Allowed origins (no *)"><Select {...tags} /></Form.Item></Col>
           <Col span={10}><Form.Item name={['cors', 'allowMethods']} label="Allowed methods"><Select {...tags} /></Form.Item></Col>
           <Col span={10}><Form.Item name={['cors', 'allowHeaders']} label="Allowed headers"><Select {...tags} /></Form.Item></Col>
@@ -135,6 +149,9 @@ export default function DevRequestFormPage() {
     {
       key: 'traffic', label: 'Traffic & protection', children: (
         <Row gutter={16}>
+          <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="Framework = the proxy calls the platform shared flow instead of a generated policy; the values below are written to the framework's KVM for this API." /></Col>
+          <Col span={6}><ImplementedBy name="spikeArrest" sharedFlow="SF-FW-Spike-Arrest" /></Col>
+          <Col span={18}><ImplementedBy name="quota" sharedFlow="SF-FW-Quota" /></Col>
           <Col span={6}><Form.Item name={['traffic', 'spikeArrest']} label="Spike arrest" rules={[{ required: true, pattern: /^\d+(ps|pm)$/, message: 'e.g. 30ps' }]}><Input /></Form.Item></Col>
           <Col span={6}><Form.Item name={['traffic', 'quota', 'limit']} label="Quota limit" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['traffic', 'quota', 'interval']} label="Interval"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>

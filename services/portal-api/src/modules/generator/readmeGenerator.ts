@@ -1,13 +1,15 @@
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { buildFlowPlan } from './flowPlan';
+import { apiKeyHeader, FRAMEWORKS, selectedFrameworks } from './frameworks';
 import type { GeneratedFile } from './xml';
 
 export function generateReadme(c: DevRequestConfig, meta: { title: string; version: string; designUrl: string; devHost: string; branch: string }): GeneratedFile {
   const plan = buildFlowPlan(c);
+  const fws = selectedFrameworks(c);
   const row = (s: { policy: string; type: string; purpose: string }) => `| ${s.policy} | ${s.type} | ${s.purpose} |`;
   const authHow: Record<string, string> = {
     OAUTH2_CC: `1. Get a token: \`curl --cert client.crt --key client.key -u $CLIENT_ID:$CLIENT_SECRET -d grant_type=client_credentials https://${meta.devHost}/oauth/v1/token\`\n2. Call: \`curl --cert client.crt --key client.key -H "Authorization: Bearer $TOKEN" https://${meta.devHost}${c.basePath}/...\``,
-    API_KEY: `\`curl -H "x-api-key: $CLIENT_ID" https://${meta.devHost}${c.basePath}/...\``,
+    API_KEY: `\`curl -H "${apiKeyHeader(c)}: $CLIENT_ID" https://${meta.devHost}${c.basePath}/...\``,
     JWT: `Obtain a JWT from ${c.security.jwt?.issuer} (audience ${c.security.jwt?.audience}) and send \`Authorization: Bearer <jwt>\`.`,
     OAUTH2_AUTHCODE_JWT: `Use OAuth2 Authorization Code + PKCE against ${c.security.jwt?.issuer}; send the access token as \`Authorization: Bearer <token>\`.`,
   };
@@ -32,6 +34,7 @@ export function generateReadme(c: DevRequestConfig, meta: { title: string; versi
 proxies/${c.proxyName}/apiproxy/          proxy bundle (proxy & target endpoints, policies, OAS resource)
 targetservers/<env>/${c.target.serverName}.json
 ${c.kvms.map((k) => `kvms/<env>/${k.name}.json`).join('\n')}
+${fws.map((k) => `kvms/<env>/framework/${c.proxyName}/${FRAMEWORKS[k].kvm}.json`).join('\n')}
 products/${c.product.name}.json
 \`\`\`
 
@@ -47,6 +50,19 @@ ${c.resources.filter((r) => r.enabled).map((r) => `| ${r.verb} | \`${r.path}\` |
 |---|---|---|
 ${plan.proxyPreFlowRequest.map(row).join('\n')}
 
+${
+  fws.length
+    ? `## Frameworks (platform shared flows)
+
+These steps call a platform shared flow instead of a generated policy. The shared flow reads this API's settings from
+the KVM below (key \`${c.proxyName}\`); the portal writes them, the platform team owns the shared flow.
+
+| Framework | Replaces | KVM |
+|---|---|---|
+${fws.map((k) => `| ${FRAMEWORKS[k].sharedFlow} | ${FRAMEWORKS[k].replaces} | ${FRAMEWORKS[k].kvm} |`).join('\n')}
+`
+    : ''
+}
 ## Target pipeline
 
 | Policy | Type | Purpose |
@@ -70,6 +86,7 @@ ${authHow[c.security.authType]}
 |---|---|
 | apigee-targetserver-${c.target.serverName} | create/update target server |
 ${c.kvms.filter((k) => k.isNew).map((k) => `| apigee-kvm-${k.name} | create KVM and upsert entries |`).join('\n')}
+${fws.map((k) => `| apigee-kvm-${FRAMEWORKS[k].kvm} | upsert this API's ${FRAMEWORKS[k].sharedFlow} settings |`).join('\n')}
 ${c.sharedFlows.newSharedFlows.map((s) => `| apigee-sharedflow-${s.name} | deploy shared flow |`).join('\n')}
 | apigee-proxy-${c.proxyName} | lint, deploy proxy, smoke test |
 `;

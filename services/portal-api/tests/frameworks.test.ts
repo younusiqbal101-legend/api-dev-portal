@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { DevRequestConfig } from '../src/modules/devrequests/devRequest.schema';
+import { generateAll } from '../src/modules/generator';
+import { buildFlowPlan } from '../src/modules/generator/flowPlan';
+import { authUrlPrefix } from '../src/modules/generator/frameworks';
+
+/** Internal API-key API, like logistics-v1. */
+const raw = (o: Record<string, unknown> = {}) => ({
+  proxyName: 'shipping-v1',
+  basePath: '/shipping/v1',
+  consumerType: 'INTERNAL',
+  resources: [
+    { path: '/shipments', verb: 'GET', operationId: 'listShipments' },
+    { path: '/shipments', verb: 'POST', operationId: 'createShipment' },
+    { path: '/shipments/{id}', verb: 'GET', operationId: 'getShipment' },
+    { path: '/shipments/{id}/events', verb: 'GET', operationId: 'listEvents' },
+    { path: '/reports', verb: 'GET', operationId: 'getReport', enabled: false },
+  ],
+  security: { authType: 'API_KEY' },
+  traffic: { spikeArrest: '20ps', quota: { limit: 500, interval: 1, timeUnit: 'minute' } },
+  cors: { enabled: true, allowOrigins: ['https://ops.example.com'], maxAgeSec: 600 },
+  ipAllowlist: {},
+  threatProtection: {},
+  sharedFlows: {},
+  target: { serverName: 'shipping-backend', host: 'shipping.internal.example.com' },
+  consumers: [
+    { kind: 'DEVELOPER', consumerName: 'Ops', developerEmail: 'ops@example.com', appName: 'ops-app' },
+    { kind: 'DEVELOPER', consumerName: 'Ship', developerEmail: 'ship@example.com', appName: 'ship-app' },
+  ],
+  product: { name: 'shipping-v1-product', displayName: 'Shipping v1' },
+  ...o,
+});
+const cfg = (o: Record<string, unknown> = {}) => DevRequestConfig.parse(raw(o));
+const issues = (o: Record<string, unknown>) => {
+  const r = DevRequestConfig.safeParse(raw(o));
+  return r.success ? [] : r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
+};
+const generate = (c: DevRequestConfig) =>
+  generateAll({ config: c, specJson: {}, env: 'eval', meta: { title: 'Shipping', version: '1.0.0', designUrl: 'x', devHost: 'api-dev', branch: 'portal/x' } });
+const file = (files: { path: string; content: string }[], p: string) => files.find((f) => f.path === p)?.content;
+const preflow = (c: DevRequestConfig) => buildFlowPlan(c).proxyPreFlowRequest.map((s) => s.policy);
+
+describe('frameworks (platform shared flows instead of policies)', () => {
+  it('are off by default: existing requests generate exactly what they did before', () => {
+    const c = cfg();
+    expect(c.frameworks).toEqual({ spikeArrest: false, auth: false, quota: false, cors: false });
+    expect(preflow(c)).toEqual(expect.arrayContaining(['CORS-Add', 'SA-SpikeArrest', 'VA-VerifyAPIKey', 'Q-Quota']));
+    expect(generate(c).some((f) => f.path.includes('/framework/'))).toBe(false);
+  });
+
+  it('replace each policy by a FlowCallout at the same place in the flow', () => {
+    const c = cfg({ frameworks: { spikeArrest: true, auth: true, quota: true } });
+    const steps = preflow(c);
+    expect(steps).not.toEqual(expect.arrayContaining(['SA-SpikeArrest']));
+    expect(steps).not.toContain('VA-VerifyAPIKey');
+    expect(steps).not.toContain('Q-Quota');
+    const at = (p: string) => steps.indexOf(p);
+    expect(at('FC-SF-FW-Spike-Arrest')).toBeLessThan(at('FC-SF-AUTH'));
+    expect(at('FC-SF-AUTH')).toBeLessThan(at('FC-SF-FW-Quota')); // quota counts per client_id, set by authentication
+    expect(at('FC-SF-FW-Quota')).toBeLessThan(at('AM-RemoveAuthHeaders'));
+
+    const files = generate(c);
+    const fc = file(files, 'proxies/shipping-v1/apiproxy/policies/FC-SF-AUTH.xml')!;
+    expect(fc).toContain('<SharedFlowBundle>SF-AUTH</SharedFlowBundle>');
+    expect(file(files, 'proxies/shipping-v1/apiproxy/policies/VA-VerifyAPIKey.xml')).toBeUndefined();
+    // credentials never reach the backend, whichever header carried them
+    expect(file(files, 'proxies/shipping-v1/apiproxy/policies/AM-RemoveAuthHeaders.xml')).toContain('<Header name="apikey"/>');
+  });
+
+  it('write the settings into one KVM file per framework for this API', () => {
+    const files = generate(cfg({ frameworks: { spikeArrest: true, auth: true, quota: true } }));
+    const kvm = (name: string) => JSON.parse(file(files, `kvms/eval/framework/shipping-v1/${name}.json`)!);
+
+    expect(kvm('KVM-Spike-Arrest-Config').entries).toEqual([{ name: 'shipping-v1', value: '{"spike":{"rate":"20ps"}}' }]);
+    expect(kvm('KVM-Quota-Config').entries).toEqual([{ name: 'shipping-v1', value: '{"quota":{"allow":500,"interval":1,"timeunit":"minute"}}' }]);
+
+    const auth = kvm('AuthorizationProxyConfig');
+    expect(auth.entries).toHaveLength(1);
+    expect(JSON.parse(auth.entries[0].value)).toEqual([
+      { method: 'GET', url: '/shipments', securityMechanism: 'VerifyAPI' },
+      { method: 'POST', url: '/shipments', securityMechanism: 'VerifyAPI' },
+      { method: 'GET', url: '/shipments/', securityMechanism: 'VerifyAPI' }, // /{id} and /{id}/events share this prefix
+    ]); // disabled /reports is not allowed
+    expect(file(files, 'proxies/shipping-v1/README.md')).toContain('apikey: $CLIENT_ID');
+  });
+
+  it('cuts templated paths at the first parameter for SF-AUTH prefix matching', () => {
+    expect(authUrlPrefix('/a/{id}/b')).toBe('/a/');
+    expect(authUrlPrefix('/a/b')).toBe('/a/b');
+  });
+
+  it('CORS framework answers preflight first and adds headers after the API key is verified', () => {
+    const c = cfg({ frameworks: { cors: true } });
+    const plan = buildFlowPlan(c).proxyPreFlowRequest;
+    const cors = plan.map((s, i) => ({ ...s, i })).filter((s) => s.policy === 'FC-SF-CORS');
+    expect(cors).toHaveLength(2);
+    expect(cors[0].condition).toBe('request.verb = "OPTIONS"');
+    expect(cors[1].i).toBeGreaterThan(plan.findIndex((s) => s.policy === 'VA-VerifyAPIKey'));
+    expect(plan.some((s) => s.policy === 'CORS-Add')).toBe(false);
+
+    const files = generate(c);
+    const ep = file(files, 'proxies/shipping-v1/apiproxy/proxies/default.xml')!;
+    expect(ep).toContain('<RouteRule name="preflight">');
+    // preflight step keeps its own condition; every other step skips OPTIONS
+    expect(ep).toContain('<Step><Name>FC-SF-CORS</Name><Condition>request.verb = &quot;OPTIONS&quot;</Condition></Step>');
+    expect(ep).toContain('<Step><Name>FC-SF-CORS</Name><Condition>request.verb != &quot;OPTIONS&quot;</Condition></Step>');
+
+    const kvm = JSON.parse(file(files, 'kvms/eval/framework/shipping-v1/governance-cors.json')!);
+    expect(kvm.entries.map((e: any) => e.name)).toEqual(['shipping-v1', 'shipping-v1_ops-app', 'shipping-v1_ship-app']);
+    expect(JSON.parse(kvm.entries[0].value)).toMatchObject({ allowedOrigins: 'https://ops.example.com', allowCredentials: 'false', maxAgeSeconds: '600' });
+  });
+
+  it('keep at least the protection of the policy they replace', () => {
+    const msg = (o: Record<string, unknown>) => issues(o).join(' | ');
+    expect(msg({ frameworks: { auth: true }, security: { authType: 'JWT', jwt: { issuer: 'https://idp.example.com', audience: 'a', jwksUri: 'https://idp.example.com/jwks' } } })).toMatch(/frameworks.auth/);
+    expect(msg({ frameworks: { auth: true }, security: { authType: 'API_KEY', mtlsRequired: true } })).toMatch(/frameworks.auth: mTLS/);
+    expect(msg({ frameworks: { auth: true }, security: { authType: 'OAUTH2_CC', scopes: ['shipments.read'] } })).toMatch(/scopes/);
+    expect(msg({ frameworks: { auth: true }, security: { authType: 'OAUTH2_CC' } })).toBe('');
+    expect(msg({ frameworks: { cors: true, auth: true } })).toMatch(/frameworks.cors/);
+    expect(msg({ frameworks: { cors: true }, cors: { enabled: false } })).toMatch(/Enable CORS/);
+    expect(msg({ frameworks: { spikeArrest: true, quota: true, cors: true } })).toBe('');
+  });
+});

@@ -81,6 +81,11 @@ Rules:
 * Platform shared flows are owned by the API platform team, versioned in the name (`-v1`, `-v2`), backward compatible within a version.
 * A shared flow must not depend on proxy-specific variables except documented inputs (`sf.<name>.input.*`).
 * New shared flows requested via the portal are scaffolded; implementation requires a platform review.
+* **Frameworks** (`SF-FW-Spike-Arrest`, `SF-FW-Quota`, `SF-AUTH`, `SF-CORS`) may replace the generated policy of the same
+  purpose. The portal keeps the flow order from `generator/flowPlan.ts` and writes the per-API settings to the framework KVM.
+  A framework may only be chosen where it gives at least the protection of the policy it replaces (see the rules in
+  `devRequest.schema.ts` and the developer guide §3.4a). The credential headers (`Authorization`, `x-api-key`, `apikey`) are
+  always removed before the backend.
 
 ## 6. Target servers & southbound
 * Always a **TargetServer** (never a hard-coded URL); TLS enabled with `enforce: true`; TLS 1.2+.

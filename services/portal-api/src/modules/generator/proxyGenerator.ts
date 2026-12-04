@@ -4,7 +4,7 @@
  */
 import YAML from 'yaml';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
-import { buildFlowPlan, PlannedStep } from './flowPlan';
+import { buildFlowPlan, PlannedStep, PREFLIGHT_ONLY } from './flowPlan';
 import { policies } from './policies';
 import { esc, GeneratedFile, steps, toMatchPath, XML_HEADER } from './xml';
 
@@ -64,12 +64,12 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
   return out;
 }
 
-/** When CORS is on, every PreFlow step after CORS must skip preflight (OPTIONS) requests. */
+/** When CORS is on, every PreFlow step after CORS must skip preflight (OPTIONS) requests (except the step answering them). */
 function withPreflightGuard(list: PlannedStep[], corsEnabled: boolean): PlannedStep[] {
   if (!corsEnabled) return list;
   const guard = 'request.verb != "OPTIONS"';
   return list.map((s) =>
-    ['CORS-Add', 'AM-CorrelationId'].includes(s.policy) ? s : { ...s, condition: s.condition ? `(${s.condition}) and (${guard})` : guard },
+    ['CORS-Add', 'AM-CorrelationId'].includes(s.policy) || s.condition === PREFLIGHT_ONLY ? s : { ...s, condition: s.condition ? `(${s.condition}) and (${guard})` : guard },
   );
 }
 

@@ -6,6 +6,7 @@
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { DEFAULT_CORS_HEADERS, DEFAULT_CORS_METHODS } from '../devrequests/devRequest.schema';
 import type { ConsumerType } from '../../types/domain';
+import { FRAMEWORKS } from './frameworks';
 
 export interface PlannedStep {
   policy: string; // policy name in the bundle (or FC-<sharedflow>)
@@ -23,6 +24,9 @@ export interface FlowPlan {
 }
 
 export const fc = (sf: string) => `FC-${sf}`;
+
+/** Condition of the step that answers CORS preflight requests (exempt from the generator's preflight guard). */
+export const PREFLIGHT_ONLY = 'request.verb = "OPTIONS"';
 
 /** Minimal config used at design time (before a developer has filled in details). */
 export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequestConfig, 'security' | 'traffic' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target' | 'consumerType'> {
@@ -44,18 +48,28 @@ export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequ
   };
 }
 
-type PlanInput = Pick<DevRequestConfig, 'security' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target'>;
+type PlanInput = Pick<DevRequestConfig, 'security' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target'> & Partial<Pick<DevRequestConfig, 'frameworks'>>;
 
 export function buildFlowPlan(c: PlanInput): FlowPlan {
+  const fw = c.frameworks ?? { spikeArrest: false, auth: false, quota: false, cors: false };
+  const corsFw = c.cors.enabled && fw.cors;
+  const framework = (k: keyof typeof FRAMEWORKS, purpose: string, condition?: string): PlannedStep => ({
+    policy: fc(FRAMEWORKS[k].sharedFlow),
+    type: 'FlowCallout',
+    purpose: `Framework ${FRAMEWORKS[k].sharedFlow}: ${purpose} (settings in KVM ${FRAMEWORKS[k].kvm})`,
+    ...(condition ? { condition } : {}),
+  });
   const req: PlannedStep[] = [];
   req.push({ policy: 'AM-CorrelationId', type: 'AssignMessage', purpose: 'Ensure X-Correlation-ID (reuse inbound value or generate from messageid)' });
-  if (c.cors.enabled) req.push({ policy: 'CORS-Add', type: 'CORS', purpose: 'Handle CORS preflight & add CORS headers for allowed origins' });
+  if (corsFw) req.push(framework('cors', 'answer CORS preflight requests', PREFLIGHT_ONLY));
+  else if (c.cors.enabled) req.push({ policy: 'CORS-Add', type: 'CORS', purpose: 'Handle CORS preflight & add CORS headers for allowed origins' });
   if (c.ipAllowlist.enabled) req.push({ policy: 'AC-IP-Allowlist', type: 'AccessControl', purpose: 'Allow only whitelisted client IP ranges' });
   if (c.security.mtlsRequired)
     req.push({ policy: 'RF-mTLS-Required', type: 'RaiseFault', purpose: 'Reject requests where the load balancer did not verify a client certificate', condition: 'request.header.X-Client-Cert-Present != "true"' });
-  req.push({ policy: 'SA-SpikeArrest', type: 'SpikeArrest', purpose: 'Protect backend from traffic spikes' });
+  req.push(fw.spikeArrest ? framework('spikeArrest', 'protect backend from traffic spikes') : { policy: 'SA-SpikeArrest', type: 'SpikeArrest', purpose: 'Protect backend from traffic spikes' });
 
-  switch (c.security.authType) {
+  if (fw.auth) req.push(framework('auth', `verify the ${c.security.authType === 'API_KEY' ? 'API key (apikey header)' : 'OAuth access token'} and the allowed method/path`));
+  else switch (c.security.authType) {
     case 'OAUTH2_CC':
       req.push({ policy: 'OA-VerifyAccessToken', type: 'OAuthV2', purpose: 'Validate OAuth 2.0 access token (client credentials) and scopes' });
       if (c.security.mtlsRequired && c.security.certBinding)
@@ -69,7 +83,9 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
       req.push({ policy: 'VJ-VerifyJWT', type: 'VerifyJWT', purpose: 'Validate IdP-issued JWT (issuer, audience, signature via JWKS, expiry)' });
       break;
   }
-  req.push({ policy: 'Q-Quota', type: 'Quota', purpose: 'Enforce per-app quota from product / proxy configuration' });
+  // SF-CORS builds its KVM key from the app name that VA-VerifyAPIKey resolved, so it runs after authentication
+  if (corsFw) req.push(framework('cors', 'add CORS headers for the calling app'));
+  req.push(fw.quota ? framework('quota', 'enforce the API quota') : { policy: 'Q-Quota', type: 'Quota', purpose: 'Enforce per-app quota from product / proxy configuration' });
   req.push({
     policy: 'RF-PayloadTooLarge',
     type: 'RaiseFault',

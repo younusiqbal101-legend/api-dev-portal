@@ -11,6 +11,7 @@ import { designsRepo } from '../designs/designs.repository';
 import { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { generateAll } from '../generator';
 import { productPayload } from '../generator/configGenerator';
+import { frameworkKvms, frameworkSharedFlows } from '../generator/frameworks';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { githubClient } from '../../integrations/github/github.client';
 import { prunePrefixesForProxy } from '../../integrations/github/prune';
@@ -47,6 +48,8 @@ registerWorkflow({
       run: async (ctx) => {
         const { cfg, design } = await load(ctx);
         if (design.status !== 'APPROVED') throw new Error('Design is no longer approved');
+        const missing = await apigeeClient.undeployedSharedFlows(frameworkSharedFlows(cfg), ENV());
+        if (missing.length) throw new Error(`Framework shared flow(s) not deployed in ${ENV()}: ${missing.join(', ')} – ask the platform team to deploy them, then retry`);
         return { proxyName: cfg.proxyName, environment: ENV() };
       },
     },
@@ -141,6 +144,9 @@ registerWorkflow({
           // KVM pipeline only created when it does not exist yet
           if (!(await jenkinsClient.jobExists(jobName('kvm', k.name)))) await upsert('kvm', k.name, `kvms/${ENV()}/${k.name}.json`);
         }
+        for (const f of frameworkKvms(cfg, ENV()))
+          // one job per framework KVM, shared by all APIs; each run passes this API's file as ARTIFACT_PATH
+          if (!(await jenkinsClient.jobExists(jobName('kvm', f.kvm)))) await upsert('kvm', f.kvm, f.path);
         for (const s of cfg.sharedFlows.newSharedFlows) await upsert('sharedflow', s.name, `sharedflows/${s.name}/sharedflowbundle`);
         await upsert('proxy', cfg.proxyName, `proxies/${cfg.proxyName}/apiproxy`);
         return { jobs };
@@ -159,11 +165,15 @@ registerWorkflow({
     {
       key: 'DEPLOY_KVMS',
       title: 'Create / update KVMs in dev',
-      skip: async (ctx) => (await load(ctx)).cfg.kvms.length === 0,
+      skip: async (ctx) => {
+        const { cfg } = await load(ctx);
+        return cfg.kvms.length === 0 && frameworkKvms(cfg, ENV()).length === 0;
+      },
       run: async (ctx) => {
         const { cfg, branch } = await load(ctx);
         const builds: string[] = [];
         for (const k of cfg.kvms) builds.push((await runPipeline('kvm', k.name, branch, `kvms/${ENV()}/${k.name}.json`)).url);
+        for (const f of frameworkKvms(cfg, ENV())) builds.push((await runPipeline('kvm', f.kvm, branch, f.path)).url);
         return { kvmBuilds: builds };
       },
     },
