@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { config, isMock } from '../../config';
 import { logger } from '../../common/logger';
 import type { GeneratedFile } from '../../modules/generator/xml';
+import { stalePaths } from './prune';
 
 export interface CommitResult {
   branch: string;
@@ -47,10 +48,15 @@ class GitHubClient {
     return { fullName: repo.full_name as string, canPush: !!repo.permissions?.push, baseBranch, missingPipelines: pipelines };
   }
 
-  async commitFiles(branch: string, files: GeneratedFile[], message: string): Promise<CommitResult> {
+  /**
+   * @param opts.prune folder prefixes (ending in "/") the files fully replace: anything already on the branch
+   *                   below them that is not in `files` is deleted in the same commit.
+   */
+  async commitFiles(branch: string, files: GeneratedFile[], message: string, opts: { prune?: string[] } = {}): Promise<CommitResult> {
+    const prune = opts.prune ?? [];
     if (isMock('github')) {
       const sha = crypto.createHash('sha1').update(files.map((f) => f.path + f.content).join()).digest('hex');
-      logger.info({ branch, files: files.map((f) => f.path) }, '[github:mock] commit');
+      logger.info({ branch, files: files.map((f) => f.path), prune }, '[github:mock] commit');
       return { branch, commitSha: sha, url: `https://github.mock/${this.repo.owner}/${this.repo.repo}/commit/${sha}`, filesChanged: files.length };
     }
     const base = config.github.baseBranch;
@@ -66,17 +72,29 @@ class GitHubClient {
       headSha = baseRef.object.sha;
     }
     const { data: headCommit } = await this.octokit.git.getCommit({ ...this.repo, commit_sha: headSha });
-    // 2. tree with all files (content inline => blobs created by GitHub)
+    // 2. files no longer generated below the prune prefixes (deleted by a tree entry with sha null)
+    let deleted: string[] = [];
+    if (prune.length) {
+      const { data: existing } = await this.octokit.git.getTree({ ...this.repo, tree_sha: headCommit.tree.sha, recursive: 'true' });
+      if (existing.truncated) throw new Error('Repository tree too large to list; cannot remove outdated generated files safely');
+      const blobs = existing.tree.filter((e) => e.type === 'blob' && e.path).map((e) => e.path as string);
+      deleted = stalePaths(blobs, files.map((f) => f.path), prune);
+      if (deleted.length) logger.info({ branch, deleted }, 'removing files that are no longer generated');
+    }
+    // 3. tree with all files (content inline => blobs created by GitHub)
     const { data: tree } = await this.octokit.git.createTree({
       ...this.repo,
       base_tree: headCommit.tree.sha,
-      tree: files.map((f) => ({ path: f.path, mode: '100644' as const, type: 'blob' as const, content: f.content })),
+      tree: [
+        ...files.map((f) => ({ path: f.path, mode: '100644' as const, type: 'blob' as const, content: f.content })),
+        ...deleted.map((path) => ({ path, mode: '100644' as const, type: 'blob' as const, sha: null })),
+      ],
     });
     if (tree.sha === headCommit.tree.sha) return { branch, commitSha: headSha, url: headCommit.html_url, filesChanged: 0 };
-    // 3. commit + move ref
+    // 4. commit + move ref
     const { data: commit } = await this.octokit.git.createCommit({ ...this.repo, message, tree: tree.sha, parents: [headSha] });
     await this.octokit.git.updateRef({ ...this.repo, ref: `heads/${branch}`, sha: commit.sha });
-    return { branch, commitSha: commit.sha, url: commit.html_url, filesChanged: files.length };
+    return { branch, commitSha: commit.sha, url: commit.html_url, filesChanged: files.length + deleted.length };
   }
 
   async ensurePullRequest(branch: string, title: string, body: string): Promise<string> {

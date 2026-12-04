@@ -5,6 +5,7 @@ import YAML from 'yaml';
 import { DevRequestConfig } from '../src/modules/devrequests/devRequest.schema';
 import { generateAll } from '../src/modules/generator';
 import { defaultConfigForDesign } from '../src/modules/generator/flowPlan';
+import { prunePrefixesForProxy, stalePaths } from '../src/integrations/github/prune';
 
 export const partnerConfig = () =>
   DevRequestConfig.parse({
@@ -81,5 +82,31 @@ describe('dev request CORS and IP allowlist validation', () => {
     const d = defaultConfigForDesign('INTERNAL');
     expect(d.cors.allowMethods.length).toBeGreaterThan(0);
     expect(d.cors.allowHeaders.length).toBeGreaterThan(0);
+  });
+});
+
+describe('removing files that are no longer generated', () => {
+  const spec = () => YAML.parse(fs.readFileSync(path.join(__dirname, '../../../templates/samples/customer-accounts-v1.yaml'), 'utf8'));
+  const meta = { title: 'Customer Accounts API', version: '1.0.0', designUrl: 'x', devHost: 'api-dev', branch: 'portal/x' };
+  const build = (patch: object) => generateAll({ config: DevRequestConfig.parse({ ...partnerConfig(), ...patch }), specJson: spec(), env: 'dev', meta }).map((f) => f.path);
+
+  it('removes policies of features that were switched off, and nothing else', () => {
+    const before = build({ ...cors(), ipAllowlist: { enabled: true, cidrs: ['203.0.113.0/24'] } });
+    const onBranch = [...before, 'proxies/other-v1/apiproxy/policies/CORS-Add.xml', 'ci/Jenkinsfile.proxy', 'proxies/customer-accounts-v1/notes.md'];
+    const after = build({ cors: { enabled: false }, ipAllowlist: { enabled: false, cidrs: [] } });
+    expect(stalePaths(onBranch, after, prunePrefixesForProxy('customer-accounts-v1'))).toEqual([
+      'proxies/customer-accounts-v1/apiproxy/policies/AC-IP-Allowlist.xml',
+      'proxies/customer-accounts-v1/apiproxy/policies/CORS-Add.xml',
+    ]);
+  });
+
+  it('removes nothing when the same files are generated again', () => {
+    const files = build({});
+    expect(stalePaths(files, files, prunePrefixesForProxy('customer-accounts-v1'))).toEqual([]);
+  });
+
+  it('refuses unsafe prefixes and proxy names', () => {
+    for (const p of ['', '/', 'proxies', '/proxies/']) expect(() => stalePaths(['a'], [], [p])).toThrow();
+    for (const n of ['', '../x', 'a/b', 'UPPER']) expect(() => prunePrefixesForProxy(n)).toThrow();
   });
 });

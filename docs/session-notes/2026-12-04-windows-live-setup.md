@@ -40,7 +40,7 @@ Used on the second machine; everything lives under `%LOCALAPPDATA%`, outside the
 
 ## 4. Known issues and open items
 
-1. **Stale generated files.** `githubClient.commitFiles` adds and replaces files but never deletes them. Turning a policy off (e.g. CORS) leaves the old policy file on the branch; `apigeelint` still checks it. Fix: delete files under `proxies/<name>/` that are no longer generated.
+1. **Stale generated files – fixed.** `githubClient.commitFiles` used to add and replace files but never delete them, so turning a policy off (e.g. CORS) left the old policy file on the branch and `apigeelint` still failed on it. The dev-request commit now also deletes files under `proxies/<name>/apiproxy/` that are no longer generated (`integrations/github/prune.ts`). Shared-flow scaffolds and other folders are never pruned, because developers edit them by hand. Do not hand-edit files in `proxies/<name>/apiproxy/` on a portal branch: the next portal commit regenerates that folder.
 2. **Personal e-mail addresses in a public repo.** Generated `apps/<env>/*.json` contain developer e-mails, and `apigee-apim` is public. Decide whether the repo should be private, or stop writing e-mails into those files.
 3. **Failed requests cannot be edited.** A failed run can only be retried with the same settings. Reopening needs a status change (`FAILED` → `CHANGES_REQUESTED`) outside the portal.
 4. **Restart the API after editing `.env`.** `tsx watch` does not reload `.env`; a token replaced in `.env` is not used until restart.
