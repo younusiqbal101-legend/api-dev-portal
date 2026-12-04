@@ -1,4 +1,15 @@
+import { isIPv4 } from 'node:net';
 import { z } from 'zod';
+
+/** CORS values used when the developer does not choose others (apigeelint rejects empty elements) */
+export const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
+export const DEFAULT_CORS_HEADERS = ['authorization', 'content-type', 'x-correlation-id'];
+
+const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
+const isIpv4Cidr = (v: string) => {
+  const [ip, mask, ...rest] = v.split('/');
+  return rest.length === 0 && isIPv4(ip) && (mask === undefined || (/^\d{1,2}$/.test(mask) && Number(mask) <= 32));
+};
 
 const NAME = /^[a-z][a-z0-9-]{2,62}$/;
 const name = (what: string) => z.string().regex(NAME, `${what} must be lowercase kebab-case, 3-63 chars`);
@@ -66,8 +77,8 @@ export const DevRequestConfig = z
     cors: z.object({
       enabled: z.boolean().default(false),
       allowOrigins: z.array(z.string()).default([]),
-      allowMethods: z.array(z.string()).default(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']),
-      allowHeaders: z.array(z.string()).default(['authorization', 'content-type', 'x-correlation-id']),
+      allowMethods: z.array(z.string()).default(DEFAULT_CORS_METHODS),
+      allowHeaders: z.array(z.string()).default(DEFAULT_CORS_HEADERS),
       maxAgeSec: z.number().int().default(3600),
     }),
 
@@ -133,6 +144,15 @@ export const DevRequestConfig = z
     if (!c.target.sslEnabled) ctx.addIssue({ code: 'custom', path: ['target', 'sslEnabled'], message: 'Southbound TLS is mandatory' });
     if (['BASIC_FROM_KVM', 'API_KEY_FROM_KVM'].includes(c.target.backendAuth) && !c.target.backendAuthKvm)
       ctx.addIssue({ code: 'custom', path: ['target', 'backendAuthKvm'], message: 'KVM name holding backend credentials is required' });
+    if (c.cors.enabled) {
+      for (const f of ['allowOrigins', 'allowMethods', 'allowHeaders'] as const)
+        if (c.cors[f].length === 0) ctx.addIssue({ code: 'custom', path: ['cors', f], message: 'Provide at least one value when CORS is enabled' });
+      for (const o of c.cors.allowOrigins)
+        if (!ORIGIN.test(o)) ctx.addIssue({ code: 'custom', path: ['cors', 'allowOrigins'], message: `"${o}" is not a valid origin, use e.g. https://app.example.com` });
+    }
+    if (c.ipAllowlist.enabled)
+      for (const cidr of c.ipAllowlist.cidrs)
+        if (!isIpv4Cidr(cidr)) ctx.addIssue({ code: 'custom', path: ['ipAllowlist', 'cidrs'], message: `"${cidr}" is not a valid IPv4 address or CIDR range` });
     if (c.ipAllowlist.enabled && c.ipAllowlist.cidrs.length === 0) ctx.addIssue({ code: 'custom', path: ['ipAllowlist', 'cidrs'], message: 'Provide at least one CIDR' });
     for (const [i, cons] of c.consumers.entries()) {
       if (cons.kind === 'DEVELOPER' && !cons.developerEmail) ctx.addIssue({ code: 'custom', path: ['consumers', i, 'developerEmail'], message: 'Developer email is required' });

@@ -5,6 +5,8 @@ import { z } from 'zod';
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(4000),
+  /** listen address; 127.0.0.1 = this computer only, 0.0.0.0 = all interfaces (containers) */
+  HOST: z.string().default('0.0.0.0'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 chars'),
   JWT_EXPIRES_IN: z.string().default('8h'),
@@ -68,6 +70,7 @@ const env = EnvSchema.parse(process.env);
 export const config = {
   env: env.NODE_ENV,
   port: env.PORT,
+  host: env.HOST,
   corsOrigins: env.CORS_ORIGINS.split(',').map((s) => s.trim()),
   jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN },
   templatesDir: path.resolve(process.cwd(), env.TEMPLATES_DIR),

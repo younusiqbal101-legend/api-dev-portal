@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 import { DevRequestConfig } from '../src/modules/devrequests/devRequest.schema';
 import { generateAll } from '../src/modules/generator';
+import { defaultConfigForDesign } from '../src/modules/generator/flowPlan';
 
 export const partnerConfig = () =>
   DevRequestConfig.parse({
@@ -52,5 +53,33 @@ describe('artifact generator', () => {
     const raw: any = partnerConfig();
     raw.security.mtlsRequired = false;
     expect(DevRequestConfig.safeParse(raw).success).toBe(false);
+  });
+});
+
+const issues = (patch: object) => {
+  const r = DevRequestConfig.safeParse({ ...partnerConfig(), ...patch });
+  return r.success ? [] : r.error.issues.map((i) => i.path.join('.'));
+};
+const cors = (o: object = {}) => ({ cors: { enabled: true, allowOrigins: ['https://app.example.com'], allowMethods: ['GET'], allowHeaders: ['content-type'], ...o } });
+
+describe('dev request CORS and IP allowlist validation', () => {
+  it('accepts valid values', () => {
+    expect(issues(cors())).toEqual([]);
+    expect(issues({ ipAllowlist: { enabled: true, cidrs: ['10.192.10.0/24', '203.0.113.7'] } })).toEqual([]);
+  });
+  it('rejects empty CORS lists, only when CORS is enabled', () => {
+    expect(issues(cors({ allowMethods: [], allowHeaders: [] }))).toEqual(['cors.allowMethods', 'cors.allowHeaders']);
+    expect(issues({ cors: { enabled: false, allowOrigins: [], allowMethods: [], allowHeaders: [] } })).toEqual([]);
+  });
+  it.each(['www.google.com', '*', 'https://a.example.com/path'])('rejects origin %s', (o) => {
+    expect(issues(cors({ allowOrigins: [o] }))).toContain('cors.allowOrigins');
+  });
+  it.each(['10.192.10.00', '10.0.0.0/33', '10.0.0', '10.0.0.0/8/8'])('rejects CIDR %s', (c) => {
+    expect(issues({ ipAllowlist: { enabled: true, cidrs: [c] } })).toContain('ipAllowlist.cidrs');
+  });
+  it('prefills non-empty CORS methods and headers', () => {
+    const d = defaultConfigForDesign('INTERNAL');
+    expect(d.cors.allowMethods.length).toBeGreaterThan(0);
+    expect(d.cors.allowHeaders.length).toBeGreaterThan(0);
   });
 });

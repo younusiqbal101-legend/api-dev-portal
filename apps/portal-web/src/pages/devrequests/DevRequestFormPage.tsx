@@ -127,6 +127,7 @@ export default function DevRequestFormPage() {
           <Divider orientation="left">CORS</Divider>
           <Col span={4}><Form.Item name={['cors', 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item></Col>
           <Col span={10}><Form.Item name={['cors', 'allowOrigins']} label="Allowed origins (no *)"><Select {...tags} /></Form.Item></Col>
+          <Col span={10}><Form.Item name={['cors', 'allowMethods']} label="Allowed methods"><Select {...tags} /></Form.Item></Col>
           <Col span={10}><Form.Item name={['cors', 'allowHeaders']} label="Allowed headers"><Select {...tags} /></Form.Item></Col>
         </Row>
       ),

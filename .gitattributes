@@ -1,0 +1,4 @@
+# Committed verbatim to the APIM repo / rendered by generators: keep LF on every OS
+templates/** text eol=lf
+*.docx binary
+*.pdf binary
