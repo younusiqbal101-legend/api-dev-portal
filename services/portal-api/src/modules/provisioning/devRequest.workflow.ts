@@ -13,6 +13,7 @@ import { generateAll } from '../generator';
 import { productPayload } from '../generator/configGenerator';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { githubClient } from '../../integrations/github/github.client';
+import { prunePrefixesForProxy } from '../../integrations/github/prune';
 import { jenkinsClient, jobName, PipelineKind } from '../../integrations/jenkins/jenkins.client';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { confluenceService } from '../confluence/confluence.service';
@@ -116,7 +117,10 @@ registerWorkflow({
           env: ENV(),
           meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch },
         });
-        const commit = await githubClient.commitFiles(branch, files, `feat(${cfg.proxyName}): portal generated artifacts for ${design.name} v${design.version}\n\nDev request: ${req.id}`);
+        // the proxy bundle is regenerated completely: remove policy files that are no longer generated
+        const commit = await githubClient.commitFiles(branch, files, `feat(${cfg.proxyName}): portal generated artifacts for ${design.name} v${design.version}\n\nDev request: ${req.id}`, {
+          prune: prunePrefixesForProxy(cfg.proxyName),
+        });
         return { branch, commitSha: commit.commitSha, commitUrl: commit.url };
       },
     },
