@@ -17,7 +17,7 @@ submit
 
 You own the **API contract**: an OpenAPI 3 specification that follows the enterprise API design guidelines. The portal:
 * checks your YAML live and **blocks saving while any error-level violation exists**
-* generates the Confluence pages (Northbound, Mediation per resource, Southbound) when you submit
+* lets you **publish** the approved API to the developer portal (API Catalog), to Confluence (Northbound, Mediation per resource, Southbound pages), or both
 * notifies the design governance team that your design is ready for review
 
 | Design status | Meaning | Who acts |
@@ -173,13 +173,8 @@ To change the YAML, click **Edit YAML**, fix it, and **Save design** again. `api
 1. On the design page, click **Submit for review**.
 2. The portal:
    * re-checks the spec against the **currently active** ruleset (rules may have changed since you saved)
-   * generates and publishes the Confluence page tree:
-     * `<Title> v1 (1.0.0)`
-       * `… - Northbound`
-       * `… - Mediation`, with one child page per resource: `… - Mediation - GET /accounts`, `… - Mediation - POST /accounts`, …
-       * `… - Southbound`
    * sets status **SUBMITTED** and notifies design governance
-3. The **Confluence pages** tab now lists the published pages with links.
+3. No Confluence pages are created yet. The reviewer checks the **Confluence pages** tab, which shows a preview of what the pages will contain. Pages are only created when you publish the approved API to Confluence (section 7a).
 
 If submission fails because of a rule change, the governance report shows what to fix. Edit, save and submit again.
 
@@ -191,9 +186,21 @@ You are notified (bell icon and email) when the reviewer decides.
 
 | Decision | What you do |
 |---|---|
-| **Approved** | Nothing more. Design governance assigns it to a developer. You can follow it under **Development requests** on the design page. |
-| **Changes requested** | Read the comments under **Review history** → **Edit YAML** → fix → **Save design** → **Submit for review**. The Confluence pages are updated, not duplicated. |
+| **Approved** | Publish it (section 7a). Design governance assigns it to a developer; you can follow it under **Development requests** on the design page. |
+| **Changes requested** | Read the comments under **Review history** → **Edit YAML** → fix → **Save design** → **Submit for review**. |
 | **Rejected** | Discuss with design governance. For a new approach, create a new design. |
+
+### 7a. Publish the approved API
+
+On the approved design's page, click **Publish** (only the designer who owns the API, or an admin) and choose where:
+
+| Choice | Result |
+|---|---|
+| **Developer portal** | The API is listed in the **API Catalog** with all details: overview, resources and the full specification (requests and responses). Only APIs published here appear in the catalog and can be requested in consumer onboarding. Developers are notified. |
+| **Confluence** | The Confluence page tree is created: `<Title> v1 (1.0.0)` → `… - Northbound`, `… - Mediation` (one child page per resource), `… - Southbound`. If the API is already built and deployed, the pages include the development details. |
+| **Both** | Both of the above. |
+
+The **Overview** tab shows **Published to**. You can publish again later to add the other target. When the developer's work is deployed, the Confluence pages are updated with the development details, but only if the API was published to Confluence.
 
 ---
 

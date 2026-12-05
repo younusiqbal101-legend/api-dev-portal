@@ -29,7 +29,7 @@ Every role uses the password `Portal@12345`. Use a private browser window per us
 
 ### 0.3 The journey
 ```
-A Designer      : create YAML → fix violations → save → submit (Confluence pages generated)
+A Designer      : create YAML → fix violations → save → submit → (after approval) publish to developer portal / Confluence
 B Design review : review → approve → assign to developer
 C Developer     : complete development form → validate → submit
 D Dev review    : checklist → approve → automation deploys to dev
@@ -73,8 +73,8 @@ The panel turns red: *"blocking violation(s) – the specification cannot be upl
 
 ### A4. Submit for review
 1. Click **Submit for review**.
-2. Message: *"Submitted for review – Confluence pages generated"*. The status is **SUBMITTED**.
-3. **Confluence pages** tab: the published page list with links (in mock mode the links are simulated).
+2. Message: *"Submitted for review"*. The status is **SUBMITTED**.
+3. **Confluence pages** tab: a preview of the pages; real pages are created when the approved API is published to Confluence.
 4. Sign out.
 
 ---
@@ -93,6 +93,12 @@ The panel turns red: *"blocking violation(s) – the specification cannot be upl
 1. On the approved design, click **Assign to developer**.
 2. **Developer**: *Diya Developer (API Platform)* · **Due date**: any · **Notes**: *"Backend team: core-banking; partner Partner Inc is the first consumer."*
 3. Click **Assign**. The development request page opens with status **ASSIGNED**.
+4. Sign out.
+
+### B3. Designer publishes the API (designer@example.com)
+1. Sign in as **designer@example.com** and open the approved design.
+2. Click **Publish** → tick **Developer portal** and **Confluence** → **Publish**.
+3. **Overview** shows *Published to: Developer portal, Confluence*. The API now appears in the **API Catalog**, and the **Confluence pages** tab lists the created pages (simulated links in mock mode).
 4. Sign out.
 
 ---

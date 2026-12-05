@@ -27,6 +27,7 @@ export const api = {
     submit: (id: string) => d<Design>(http.post(`/designs/${id}/submit`)),
     review: (id: string, decision: string, comments?: string) => d(http.post(`/designs/${id}/review`, { decision, comments })),
     assign: (id: string, body: { assigneeId: string; dueDate?: string; notes?: string }) => d<{ id: string }>(http.post(`/designs/${id}/assign`, body)),
+    publish: (id: string, targets: string[]) => d<Design>(http.post(`/designs/${id}/publish`, { targets })),
     confluencePreview: (id: string) => d<{ key: string; title: string; body: string; children?: any[] }[]>(http.get(`/designs/${id}/confluence-preview`)),
   },
   specGen: {

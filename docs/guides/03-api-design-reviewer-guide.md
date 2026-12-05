@@ -41,7 +41,7 @@ Open the design. The header shows title, version, status and owner. Work through
 | **Specification** | Read it as a consumer would: naming, payloads, examples, error responses, pagination |
 | **YAML** | Detail checks: schemas, constraints, extensions |
 | **Governance report** | The design passed all *error* rules or it could not have been saved. Check every **warning** and decide whether it is acceptable. |
-| **Confluence pages** | Published links plus a rendered preview of Northbound, each Mediation page and Southbound. Is the documentation complete and correct? |
+| **Confluence pages** | A rendered preview of Northbound, each Mediation page and Southbound (real pages are created only when the designer publishes the approved API to Confluence). Is the documentation complete and correct? |
 | Side panel **Review history** | Earlier decisions and comments, so you can check that requested changes were made |
 
 ### 3.1 Review checklist
@@ -94,7 +94,8 @@ You can assign the same design more than once if needed. Every request is listed
 ## 5. Follow up
 
 * **Development governance → Development Requests** shows the status of everything you assigned: ASSIGNED, IN_PROGRESS, SUBMITTED, CHANGES_REQUESTED, PROVISIONING, DEPLOYED_DEV or FAILED.
-* After the development reviewer approves, the portal deploys automatically to dev and **updates the Confluence pages** with development details (target server, policies, quotas).
+* After approval the designer **publishes** the API: to the developer portal (API Catalog), Confluence, or both.
+* After the development reviewer approves, the portal deploys automatically to dev and, if the API was published to Confluence, **updates the Confluence pages** with development details (target server, policies, quotas).
 * The API appears in the **API Catalog** with its deployment and becomes available for consumer onboarding.
 
 ---
@@ -127,7 +128,7 @@ The standard Confluence templates: **root**, **northbound**, **mediation** (rend
 * Variables available: `spec`, `dev` (after development approval), `plan` (ordered policies), `resource` (mediation only), `target`, `traffic`, `security`, `cors`, `ipAllowlist`, `standardErrors`.
 * Helpers: `eq`, `join`, `inc`, `or`.
 
-To change a template: edit it in the editor → **Save template**. The next submission or provisioning uses it. Check the result in any design's **Confluence pages** preview tab.
+To change a template: edit it in the editor → **Save template**. The next publish to Confluence or provisioning uses it. Check the result in any design's **Confluence pages** preview tab.
 
 ### 6.3 Guidelines page
 **Discover → Guidelines & Rules** shows designers the active ruleset. Keep the guideline documents (`docs/04-api-design-guidelines.md`, `docs/06-security-guidelines.md`) in step with rule changes.

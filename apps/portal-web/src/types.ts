@@ -55,6 +55,9 @@ export interface Design extends DesignSummary {
   resources: ApiResource[];
   lint_report?: LintReport;
   confluence?: { url: string; pages: { key: string; title: string; url: string }[]; publishedAt: string };
+  /** where the approved API is published: DEV_PORTAL (API Catalog) and/or CONFLUENCE */
+  published_targets?: PublishTarget[];
+  published_at?: string | null;
   reviews: { id: string; decision: string; comments?: string; reviewer_name: string; created_at: string }[];
   devRequests: { id: string; status: string; assignee_name: string; created_at: string }[];
 }
@@ -122,3 +125,5 @@ export interface GenerationJob {
   documents: { id: string; file_name: string; doc_type: DocType; size_bytes: number; text_chars?: number }[];
   run?: ProvisioningRun | null;
 }
+
+export type PublishTarget = 'DEV_PORTAL' | 'CONFLUENCE';

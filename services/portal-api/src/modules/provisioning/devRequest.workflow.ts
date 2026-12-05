@@ -222,6 +222,8 @@ registerWorkflow({
     {
       key: 'CONFLUENCE_UPDATE',
       title: 'Update Confluence pages with development details',
+      // only for APIs the designer published to Confluence
+      skip: async (ctx) => !((await load(ctx)).design.published_targets ?? []).includes('CONFLUENCE'),
       run: async (ctx) => {
         const { cfg, design } = await load(ctx);
         const pages = await confluenceService.publishDesignPages(summarizeSpec(design.spec_json), cfg);
