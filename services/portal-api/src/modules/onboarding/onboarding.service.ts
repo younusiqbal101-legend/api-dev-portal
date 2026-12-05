@@ -42,10 +42,13 @@ async function mustGet(id: string) {
 
 export const onboardingService = {
   /** Products that can be requested = products deployed through the portal. */
+  /** API products consumers can request: deployed APIs that are published to the developer portal. */
   async availableProducts() {
     return query(
       `SELECT DISTINCT ON (p.product_name) p.product_name AS name, d.title, d.version, d.consumer_type, d.id AS design_id, p.environment
-       FROM api_deployments p JOIN api_designs d ON d.id=p.design_id WHERE p.product_name IS NOT NULL ORDER BY p.product_name, p.deployed_at DESC`,
+       FROM api_deployments p JOIN api_designs d ON d.id=p.design_id
+       WHERE p.product_name IS NOT NULL AND 'DEV_PORTAL' = ANY(d.published_targets) -- only APIs published to the developer portal
+       ORDER BY p.product_name, p.deployed_at DESC`,
     );
   },
 

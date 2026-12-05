@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { asyncHandler, param, validateBody } from '../../common/http';
 import { BadRequest } from '../../common/errors';
 import { requireRole } from '../../middleware/auth';
-import { designsService } from './designs.service';
+import { designsService, PUBLISH_TARGETS } from './designs.service';
 
 export const designsRouter = Router();
 const upload = multer({ limits: { fileSize: 2 * 1024 * 1024 } });
@@ -49,6 +49,13 @@ designsRouter.post(
   requireRole('APPROVER'),
   validateBody(z.object({ decision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REJECTED']), comments: z.string().max(4000).optional() })),
   asyncHandler(async (req, res) => res.json(await designsService.review(param(req, 'id'), req.body.decision, req.body.comments, req.user!))),
+);
+
+designsRouter.post(
+  '/:id/publish',
+  requireRole('DESIGNER', 'ADMIN'),
+  validateBody(z.object({ targets: z.array(z.enum(PUBLISH_TARGETS)).min(1, 'Choose at least one target') })),
+  asyncHandler(async (req, res) => res.json(await designsService.publish(param(req, 'id'), req.body.targets, req.user!))),
 );
 
 designsRouter.post(

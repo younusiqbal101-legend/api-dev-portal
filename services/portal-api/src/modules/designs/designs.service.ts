@@ -10,6 +10,12 @@ import { devRequestsRepo } from '../devrequests/devRequests.repository';
 import { notify, notifyRole } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { logger } from '../../common/logger';
+import { query } from '../../db/pool';
+import { DevRequestConfig } from '../devrequests/devRequest.schema';
+
+/** Where an approved API can be published. */
+export const PUBLISH_TARGETS = ['DEV_PORTAL', 'CONFLUENCE'] as const;
+export type PublishTarget = (typeof PUBLISH_TARGETS)[number];
 
 /** Parse + lint. Throws 422 (blocks upload) if any error-severity violation exists. */
 async function governSpec(specText: string) {
@@ -82,7 +88,10 @@ export const designsService = {
     return row;
   },
 
-  /** Submit for design-governance review. Generates Northbound / Mediation (per resource) / Southbound Confluence pages. */
+  /**
+   * Submit for design-governance review. No Confluence pages are created here any more: the reviewer uses the
+   * Confluence preview, and pages are created only when the approved API is published to Confluence.
+   */
   async submit(id: string, user: AuthUser) {
     const d = await designsRepo.get(id);
     if (!d) throw NotFound('API design');
@@ -91,14 +100,6 @@ export const designsService = {
     // Re-lint: the active ruleset may have changed since the upload.
     const report = await lintWithActiveRuleset(d.spec_json);
     if (!report.valid) throw GovernanceViolation(report);
-
-    try {
-      const pages = await confluenceService.publishDesignPages(summarizeSpec(d.spec_json), undefined, d.confluence);
-      await designsRepo.setConfluence(id, pages);
-    } catch (e: any) {
-      logger.error({ e, designId: id }, 'confluence publish failed');
-      throw BadRequest(`Confluence page generation failed: ${e.message}`);
-    }
     const row = await designsRepo.setStatus(id, 'SUBMITTED');
     await audit(user.id, 'DESIGN_SUBMITTED', 'design', id);
     await notifyRole('APPROVER', `Design review: ${d.title} v${d.version}`, `${user.name} submitted an API design for review.`, `/designs/${id}`);
@@ -127,6 +128,40 @@ export const designsService = {
     await audit(user.id, 'DEV_REQUEST_ASSIGNED', 'dev_request', req!.id, { designId: id, assigneeId: input.assigneeId });
     await notify(input.assigneeId, `New development request: ${d.title} v${d.version}`, input.notes ?? 'An approved API design has been assigned to you.', `/dev-requests/${req!.id}`);
     return req;
+  },
+
+  /**
+   * Publish an approved API: DEV_PORTAL lists it in the API Catalog with all its details, CONFLUENCE creates (or
+   * refreshes) its Confluence pages. Publishing again with another target adds it; a target is never removed here.
+   */
+  async publish(id: string, targets: PublishTarget[], user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (d.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the designer who owns this API (or an admin) can publish it');
+    if (d.status !== 'APPROVED') throw InvalidState('Only approved APIs can be published');
+    const wanted = [...new Set(targets)];
+    if (!wanted.length) throw BadRequest('Choose where to publish: developer portal, Confluence or both');
+
+    if (wanted.includes('CONFLUENCE')) {
+      // include development details when the API has already been built
+      const [dev] = await query(
+        `SELECT r.config FROM api_deployments p JOIN dev_requests r ON r.id = p.dev_request_id WHERE p.design_id=$1 ORDER BY p.deployed_at DESC LIMIT 1`,
+        [id],
+      );
+      const cfg = dev ? DevRequestConfig.safeParse(dev.config) : undefined;
+      try {
+        const pages = await confluenceService.publishDesignPages(summarizeSpec(d.spec_json), cfg?.success ? cfg.data : undefined, d.confluence);
+        await designsRepo.setConfluence(id, pages);
+      } catch (e: any) {
+        logger.error({ e, designId: id }, 'confluence publish failed');
+        throw BadRequest(`Confluence page generation failed: ${e.message}`);
+      }
+    }
+    const row = await designsRepo.addPublishedTargets(id, wanted, user.id);
+    await audit(user.id, 'DESIGN_PUBLISHED', 'design', id, { targets: wanted });
+    if (wanted.includes('DEV_PORTAL'))
+      await notifyRole('DEVELOPER', `New API in the catalog: ${d.title} v${d.version}`, 'An API was published to the developer portal.', `/catalog/${id}`);
+    return row;
   },
 
   async confluencePreview(id: string) {

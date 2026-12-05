@@ -241,7 +241,7 @@ Follow the *End-to-End Walkthrough* with the sample documents and check each res
 
 | Step | Verify in |
 |---|---|
-| Design submitted | Confluence: page tree with Northbound, Mediation pages, Southbound |
+| Approved design published to Confluence | Confluence: page tree with Northbound, Mediation pages, Southbound |
 | Dev request approved | Apigee: AppGroup/developer and app; Secret Manager: `apigee-dev-<app>-secret` |
 | Artifacts committed | GitHub: branch `portal/<proxy>`, PR to `develop` |
 | Pipelines | Jenkins folder `apigee`: jobs green, links in the portal's *Run variables* |

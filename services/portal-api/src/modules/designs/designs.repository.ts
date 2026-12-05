@@ -17,6 +17,9 @@ export interface DesignRow {
   lint_report: LintReport | null;
   ruleset_id: string | null;
   confluence: any;
+  published_targets: string[];
+  published_at: string | null;
+  published_by: string | null;
   owner_id: string;
   approved_by: string | null;
   approved_at: string | null;
@@ -71,6 +74,14 @@ export const designsRepo = {
          approved_at = CASE WHEN $2='APPROVED' THEN now() ELSE approved_at END
        WHERE id=$1 RETURNING *`,
       [id, status, approvedBy ?? null],
+    ),
+  /** Adds publishing targets (never removes one) and records who published. */
+  addPublishedTargets: (id: string, targets: string[], userId: string) =>
+    queryOne<DesignRow>(
+      `UPDATE api_designs SET published_targets = array(SELECT DISTINCT unnest(published_targets || $2::text[]) ORDER BY 1),
+         published_at = now(), published_by = $3, updated_at = now()
+       WHERE id=$1 RETURNING *`,
+      [id, targets, userId],
     ),
   setConfluence: (id: string, confluence: unknown) =>
     query('UPDATE api_designs SET confluence=$2, updated_at=now() WHERE id=$1', [id, confluence]),

@@ -1,4 +1,4 @@
-import { App, Button, Card, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -9,6 +9,8 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import SpecEditor from '../../components/SpecEditor';
 import { ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
+
+const TARGET_LABEL = { DEV_PORTAL: 'Developer portal', CONFLUENCE: 'Confluence' } as const;
 
 export default function DesignDetailPage() {
   const { id } = useParams();
@@ -21,6 +23,7 @@ export default function DesignDetailPage() {
   const developers = useQuery({ queryKey: ['users', 'DEVELOPER'], queryFn: () => api.users.list('DEVELOPER'), enabled: hasRole('APPROVER') });
   const [reviewOpen, setReviewOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (isLoading || !d) return <Spin />;
@@ -43,6 +46,8 @@ export default function DesignDetailPage() {
   };
 
   const pages = (preview.data ?? []).flatMap((p) => [p, ...(p.children ?? [])]);
+  const published = d.published_targets ?? [];
+  const canPublish = (isOwner || hasRole('ADMIN')) && d.status === 'APPROVED';
 
   return (
     <>
@@ -54,11 +59,12 @@ export default function DesignDetailPage() {
             {isOwner && ['DRAFT', 'CHANGES_REQUESTED'].includes(d.status) && (
               <>
                 <Button onClick={() => nav(`/designs/${d.id}/edit`)}>Edit YAML</Button>
-                <Button type="primary" loading={busy} onClick={() => run(() => api.designs.submit(d.id), 'Submitted for review – Confluence pages generated')}>Submit for review</Button>
+                <Button type="primary" loading={busy} onClick={() => run(() => api.designs.submit(d.id), 'Submitted for review')}>Submit for review</Button>
               </>
             )}
             {hasRole('APPROVER') && d.status === 'SUBMITTED' && !isOwner && <Button type="primary" onClick={() => setReviewOpen(true)}>Review design</Button>}
             {hasRole('APPROVER') && d.status === 'APPROVED' && <Button type="primary" onClick={() => setAssignOpen(true)}>Assign to developer</Button>}
+            {canPublish && published.length < 2 && <Button type="primary" onClick={() => setPublishOpen(true)}>Publish</Button>}
           </>
         }
       />
@@ -74,6 +80,12 @@ export default function DesignDetailPage() {
                     <Descriptions.Item label="Domain">{d.domain}</Descriptions.Item>
                     <Descriptions.Item label="Updated">{fmtDate(d.updated_at)}</Descriptions.Item>
                     <Descriptions.Item label="Description" span={2}>{d.description}</Descriptions.Item>
+                    {d.status === 'APPROVED' && (
+                      <Descriptions.Item label="Published to" span={2}>
+                        {published.length ? published.map((t) => <Tag key={t} color="green">{TARGET_LABEL[t]}</Tag>) : <Tag>Not published yet</Tag>}
+                        {published.length > 0 && <small> {fmtDate(d.published_at ?? undefined)}</small>}
+                      </Descriptions.Item>
+                    )}
                   </Descriptions>
                   <Typography.Title level={5} style={{ marginTop: 16 }}>Resources</Typography.Title>
                   <Table size="small" rowKey="operationId" pagination={false} dataSource={d.resources}
@@ -86,6 +98,7 @@ export default function DesignDetailPage() {
               { key: 'lint', label: `Governance report (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} /></Card> },
               { key: 'confluence', label: 'Confluence pages', children: (
                 <Card extra={d.confluence?.url && <a href={d.confluence.url} target="_blank" rel="noreferrer">Open in Confluence</a>}>
+                  {!d.confluence && <Alert showIcon type="info" message="No Confluence pages yet. They are created when the approved API is published to Confluence. Below is a preview of what they will contain." />}
                   {d.confluence && (
                     <List size="small" header={`Published ${fmtDate(d.confluence.publishedAt)}`} dataSource={d.confluence.pages}
                       renderItem={(p) => <List.Item><a href={p.url} target="_blank" rel="noreferrer">{p.title}</a></List.Item>} />
@@ -120,6 +133,24 @@ export default function DesignDetailPage() {
             <Input.TextArea rows={4} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Submit review</Button>
+        </Form>
+      </Modal>
+
+      <Modal title="Publish API" open={publishOpen} onCancel={() => setPublishOpen(false)} footer={null} destroyOnClose>
+        <Form layout="vertical" initialValues={{ targets: published.length ? published : ['DEV_PORTAL'] }}
+          onFinish={async (v) => {
+            const add = (v.targets as string[]).filter((t) => !published.includes(t as any));
+            if (!add.length) return message.info('Already published there');
+            if (await run(() => api.designs.publish(d.id, add), `Published to ${add.map((t) => TARGET_LABEL[t as keyof typeof TARGET_LABEL]).join(' and ')}`)) setPublishOpen(false);
+          }}>
+          <Form.Item name="targets" label="Where do you want to publish this API?" rules={[{ required: true, message: 'Choose at least one' }]}>
+            <Checkbox.Group style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+              options={[
+                { value: 'DEV_PORTAL', label: 'Developer portal – listed in the API Catalog with all details (overview, resources, full specification)', disabled: published.includes('DEV_PORTAL') },
+                { value: 'CONFLUENCE', label: 'Confluence – create the Confluence pages (Northbound, Mediation per resource, Southbound)', disabled: published.includes('CONFLUENCE') },
+              ]} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={busy}>Publish</Button>
         </Form>
       </Modal>
 
