@@ -153,6 +153,7 @@ ${scopes.length ? `  <Scope>${esc(scopes.join(' '))}</Scope>\n` : ''}</OAuthV2>`
     <Headers>
       <Header name="Authorization"/>
       <Header name="x-api-key"/>
+      <Header name="apikey"/>
     </Headers>
     <QueryParams>
       <QueryParam name="apikey"/>

@@ -140,6 +140,17 @@ class ApigeeClient {
   }
 
   // ---------------- Deployments ----------------
+  /** Shared flows from the list that have no deployment in the environment (the proxy would fail to deploy). */
+  async undeployedSharedFlows(sharedFlows: string[], env: string): Promise<string[]> {
+    if (isMock('apigee')) return [];
+    const missing: string[] = [];
+    for (const sf of sharedFlows) {
+      const dep = await this.http.get(`/environments/${env}/sharedflows/${sf}/deployments`).catch((e) => (isStatus(e, 404) ? { data: {} } : Promise.reject(e)));
+      if (!dep.data.deployments?.length) missing.push(sf);
+    }
+    return missing;
+  }
+
   async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {
     if (isMock('apigee')) return { revision: '1', state: 'READY' };
     try {

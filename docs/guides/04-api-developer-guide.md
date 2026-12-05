@@ -95,6 +95,21 @@ One row per operation in the YAML. You cannot add resources that are not in the 
 | Validate requests against OAS | Keep on. Requests are validated against the approved spec embedded in the proxy. |
 | Max payload (KB) | Default 512; larger requests get 413 |
 
+### 3.4a Policy or framework
+For spike arrest, quota, authentication and CORS the form has an **Implemented by** choice:
+
+* **Policy** (default) – the portal generates the policy inside the proxy, as before.
+* **Framework** – the proxy only calls the platform shared flow (a FlowCallout at the same place in the flow). The values you
+  enter in the form are written to the framework's KVM for this API (`kvms/<env>/framework/<proxy>/<KVM>.json`, applied by the
+  `apigee-kvm-<KVM>` pipeline). The platform team owns and deploys the shared flows; Validate fails if one is not deployed.
+
+| Framework | Replaces | KVM / key | Rules |
+|---|---|---|---|
+| SF-FW-Spike-Arrest | SA-SpikeArrest | `FW-Spike-Arrest-Configs` / `<proxy>` → `{"spike":{"rate":"30ps"}}` | any API |
+| SF-FW-Quota | Q-Quota | `FW-Quota-Configs` / `<proxy>` → `{"quota":{"allow","interval","timeunit"}}` | any API. One counter per API unless the platform team adds a per-app key (`<proxy>-<client_id>`) |
+| SF-AUTH | VA-VerifyAPIKey / OA-VerifyAccessToken | `AuthorizationProxyConfig` / `<proxy>` → `[{method, url, securityMechanism}]` per enabled resource | API key or OAuth client credentials only; not for EXTERNAL/PARTNER, mTLS or scoped APIs. Consumers send the key in the **`apikey`** header |
+| SF-CORS | CORS-Add | `FW-Cors-Configs` / `<proxy>` (preflight) and `<proxy>_<appName>` per consumer app | needs CORS enabled and API key or OAuth client credentials auth (policy or SF-AUTH); it finds the calling app through `developer.app.name`. Apps onboarded later through the catalog get their `<proxy>_<appName>` key automatically (onboarding step "Add the app to the CORS framework of the APIs") |
+
 ### 3.5 Tab: Target & KVM
 | Field | Guidance |
 |---|---|

@@ -9,6 +9,8 @@ import { defaultConfigForDesign } from '../generator/flowPlan';
 import { generateAll } from '../generator';
 import { config } from '../../config';
 import { secretService } from '../../integrations/secrets/secret.service';
+import { apigeeClient } from '../../integrations/apigee/apigee.client';
+import { frameworkSharedFlows } from '../generator/frameworks';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
 import { notify, notifyRole } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
@@ -81,6 +83,11 @@ export const devRequestsService = {
     const specOps = new Set((design!.resources as any[]).map((x) => x.operationId));
     const issues = parsed.data.resources.filter((x) => !specOps.has(x.operationId)).map((x) => ({ path: 'resources', message: `Resource ${x.operationId} is not in the approved specification` }));
     if (parsed.data.consumerType !== design!.consumer_type) issues.push({ path: 'consumerType', message: `Consumer type must match the approved design (${design!.consumer_type})` });
+    const notDeployed = await apigeeClient.undeployedSharedFlows(frameworkSharedFlows(parsed.data), config.apigee.devEnv).catch((e: Error) => {
+      issues.push({ path: 'frameworks', message: `Could not check the framework shared flows in Apigee: ${e.message}` });
+      return [] as string[];
+    });
+    for (const sf of notDeployed) issues.push({ path: 'frameworks', message: `Framework ${sf} is not deployed in ${config.apigee.devEnv}; choose the policy instead or ask the platform team` });
     if (!issues.length) {
       try {
         generateAll({ config: parsed.data, specJson: design!.spec_json, env: config.apigee.devEnv, meta: { title: '', version: '', designUrl: '', devHost: '', branch: '' } });

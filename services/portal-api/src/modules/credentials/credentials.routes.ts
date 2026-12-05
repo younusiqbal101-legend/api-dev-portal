@@ -72,7 +72,8 @@ credentialsRouter.post(
     }
     const secret = await secretService.get(c.secret_ref);
     const headers: Record<string, string> = { ...req.body.headers };
-    if (req.body.authType === 'API_KEY') headers['x-api-key'] = c.client_id;
+    // portal policy reads x-api-key, the SF-AUTH framework reads apikey; the proxy strips both before the backend
+    if (req.body.authType === 'API_KEY') headers['x-api-key'] = headers.apikey = c.client_id;
     else {
       const tok = await axios.post(`${host}/oauth/v1/token`, 'grant_type=client_credentials', {
         auth: { username: c.client_id, password: secret },

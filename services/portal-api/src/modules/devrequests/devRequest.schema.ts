@@ -82,6 +82,16 @@ export const DevRequestConfig = z
       maxAgeSec: z.number().int().default(3600),
     }),
 
+    /** use the platform shared flow (framework) instead of the generated policy; settings go to the framework's KVM */
+    frameworks: z
+      .object({
+        spikeArrest: z.boolean().default(false),
+        auth: z.boolean().default(false),
+        quota: z.boolean().default(false),
+        cors: z.boolean().default(false),
+      })
+      .default({}),
+
     ipAllowlist: z.object({ enabled: z.boolean().default(false), cidrs: z.array(z.string()).default([]) }),
 
     threatProtection: z.object({
@@ -157,6 +167,20 @@ export const DevRequestConfig = z
     for (const [i, cons] of c.consumers.entries()) {
       if (cons.kind === 'DEVELOPER' && !cons.developerEmail) ctx.addIssue({ code: 'custom', path: ['consumers', i, 'developerEmail'], message: 'Developer email is required' });
       if (cons.kind === 'APP_GROUP' && !cons.appGroupName) ctx.addIssue({ code: 'custom', path: ['consumers', i, 'appGroupName'], message: 'AppGroup name is required' });
+    }
+    // ---- Frameworks (platform shared flows) must give at least the protection of the policy they replace ----
+    if (c.frameworks.auth) {
+      const fail = (message: string) => ctx.addIssue({ code: 'custom', path: ['frameworks', 'auth'], message });
+      if (!['API_KEY', 'OAUTH2_CC'].includes(c.security.authType)) fail('The authentication framework (SF-AUTH) supports API key and OAuth client credentials only');
+      if (['EXTERNAL', 'PARTNER'].includes(c.consumerType)) fail('External/partner APIs must use the portal authentication policy (mTLS certificate binding)');
+      if (c.security.mtlsRequired) fail('mTLS APIs must use the portal authentication policy (certificate binding)');
+      if (c.security.authType === 'OAUTH2_CC' && c.security.scopes.length) fail('SF-AUTH does not check OAuth scopes; use the portal policy or remove the scopes');
+    }
+    if (c.frameworks.cors) {
+      if (!c.cors.enabled) ctx.addIssue({ code: 'custom', path: ['frameworks', 'cors'], message: 'Enable CORS to use the CORS framework' });
+      // SF-CORS looks up the calling app via developer.app.name, set by API key and OAuth checks (policy or SF-AUTH)
+      if (!['API_KEY', 'OAUTH2_CC'].includes(c.security.authType))
+        ctx.addIssue({ code: 'custom', path: ['frameworks', 'cors'], message: 'The CORS framework (SF-CORS) needs API key or OAuth client credentials authentication' });
     }
     for (const [i, k] of c.kvms.entries())
       for (const e of k.entries) {
