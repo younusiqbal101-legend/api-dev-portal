@@ -11,10 +11,10 @@ import type { GeneratedFile } from './xml';
 export type FrameworkKey = 'spikeArrest' | 'auth' | 'quota' | 'cors';
 
 export const FRAMEWORKS: Record<FrameworkKey, { sharedFlow: string; kvm: string; replaces: string }> = {
-  spikeArrest: { sharedFlow: 'SF-FW-Spike-Arrest', kvm: 'KVM-Spike-Arrest-Config', replaces: 'SA-SpikeArrest' },
+  spikeArrest: { sharedFlow: 'SF-FW-Spike-Arrest', kvm: 'FW-Spike-Arrest-Configs', replaces: 'SA-SpikeArrest' },
   auth: { sharedFlow: 'SF-AUTH', kvm: 'AuthorizationProxyConfig', replaces: 'VA-VerifyAPIKey / OA-VerifyAccessToken' },
-  quota: { sharedFlow: 'SF-FW-Quota', kvm: 'KVM-Quota-Config', replaces: 'Q-Quota' },
-  cors: { sharedFlow: 'SF-CORS', kvm: 'governance-cors', replaces: 'CORS-Add' },
+  quota: { sharedFlow: 'SF-FW-Quota', kvm: 'FW-Quota-Configs', replaces: 'Q-Quota' },
+  cors: { sharedFlow: 'SF-CORS', kvm: 'FW-Cors-Configs', replaces: 'CORS-Add' },
 };
 
 type FrameworkInput = Pick<DevRequestConfig, 'proxyName' | 'frameworks' | 'security' | 'traffic' | 'cors' | 'resources' | 'consumers'>;
@@ -34,6 +34,17 @@ export function authUrlPrefix(path: string): string {
   const i = path.indexOf('{');
   return i === -1 ? path : path.slice(0, i);
 }
+
+/** SF-CORS reads comma-separated strings. */
+const corsValue = (c: Pick<DevRequestConfig, 'cors'>) =>
+  JSON.stringify({
+    allowedOrigins: c.cors.allowOrigins.join(','),
+    allowedMethods: c.cors.allowMethods.join(','),
+    allowedHeaders: c.cors.allowHeaders.join(','),
+    allowCredentials: 'false',
+    maxAgeSeconds: String(c.cors.maxAgeSec),
+  });
+const corsAppKey = (proxyName: string, appName: string) => `${proxyName}_${appName}`;
 
 function entriesFor(k: FrameworkKey, c: FrameworkInput): { name: string; value: string }[] {
   const s = (o: unknown) => JSON.stringify(o);
@@ -55,15 +66,9 @@ function entriesFor(k: FrameworkKey, c: FrameworkInput): { name: string; value: 
       return [{ name: c.proxyName, value: s(rules) }];
     }
     case 'cors': {
-      // SF-CORS reads comma-separated strings; preflight uses <proxy>, real calls use <proxy>_<appName>
-      const value = s({
-        allowedOrigins: c.cors.allowOrigins.join(','),
-        allowedMethods: c.cors.allowMethods.join(','),
-        allowedHeaders: c.cors.allowHeaders.join(','),
-        allowCredentials: 'false',
-        maxAgeSeconds: String(c.cors.maxAgeSec),
-      });
-      return [c.proxyName, ...c.consumers.map((x) => `${c.proxyName}_${x.appName}`)].map((name) => ({ name, value }));
+      // preflight uses <proxy>, real calls use <proxy>_<appName>
+      const value = corsValue(c);
+      return [c.proxyName, ...c.consumers.map((x) => corsAppKey(c.proxyName, x.appName))].map((name) => ({ name, value }));
     }
   }
 }
@@ -86,6 +91,20 @@ export function generateFrameworkKvms(c: FrameworkInput, env: string): Generated
     // Apigee X always encrypts KVMs; entries are configuration only, never secrets
     content: JSON.stringify({ name: FRAMEWORKS[k].kvm, encrypted: true, entries: entriesFor(k, c) }, null, 2) + '\n',
   }));
+}
+
+/**
+ * CORS framework key for an app onboarded AFTER the API was provisioned (catalog onboarding). SF-CORS looks up
+ * <proxy>_<appName> on every real call, so without it the new app's calls fail. Separate file per app so it never
+ * conflicts with the API's own framework file. Returns null when the API does not use the CORS framework.
+ */
+export function generateCorsAppKvm(c: Pick<DevRequestConfig, 'proxyName' | 'frameworks' | 'cors'>, env: string, appName: string): GeneratedFile | null {
+  if (!selectedFrameworks(c).includes('cors')) return null;
+  const kvm = FRAMEWORKS.cors.kvm;
+  return {
+    path: `kvms/${env}/framework/${c.proxyName}/apps/${appName}/${kvm}.json`,
+    content: JSON.stringify({ name: kvm, encrypted: true, entries: [{ name: corsAppKey(c.proxyName, appName), value: corsValue(c) }] }, null, 2) + '\n',
+  };
 }
 
 /** Header the consumer sends the API key in: SF-AUTH reads `apikey`, the portal policy reads `x-api-key`. */

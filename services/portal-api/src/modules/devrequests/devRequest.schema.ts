@@ -178,8 +178,9 @@ export const DevRequestConfig = z
     }
     if (c.frameworks.cors) {
       if (!c.cors.enabled) ctx.addIssue({ code: 'custom', path: ['frameworks', 'cors'], message: 'Enable CORS to use the CORS framework' });
-      if (c.security.authType !== 'API_KEY' || c.frameworks.auth)
-        ctx.addIssue({ code: 'custom', path: ['frameworks', 'cors'], message: 'The CORS framework (SF-CORS) needs API key authentication with the portal policy' });
+      // SF-CORS looks up the calling app via developer.app.name, set by API key and OAuth checks (policy or SF-AUTH)
+      if (!['API_KEY', 'OAUTH2_CC'].includes(c.security.authType))
+        ctx.addIssue({ code: 'custom', path: ['frameworks', 'cors'], message: 'The CORS framework (SF-CORS) needs API key or OAuth client credentials authentication' });
     }
     for (const [i, k] of c.kvms.entries())
       for (const e of k.entries) {

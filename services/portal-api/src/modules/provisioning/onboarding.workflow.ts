@@ -4,6 +4,7 @@
  *                        cert fingerprint stored as app attribute (token-to-certificate binding), OAuth2 client credentials.
  *  BROWSER_APP        -> Developer app with https callback URLs (Authorization Code + PKCE at the IdP), CORS origins recorded.
  *  INTERNAL           -> Developer app (API key / JWT).
+ * APIs that use the CORS framework (SF-CORS) also get a <proxy>_<appName> key for the new app in its KVM.
  */
 import { config } from '../../config';
 import { query, queryOne } from '../../db/pool';
@@ -14,6 +15,9 @@ import { jenkinsClient, jobName } from '../../integrations/jenkins/jenkins.clien
 import { secretService } from '../../integrations/secrets/secret.service';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
+import { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { generateCorsAppKvm } from '../generator/frameworks';
+import type { GeneratedFile } from '../generator/xml';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
 
@@ -22,6 +26,22 @@ async function load(ctx: StepContext) {
   if (!r) throw new Error('Onboarding request not found');
   const external = ['EXTERNAL', 'PARTNER'].includes(r.consumer_type);
   return { r, external, env: r.environment === 'dev' ? config.apigee.devEnv : config.apigee.sandboxEnv };
+}
+
+/** One CORS framework KVM file per API (behind the requested products) that uses SF-CORS. */
+async function corsFrameworkFiles(products: string[], env: string, appName: string): Promise<GeneratedFile[]> {
+  const rows = await query(
+    `SELECT DISTINCT ON (d.proxy_name) d.proxy_name, r.config FROM api_deployments d JOIN dev_requests r ON r.id = d.dev_request_id
+      WHERE d.product_name = ANY($1) ORDER BY d.proxy_name, d.deployed_at DESC`,
+    [products],
+  );
+  const files: GeneratedFile[] = [];
+  for (const row of rows) {
+    const cfg = DevRequestConfig.safeParse(row.config);
+    const f = cfg.success ? generateCorsAppKvm(cfg.data, env, appName) : null;
+    if (f) files.push(f);
+  }
+  return files;
 }
 
 registerWorkflow({
@@ -81,6 +101,32 @@ registerWorkflow({
         const { r } = await load(ctx);
         await apigeeClient.addProductsToAppKey({ kind: ctx.vars.ownerKind, id: ctx.vars.ownerId }, r.app_name, ctx.vars.clientId, r.requested_products);
         return { products: r.requested_products };
+      },
+    },
+    {
+      key: 'FRAMEWORK_CORS',
+      title: 'Add the app to the CORS framework of the APIs',
+      skip: async (ctx) => {
+        const { r, env } = await load(ctx);
+        return (await corsFrameworkFiles(r.requested_products, env, r.app_name)).length === 0;
+      },
+      run: async (ctx) => {
+        const { r, env } = await load(ctx);
+        const files = await corsFrameworkFiles(r.requested_products, env, r.app_name);
+        const branch = `portal/onboarding-${r.app_name}`;
+        const commit = await githubClient.commitFiles(branch, files, `chore(kvm): CORS framework key for app ${r.app_name}`);
+        const builds: string[] = [];
+        for (const f of files) {
+          // same KVM job the development request uses; created here if this is its first use
+          const kvm = JSON.parse(f.content).name as string;
+          const job = jobName('kvm', kvm);
+          const params = { BRANCH: branch, ARTIFACT_NAME: kvm, ARTIFACT_PATH: f.path, APIGEE_ENV: env, APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount };
+          if (!(await jenkinsClient.jobExists(job))) await jenkinsClient.upsertJob('kvm', job, params, githubClient.cloneUrl);
+          const build = await jenkinsClient.runAndWait(job, params);
+          if (build.result !== 'SUCCESS') throw new Error(`KVM pipeline ${job} #${build.number} finished with ${build.result} (${build.url})`);
+          builds.push(build.url);
+        }
+        return { corsCommit: commit.commitSha, corsKvmBuilds: builds };
       },
     },
     {

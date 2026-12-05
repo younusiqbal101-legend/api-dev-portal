@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DevRequestConfig } from '../src/modules/devrequests/devRequest.schema';
 import { generateAll } from '../src/modules/generator';
 import { buildFlowPlan } from '../src/modules/generator/flowPlan';
-import { authUrlPrefix } from '../src/modules/generator/frameworks';
+import { authUrlPrefix, generateCorsAppKvm } from '../src/modules/generator/frameworks';
 
 /** Internal API-key API, like logistics-v1. */
 const raw = (o: Record<string, unknown> = {}) => ({
@@ -71,8 +71,8 @@ describe('frameworks (platform shared flows instead of policies)', () => {
     const files = generate(cfg({ frameworks: { spikeArrest: true, auth: true, quota: true } }));
     const kvm = (name: string) => JSON.parse(file(files, `kvms/eval/framework/shipping-v1/${name}.json`)!);
 
-    expect(kvm('KVM-Spike-Arrest-Config').entries).toEqual([{ name: 'shipping-v1', value: '{"spike":{"rate":"20ps"}}' }]);
-    expect(kvm('KVM-Quota-Config').entries).toEqual([{ name: 'shipping-v1', value: '{"quota":{"allow":500,"interval":1,"timeunit":"minute"}}' }]);
+    expect(kvm('FW-Spike-Arrest-Configs').entries).toEqual([{ name: 'shipping-v1', value: '{"spike":{"rate":"20ps"}}' }]);
+    expect(kvm('FW-Quota-Configs').entries).toEqual([{ name: 'shipping-v1', value: '{"quota":{"allow":500,"interval":1,"timeunit":"minute"}}' }]);
 
     const auth = kvm('AuthorizationProxyConfig');
     expect(auth.entries).toHaveLength(1);
@@ -89,7 +89,7 @@ describe('frameworks (platform shared flows instead of policies)', () => {
     expect(authUrlPrefix('/a/b')).toBe('/a/b');
   });
 
-  it('CORS framework answers preflight first and adds headers after the API key is verified', () => {
+  it('CORS framework answers preflight first and adds headers after the caller is authenticated', () => {
     const c = cfg({ frameworks: { cors: true } });
     const plan = buildFlowPlan(c).proxyPreFlowRequest;
     const cors = plan.map((s, i) => ({ ...s, i })).filter((s) => s.policy === 'FC-SF-CORS');
@@ -105,7 +105,7 @@ describe('frameworks (platform shared flows instead of policies)', () => {
     expect(ep).toContain('<Step><Name>FC-SF-CORS</Name><Condition>request.verb = &quot;OPTIONS&quot;</Condition></Step>');
     expect(ep).toContain('<Step><Name>FC-SF-CORS</Name><Condition>request.verb != &quot;OPTIONS&quot;</Condition></Step>');
 
-    const kvm = JSON.parse(file(files, 'kvms/eval/framework/shipping-v1/governance-cors.json')!);
+    const kvm = JSON.parse(file(files, 'kvms/eval/framework/shipping-v1/FW-Cors-Configs.json')!);
     expect(kvm.entries.map((e: any) => e.name)).toEqual(['shipping-v1', 'shipping-v1_ops-app', 'shipping-v1_ship-app']);
     expect(JSON.parse(kvm.entries[0].value)).toMatchObject({ allowedOrigins: 'https://ops.example.com', allowCredentials: 'false', maxAgeSeconds: '600' });
   });
@@ -116,8 +116,26 @@ describe('frameworks (platform shared flows instead of policies)', () => {
     expect(msg({ frameworks: { auth: true }, security: { authType: 'API_KEY', mtlsRequired: true } })).toMatch(/frameworks.auth: mTLS/);
     expect(msg({ frameworks: { auth: true }, security: { authType: 'OAUTH2_CC', scopes: ['shipments.read'] } })).toMatch(/scopes/);
     expect(msg({ frameworks: { auth: true }, security: { authType: 'OAUTH2_CC' } })).toBe('');
-    expect(msg({ frameworks: { cors: true, auth: true } })).toMatch(/frameworks.cors/);
+    expect(msg({ frameworks: { cors: true, auth: true } })).toBe(''); // SF-CORS reads developer.app.name, set by SF-AUTH too
+    expect(msg({ frameworks: { cors: true, auth: true }, security: { authType: 'OAUTH2_CC' } })).toBe('');
+    expect(msg({ frameworks: { cors: true }, security: { authType: 'JWT', jwt: { issuer: 'https://idp.example.com', audience: 'a', jwksUri: 'https://idp.example.com/jwks' } } })).toMatch(/frameworks.cors/);
     expect(msg({ frameworks: { cors: true }, cors: { enabled: false } })).toMatch(/Enable CORS/);
     expect(msg({ frameworks: { spikeArrest: true, quota: true, cors: true } })).toBe('');
+  });
+});
+
+describe('apps onboarded after the API is live (CORS framework)', () => {
+  it('get their own <proxy>_<appName> key with the same CORS settings as the API', () => {
+    const c = cfg({ frameworks: { cors: true } });
+    const f = generateCorsAppKvm(c, 'eval', 'late-app')!;
+    expect(f.path).toBe('kvms/eval/framework/shipping-v1/apps/late-app/FW-Cors-Configs.json');
+    const kvm = JSON.parse(f.content);
+    expect(kvm.name).toBe('FW-Cors-Configs');
+    const apiFile = generate(c).find((x) => x.path === 'kvms/eval/framework/shipping-v1/FW-Cors-Configs.json')!;
+    const apiValue = JSON.parse(apiFile.content).entries[0].value;
+    expect(kvm.entries).toEqual([{ name: 'shipping-v1_late-app', value: apiValue }]);
+  });
+  it('are skipped for APIs that do not use the CORS framework', () => {
+    expect(generateCorsAppKvm(cfg(), 'eval', 'late-app')).toBeNull();
   });
 });

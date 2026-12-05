@@ -83,7 +83,7 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
       req.push({ policy: 'VJ-VerifyJWT', type: 'VerifyJWT', purpose: 'Validate IdP-issued JWT (issuer, audience, signature via JWKS, expiry)' });
       break;
   }
-  // SF-CORS builds its KVM key from the app name that VA-VerifyAPIKey resolved, so it runs after authentication
+  // SF-CORS builds its KVM key from developer.app.name (set by the API key / OAuth check), so it runs after authentication
   if (corsFw) req.push(framework('cors', 'add CORS headers for the calling app'));
   req.push(fw.quota ? framework('quota', 'enforce the API quota') : { policy: 'Q-Quota', type: 'Quota', purpose: 'Enforce per-app quota from product / proxy configuration' });
   req.push({

@@ -105,10 +105,10 @@ For spike arrest, quota, authentication and CORS the form has an **Implemented b
 
 | Framework | Replaces | KVM / key | Rules |
 |---|---|---|---|
-| SF-FW-Spike-Arrest | SA-SpikeArrest | `KVM-Spike-Arrest-Config` / `<proxy>` → `{"spike":{"rate":"30ps"}}` | any API |
-| SF-FW-Quota | Q-Quota | `KVM-Quota-Config` / `<proxy>` → `{"quota":{"allow","interval","timeunit"}}` | any API. One counter per API unless the platform team adds a per-app key (`<proxy>-<client_id>`) |
+| SF-FW-Spike-Arrest | SA-SpikeArrest | `FW-Spike-Arrest-Configs` / `<proxy>` → `{"spike":{"rate":"30ps"}}` | any API |
+| SF-FW-Quota | Q-Quota | `FW-Quota-Configs` / `<proxy>` → `{"quota":{"allow","interval","timeunit"}}` | any API. One counter per API unless the platform team adds a per-app key (`<proxy>-<client_id>`) |
 | SF-AUTH | VA-VerifyAPIKey / OA-VerifyAccessToken | `AuthorizationProxyConfig` / `<proxy>` → `[{method, url, securityMechanism}]` per enabled resource | API key or OAuth client credentials only; not for EXTERNAL/PARTNER, mTLS or scoped APIs. Consumers send the key in the **`apikey`** header |
-| SF-CORS | CORS-Add | `governance-cors` / `<proxy>` (preflight) and `<proxy>_<appName>` per consumer app | needs CORS enabled and API key auth with the **policy** (it reads the app name from VA-VerifyAPIKey). Apps added later need their own key |
+| SF-CORS | CORS-Add | `FW-Cors-Configs` / `<proxy>` (preflight) and `<proxy>_<appName>` per consumer app | needs CORS enabled and API key or OAuth client credentials auth (policy or SF-AUTH); it finds the calling app through `developer.app.name`. Apps onboarded later through the catalog get their `<proxy>_<appName>` key automatically (onboarding step "Add the app to the CORS framework of the APIs") |
 
 ### 3.5 Tab: Target & KVM
 | Field | Guidance |

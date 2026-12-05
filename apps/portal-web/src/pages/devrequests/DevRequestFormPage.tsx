@@ -16,17 +16,21 @@ const AUTH_TYPES = [
   { value: 'JWT', label: 'JWT from corporate IdP (internal)' },
   { value: 'OAUTH2_AUTHCODE_JWT', label: 'OAuth 2.0 auth code + PKCE → JWT (browser / mobile apps)' },
 ];
-// platform shared flows deployed by `npm run bootstrap:apim`; other names can be typed but must already exist in Apigee
-/** Policy = the portal generates the policy in the proxy. Framework = the proxy calls the platform shared flow, which reads these settings from a KVM the portal writes. */
-function ImplementedBy({ name, sharedFlow, disabled }: { name: string; sharedFlow: string; disabled?: boolean }) {
+/**
+ * Policy = the portal generates the policy in the proxy. Framework = the proxy calls the platform shared flow, which reads
+ * these settings from a KVM the portal writes. When the framework is not allowed only that option is disabled (Policy stays
+ * selectable) and the reason is shown; the server enforces the same rules (devRequest.schema.ts).
+ */
+function ImplementedBy({ name, sharedFlow, blockedReason }: { name: string; sharedFlow: string; blockedReason?: string }) {
   return (
-    <Form.Item name={['frameworks', name]} label="Implemented by" initialValue={false}>
-      <Radio.Group optionType="button" disabled={disabled}
-        options={[{ value: false, label: 'Policy' }, { value: true, label: `Framework (${sharedFlow})` }]} />
+    <Form.Item name={['frameworks', name]} label="Implemented by" initialValue={false} extra={blockedReason}>
+      <Radio.Group optionType="button"
+        options={[{ value: false, label: 'Policy' }, { value: true, label: `Framework (${sharedFlow})`, disabled: !!blockedReason }]} />
     </Form.Item>
   );
 }
 
+// platform shared flows deployed by `npm run bootstrap:apim`; other names can be typed but must already exist in Apigee
 const PLATFORM_SHARED_FLOWS = ['sf-logging-v1', 'sf-mtls-cert-binding-v1'].map((v) => ({ value: v, label: v }));
 const tags = { mode: 'tags' as const, tokenSeparators: [',', ' '], open: false };
 
@@ -47,6 +51,24 @@ export default function DevRequestFormPage() {
   const authType = Form.useWatch(['security', 'authType'], form);
   const backendAuth = Form.useWatch(['target', 'backendAuth'], form);
   const authFramework = Form.useWatch(['frameworks', 'auth'], form);
+  const corsFramework = Form.useWatch(['frameworks', 'cors'], form);
+  const corsEnabled = Form.useWatch(['cors', 'enabled'], form);
+  const mtlsRequired = Form.useWatch(['security', 'mtlsRequired'], form);
+  const scopes: string[] | undefined = Form.useWatch(['security', 'scopes'], form);
+
+  // same rules as the server; a framework that becomes not allowed falls back to Policy
+  const keyOrOAuth = ['API_KEY', 'OAUTH2_CC'].includes(authType);
+  const authBlocked =
+    consumerType === 'EXTERNAL' || consumerType === 'PARTNER' ? 'External/partner APIs must use the portal policy (mTLS certificate binding).'
+    : !keyOrOAuth ? 'SF-AUTH supports API key and OAuth client credentials only.'
+    : mtlsRequired ? 'mTLS APIs must use the portal policy (certificate binding).'
+    : authType === 'OAUTH2_CC' && scopes?.length ? 'SF-AUTH does not check OAuth scopes; remove the scopes to use it.'
+    : undefined;
+  const corsBlocked = !corsEnabled ? 'Enable CORS first.' : !keyOrOAuth ? 'SF-CORS needs API key or OAuth client credentials (it looks up the calling app).' : undefined;
+  useEffect(() => {
+    if (authBlocked && authFramework) form.setFieldValue(['frameworks', 'auth'], false);
+    if (corsBlocked && corsFramework) form.setFieldValue(['frameworks', 'cors'], false);
+  }, [authBlocked, corsBlocked, authFramework, corsFramework, form]);
 
   useEffect(() => {
     if (prefill.data) form.setFieldsValue(prefill.data);
@@ -124,7 +146,7 @@ export default function DevRequestFormPage() {
           <Col span={12}><Form.Item name={['security', 'authType']} label="Authentication / authorization" rules={[{ required: true }]}><Select options={AUTH_TYPES} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['security', 'mtlsRequired']} label="Northbound mTLS" valuePropName="checked"><Switch disabled={external} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['security', 'certBinding']} label="Bind token to client cert" valuePropName="checked"><Switch /></Form.Item></Col>
-          <Col span={12}><ImplementedBy name="auth" sharedFlow="SF-AUTH" disabled={external || !['API_KEY', 'OAUTH2_CC'].includes(authType)} /></Col>
+          <Col span={12}><ImplementedBy name="auth" sharedFlow="SF-AUTH" blockedReason={authBlocked} /></Col>
           {authFramework && <Col span={12}><Alert showIcon type="info" message="Consumers send the API key in the apikey header (not x-api-key). Allowed methods and paths are written to the AuthorizationProxyConfig KVM. OAuth scopes are not checked by SF-AUTH." /></Col>}
           <Col span={24}><Form.Item name={['security', 'scopes']} label="Required OAuth scopes"><Select {...tags} /></Form.Item></Col>
           {(authType === 'JWT' || authType === 'OAUTH2_AUTHCODE_JWT') && (
@@ -139,7 +161,7 @@ export default function DevRequestFormPage() {
           <Col span={20}><Form.Item name={['ipAllowlist', 'cidrs']} label="Allowed CIDRs"><Select {...tags} placeholder="203.0.113.0/24" /></Form.Item></Col>
           <Divider orientation="left">CORS</Divider>
           <Col span={4}><Form.Item name={['cors', 'enabled']} label="Enabled" valuePropName="checked"><Switch /></Form.Item></Col>
-          <Col span={20}><ImplementedBy name="cors" sharedFlow="SF-CORS" disabled={authType !== 'API_KEY' || authFramework} /></Col>
+          <Col span={20}><ImplementedBy name="cors" sharedFlow="SF-CORS" blockedReason={corsBlocked} /></Col>
           <Col span={10}><Form.Item name={['cors', 'allowOrigins']} label="Allowed origins (no *)"><Select {...tags} /></Form.Item></Col>
           <Col span={10}><Form.Item name={['cors', 'allowMethods']} label="Allowed methods"><Select {...tags} /></Form.Item></Col>
           <Col span={10}><Form.Item name={['cors', 'allowHeaders']} label="Allowed headers"><Select {...tags} /></Form.Item></Col>
