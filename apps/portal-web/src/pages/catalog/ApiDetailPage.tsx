@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import SwaggerUI from 'swagger-ui-react';
 import 'swagger-ui-react/swagger-ui.css';
 import { api } from '../../api';
-import { ConsumerTypeTag, PageHeader, fmtDate } from '../../components/common';
+import { AudienceTag, ConsumerTypeTag, PageHeader, fmtDate } from '../../components/common';
 
 export default function ApiDetailPage() {
   const { id } = useParams();
@@ -31,7 +31,8 @@ export default function ApiDetailPage() {
                   <Descriptions.Item label="Consumer type"><ConsumerTypeTag type={data.consumer_type} /></Descriptions.Item>
                   <Descriptions.Item label="Domain">{data.domain}</Descriptions.Item>
                   <Descriptions.Item label="Data classification">{data.data_classification}</Descriptions.Item>
-                  <Descriptions.Item label="Approved">{fmtDate(data.approved_at)}</Descriptions.Item>
+                  <Descriptions.Item label="Published">{fmtDate(data.published_at)}</Descriptions.Item>
+                  <Descriptions.Item label="Available to"><AudienceTag audience={data.audience} /></Descriptions.Item>
                   <Descriptions.Item label="Design documentation">{data.confluence?.url ? <a href={data.confluence.url} target="_blank" rel="noreferrer">Confluence</a> : '–'}</Descriptions.Item>
                 </Descriptions>
                 <Table style={{ marginTop: 16 }} size="small" rowKey="environment" pagination={false} dataSource={data.deployments}

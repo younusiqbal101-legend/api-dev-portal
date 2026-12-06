@@ -7,7 +7,7 @@ import { inspectClientCert } from './certificate';
 
 export const onboardingRouter = Router();
 
-onboardingRouter.get('/products', asyncHandler(async (_req, res) => res.json(await svc.availableProducts())));
+onboardingRouter.get('/products', asyncHandler(async (req, res) => res.json(await svc.availableProducts(req.user!))));
 onboardingRouter.post(
   '/inspect-certificate',
   validateBody(z.object({ pem: z.string().min(1) })),

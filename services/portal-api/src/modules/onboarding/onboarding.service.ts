@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { visibleAudiences } from '../publications/publication.rules';
 import { BadRequest, Forbidden, InvalidState, NotFound } from '../../common/errors';
 import { query, queryOne } from '../../db/pool';
 import { hasRole } from '../../middleware/auth';
@@ -42,18 +43,20 @@ async function mustGet(id: string) {
 
 export const onboardingService = {
   /** Products that can be requested = products deployed through the portal. */
-  /** API products consumers can request: deployed APIs that are published to the developer portal. */
-  async availableProducts() {
+  /** API products a user can request: deployed APIs with a publisher-approved spec on the developer portal for their audience. */
+  async availableProducts(user: AuthUser) {
     return query(
       `SELECT DISTINCT ON (p.product_name) p.product_name AS name, d.title, d.version, d.consumer_type, d.id AS design_id, p.environment
        FROM api_deployments p JOIN api_designs d ON d.id=p.design_id
-       WHERE p.product_name IS NOT NULL AND 'DEV_PORTAL' = ANY(d.published_targets) -- only APIs published to the developer portal
+       WHERE p.product_name IS NOT NULL
+         AND EXISTS (SELECT 1 FROM api_publications pb WHERE pb.design_id = d.id AND pb.status = 'APPROVED' AND pb.audience = ANY($1))
        ORDER BY p.product_name, p.deployed_at DESC`,
+      [visibleAudiences(user.roles)],
     );
   },
 
   async create(input: OnboardingInput, user: AuthUser) {
-    const products = new Set((await this.availableProducts()).map((p: any) => p.name));
+    const products = new Set((await this.availableProducts(user)).map((p: any) => p.name));
     const unknown = input.requestedProducts.filter((p) => !products.has(p));
     if (unknown.length) throw BadRequest(`Unknown API products: ${unknown.join(', ')}`);
     const cert = input.mtlsCertPem ? inspectClientCert(input.mtlsCertPem) : null;

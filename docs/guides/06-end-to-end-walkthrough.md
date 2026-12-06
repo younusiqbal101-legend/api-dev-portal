@@ -26,11 +26,12 @@ Every role uses the password `Portal@12345`. Use a private browser window per us
 | Ravi Reviewer | reviewer@example.com | REVIEWER (development reviewer) |
 | Chris Consumer | consumer@example.com | CONSUMER |
 | Sam Security | security@example.com | SECURITY |
+| Priya Publisher | publisher@example.com | PUBLISHER (approves publishing to the developer portal) |
 
 ### 0.3 The journey
 ```
 A Designer      : create YAML → fix violations → save → submit → (after approval) publish to developer portal / Confluence
-B Design review : review → approve → assign to developer
+B Design review : review → approve → assign to developer;  Publisher approves the developer-portal publication
 C Developer     : complete development form → validate → submit
 D Dev review    : checklist → approve → automation deploys to dev
 E Consumer      : find API → onboarding request (partner, certificate)
@@ -97,9 +98,14 @@ The panel turns red: *"blocking violation(s) – the specification cannot be upl
 
 ### B3. Designer publishes the API (designer@example.com)
 1. Sign in as **designer@example.com** and open the approved design.
-2. Click **Publish** → tick **Developer portal** and **Confluence** → **Publish**.
-3. **Overview** shows *Published to: Developer portal, Confluence*. The API now appears in the **API Catalog**, and the **Confluence pages** tab lists the created pages (simulated links in mock mode).
+2. Click **Publish** → tick **Developer portal** and **Confluence** → audience **Both internal and public developers** (the partner in Part E must be able to see it) → **Publish**.
+3. **Overview** shows *Published to: Confluence* and *Developer portal: waiting for publisher approval*. The **Confluence pages** tab lists the created pages.
 4. Sign out.
+
+### B4. Publisher approves the publication (publisher@example.com)
+1. Sign in as **publisher@example.com** → **API Publishing** → tab **Publishing requests** → click the request.
+2. Check the audience, the specification and the guidelines check → **Approve and publish**.
+3. The API now appears in the **API Catalog** for internal and public developers. Sign out.
 
 ---
 

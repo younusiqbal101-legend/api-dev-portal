@@ -12,6 +12,8 @@ import { audit } from '../audit/audit.service';
 import { logger } from '../../common/logger';
 import { query } from '../../db/pool';
 import { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { publicationsService } from '../publications/publications.service';
+import type { Audience } from '../publications/publication.rules';
 
 /** Where an approved API can be published. */
 export const PUBLISH_TARGETS = ['DEV_PORTAL', 'CONFLUENCE'] as const;
@@ -38,7 +40,7 @@ export const designsService = {
   async get(id: string) {
     const d = await designsRepo.get(id);
     if (!d) throw NotFound('API design');
-    return { ...d, reviews: await designsRepo.reviews(id), devRequests: await devRequestsRepo.listByDesign(id) };
+    return { ...d, reviews: await designsRepo.reviews(id), devRequests: await devRequestsRepo.listByDesign(id), publications: await publicationsService.forDesign(id) };
   },
 
   async create(specText: string, user: AuthUser) {
@@ -131,16 +133,20 @@ export const designsService = {
   },
 
   /**
-   * Publish an approved API: DEV_PORTAL lists it in the API Catalog with all its details, CONFLUENCE creates (or
-   * refreshes) its Confluence pages. Publishing again with another target adds it; a target is never removed here.
+   * Publish an approved API. CONFLUENCE creates (or refreshes) its Confluence pages straight away. DEV_PORTAL creates a
+   * publishing request for the chosen audience: the API appears in the API Catalog only after a PUBLISHER approves it.
    */
-  async publish(id: string, targets: PublishTarget[], user: AuthUser) {
+  async publish(id: string, targets: PublishTarget[], user: AuthUser, audience?: Audience) {
     const d = await designsRepo.get(id);
     if (!d) throw NotFound('API design');
     if (d.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the designer who owns this API (or an admin) can publish it');
     if (d.status !== 'APPROVED') throw InvalidState('Only approved APIs can be published');
     const wanted = [...new Set(targets)];
     if (!wanted.length) throw BadRequest('Choose where to publish: developer portal, Confluence or both');
+    if (wanted.includes('DEV_PORTAL') && !audience) throw BadRequest('Choose the audience for the developer portal: internal, public or both');
+
+    // developer portal: request first, so a guideline violation or an open request stops before anything is created
+    const publication = wanted.includes('DEV_PORTAL') ? await publicationsService.requestFromDesign(id, audience!, undefined, user) : null;
 
     if (wanted.includes('CONFLUENCE')) {
       // include development details when the API has already been built
@@ -157,11 +163,10 @@ export const designsService = {
         throw BadRequest(`Confluence page generation failed: ${e.message}`);
       }
     }
-    const row = await designsRepo.addPublishedTargets(id, wanted, user.id);
-    await audit(user.id, 'DESIGN_PUBLISHED', 'design', id, { targets: wanted });
-    if (wanted.includes('DEV_PORTAL'))
-      await notifyRole('DEVELOPER', `New API in the catalog: ${d.title} v${d.version}`, 'An API was published to the developer portal.', `/catalog/${id}`);
-    return row;
+    // DEV_PORTAL is added to published_targets when the publisher approves the request
+    const row = wanted.includes('CONFLUENCE') ? await designsRepo.addPublishedTargets(id, ['CONFLUENCE'], user.id) : d;
+    await audit(user.id, 'DESIGN_PUBLISHED', 'design', id, { targets: wanted, audience });
+    return { ...row, publicationRequest: publication };
   },
 
   async confluencePreview(id: string) {

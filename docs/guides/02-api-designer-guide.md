@@ -17,7 +17,7 @@ submit
 
 You own the **API contract**: an OpenAPI 3 specification that follows the enterprise API design guidelines. The portal:
 * checks your YAML live and **blocks saving while any error-level violation exists**
-* lets you **publish** the approved API to the developer portal (API Catalog), to Confluence (Northbound, Mediation per resource, Southbound pages), or both
+* lets you **publish** the approved API to the developer portal (API Catalog, after a publisher approves), to Confluence (Northbound, Mediation per resource, Southbound pages), or both
 * notifies the design governance team that your design is ready for review
 
 | Design status | Meaning | Who acts |
@@ -196,11 +196,11 @@ On the approved design's page, click **Publish** (only the designer who owns the
 
 | Choice | Result |
 |---|---|
-| **Developer portal** | The API is listed in the **API Catalog** with all details: overview, resources and the full specification (requests and responses). Only APIs published here appear in the catalog and can be requested in consumer onboarding. Developers are notified. |
+| **Developer portal** | You choose the **audience** (internal developers, public developers, or both). A **publisher** must approve; then the API is listed in the **API Catalog** with all details: overview, resources and the full specification. Only APIs published here appear in the catalog and can be requested in consumer onboarding; consumers see only Public/Both APIs. |
 | **Confluence** | The Confluence page tree is created: `<Title> v1 (1.0.0)` → `… - Northbound`, `… - Mediation` (one child page per resource), `… - Southbound`. If the API is already built and deployed, the pages include the development details. |
 | **Both** | Both of the above. |
 
-The **Overview** tab shows **Published to**. You can publish again later to add the other target. When the developer's work is deployed, the Confluence pages are updated with the development details, but only if the API was published to Confluence.
+The **Overview** tab shows **Published to**, the developer-portal audience, and *waiting for publisher approval* while a request is open. You can publish again later to add the other target. To change the audience or publish a modified spec, use the **API Publishing** page: see [09-api-publishing-guide.md](09-api-publishing-guide.md). When the developer's work is deployed, the Confluence pages are updated with the development details, but only if the API was published to Confluence.
 
 ---
 
