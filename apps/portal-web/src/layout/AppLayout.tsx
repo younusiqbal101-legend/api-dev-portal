@@ -2,7 +2,7 @@ import { Avatar, Badge, Dropdown, Layout, Menu, Space, Tag, Typography } from 'a
 import type { MenuProps } from 'antd';
 import {
   ApiOutlined, AppstoreOutlined, CloudServerOutlined, AuditOutlined, BellOutlined, BookOutlined, CodeOutlined, DashboardOutlined,
-  ExperimentOutlined, FileTextOutlined, LogoutOutlined, SafetyOutlined, SolutionOutlined, TeamOutlined, UserAddOutlined,
+  CloudUploadOutlined, ExperimentOutlined, FileTextOutlined, LogoutOutlined, SafetyOutlined, SolutionOutlined, TeamOutlined, UserAddOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -24,6 +24,7 @@ const NAV: NavGroup[] = [
   { label: 'Design governance', items: [
     { key: '/yaml-generator', label: 'YAML Generator', icon: <ExperimentOutlined />, roles: ['DESIGNER'] },
     { key: '/designs', label: 'API Designs', icon: <FileTextOutlined />, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER'] },
+    { key: '/publishing', label: 'API Publishing', icon: <CloudUploadOutlined />, roles: ['DESIGNER', 'PUBLISHER'] },
   ] },
   { label: 'Development governance', items: [
     { key: '/dev-requests', label: 'Development Requests', icon: <CodeOutlined />, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER'] },

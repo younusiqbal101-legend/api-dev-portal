@@ -8,6 +8,7 @@ import ApiDetailPage from './pages/catalog/ApiDetailPage';
 import DesignListPage from './pages/designs/DesignListPage';
 import DesignEditorPage from './pages/designs/DesignEditorPage';
 import DesignDetailPage from './pages/designs/DesignDetailPage';
+import PublishingPage from './pages/publishing/PublishingPage';
 import DevRequestListPage from './pages/devrequests/DevRequestListPage';
 import DevRequestFormPage from './pages/devrequests/DevRequestFormPage';
 import DevRequestDetailPage from './pages/devrequests/DevRequestDetailPage';
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="designs" element={<DesignListPage />} />
         <Route path="designs/new" element={<RequireRole roles={['DESIGNER']}><DesignEditorPage /></RequireRole>} />
         <Route path="designs/:id" element={<DesignDetailPage />} />
+        <Route path="publishing" element={<RequireRole roles={['DESIGNER', 'PUBLISHER']}><PublishingPage /></RequireRole>} />
         <Route path="designs/:id/edit" element={<RequireRole roles={['DESIGNER']}><DesignEditorPage /></RequireRole>} />
 
         <Route path="yaml-generator" element={<RequireRole roles={['DESIGNER']}><SpecGenListPage /></RequireRole>} />

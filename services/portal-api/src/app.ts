@@ -13,6 +13,7 @@ import { designsRouter } from './modules/designs/designs.routes';
 import { devRequestsRouter } from './modules/devrequests/devRequests.routes';
 import { onboardingRouter } from './modules/onboarding/onboarding.routes';
 import { catalogRouter } from './modules/catalog/catalog.routes';
+import { publicationsRouter } from './modules/publications/publications.routes';
 import { credentialsRouter } from './modules/credentials/credentials.routes';
 import { adminRouter, notificationsRouter } from './modules/admin/admin.routes';
 import { specgenRouter } from './modules/specgen/specgen.routes';
@@ -41,6 +42,7 @@ export function createApp() {
   api.use('/dev-requests', devRequestsRouter);
   api.use('/onboarding', onboardingRouter);
   api.use('/catalog', catalogRouter);
+  api.use('/publications', publicationsRouter);
   api.use('/credentials', credentialsRouter);
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);

@@ -3,9 +3,13 @@ import { asyncHandler, param } from '../../common/http';
 import { query, queryOne } from '../../db/pool';
 import { NotFound } from '../../common/errors';
 import { config } from '../../config';
+import { visibleAudiences } from '../publications/publication.rules';
 
-/** API discovery (the developer portal): approved designs PUBLISHED to the developer portal, with where they are deployed. */
-const ON_DEV_PORTAL = `status IN ('APPROVED','DEPRECATED') AND 'DEV_PORTAL' = ANY(published_targets)`;
+/**
+ * API discovery (the developer portal): API specs a PUBLISHER approved for publishing, filtered by audience –
+ * internal developers (staff) see INTERNAL, PUBLIC and BOTH; public developers (consumers) see PUBLIC and BOTH.
+ * Enriched with where the API is deployed (through its design, if it has one).
+ */
 export const catalogRouter = Router();
 
 catalogRouter.get(
@@ -14,33 +18,51 @@ catalogRouter.get(
     const q = (req.query.q as string) || null;
     const domain = (req.query.domain as string) || null;
     const rows = await query(
-      `SELECT d.id, d.name, d.version, d.title, d.description, d.domain, d.consumer_type, d.data_classification, d.approved_at,
+      `SELECT pb.id, pb.api_name AS name, pb.version, pb.title, pb.description, pb.domain, pb.consumer_type, pb.data_classification,
+              pb.published_at AS approved_at, pb.audience, pb.source, pb.design_id,
               COALESCE(json_agg(json_build_object('environment', p.environment, 'proxyName', p.proxy_name, 'basePath', p.base_path,
                        'product', p.product_name, 'revision', p.revision, 'deployedAt', p.deployed_at)) FILTER (WHERE p.id IS NOT NULL), '[]') AS deployments
-       FROM api_designs d LEFT JOIN api_deployments p ON p.design_id=d.id
-       WHERE d.status IN ('APPROVED','DEPRECATED') AND 'DEV_PORTAL' = ANY(d.published_targets)
-         AND ($1::text IS NULL OR d.title ILIKE '%'||$1||'%' OR d.description ILIKE '%'||$1||'%' OR d.name ILIKE '%'||$1||'%')
-         AND ($2::text IS NULL OR d.domain = $2)
-       GROUP BY d.id ORDER BY d.title, d.version DESC`,
-      [q, domain],
+       FROM api_publications pb LEFT JOIN api_deployments p ON p.design_id = pb.design_id
+       WHERE pb.status = 'APPROVED' AND pb.audience = ANY($3)
+         AND ($1::text IS NULL OR pb.title ILIKE '%'||$1||'%' OR pb.description ILIKE '%'||$1||'%' OR pb.api_name ILIKE '%'||$1||'%')
+         AND ($2::text IS NULL OR pb.domain = $2)
+       GROUP BY pb.id ORDER BY pb.title, pb.version DESC`,
+      [q, domain, visibleAudiences(req.user!.roles)],
     );
     res.json(rows);
   }),
 );
 
-catalogRouter.get('/domains', asyncHandler(async (_req, res) => res.json((await query(`SELECT DISTINCT domain FROM api_designs WHERE domain IS NOT NULL AND ${ON_DEV_PORTAL} ORDER BY 1`)).map((r) => r.domain))));
+catalogRouter.get(
+  '/domains',
+  asyncHandler(async (req, res) =>
+    res.json(
+      (
+        await query(`SELECT DISTINCT domain FROM api_publications WHERE domain IS NOT NULL AND status = 'APPROVED' AND audience = ANY($1) ORDER BY 1`, [
+          visibleAudiences(req.user!.roles),
+        ])
+      ).map((r) => r.domain),
+    ),
+  ),
+);
 
+/** By publication id (or, for older links, the design id of a published API). */
 catalogRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const d = await queryOne(
-      `SELECT id, name, version, title, description, domain, consumer_type, data_classification, spec_json, resources, approved_at, published_at,
-              CASE WHEN 'CONFLUENCE' = ANY(published_targets) THEN confluence END AS confluence
-       FROM api_designs WHERE id=$1 AND ${ON_DEV_PORTAL}`,
-      [param(req, 'id')],
+      `SELECT pb.id, pb.api_name AS name, pb.version, pb.title, pb.description, pb.domain, pb.consumer_type, pb.data_classification,
+              pb.spec_json, pb.resources, pb.published_at AS approved_at, pb.published_at, pb.audience, pb.source, pb.design_id,
+              CASE WHEN 'CONFLUENCE' = ANY(ds.published_targets) THEN ds.confluence END AS confluence
+       FROM api_publications pb LEFT JOIN api_designs ds ON ds.id = pb.design_id
+       WHERE (pb.id::text = $1 OR pb.design_id::text = $1) AND pb.status = 'APPROVED' AND pb.audience = ANY($2)
+       ORDER BY pb.published_at DESC LIMIT 1`,
+      [param(req, 'id'), visibleAudiences(req.user!.roles)],
     );
     if (!d) throw NotFound('API');
-    const deployments = await query('SELECT environment, proxy_name, base_path, product_name, revision, deployed_at FROM api_deployments WHERE design_id=$1', [d.id]);
+    const deployments = d.design_id
+      ? await query('SELECT environment, proxy_name, base_path, product_name, revision, deployed_at FROM api_deployments WHERE design_id=$1', [d.design_id])
+      : [];
     // Point "Try it" servers at the gateway rather than the backend.
     const servers = deployments.map((p: any) => ({ url: `https://${config.apigee.hostnames[p.environment] ?? config.apigee.hostnames.dev}${p.base_path}`, description: p.environment }));
     res.json({ ...d, spec_json: { ...d.spec_json, servers: servers.length ? servers : d.spec_json.servers }, deployments });

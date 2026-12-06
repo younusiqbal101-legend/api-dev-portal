@@ -1,5 +1,5 @@
-export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER';
-export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER'];
+export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER';
+export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER'];
 export type ConsumerType = 'INTERNAL' | 'EXTERNAL' | 'PARTNER' | 'BROWSER_APP';
 
 export interface User {
@@ -58,7 +58,9 @@ export interface Design extends DesignSummary {
   /** where the approved API is published: DEV_PORTAL (API Catalog) and/or CONFLUENCE */
   published_targets?: PublishTarget[];
   published_at?: string | null;
-  reviews: { id: string; decision: string; comments?: string; reviewer_name: string; created_at: string }[];
+  /** developer-portal publication of this API major version: the live one (APPROVED) and/or a request waiting for a publisher (PENDING) */
+  publications?: { id: string; version: string; audience: 'INTERNAL' | 'PUBLIC' | 'BOTH'; status: 'APPROVED' | 'PENDING'; published_at?: string | null }[];
+  reviews:{ id: string; decision: string; comments?: string; reviewer_name: string; created_at: string }[];
   devRequests: { id: string; status: string; assignee_name: string; created_at: string }[];
 }
 

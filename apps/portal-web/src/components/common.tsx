@@ -6,10 +6,16 @@ import type { LintReport } from '../types';
 const STATUS_COLORS: Record<string, string> = {
   DRAFT: 'default', SUBMITTED: 'processing', CHANGES_REQUESTED: 'warning', APPROVED: 'success', REJECTED: 'error',
   DEPRECATED: 'default', ASSIGNED: 'cyan', IN_PROGRESS: 'blue', PROVISIONING: 'processing', DEPLOYED_DEV: 'success',
-  FAILED: 'error', ACTIVE: 'success', PENDING: 'default', RUNNING: 'processing', SUCCEEDED: 'success', SKIPPED: 'default',
+  FAILED: 'error', ACTIVE: 'success', PENDING: 'default', SUPERSEDED: 'default', RUNNING: 'processing', SUCCEEDED: 'success', SKIPPED: 'default',
 };
 
 export const StatusTag = ({ status }: { status: string }) => <Tag color={STATUS_COLORS[status] ?? 'default'}>{status?.replace(/_/g, ' ')}</Tag>;
+
+export const AUDIENCE_LABEL: Record<string, string> = { INTERNAL: 'Internal developers', PUBLIC: 'Public developers', BOTH: 'Internal + public' };
+/** who may see a published API on the developer portal */
+export const AudienceTag = ({ audience }: { audience: string }) => (
+  <Tag color={({ INTERNAL: 'green', PUBLIC: 'magenta', BOTH: 'purple' } as Record<string, string>)[audience] ?? 'default'}>{AUDIENCE_LABEL[audience] ?? audience}</Tag>
+);
 
 export const ConsumerTypeTag = ({ type }: { type: string }) => (
   <Tag color={{ PARTNER: 'purple', EXTERNAL: 'magenta', BROWSER_APP: 'geekblue', INTERNAL: 'green' }[type] ?? 'default'}>{type}</Tag>

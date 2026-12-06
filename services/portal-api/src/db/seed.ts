@@ -16,6 +16,7 @@ const USERS = [
   { email: 'developer@example.com', name: 'Diya Developer', roles: ['DEVELOPER'], team: 'API Platform' },
   { email: 'reviewer@example.com', name: 'Ravi Reviewer', roles: ['REVIEWER'], team: 'API Platform' },
   { email: 'consumer@example.com', name: 'Chris Consumer', roles: ['CONSUMER'], team: 'Partner Inc' },
+  { email: 'publisher@example.com', name: 'Priya Publisher', roles: ['PUBLISHER'], team: 'API Platform' },
 ];
 
 async function seed() {

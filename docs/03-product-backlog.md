@@ -175,6 +175,15 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1410 | As security I want PII redaction before documents leave for the AI provider | configurable redaction | S | 5 | ⬜ |
 | US-1411 | As a designer I want OCR for scanned PDFs | tesseract step | C | 3 | ⬜ |
 
+### E15 – API publishing with approval
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-1501 | As a designer I want to request publishing of an approved API for internal, public or both developers | API Publishing page; guideline re-check | M | 5 | ✅ |
+| US-1502 | As a designer I want to upload a YAML (API-first or modified spec) and publish it | 422 on error violations; same API + major replaces after approval | M | 5 | ✅ |
+| US-1503 | As a publisher I want to approve or reject publishing requests | PUBLISHER role; no self-approval; reject needs comment | M | 3 | ✅ |
+| US-1504 | As a public developer I want to see only APIs published for public developers | catalog + onboarding filtered by audience | M | 3 | ✅ |
+| US-1505 | As a designer I want to publish to Apigee API hub | API hub integration | S | 8 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |

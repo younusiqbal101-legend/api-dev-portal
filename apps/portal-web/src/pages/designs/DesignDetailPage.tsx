@@ -8,7 +8,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import SpecEditor from '../../components/SpecEditor';
-import { ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
 
 const TARGET_LABEL = { DEV_PORTAL: 'Developer portal', CONFLUENCE: 'Confluence' } as const;
 
@@ -48,6 +48,11 @@ export default function DesignDetailPage() {
   const pages = (preview.data ?? []).flatMap((p) => [p, ...(p.children ?? [])]);
   const published = d.published_targets ?? [];
   const canPublish = (isOwner || hasRole('ADMIN')) && d.status === 'APPROVED';
+  // developer portal: the live publication and/or a request waiting for a publisher
+  const livePub = d.publications?.find((p) => p.status === 'APPROVED');
+  const pendingPub = d.publications?.find((p) => p.status === 'PENDING');
+  const portalBusy = !!livePub || !!pendingPub || published.includes('DEV_PORTAL');
+  const canPublishMore = !portalBusy || !published.includes('CONFLUENCE');
 
   return (
     <>
@@ -64,7 +69,7 @@ export default function DesignDetailPage() {
             )}
             {hasRole('APPROVER') && d.status === 'SUBMITTED' && !isOwner && <Button type="primary" onClick={() => setReviewOpen(true)}>Review design</Button>}
             {hasRole('APPROVER') && d.status === 'APPROVED' && <Button type="primary" onClick={() => setAssignOpen(true)}>Assign to developer</Button>}
-            {canPublish && published.length < 2 && <Button type="primary" onClick={() => setPublishOpen(true)}>Publish</Button>}
+            {canPublish && canPublishMore && <Button type="primary" onClick={() => setPublishOpen(true)}>Publish</Button>}
           </>
         }
       />
@@ -82,8 +87,14 @@ export default function DesignDetailPage() {
                     <Descriptions.Item label="Description" span={2}>{d.description}</Descriptions.Item>
                     {d.status === 'APPROVED' && (
                       <Descriptions.Item label="Published to" span={2}>
-                        {published.length ? published.map((t) => <Tag key={t} color="green">{TARGET_LABEL[t]}</Tag>) : <Tag>Not published yet</Tag>}
+                        {published.length ? published.map((t) => <Tag key={t} color="green">{TARGET_LABEL[t]}</Tag>) : !pendingPub && <Tag>Not published yet</Tag>}
                         {published.length > 0 && <small> {fmtDate(d.published_at ?? undefined)}</small>}
+                        {livePub && <> · developer portal for <AudienceTag audience={livePub.audience} /> (v{livePub.version})</>}
+                        {pendingPub && (
+                          <div style={{ marginTop: 4 }}>
+                            <Link to={`/publishing?request=${pendingPub.id}`}><Tag color="gold">Developer portal: waiting for publisher approval</Tag></Link>
+                          </div>
+                        )}
                       </Descriptions.Item>
                     )}
                   </Descriptions>
@@ -137,18 +148,41 @@ export default function DesignDetailPage() {
       </Modal>
 
       <Modal title="Publish API" open={publishOpen} onCancel={() => setPublishOpen(false)} footer={null} destroyOnClose>
-        <Form layout="vertical" initialValues={{ targets: published.length ? published : ['DEV_PORTAL'] }}
+        <Form layout="vertical" initialValues={{ targets: portalBusy ? [] : ['DEV_PORTAL'] }}
           onFinish={async (v) => {
             const add = (v.targets as string[]).filter((t) => !published.includes(t as any));
             if (!add.length) return message.info('Already published there');
-            if (await run(() => api.designs.publish(d.id, add), `Published to ${add.map((t) => TARGET_LABEL[t as keyof typeof TARGET_LABEL]).join(' and ')}`)) setPublishOpen(false);
+            const msg = [
+              add.includes('DEV_PORTAL') && 'Developer portal: request sent to the publisher for approval',
+              add.includes('CONFLUENCE') && 'Published to Confluence',
+            ].filter(Boolean).join(' · ');
+            if (await run(() => api.designs.publish(d.id, add, v.audience), msg)) setPublishOpen(false);
           }}>
           <Form.Item name="targets" label="Where do you want to publish this API?" rules={[{ required: true, message: 'Choose at least one' }]}>
             <Checkbox.Group style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
               options={[
-                { value: 'DEV_PORTAL', label: 'Developer portal – listed in the API Catalog with all details (overview, resources, full specification)', disabled: published.includes('DEV_PORTAL') },
+                { value: 'DEV_PORTAL', label: 'Developer portal – listed in the API Catalog with all details (needs approval by a publisher)', disabled: portalBusy },
                 { value: 'CONFLUENCE', label: 'Confluence – create the Confluence pages (Northbound, Mediation per resource, Southbound)', disabled: published.includes('CONFLUENCE') },
               ]} />
+          </Form.Item>
+          {portalBusy && (
+            <Alert showIcon type="info" style={{ marginBottom: 16 }}
+              message={pendingPub ? 'A developer portal request is already waiting for a publisher.' : 'Already on the developer portal.'}
+              description={<>To publish a changed specification or change the audience, use <Link to="/publishing">API Publishing</Link>.</>} />
+          )}
+          <Form.Item noStyle dependencies={['targets']}>
+            {({ getFieldValue }) =>
+              (getFieldValue('targets') ?? []).includes('DEV_PORTAL') && (
+                <Form.Item name="audience" label="Who may see it on the developer portal?" rules={[{ required: true, message: 'Choose the audience' }]}>
+                  <Radio.Group style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+                    options={[
+                      { value: 'INTERNAL', label: 'Internal developers only' },
+                      { value: 'PUBLIC', label: 'Public developers (external consumers) – staff see it too' },
+                      { value: 'BOTH', label: 'Both internal and public developers' },
+                    ]} />
+                </Form.Item>
+              )
+            }
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Publish</Button>
         </Form>

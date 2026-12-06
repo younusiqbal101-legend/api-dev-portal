@@ -27,7 +27,7 @@ export const api = {
     submit: (id: string) => d<Design>(http.post(`/designs/${id}/submit`)),
     review: (id: string, decision: string, comments?: string) => d(http.post(`/designs/${id}/review`, { decision, comments })),
     assign: (id: string, body: { assigneeId: string; dueDate?: string; notes?: string }) => d<{ id: string }>(http.post(`/designs/${id}/assign`, body)),
-    publish: (id: string, targets: string[]) => d<Design>(http.post(`/designs/${id}/publish`, { targets })),
+    publish: (id: string, targets: string[], audience?: string) => d<Design>(http.post(`/designs/${id}/publish`, { targets, audience })),
     confluencePreview: (id: string) => d<{ key: string; title: string; body: string; children?: any[] }[]>(http.get(`/designs/${id}/confluence-preview`)),
   },
   specGen: {
@@ -58,6 +58,14 @@ export const api = {
     create: (body: any) => d<{ id: string }>(http.post('/onboarding', body)),
     review: (id: string, decision: string, comments?: string) => d(http.post(`/onboarding/${id}/review`, { decision, comments })),
     retry: (id: string) => d(http.post(`/onboarding/${id}/retry`)),
+  },
+  publications: {
+    candidates: () => d<any[]>(http.get('/publications/candidates')),
+    list: (status?: string) => d<any[]>(http.get('/publications', { params: { status } })),
+    get: (id: string) => d<any>(http.get(`/publications/${id}`)),
+    fromDesign: (designId: string, audience: string, notes?: string) => d<any>(http.post('/publications/from-design', { designId, audience, notes })),
+    upload: (spec: string, audience: string, notes?: string) => d<any>(http.post('/publications/upload', { spec, audience, notes })),
+    review: (id: string, decision: 'APPROVED' | 'REJECTED', comments?: string) => d<any>(http.post(`/publications/${id}/review`, { decision, comments })),
   },
   catalog: {
     list: (q?: string, domain?: string) => d<any[]>(http.get('/catalog', { params: { q, domain } })),
