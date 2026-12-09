@@ -208,8 +208,10 @@ targetservers/dev/…json   kvms/dev/…json   products/…json   apps/dev/…js
 ```
 
 1. Lint locally: `npx apigeelint -s proxies/<proxy>/apiproxy -f table.js --profile apigeex`.
-2. Push: the Jenkins job `apigee-proxy-<proxy>` lints, imports, deploys to dev and runs `tests/smoke/<proxy>.sh` if it exists.
-3. Review the PR the portal opened to `develop` with your team.
+2. Push, then start **`apigee-proxy-<proxy>-branch`** in Jenkins with your branch and a non-prod environment. It deploys the latest commit of that branch (lint, import, deploy, smoke test).
+3. Review the PR the portal opened to `develop` with your team. Once the change reaches the default branch, a release manager runs the **`…-prod`** jobs.
+
+See **Guide 09 – Manual release pipelines** for both manual jobs, the CHANGE-ME placeholder files for other environments, and KVM pruning.
 
 **Regeneration rule:** if the request is changed and provisioned again, generated files are overwritten. Put custom logic in **shared flows**, or in policies prefixed `X-`, and document it in the README.
 

@@ -20,4 +20,6 @@ export const toMatchPath = (p: string) => p.replace(/\{[^}]+\}/g, '*');
 export interface GeneratedFile {
   path: string;
   content: string;
+  /** write only when the file does not exist yet on the branch (placeholders people fill in by hand, e.g. prod values) */
+  ifMissing?: boolean;
 }

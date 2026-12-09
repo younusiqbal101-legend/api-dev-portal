@@ -26,6 +26,27 @@ class GitHubClient {
     return `${host}/${this.repo.owner}/${this.repo.repo}.git`;
   }
 
+  private defaultBranchCache?: { name: string; at: number };
+
+  /** The repository's default branch as configured in GitHub (main, master, …). Cached for 5 minutes. */
+  async defaultBranch(): Promise<string> {
+    if (isMock('github')) return config.github.baseBranch;
+    if (this.defaultBranchCache && Date.now() - this.defaultBranchCache.at < 300_000) return this.defaultBranchCache.name;
+    const { data } = await this.octokit.repos.get(this.repo);
+    this.defaultBranchCache = { name: data.default_branch as string, at: Date.now() };
+    return this.defaultBranchCache.name;
+  }
+
+  private async exists(path: string, ref: string): Promise<boolean> {
+    try {
+      await this.octokit.repos.getContent({ ...this.repo, path, ref });
+      return true;
+    } catch (e: any) {
+      if (e.status === 404) return false;
+      throw e;
+    }
+  }
+
   async health() {
     const { data: repo } = await this.octokit.repos.get(this.repo);
     let baseBranch = true;
@@ -36,7 +57,7 @@ class GitHubClient {
       baseBranch = false;
     }
     const pipelines: string[] = [];
-    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'truststore']) {
+    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'truststore', 'release-prod', 'release-branch']) {
       try {
         if (baseBranch) await this.octokit.repos.getContent({ ...this.repo, path: `ci/Jenkinsfile.${kind}`, ref: config.github.baseBranch });
         else pipelines.push(kind);
@@ -45,7 +66,23 @@ class GitHubClient {
         pipelines.push(kind);
       }
     }
-    return { fullName: repo.full_name as string, canPush: !!repo.permissions?.push, baseBranch, missingPipelines: pipelines };
+    if (baseBranch && !pipelines.includes('release-prod')) {
+      try {
+        await this.octokit.repos.getContent({ ...this.repo, path: 'ci/scripts/apigee-deploy.sh', ref: config.github.baseBranch });
+      } catch (e: any) {
+        if (e.status !== 404) throw e;
+        pipelines.push('scripts/apigee-deploy.sh');
+      }
+    }
+    return {
+      fullName: repo.full_name as string,
+      canPush: !!repo.permissions?.push,
+      baseBranch,
+      defaultBranch: repo.default_branch as string,
+      // production releases come from the default branch, so portal PRs should target it
+      baseIsDefault: repo.default_branch === config.github.baseBranch,
+      missingPipelines: pipelines,
+    };
   }
 
   /**
@@ -72,6 +109,10 @@ class GitHubClient {
       headSha = baseRef.object.sha;
     }
     const { data: headCommit } = await this.octokit.git.getCommit({ ...this.repo, commit_sha: headSha });
+    // placeholders are only written once – never overwrite values someone filled in
+    const skipped = new Set<string>();
+    for (const f of files.filter((x) => x.ifMissing)) if (await this.exists(f.path, headSha)) skipped.add(f.path);
+    files = files.filter((f) => !skipped.has(f.path));
     // 2. files no longer generated below the prune prefixes (deleted by a tree entry with sha null)
     let deleted: string[] = [];
     if (prune.length) {
