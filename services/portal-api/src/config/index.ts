@@ -28,6 +28,9 @@ const EnvSchema = z.object({
   APIGEE_PROXY_SERVICE_ACCOUNT: z.string().default(''),
   /** GCP project holding Secret Manager secrets; defaults to the Apigee org (= project id) */
   SECRETS_PROJECT: z.string().default(''),
+  /** Non-production environments the manual branch pipeline may deploy to (comma-separated).
+   *  Default: APIGEE_DEV_ENV,APIGEE_SANDBOX_ENV. Production is never allowed here. */
+  APIGEE_NONPROD_ENVS: z.string().default(''),
 
   GITHUB_API_URL: z.string().default('https://api.github.com'),
   GITHUB_TOKEN: z.string().default(''),
@@ -42,6 +45,10 @@ const EnvSchema = z.object({
   JENKINS_GIT_CREDENTIALS_ID: z.string().default('github-apim'),
   JENKINS_BUILD_TIMEOUT_SEC: z.coerce.number().default(1200),
   JENKINS_TRUSTSTORE_JOB: z.string().default('apigee-truststore'),
+  /** Create the manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod). */
+  JENKINS_MANUAL_PIPELINES: z.enum(['true', 'false']).default('true'),
+  /** Branch selection in the manual branch job: dropdown (Git Parameter plugin), text, or auto-detect. */
+  JENKINS_BRANCH_PICKER: z.enum(['auto', 'dropdown', 'text']).default('auto'),
 
   CONFLUENCE_BASE_URL: z.string().default(''),
   CONFLUENCE_USER: z.string().default(''),
@@ -66,6 +73,13 @@ const EnvSchema = z.object({
 });
 
 const env = EnvSchema.parse(process.env);
+const PROD_NAMES = ['prod', 'production', 'prd'];
+const nonProdEnvs = (env.APIGEE_NONPROD_ENVS || `${env.APIGEE_DEV_ENV},${env.APIGEE_SANDBOX_ENV}`)
+  .split(',')
+  .map((s) => s.trim())
+  .filter((s, i, all) => s && all.indexOf(s) === i);
+const prodLike = nonProdEnvs.filter((e) => PROD_NAMES.includes(e.toLowerCase()));
+if (prodLike.length) throw new Error(`APIGEE_NONPROD_ENVS must not contain production environments: ${prodLike.join(', ')}`);
 
 export const config = {
   env: env.NODE_ENV,
@@ -84,6 +98,10 @@ export const config = {
     hostnames: { dev: env.APIGEE_HOSTNAME_DEV, sandbox: env.APIGEE_HOSTNAME_SANDBOX } as Record<string, string>,
     baseUrl: 'https://apigee.googleapis.com/v1',
     proxyServiceAccount: env.APIGEE_PROXY_SERVICE_ACCOUNT,
+    /** targets offered by the manual branch pipeline; production is deployed only by the …-prod job */
+    nonProdEnvs,
+    /** repo folder holding production target server / KVM files (targetservers/prod, kvms/prod) */
+    prodConfigFolder: 'prod',
   },
   github: {
     apiUrl: env.GITHUB_API_URL,
@@ -100,6 +118,8 @@ export const config = {
     gitCredentialsId: env.JENKINS_GIT_CREDENTIALS_ID,
     buildTimeoutSec: env.JENKINS_BUILD_TIMEOUT_SEC,
     truststoreJob: env.JENKINS_TRUSTSTORE_JOB,
+    manualPipelines: env.JENKINS_MANUAL_PIPELINES === 'true',
+    branchPicker: env.JENKINS_BRANCH_PICKER,
   },
   confluence: {
     baseUrl: env.CONFLUENCE_BASE_URL,

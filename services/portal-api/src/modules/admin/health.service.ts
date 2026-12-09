@@ -82,8 +82,15 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       const hints: string[] = [];
       if (!h.canPush) hints.push('The token cannot push – use a fine-grained token / GitHub App with "Contents: read & write" and "Pull requests: read & write"');
       if (!h.baseBranch) hints.push(`Base branch "${config.github.baseBranch}" does not exist – create it or set GITHUB_APIM_BASE_BRANCH`);
-      if (h.missingPipelines.length) hints.push(`ci/Jenkinsfile.{${h.missingPipelines.join(',')}} missing on ${config.github.baseBranch} – run "npm run bootstrap:apim" and merge the PR`);
-      return { status: !h.canPush || !h.baseBranch ? 'FAIL' : h.missingPipelines.length ? 'WARN' : 'OK', message: `${h.fullName}, push=${h.canPush}`, hints };
+      if (h.missingPipelines.length) {
+        const files = h.missingPipelines.map((k) => (k.startsWith('scripts/') ? `ci/${k}` : `ci/Jenkinsfile.${k}`));
+        hints.push(`${files.join(', ')} missing on ${config.github.baseBranch} – run "npm run bootstrap:apim" and merge the PR`);
+      }
+      if (config.jenkins.manualPipelines && !h.baseIsDefault) {
+        hints.push(`Info: portal PRs target "${config.github.baseBranch}"; production releases deploy only from the default branch "${h.defaultBranch}", so promote ${config.github.baseBranch} → ${h.defaultBranch} before running a …-prod job`);
+      }
+      const warn = h.missingPipelines.length > 0;
+      return { status: !h.canPush || !h.baseBranch ? 'FAIL' : warn ? 'WARN' : 'OK', message: `${h.fullName}, push=${h.canPush}, default branch=${h.defaultBranch}`, hints };
     }, (e) => [
       ...authHint(e?.status, 'GITHUB_TOKEN is invalid or lacks access to the repository (for org repos with SSO, authorise the token for the org)'),
       ...(e?.status === 404 ? ['Repository not found – check GITHUB_APIM_OWNER / GITHUB_APIM_REPO and that the token can see it'] : []),
@@ -95,7 +102,18 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       const hints: string[] = [];
       if (!h.folder) hints.push(`Folder "${config.jenkins.folder}" not found – create a Folder item with that name (or set JENKINS_FOLDER=)`);
       if (!h.truststoreJob) hints.push(`Job "${config.jenkins.truststoreJob}" not created yet – it is created on first partner onboarding or by "npm run bootstrap:apim"`);
-      return { status: !h.folder ? 'FAIL' : !h.truststoreJob ? 'WARN' : 'OK', message: `authenticated as ${h.user}`, hints };
+      if (config.jenkins.manualPipelines && config.jenkins.branchPicker === 'auto' && !h.gitParameterPlugin) {
+        hints.push('Git Parameter plugin not installed – the manual …-branch jobs use a text box for BRANCH. Install "git-parameter" for a branch dropdown, then re-run a provisioning (or set JENKINS_BRANCH_PICKER=text to silence this)');
+      }
+      if (config.jenkins.manualPipelines) {
+        hints.push('Manual release jobs need: the "Credentials Binding" + Git plugins (gitUsernamePassword), an HTTPS username/token git credential, and the global property APIGEE_PROD_ENV once production is known (Manage Jenkins > System > Global properties)');
+      }
+      const warn = !h.truststoreJob || (config.jenkins.manualPipelines && config.jenkins.branchPicker === 'auto' && !h.gitParameterPlugin);
+      return {
+        status: !h.folder ? 'FAIL' : warn ? 'WARN' : 'OK',
+        message: `authenticated as ${h.user}; manual release jobs: ${config.jenkins.manualPipelines ? `on (branch picker: ${h.branchPicker}, non-prod: ${config.apigee.nonProdEnvs.join(', ')})` : 'off'}`,
+        hints,
+      };
     }, (e) => [
       ...authHint(e?.response?.status, 'JENKINS_USER / JENKINS_API_TOKEN rejected – create an API token for the bot user; it needs Job/Create, Job/Configure, Job/Build, Job/Read'),
       'Check JENKINS_URL is reachable from the portal (network / firewall / VPN)',

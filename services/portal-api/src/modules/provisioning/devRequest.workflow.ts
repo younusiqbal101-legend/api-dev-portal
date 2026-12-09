@@ -15,7 +15,7 @@ import { frameworkKvms, frameworkSharedFlows } from '../generator/frameworks';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { githubClient } from '../../integrations/github/github.client';
 import { prunePrefixesForProxy } from '../../integrations/github/prune';
-import { jenkinsClient, jobName, PipelineKind } from '../../integrations/jenkins/jenkins.client';
+import { jenkinsClient, jobName, PipelineKind, ReleaseKind, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { confluenceService } from '../confluence/confluence.service';
 import { summarizeSpec } from '../designs/specParser';
@@ -23,6 +23,8 @@ import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 
 const ENV = () => config.apigee.devEnv;
+/** config folders used by the manual release pipelines: every non-prod environment + prod */
+const releaseFolders = () => (config.jenkins.manualPipelines ? [...config.apigee.nonProdEnvs, config.apigee.prodConfigFolder] : []);
 
 async function load(ctx: StepContext) {
   const req = await devRequestsRepo.get(ctx.subjectId);
@@ -105,6 +107,7 @@ registerWorkflow({
           specJson: design.spec_json,
           env: ENV(),
           meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch },
+          placeholderFolders: releaseFolders(),
         });
         return { artifactCount: files.length, artifacts: files.map((f) => f.path) };
       },
@@ -119,6 +122,7 @@ registerWorkflow({
           specJson: design.spec_json,
           env: ENV(),
           meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch },
+          placeholderFolders: releaseFolders(),
         });
         // the proxy bundle is regenerated completely: remove policy files that are no longer generated
         const commit = await githubClient.commitFiles(branch, files, `feat(${cfg.proxyName}): portal generated artifacts for ${design.name} v${design.version}\n\nDev request: ${req.id}`, {
@@ -149,7 +153,22 @@ registerWorkflow({
           if (!(await jenkinsClient.jobExists(jobName('kvm', f.kvm)))) await upsert('kvm', f.kvm, f.path);
         for (const s of cfg.sharedFlows.newSharedFlows) await upsert('sharedflow', s.name, `sharedflows/${s.name}/sharedflowbundle`);
         await upsert('proxy', cfg.proxyName, `proxies/${cfg.proxyName}/apiproxy`);
-        return { jobs };
+
+        // manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod).
+        // Created / refreshed here, but NEVER triggered by the portal.
+        const releaseJobs: { job: string; created: boolean }[] = [];
+        if (config.jenkins.manualPipelines) {
+          const defaultBranch = await githubClient.defaultBranch();
+          const release = async (kind: ReleaseKind, name: string) => releaseJobs.push(...(await jenkinsClient.upsertReleaseJobs(kind, name, repo, defaultBranch)));
+          if (cfg.target.isNew) await release('targetserver', cfg.target.serverName);
+          for (const k of cfg.kvms.filter((x) => x.isNew)) {
+            // same rule as dev: KVM jobs only when they do not exist yet
+            if (!(await jenkinsClient.jobExists(releaseJobName('kvm', k.name, 'prod')))) await release('kvm', k.name);
+          }
+          for (const s of cfg.sharedFlows.newSharedFlows) await release('sharedflow', s.name);
+          await release('proxy', cfg.proxyName);
+        }
+        return { jobs, releaseJobs };
       },
     },
     {

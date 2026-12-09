@@ -1,0 +1,129 @@
+# Guide 09 – Manual release pipelines (production and any branch)
+
+The portal deploys to **dev** automatically after a development request is approved, and onboarding deploys to **sandbox**. That flow is unchanged.
+
+Next to it, every artifact gets **two manual Jenkins jobs**. They are never started by the portal, by a push, by a webhook or on a schedule. Only a person starts them.
+
+| Job | Branch | Target environment | Extra safety |
+|---|---|---|---|
+| `apigee-<kind>-<name>-prod` | **Default branch only** (`main`, or whatever the repository's default is) | Production (`APIGEE_PROD_ENV`) | Fails if the checkout is not the default branch or not its latest commit; approval step before deploying |
+| `apigee-<kind>-<name>-branch` | **Any branch**, chosen when the build starts | **Any non-production** environment | Production is always refused |
+
+`<kind>` is `proxy`, `sharedflow`, `targetserver` or `kvm`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
+
+---
+
+## 1. Always the latest files
+
+Both jobs do the following on **every run**:
+
+1. Empty the workspace, so nothing is left over from an earlier build.
+2. Check out the newest commit of the branch at that moment.
+3. Compare that commit with the remote branch head. If someone pushed in the meantime, the build stops and asks you to run it again, so it never deploys an older commit by mistake.
+4. Read every file from that checkout. Kind and artifact name come from the job name. The paths follow a fixed convention:
+
+| Kind | Files used |
+|---|---|
+| proxy | `proxies/<name>/apiproxy/**` (whole bundle, including new policies and resources) |
+| sharedflow | `sharedflows/<name>/sharedflowbundle/**` |
+| targetserver | `targetservers/<folder>/<name>.json` |
+| kvm | `kvms/<folder>/<name>.json` |
+
+`<folder>` is the environment name for non-production (e.g. `sandbox`, `test`), and **`prod`** for production.
+
+Nothing about the content is stored in the job. If you change a file, add a policy, add a resource or add a KVM entry, the next run deploys it. The Jenkinsfile itself is also read from the same branch.
+
+The build description and log show exactly what was deployed, for example `proxy orders-v1 -> PROD prod-env @ 3f2a9c1d`.
+
+---
+
+## 2. Production job (`…-prod`)
+
+1. Open the job in Jenkins and click **Build with Parameters**. There is no branch or environment to choose.
+2. The job checks out the latest commit of the **default branch**. It asks GitHub which branch is the default at run time and fails if the job points anywhere else.
+3. An **approval** step shows the artifact, the target org and environment, and the commit. Only users or groups in `APIGEE_PROD_APPROVERS` can approve, or anyone who can run the job when that is empty. The approval times out after 30 minutes.
+4. The job deploys, then runs `tests/smoke/<proxy>.sh <env>` if that file exists.
+
+**Production settings** are Jenkins global properties (*Manage Jenkins → System → Global properties → Environment variables*). You can fill them in later without changing any job or code:
+
+| Property | Required | Meaning |
+|---|---|---|
+| `APIGEE_PROD_ENV` | yes | Apigee environment name for production. **Until it is set, every `…-prod` job stops with "production environment is not configured yet".** |
+| `APIGEE_PROD_ORG` | no | Apigee org for production, if different from dev (default: the job's `APIGEE_ORG`) |
+| `APIGEE_PROD_CREDENTIALS_ID` | no | Jenkins secret-file credential of the production deployer service account (default `apigee-deployer-sa`) |
+| `APIGEE_PROD_PROXY_SERVICE_ACCOUNT` | no | Runtime service account for proxies and shared flows in production |
+| `APIGEE_PROD_APPROVERS` | no | Comma-separated Jenkins users or groups allowed to approve |
+
+---
+
+## 3. Branch job (`…-branch`)
+
+1. **Build with Parameters** and choose:
+   - **BRANCH**:
+     - With the **Git Parameter** plugin, this is a dropdown filled from the repository every time you open the page, so new branches appear on their own.
+     - Without the plugin, it is a text box. The job then checks that the branch exists before doing anything.
+   - **TARGET_ENV**: one of the non-production environments in the portal setting `APIGEE_NONPROD_ENVS` (default: dev and sandbox). `prod`, `production`, `prd` and the value of `APIGEE_PROD_ENV` are always refused.
+2. The job checks out the latest commit of that branch, deploys, and runs the smoke test (for proxies).
+
+---
+
+## 4. KVMs: one pipeline per KVM, old and new values together
+
+* There is **one job per KVM** for each mode, not one per value. A new job is only created for a **new KVM**.
+* Each run reads `kvms/<folder>/<name>.json` and, for every entry:
+  * updates it if it already exists in Apigee (old values are refreshed),
+  * creates it if it is new.
+* Secret entries hold only a Secret Manager reference (`projects/<p>/secrets/<s>/versions/<v>`). The value is read at deploy time and never appears in git or the log.
+* **PRUNE_ENTRIES** is off by default. If you tick it, entries that exist in Apigee but are no longer in the file are **deleted**. For production, the approval step warns when pruning is on.
+* The log ends with a summary such as `3 added, 5 updated, 1 deleted`.
+
+---
+
+## 5. Files for other environments (CHANGE-ME placeholders)
+
+The portal generates real values only for **dev**. For a new target server or KVM, it also commits **write-once placeholder files** for production (`prod/`) and every other non-production environment, for example `targetservers/prod/orders-backend.json` and `kvms/sandbox/orders-creds.json`:
+
+* They have the same structure and keys as the dev file, but the environment-specific values are `CHANGE-ME`.
+* For secret entries, the Secret Manager reference is also `CHANGE-ME`; dev references are never copied.
+* The portal **never overwrites** these files once they exist, so values you fill in stay as they are.
+* The deploy script **refuses** a file that still contains `CHANGE-ME`, and refuses a missing file with a clear message.
+
+When a later request adds keys to an existing KVM, the portal does not touch the existing prod or other files. Add the new keys there yourself.
+
+---
+
+## 6. Typical flows
+
+**Try a feature branch in sandbox or test**
+
+1. Push your branch.
+2. Run `…-branch` with `BRANCH=<your branch>` and `TARGET_ENV=sandbox`.
+
+**First production release of a new API**
+
+1. Fill in `targetservers/prod/…` and `kvms/prod/…` (create the Secret Manager secrets for prod first) and merge everything into the default branch.
+2. Make sure `APIGEE_PROD_ENV` is set in Jenkins.
+3. Run the jobs in this order: target server → KVMs → shared flows → proxy.
+
+**Change an existing API in production**
+
+1. Merge the change into the default branch.
+2. Run only the job of the changed artifact, for example `apigee-proxy-orders-v1-prod`.
+
+---
+
+## 7. Setup checklist
+
+| Item | Where |
+|---|---|
+| Re-run `npm run bootstrap:apim` and merge the PR into `develop` **and** the default branch (adds `ci/Jenkinsfile.release-*` and `ci/scripts/apigee-deploy.sh`) | portal server |
+| Git plugin 4.8+ and Credentials Binding (for `gitUsernamePassword`); `github-apim` must be a username + token credential | Jenkins |
+| Git Parameter plugin (optional, for the branch dropdown) | Jenkins |
+| `APIGEE_PROD_ENV` and the other production properties, once known | Jenkins global properties |
+| `APIGEE_NONPROD_ENVS`, `JENKINS_MANUAL_PIPELINES=true`, `JENKINS_BRANCH_PICKER=auto` | portal `.env` |
+| Jobs are created or refreshed at the next provisioning of each proxy | portal |
+
+The **Admin → Integration health** page shows:
+* whether the new Jenkinsfiles exist in the repository,
+* whether the Git Parameter plugin is installed,
+* which non-production environments the branch job offers.

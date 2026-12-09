@@ -77,8 +77,8 @@ ${authHow[c.security.authType]}
 
 1. \`git checkout ${meta.branch}\` – the portal has already deployed this revision to **dev**.
 2. Make changes, run \`apigeelint -s proxies/${c.proxyName}/apiproxy -f table.js\` locally.
-3. Push – Jenkins job \`apigee-proxy-${c.proxyName}\` lints, bundles, deploys to dev and runs smoke tests.
-4. Raise a PR to \`develop\`; promotion to higher environments follows the release pipeline.
+3. Push, then run \`apigee-proxy-${c.proxyName}-branch\` with your branch and a non-prod environment to try the change.
+4. Raise a PR to the default branch. After the merge, run the \`…-prod\` jobs (see below) to release to production.
 
 ## Pipelines
 
@@ -89,6 +89,20 @@ ${c.kvms.filter((k) => k.isNew).map((k) => `| apigee-kvm-${k.name} | create KVM 
 ${fws.map((k) => `| apigee-kvm-${FRAMEWORKS[k].kvm} | upsert this API's ${FRAMEWORKS[k].sharedFlow} settings |`).join('\n')}
 ${c.sharedFlows.newSharedFlows.map((s) => `| apigee-sharedflow-${s.name} | deploy shared flow |`).join('\n')}
 | apigee-proxy-${c.proxyName} | lint, deploy proxy, smoke test |
+
+## Manual release pipelines
+
+Started by hand in Jenkins only (the portal never runs them). Every run deploys the **latest commit** of the branch, so
+edited and newly added files are always included. Each artifact has two jobs:
+
+| Job suffix | Branch | Environment |
+|---|---|---|
+| \`-prod\` | the repository's default branch only | production (\`APIGEE_PROD_ENV\`), after approval |
+| \`-branch\` | any branch, chosen at start | any non-production environment |
+
+Order for a first release: target server → KVMs → shared flows → proxy. Production values live in
+\`targetservers/prod/\` and \`kvms/prod/\` (other environments: \`targetservers/<env>/\`, \`kvms/<env>/\`). Files created by
+the portal there contain \`CHANGE-ME\` placeholders – the pipeline refuses to deploy them until real values are filled in.
 `;
   return { path: `proxies/${c.proxyName}/README.md`, content: content.replace(/\n{3,}/g, '\n\n') };
 }

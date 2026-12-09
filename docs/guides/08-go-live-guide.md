@@ -134,7 +134,7 @@ The `apigee-truststore` pipeline keeps the TrustConfig up to date with every app
 
 | Item | Requirement |
 |---|---|
-| Plugins | Pipeline, Pipeline: Groovy, Git, Credentials Binding, Folders, Timestamper (all standard) |
+| Plugins | Pipeline, Pipeline: Groovy, Git (4.8+), Credentials Binding, Folders, Timestamper (all standard); **Git Parameter** (optional, gives the branch dropdown in the manual `…-branch` jobs) |
 | Folder | Create a Folder item **`apigee`** (`JENKINS_FOLDER`) |
 | Bot user | e.g. `portal-bot`, with an **API token** (`JENKINS_USER`, `JENKINS_API_TOKEN`) |
 | Permissions (bot, on folder `apigee`) | Job: Create, Configure, Build, Read, Discover; Overall: Read |
@@ -142,6 +142,7 @@ The `apigee-truststore` pipeline keeps the TrustConfig up to date with every app
 | Agent | Label **`apigee`** with `gcloud`, `jq`, `zip`, `curl`, `openssl`, Node 18+ (`npx apigeelint`) and outbound HTTPS to `apigee.googleapis.com` and npm |
 | Jenkins URL | *Manage Jenkins → System → Jenkins URL* set correctly (the portal tolerates internal/external host differences) |
 | Network | The portal must reach `JENKINS_URL`; Jenkins must reach GitHub and Google APIs |
+| Global properties | *Manage Jenkins → System → Global properties → Environment variables*: `APIGEE_PROD_ENV` (set once production is known; until then the `…-prod` jobs refuse to run). Optional: `APIGEE_PROD_ORG`, `APIGEE_PROD_CREDENTIALS_ID`, `APIGEE_PROD_PROXY_SERVICE_ACCOUNT`, `APIGEE_PROD_APPROVERS` – see Guide 09 |
 
 ---
 
@@ -158,6 +159,8 @@ npm run preflight                   # Apigee check should now be OK (no missing 
 ```
 
 Options: `--envs dev,sandbox` and `--branch <branch>`. Re-running is safe.
+
+**Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.
 
 ---
 

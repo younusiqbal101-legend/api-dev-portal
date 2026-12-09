@@ -118,3 +118,54 @@ export function generateSharedFlowScaffold(name: string, description = ''): Gene
     },
   ];
 }
+
+export const PLACEHOLDER = 'CHANGE-ME';
+
+/**
+ * Write-once placeholder files for the environments the portal does not deploy itself (production and the other
+ * non-production environments used by the manual release pipelines). They hold the same structure as the dev files
+ * but every environment-specific value is CHANGE-ME, and ci/scripts/apigee-deploy.sh refuses to deploy a file that
+ * still contains CHANGE-ME. They are committed with ifMissing, so values filled in later are never overwritten.
+ */
+export function generateReleasePlaceholders(c: DevRequestConfig, folders: string[]): GeneratedFile[] {
+  const out: GeneratedFile[] = [];
+  for (const folder of folders) {
+    if (c.target.isNew) {
+      const t = c.target;
+      out.push({
+        path: `targetservers/${folder}/${t.serverName}.json`,
+        ifMissing: true,
+        content: json({
+          name: t.serverName,
+          host: `${PLACEHOLDER}-${folder}-backend-host`,
+          port: t.port,
+          isEnabled: true,
+          protocol: 'HTTP',
+          sSLInfo: {
+            enabled: t.sslEnabled,
+            enforce: true,
+            ignoreValidationErrors: false,
+            protocols: ['TLSv1.2', 'TLSv1.3'],
+            ...(t.mtls ? { clientAuthEnabled: true, keyStore: t.mtls.keystore, keyAlias: t.mtls.keyAlias, trustStore: t.mtls.truststore } : {}),
+          },
+        }),
+      });
+    }
+    for (const k of c.kvms) {
+      out.push({
+        path: `kvms/${folder}/${k.name}.json`,
+        ifMissing: true,
+        content: json({
+          name: k.name,
+          encrypted: k.encrypted,
+          entries: k.entries.map((e) =>
+            e.secret
+              ? { name: e.key, valueFrom: { secretManager: `projects/${PLACEHOLDER}/secrets/${PLACEHOLDER}-${folder}-${k.name}-${e.key}/versions/latest` } }
+              : { name: e.key, value: PLACEHOLDER },
+          ),
+        }),
+      });
+    }
+  }
+  return out;
+}
