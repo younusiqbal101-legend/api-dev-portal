@@ -25,11 +25,11 @@ async function mustGet(id: string) {
 
 export const devRequestsService = {
   list: (user: AuthUser, status?: string) =>
-    devRequestsRepo.list({ status, assigneeId: hasRole(user, 'REVIEWER', 'APPROVER') ? undefined : user.id }),
+    devRequestsRepo.list({ status, assigneeId: hasRole(user, 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER') ? undefined : user.id }),
 
   async get(id: string, user: AuthUser) {
     const r = await mustGet(id);
-    if (r.assignee_id !== user.id && !hasRole(user, 'REVIEWER', 'APPROVER', 'SECURITY')) throw Forbidden();
+    if (r.assignee_id !== user.id && !hasRole(user, 'REVIEWER', 'APPROVER', 'SECURITY', 'PRODUCT_OWNER')) throw Forbidden();
     const design = await designsRepo.get(r.design_id);
     return { ...r, design: { id: design!.id, title: design!.title, version: design!.version, resources: design!.resources, consumer_type: design!.consumer_type }, reviews: await devRequestsRepo.reviews(id), provisioning: await latestRunFor(id) };
   },

@@ -184,6 +184,14 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1504 | As a public developer I want to see only APIs published for public developers | catalog + onboarding filtered by audience | M | 3 | ✅ |
 | US-1505 | As a designer I want to publish to Apigee API hub | API hub integration | S | 8 | ⬜ |
 
+### E16 – Role guides alignment (RG00–RG10)
+| ID | Story | Acceptance | Priority | Points | Status |
+|---|---|---|---|---|---|
+| US-1601 | As a product owner I want to be named on every API I own | PRODUCT_OWNER role; designer (or design reviewer) picks the PO; submit refused without one; PO notified; PO reads designs and dev requests | M | 3 | ✅ |
+| US-1602 | As Security I want to review confidential, restricted and partner designs before approval | Security review (cleared / concerns); approver cannot approve until cleared; DPO reference required for RESTRICTED | M | 5 | ✅ |
+| US-1603 | As a product owner I want to approve consumer access to my Confidential / Restricted / partner APIs | approval steps by classification; one step per person; no self-approval; work queue + notifications | M | 8 | ✅ |
+| US-1604 | As Security I want to confirm the DPO approval and contract for Restricted onboarding | checkbox + reference required to approve | M | 2 | ✅ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |

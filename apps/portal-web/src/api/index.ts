@@ -26,6 +26,9 @@ export const api = {
     updateSpec: (id: string, spec: string) => d<Design>(http.put(`/designs/${id}/spec`, { spec })),
     submit: (id: string) => d<Design>(http.post(`/designs/${id}/submit`)),
     review: (id: string, decision: string, comments?: string) => d(http.post(`/designs/${id}/review`, { decision, comments })),
+    securityReview: (id: string, body: { decision: 'SECURITY_OK' | 'SECURITY_CONCERNS'; comments?: string; dpoReference?: string }) =>
+      d<Design>(http.post(`/designs/${id}/security-review`, body)),
+    setProductOwner: (id: string, productOwnerId: string) => d<Design>(http.put(`/designs/${id}/product-owner`, { productOwnerId })),
     assign: (id: string, body: { assigneeId: string; dueDate?: string; notes?: string }) => d<{ id: string }>(http.post(`/designs/${id}/assign`, body)),
     publish: (id: string, targets: string[], audience?: string) => d<Design>(http.post(`/designs/${id}/publish`, { targets, audience })),
     confluencePreview: (id: string) => d<{ key: string; title: string; body: string; children?: any[] }[]>(http.get(`/designs/${id}/confluence-preview`)),
@@ -56,7 +59,7 @@ export const api = {
     list: () => d<any[]>(http.get('/onboarding')),
     get: (id: string) => d<any>(http.get(`/onboarding/${id}`)),
     create: (body: any) => d<{ id: string }>(http.post('/onboarding', body)),
-    review: (id: string, decision: string, comments?: string) => d(http.post(`/onboarding/${id}/review`, { decision, comments })),
+    review: (id: string, body: { decision: string; comments?: string; dpoConfirmed?: boolean; dpoReference?: string }) => d(http.post(`/onboarding/${id}/review`, body)),
     retry: (id: string) => d(http.post(`/onboarding/${id}/retry`)),
   },
   publications: {

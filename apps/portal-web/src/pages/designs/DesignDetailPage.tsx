@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -21,7 +21,9 @@ export default function DesignDetailPage() {
   const { data: d, isLoading } = useQuery({ queryKey: ['design', id], queryFn: () => api.designs.get(id!) });
   const preview = useQuery({ queryKey: ['design-preview', id], queryFn: () => api.designs.confluencePreview(id!), enabled: !!d });
   const developers = useQuery({ queryKey: ['users', 'DEVELOPER'], queryFn: () => api.users.list('DEVELOPER'), enabled: hasRole('APPROVER') });
+  const productOwners = useQuery({ queryKey: ['users', 'PRODUCT_OWNER'], queryFn: () => api.users.list('PRODUCT_OWNER'), enabled: hasRole('DESIGNER', 'APPROVER') });
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,6 +55,11 @@ export default function DesignDetailPage() {
   const pendingPub = d.publications?.find((p) => p.status === 'PENDING');
   const portalBusy = !!livePub || !!pendingPub || published.includes('DEV_PORTAL');
   const canPublishMore = !portalBusy || !published.includes('CONFLUENCE');
+  // product owner: the designer sets it until approval, a design reviewer at any time
+  const canSetOwner = hasRole('APPROVER') || (isOwner && ['DRAFT', 'CHANGES_REQUESTED', 'SUBMITTED'].includes(d.status));
+  const sec = d.security_review;
+  const securityBlocksApproval = sec?.required && sec.status !== 'CLEARED';
+  const SEC_TAG = { PENDING: ['gold', 'Waiting for Security'], CLEARED: ['green', 'Cleared by Security'], CONCERNS: ['red', 'Security raised concerns'] } as const;
 
   return (
     <>
@@ -64,8 +71,13 @@ export default function DesignDetailPage() {
             {isOwner && ['DRAFT', 'CHANGES_REQUESTED'].includes(d.status) && (
               <>
                 <Button onClick={() => nav(`/designs/${d.id}/edit`)}>Edit YAML</Button>
-                <Button type="primary" loading={busy} onClick={() => run(() => api.designs.submit(d.id), 'Submitted for review')}>Submit for review</Button>
+                <Tooltip title={!d.product_owner_id && 'Choose the product owner on the Overview tab first'}>
+                  <Button type="primary" loading={busy} disabled={!d.product_owner_id} onClick={() => run(() => api.designs.submit(d.id), 'Submitted for review')}>Submit for review</Button>
+                </Tooltip>
               </>
+            )}
+            {hasRole('SECURITY') && sec?.required && d.status === 'SUBMITTED' && !isOwner && (
+              <Button type={sec.status === 'PENDING' ? 'primary' : 'default'} onClick={() => setSecurityOpen(true)}>Security review</Button>
             )}
             {hasRole('APPROVER') && d.status === 'SUBMITTED' && !isOwner && <Button type="primary" onClick={() => setReviewOpen(true)}>Review design</Button>}
             {hasRole('APPROVER') && d.status === 'APPROVED' && <Button type="primary" onClick={() => setAssignOpen(true)}>Assign to developer</Button>}
@@ -84,6 +96,20 @@ export default function DesignDetailPage() {
                     <Descriptions.Item label="Data classification">{d.data_classification}</Descriptions.Item>
                     <Descriptions.Item label="Domain">{d.domain}</Descriptions.Item>
                     <Descriptions.Item label="Updated">{fmtDate(d.updated_at)}</Descriptions.Item>
+                    <Descriptions.Item label="Product owner" span={sec?.required ? 1 : 2}>
+                      {canSetOwner ? (
+                        <Select style={{ minWidth: 220 }} placeholder="Choose the product owner" value={d.product_owner_id ?? undefined} loading={productOwners.isLoading}
+                          options={productOwners.data?.filter((u) => u.active !== false).map((u) => ({ value: u.id, label: `${u.name}${u.team ? ` (${u.team})` : ''}` }))}
+                          onChange={(v) => run(() => api.designs.setProductOwner(d.id, v), 'Product owner saved')} />
+                      ) : (d.product_owner_name ?? <Tag>Not set</Tag>)}
+                    </Descriptions.Item>
+                    {sec?.required && (
+                      <Descriptions.Item label="Security review">
+                        {sec.status === 'NOT_REQUIRED' || d.status === 'DRAFT' ? <Tag>Needed after submit</Tag> : <Tag color={SEC_TAG[sec.status as keyof typeof SEC_TAG][0]}>{SEC_TAG[sec.status as keyof typeof SEC_TAG][1]}</Tag>}
+                        {sec.review && <small> {sec.review.reviewer_name}, {fmtDate(sec.review.created_at)}</small>}
+                        {sec.review?.dpo_reference && <div><small>DPO agreement: {sec.review.dpo_reference}</small></div>}
+                      </Descriptions.Item>
+                    )}
                     <Descriptions.Item label="Description" span={2}>{d.description}</Descriptions.Item>
                     {d.status === 'APPROVED' && (
                       <Descriptions.Item label="Published to" span={2}>
@@ -134,16 +160,44 @@ export default function DesignDetailPage() {
       </Row>
 
       <Modal title="Design governance review" open={reviewOpen} onCancel={() => setReviewOpen(false)} footer={null} destroyOnClose>
-        <Form layout="vertical" initialValues={{ decision: 'APPROVED' }}
+        <Form layout="vertical"
           onFinish={async (v) => (await run(() => api.designs.review(d.id, v.decision, v.comments), 'Review recorded')) && setReviewOpen(false)}>
-          <Form.Item name="decision" label="Decision">
-            <Radio.Group options={[{ value: 'APPROVED', label: 'Approve' }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }, { value: 'REJECTED', label: 'Reject' }]} />
+          {securityBlocksApproval && (
+            <Alert showIcon type={sec.status === 'CONCERNS' ? 'error' : 'warning'} style={{ marginBottom: 12 }}
+              message={sec.status === 'CONCERNS' ? 'Security raised concerns about this API' : 'Waiting for the security review'}
+              description="Confidential, restricted and partner / external APIs need Security's review before they can be approved. You can still request changes or reject." />
+          )}
+          <Form.Item name="decision" label="Decision" initialValue={securityBlocksApproval ? 'CHANGES_REQUESTED' : 'APPROVED'}>
+            <Radio.Group options={[{ value: 'APPROVED', label: 'Approve', disabled: securityBlocksApproval }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }, { value: 'REJECTED', label: 'Reject' }]} />
           </Form.Item>
           <Form.Item name="comments" label="Comments" dependencies={['decision']}
             rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') !== 'APPROVED', message: 'Comments are required' })]}>
             <Input.TextArea rows={4} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Submit review</Button>
+        </Form>
+      </Modal>
+
+      <Modal title="Security review" open={securityOpen} onCancel={() => setSecurityOpen(false)} footer={null} destroyOnClose>
+        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+          message={`${d.data_classification ?? 'INTERNAL'} data · ${d.consumer_type} consumers`}
+          description="Check the security scheme for the consumer type, least-privilege scopes, no personal data in paths or query strings, minimal data exposure, how the backend checks object ownership, and limits (maxLength, maxItems, pagination). The design reviewer decides approval." />
+        <Form layout="vertical" initialValues={{ decision: 'SECURITY_OK' }}
+          onFinish={async (v) => (await run(() => api.designs.securityReview(d.id, v), 'Security review recorded')) && setSecurityOpen(false)}>
+          <Form.Item name="decision" label="Result">
+            <Radio.Group options={[{ value: 'SECURITY_OK', label: 'Cleared' }, { value: 'SECURITY_CONCERNS', label: 'Concerns – needs changes' }]} />
+          </Form.Item>
+          {sec?.dpoRequired && (
+            <Form.Item name="dpoReference" label="DPO agreement reference (restricted data)" dependencies={['decision']}
+              rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') === 'SECURITY_OK', message: 'Enter the reference of the DPO agreement' })]}>
+              <Input placeholder="e.g. DPO-2026-014 or the ticket ID" />
+            </Form.Item>
+          )}
+          <Form.Item name="comments" label="Comments" dependencies={['decision']}
+            rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') === 'SECURITY_CONCERNS', message: 'Describe the concerns' })]}>
+            <Input.TextArea rows={4} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={busy}>Record security review</Button>
         </Form>
       </Modal>
 

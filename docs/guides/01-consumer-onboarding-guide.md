@@ -8,7 +8,18 @@ Audience: application teams, partners and external developers (portal role **CON
 
 ## 1. Overview
 
-Onboarding is self-service and automated. You submit one request in the portal, security governance approves it, and the portal creates your credentials in Apigee automatically. Nobody configures anything by hand.
+Onboarding is self-service and automated. You submit one request in the portal, the approvers decide on it, and the portal creates your credentials in Apigee automatically.
+
+Who approves depends on the data classification of the APIs you request and on your consumer type (role guides RG07 / RG10). Nothing is approved automatically:
+
+| Request | Approvers |
+|---|---|
+| Public / Internal data, internal or browser consumer | Security or a design approver (one review) |
+| Confidential data | The API's product owner |
+| Restricted data | The product owner and Security; Security confirms the DPO approval and the contract |
+| Partner or external consumer (any data) | The product owner and Security (Security checks your certificate) |
+
+Each approver decides one step. One rejection rejects the request; provisioning starts when every step is approved. Nobody configures anything by hand.
 
 ```
 1 Get a portal account ─▶ 2 Find the API ─▶ 3 Prepare security material ─▶ 4 Submit onboarding request
@@ -22,7 +33,7 @@ Onboarding is self-service and automated. You submit one request in the portal, 
 | 2. Find the API | You | minutes |
 | 3. Prepare security material (certificate, redirect URIs, IP ranges) | You | 1 hour to 1 day (if a certificate must be issued) |
 | 4. Submit the onboarding request | You | 10 minutes |
-| 5. Security approval and automatic provisioning | Security governance, then the portal | approval within the agreed SLA; provisioning takes minutes |
+| 5. Approval (product owner / Security) and automatic provisioning | Approvers, then the portal | approval within the agreed SLA; provisioning takes minutes |
 | 6. Test in the sandbox | You | – |
 | 7. Integrate your application | You | – |
 

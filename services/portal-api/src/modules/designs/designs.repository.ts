@@ -21,6 +21,8 @@ export interface DesignRow {
   published_at: string | null;
   published_by: string | null;
   owner_id: string;
+  product_owner_id: string | null;
+  submitted_at: string | null;
   approved_by: string | null;
   approved_at: string | null;
   created_at: string;
@@ -28,13 +30,17 @@ export interface DesignRow {
 }
 
 const LIST_COLS = `d.id, d.name, d.version, d.title, d.domain, d.consumer_type, d.data_classification, d.status,
-  d.owner_id, u.name AS owner_name, d.created_at, d.updated_at,
-  (d.lint_report->>'warnCount')::int AS warn_count`;
+  d.owner_id, u.name AS owner_name, d.product_owner_id, po.name AS product_owner_name, d.created_at, d.updated_at,
+  (d.lint_report->>'warnCount')::int AS warn_count,
+  -- same rule as securityReviewRequired(): submitted confidential / restricted / partner designs without a security review yet
+  (d.status = 'SUBMITTED' AND (d.consumer_type IN ('PARTNER','EXTERNAL') OR upper(coalesce(d.data_classification,'')) IN ('CONFIDENTIAL','RESTRICTED'))
+     AND NOT EXISTS (SELECT 1 FROM design_reviews r WHERE r.design_id = d.id AND r.decision IN ('SECURITY_OK','SECURITY_CONCERNS')
+                     AND r.created_at >= coalesce(d.submitted_at, '-infinity'))) AS security_review_pending`;
 
 export const designsRepo = {
   async list(filter: { status?: string; ownerId?: string; q?: string }) {
     return query(
-      `SELECT ${LIST_COLS} FROM api_designs d JOIN users u ON u.id = d.owner_id
+      `SELECT ${LIST_COLS} FROM api_designs d JOIN users u ON u.id = d.owner_id LEFT JOIN users po ON po.id = d.product_owner_id
        WHERE ($1::text IS NULL OR d.status = $1)
          AND ($2::uuid IS NULL OR d.owner_id = $2)
          AND ($3::text IS NULL OR d.name ILIKE '%'||$3||'%' OR d.title ILIKE '%'||$3||'%')
@@ -43,8 +49,9 @@ export const designsRepo = {
     );
   },
   get: (id: string) =>
-    queryOne<DesignRow & { owner_name: string; owner_email: string }>(
-      `SELECT d.*, u.name AS owner_name, u.email AS owner_email FROM api_designs d JOIN users u ON u.id=d.owner_id WHERE d.id=$1`,
+    queryOne<DesignRow & { owner_name: string; owner_email: string; product_owner_name: string | null }>(
+      `SELECT d.*, u.name AS owner_name, u.email AS owner_email, po.name AS product_owner_name
+       FROM api_designs d JOIN users u ON u.id=d.owner_id LEFT JOIN users po ON po.id=d.product_owner_id WHERE d.id=$1`,
       [id],
     ),
   findByNameVersion: (name: string, version: string) =>
@@ -70,6 +77,7 @@ export const designsRepo = {
   setStatus: (id: string, status: DesignStatus, approvedBy?: string) =>
     queryOne<DesignRow>(
       `UPDATE api_designs SET status=$2, updated_at=now(),
+         submitted_at = CASE WHEN $2='SUBMITTED' THEN now() ELSE submitted_at END,
          approved_by = CASE WHEN $2='APPROVED' THEN $3::uuid ELSE approved_by END,
          approved_at = CASE WHEN $2='APPROVED' THEN now() ELSE approved_at END
        WHERE id=$1 RETURNING *`,
@@ -85,8 +93,20 @@ export const designsRepo = {
     ),
   setConfluence: (id: string, confluence: unknown) =>
     query('UPDATE api_designs SET confluence=$2, updated_at=now() WHERE id=$1', [id, confluence]),
-  addReview: (designId: string, reviewerId: string, decision: string, comments?: string) =>
-    query('INSERT INTO design_reviews(design_id, reviewer_id, decision, comments) VALUES ($1,$2,$3,$4)', [designId, reviewerId, decision, comments ?? null]),
+  addReview: (designId: string, reviewerId: string, decision: string, comments?: string, dpoReference?: string) =>
+    query('INSERT INTO design_reviews(design_id, reviewer_id, decision, comments, dpo_reference) VALUES ($1,$2,$3,$4,$5)', [
+      designId, reviewerId, decision, comments ?? null, dpoReference ?? null,
+    ]),
+  setProductOwner: (id: string, productOwnerId: string) =>
+    queryOne<DesignRow>('UPDATE api_designs SET product_owner_id=$2, updated_at=now() WHERE id=$1 RETURNING *', [id, productOwnerId]),
+  /** Latest security review recorded since the design was last submitted. */
+  currentSecurityReview: (designId: string, since: string | null) =>
+    queryOne<{ decision: string; comments: string | null; dpo_reference: string | null; reviewer_name: string; created_at: string }>(
+      `SELECT r.decision, r.comments, r.dpo_reference, r.created_at, u.name AS reviewer_name FROM design_reviews r JOIN users u ON u.id=r.reviewer_id
+       WHERE r.design_id=$1 AND r.decision IN ('SECURITY_OK','SECURITY_CONCERNS') AND r.created_at >= COALESCE($2::timestamptz, '-infinity')
+       ORDER BY r.created_at DESC LIMIT 1`,
+      [designId, since],
+    ),
   reviews: (designId: string) =>
     query(
       `SELECT r.*, u.name AS reviewer_name FROM design_reviews r JOIN users u ON u.id=r.reviewer_id WHERE design_id=$1 ORDER BY created_at DESC`,
