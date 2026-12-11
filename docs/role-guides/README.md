@@ -1,0 +1,22 @@
+# Role guides (RG00–RG10)
+
+[APIM_Role_Guides_Complete.md](APIM_Role_Guides_Complete.md) describes the API lifecycle on Apigee X for every role: product owner, designer, design reviewer, developer, development reviewer, tester, security, DevOps, release manager and consumers.
+
+* **[NOW]** steps are what the portal, the APIM repository and the Jenkins jobs do today. **[TARGET]** steps are roadmap (API hub, Prism, Spectral, k6, ZAP, Terraform, SSO and others).
+* Version 1.1 is aligned with the portal. The change list is at the top of the guide.
+* The guides describe the *process*. The step-by-step portal manuals (screens, buttons, troubleshooting) are in [`docs/guides/`](../guides/).
+* When portal behaviour changes, update the matching role guide in the same pull request. Keep [NOW] and [TARGET] markers accurate.
+
+| Guide | Role | Portal manual |
+|---|---|---|
+| RG00 | Everyone: lifecycle, portal roles, RACI | [06 End-to-end walkthrough](../guides/06-end-to-end-walkthrough.md) |
+| RG01 | API product owner | [03 Reviewer guide](../guides/03-api-design-reviewer-guide.md) (deprecation), [01 Consumer guide](../guides/01-consumer-onboarding-guide.md) (approvals) |
+| RG02 | API designer (DESIGNER) | [02 Designer guide](../guides/02-api-designer-guide.md), [07 YAML generation](../guides/07-designer-yaml-generation-guide.md), [09 Publishing](../guides/09-api-publishing-guide.md) |
+| RG03 | Design reviewer (APPROVER) | [03 Design reviewer guide](../guides/03-api-design-reviewer-guide.md) |
+| RG04 | Developer (DEVELOPER) | [04 Developer guide](../guides/04-api-developer-guide.md) |
+| RG05 | Development reviewer (REVIEWER) | [05 Development reviewer guide](../guides/05-api-dev-reviewer-guide.md) |
+| RG06 | Tester | – |
+| RG07 | Security (SECURITY) | [06 Security guidelines](../06-security-guidelines.md) |
+| RG08 | DevOps / platform | [08 Go-live guide](../guides/08-go-live-guide.md) |
+| RG09 | Release manager | [Manual release pipelines](../guides/09-manual-release-pipelines.md) |
+| RG10 | Consumers and onboarding approvers (CONSUMER) | [01 Consumer onboarding guide](../guides/01-consumer-onboarding-guide.md) |
