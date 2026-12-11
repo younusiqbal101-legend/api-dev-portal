@@ -19,7 +19,7 @@ export default function OnboardingListPage() {
           { title: 'Type', dataIndex: 'consumer_type', render: (t) => <ConsumerTypeTag type={t} /> },
           { title: 'APIs', dataIndex: 'requested_products', render: (p: string[]) => p.map((x) => <Tag key={x}>{x}</Tag>) },
           { title: 'Environment', dataIndex: 'environment' },
-          { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} /> },
+          { title: 'Status', dataIndex: 'status', render: (s, r: any) => <><StatusTag status={s} />{r.status === 'SUBMITTED' && r.pending_steps?.length > 0 && <div><small>waiting for {r.pending_steps.map((p: string) => ({"PRODUCT_OWNER":"product owner","SECURITY":"Security","GOVERNANCE":"Security / approver"} as Record<string, string>)[p] ?? p).join(', ')}</small></div>}{r.awaiting_me && <Tag color="gold">your approval</Tag>}</> },
           { title: 'Created', dataIndex: 'created_at', render: fmtDate },
         ]} />
     </>

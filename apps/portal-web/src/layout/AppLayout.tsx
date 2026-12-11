@@ -23,11 +23,11 @@ const NAV: NavGroup[] = [
   ] },
   { label: 'Design governance', items: [
     { key: '/yaml-generator', label: 'YAML Generator', icon: <ExperimentOutlined />, roles: ['DESIGNER'] },
-    { key: '/designs', label: 'API Designs', icon: <FileTextOutlined />, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER'] },
+    { key: '/designs', label: 'API Designs', icon: <FileTextOutlined />, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER'] },
     { key: '/publishing', label: 'API Publishing', icon: <CloudUploadOutlined />, roles: ['DESIGNER', 'PUBLISHER'] },
   ] },
   { label: 'Development governance', items: [
-    { key: '/dev-requests', label: 'Development Requests', icon: <CodeOutlined />, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER'] },
+    { key: '/dev-requests', label: 'Development Requests', icon: <CodeOutlined />, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER'] },
   ] },
   { label: 'Consumers', items: [
     { key: '/onboarding', label: 'Onboarding', icon: <UserAddOutlined /> },

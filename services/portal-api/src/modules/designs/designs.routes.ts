@@ -53,6 +53,22 @@ designsRouter.post(
 );
 
 designsRouter.post(
+  '/:id/security-review',
+  requireRole('SECURITY'),
+  validateBody(z.object({ decision: z.enum(['SECURITY_OK', 'SECURITY_CONCERNS']), comments: z.string().max(4000).optional(), dpoReference: z.string().max(200).optional() })),
+  asyncHandler(async (req, res) =>
+    res.json(await designsService.securityReview(param(req, 'id'), req.body.decision, req.body.comments, req.body.dpoReference, req.user!)),
+  ),
+);
+
+designsRouter.put(
+  '/:id/product-owner',
+  requireRole('DESIGNER', 'APPROVER'),
+  validateBody(z.object({ productOwnerId: z.string().uuid() })),
+  asyncHandler(async (req, res) => res.json(await designsService.setProductOwner(param(req, 'id'), req.body.productOwnerId, req.user!))),
+);
+
+designsRouter.post(
   '/:id/publish',
   requireRole('DESIGNER', 'ADMIN'),
   validateBody(z.object({ targets: z.array(z.enum(PUBLISH_TARGETS)).min(1, 'Choose at least one target'), audience: z.enum(AUDIENCES).optional() })),

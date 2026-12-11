@@ -18,8 +18,17 @@ onboardingRouter.post('/', validateBody(OnboardingInput), asyncHandler(async (re
 onboardingRouter.get('/:id', asyncHandler(async (req, res) => res.json(await svc.get(param(req, 'id'), req.user!))));
 onboardingRouter.post(
   '/:id/review',
-  requireRole('SECURITY', 'APPROVER'),
-  validateBody(z.object({ decision: z.enum(['APPROVED', 'REJECTED']), comments: z.string().max(2000).optional() })),
-  asyncHandler(async (req, res) => res.json(await svc.review(param(req, 'id'), req.body.decision, req.body.comments, req.user!))),
+  requireRole('SECURITY', 'APPROVER', 'PRODUCT_OWNER'),
+  validateBody(
+    z.object({
+      decision: z.enum(['APPROVED', 'REJECTED']),
+      comments: z.string().max(2000).optional(),
+      dpoConfirmed: z.boolean().optional(),
+      dpoReference: z.string().max(200).optional(),
+    }),
+  ),
+  asyncHandler(async (req, res) =>
+    res.json(await svc.review(param(req, 'id'), req.body.decision, req.body.comments, req.user!, { confirmed: req.body.dpoConfirmed, reference: req.body.dpoReference })),
+  ),
 );
 onboardingRouter.post('/:id/retry', requireRole('SECURITY', 'APPROVER'), asyncHandler(async (req, res) => res.json(await svc.retry(param(req, 'id')))));

@@ -217,7 +217,7 @@ Explained in section 6.
 
 ### 5.8 `onboarding/`
 * `certificate.ts` → `inspectClientCert(pem)` uses Node's built-in `crypto.X509Certificate`. It rejects expired, not-yet-valid and CA certificates, RSA keys under 2048 bits, and validity over 825 days. It returns the SHA-256 fingerprint, subject and expiry.
-* `onboarding.service.ts`: the zod schema `OnboardingInput` requires a certificate for external/partner consumers, and redirect URIs plus origins for browser apps (https only). `availableProducts()` lists only products deployed through the portal. `review()` enforces segregation of duties and starts the ONBOARDING workflow on approval.
+* `onboarding.service.ts`: the zod schema `OnboardingInput` requires a certificate for external/partner consumers, and redirect URIs plus origins for browser apps (https only). `availableProducts()` lists only products deployed through the portal. `create()` asks `approval.rules.ts` which approval steps the request needs (product owner / Security / standard review, by data classification and consumer type) and stores them in `onboarding_approvals`. `review()` lets each approver decide one step (segregation of duties) and starts the ONBOARDING workflow when every step is approved.
 * `onboarding.routes.ts`: list products, inspect a certificate, create, list, get, review and retry.
 
 ### 5.9 `catalog/` and `credentials/`
@@ -419,7 +419,7 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | Area | Page file | What it does |
 |---|---|---|
 | Login | `pages/LoginPage.tsx` | Email and password form, error alert, redirect to the original page |
-| Dashboard | `pages/DashboardPage.tsx` | KPI statistics plus a role-aware **work queue**: designs to review (APPROVER), rework (DESIGNER), dev reviews (REVIEWER), development tasks (DEVELOPER), onboarding approvals (SECURITY); recent notifications |
+| Dashboard | `pages/DashboardPage.tsx` | KPI statistics plus a role-aware **work queue**: designs to review (APPROVER), rework (DESIGNER), dev reviews (REVIEWER), development tasks (DEVELOPER), security reviews of designs (SECURITY), onboarding approvals waiting for you (PRODUCT_OWNER / SECURITY / APPROVER); recent notifications |
 | Catalog | `pages/catalog/CatalogPage.tsx` | Card grid of approved APIs with search and domain filter |
 | | `pages/catalog/ApiDetailPage.tsx` | Swagger UI of the spec (with gateway URLs), overview, deployments table, **Request access** button that opens onboarding with the product pre-selected |
 | Guidelines | `pages/governance/GuidelinesPage.tsx` | Read-only table of active rules by category and severity |
@@ -431,7 +431,7 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | | `pages/devrequests/DevRequestDetailPage.tsx` | Configuration summary, live Provisioning timeline, raw JSON. A REVIEWER panel with the **mandatory checklist** and approve / request changes. Retry on failure |
 | Onboarding | `pages/onboarding/OnboardingListPage.tsx` | My requests (or all, for SECURITY) |
 | | `pages/onboarding/OnboardingWizardPage.tsx` | 4-step wizard: consumer type and organisation → APIs and environment → security material (PEM certificate checked by the server, or redirect URIs and origins) → review and submit |
-| | `pages/onboarding/OnboardingDetailPage.tsx` | Request details, certificate info, credentials table, a SECURITY approval panel and the automation timeline |
+| | `pages/onboarding/OnboardingDetailPage.tsx` | Request details, certificate info, credentials table, the approval steps, a decision panel for the step waiting for you (DPO confirmation for Restricted) and the automation timeline |
 | Sandbox | `pages/sandbox/MyAppsPage.tsx` | My credentials (copyable client ID, audited "show secret"), and a sandbox console (method, path, auth type, JSON body, response with status and timing) |
 | Admin | `pages/admin/RulesetPage.tsx` | Toggle rules and change severity, publish a new version, version history |
 | | `pages/admin/TemplatesPage.tsx` | Monaco editor for each Confluence template, with the variable reference |

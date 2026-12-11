@@ -14,6 +14,8 @@ import { query } from '../../db/pool';
 import { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { publicationsService } from '../publications/publications.service';
 import type { Audience } from '../publications/publication.rules';
+import { normalizeClassification, securityReviewRequired } from '../onboarding/approval.rules';
+import { queryOne } from '../../db/pool';
 
 /** Where an approved API can be published. */
 export const PUBLISH_TARGETS = ['DEV_PORTAL', 'CONFLUENCE'] as const;
@@ -34,13 +36,27 @@ async function governSpec(specText: string) {
 
 const EDITABLE: DesignStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
 
+/** Security review state of a design (RG03 / RG07): required for confidential, restricted and partner / external APIs. */
+async function securityReviewState(d: { id: string; consumer_type: string; data_classification: string | null; status: string; submitted_at: string | null }) {
+  const required = securityReviewRequired(d.consumer_type, d.data_classification);
+  const current = d.status === 'DRAFT' ? null : await designsRepo.currentSecurityReview(d.id, d.submitted_at);
+  const status = !required ? 'NOT_REQUIRED' : !current ? 'PENDING' : current.decision === 'SECURITY_OK' ? 'CLEARED' : 'CONCERNS';
+  return { required, status, dpoRequired: normalizeClassification(d.data_classification) === 'RESTRICTED', review: current };
+}
+
 export const designsService = {
   list: designsRepo.list,
 
   async get(id: string) {
     const d = await designsRepo.get(id);
     if (!d) throw NotFound('API design');
-    return { ...d, reviews: await designsRepo.reviews(id), devRequests: await devRequestsRepo.listByDesign(id), publications: await publicationsService.forDesign(id) };
+    return {
+      ...d,
+      reviews: await designsRepo.reviews(id),
+      devRequests: await devRequestsRepo.listByDesign(id),
+      publications: await publicationsService.forDesign(id),
+      security_review: await securityReviewState(d),
+    };
   },
 
   async create(specText: string, user: AuthUser) {
@@ -99,12 +115,21 @@ export const designsService = {
     if (!d) throw NotFound('API design');
     if (d.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the design owner can submit');
     if (!EDITABLE.includes(d.status)) throw InvalidState(`Design in status ${d.status} cannot be submitted`);
+    if (!d.product_owner_id) throw BadRequest('Choose the product owner of this API before you submit it for review');
     // Re-lint: the active ruleset may have changed since the upload.
     const report = await lintWithActiveRuleset(d.spec_json);
     if (!report.valid) throw GovernanceViolation(report);
     const row = await designsRepo.setStatus(id, 'SUBMITTED');
     await audit(user.id, 'DESIGN_SUBMITTED', 'design', id);
     await notifyRole('APPROVER', `Design review: ${d.title} v${d.version}`, `${user.name} submitted an API design for review.`, `/designs/${id}`);
+    if (securityReviewRequired(d.consumer_type, d.data_classification))
+      await notifyRole(
+        'SECURITY',
+        `Security review: ${d.title} v${d.version}`,
+        `${d.data_classification ?? 'INTERNAL'} data, ${d.consumer_type} consumers – the design reviewer needs your security review before approving.`,
+        `/designs/${id}`,
+      );
+    await notify(d.product_owner_id, `Design submitted: ${d.title} v${d.version}`, 'An API you own was submitted for design review.', `/designs/${id}`);
     return row;
   },
 
@@ -114,11 +139,50 @@ export const designsService = {
     if (d.status !== 'SUBMITTED') throw InvalidState('Only submitted designs can be reviewed');
     if (d.owner_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own design');
     if (decision !== 'APPROVED' && !comments) throw BadRequest('Comments are mandatory when requesting changes or rejecting');
+    if (decision === 'APPROVED') {
+      const sec = await securityReviewState(d);
+      if (sec.status === 'PENDING') throw InvalidState('Security must review this API (confidential / restricted data or partner consumers) before it can be approved');
+      if (sec.status === 'CONCERNS') throw InvalidState('Security raised concerns about this API – request changes, or ask Security to review it again');
+    }
     await designsRepo.addReview(id, user.id, decision, comments);
     const row = await designsRepo.setStatus(id, decision, user.id);
     await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments });
     await notify(d.owner_id, `Design ${decision.replace('_', ' ').toLowerCase()}: ${d.title}`, comments ?? 'Your API design was approved.', `/designs/${id}`);
     return row;
+  },
+
+  /** Security's review of a submitted design (RG07). It does not decide G1; the design reviewer does. */
+  async securityReview(id: string, decision: 'SECURITY_OK' | 'SECURITY_CONCERNS', comments: string | undefined, dpoReference: string | undefined, user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (d.status !== 'SUBMITTED') throw InvalidState('Only submitted designs can get a security review');
+    if (d.owner_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own design');
+    if (decision === 'SECURITY_CONCERNS' && !comments) throw BadRequest('Describe the security concerns');
+    const ref = dpoReference?.trim();
+    if (decision === 'SECURITY_OK' && normalizeClassification(d.data_classification) === 'RESTRICTED' && !ref)
+      throw BadRequest('Restricted data: enter the reference of the DPO agreement before clearing this API');
+    await designsRepo.addReview(id, user.id, decision, comments, ref);
+    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments, dpoReference: ref });
+    const text = decision === 'SECURITY_OK' ? 'Security cleared this API for design approval.' : `Security concerns: ${comments}`;
+    await notifyRole('APPROVER', `Security review done: ${d.title} v${d.version}`, text, `/designs/${id}`);
+    await notify(d.owner_id, `Security review: ${d.title} v${d.version}`, text, `/designs/${id}`);
+    return this.get(id);
+  },
+
+  /** The designer (or the design reviewer) sets the product owner who is accountable for the API (RG01). */
+  async setProductOwner(id: string, productOwnerId: string, user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    const reviewer = hasRole(user, 'APPROVER');
+    if (!reviewer && d.owner_id !== user.id) throw Forbidden('Only the designer who owns this API or a design reviewer can set its product owner');
+    if (!reviewer && ![...EDITABLE, 'SUBMITTED'].includes(d.status)) throw InvalidState('Ask a design reviewer to change the product owner of an approved API');
+    const po = await queryOne('SELECT id, name FROM users WHERE id=$1 AND active AND $2 = ANY(roles)', [productOwnerId, 'PRODUCT_OWNER']);
+    if (!po) throw BadRequest('Choose an active user with the PRODUCT_OWNER role');
+    await designsRepo.setProductOwner(id, productOwnerId);
+    await audit(user.id, 'DESIGN_PRODUCT_OWNER_SET', 'design', id, { productOwnerId });
+    if (productOwnerId !== d.product_owner_id)
+      await notify(productOwnerId, `You are the product owner of ${d.title} v${d.version}`, `${user.name} named you the product owner of this API.`, `/designs/${id}`);
+    return this.get(id);
   },
 
   /** Design governance assigns an approved design to a developer -> creates a development request. */

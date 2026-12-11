@@ -1,5 +1,5 @@
-export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER';
-export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER'];
+export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER';
+export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER'];
 export type ConsumerType = 'INTERNAL' | 'EXTERNAL' | 'PARTNER' | 'BROWSER_APP';
 
 export interface User {
@@ -43,6 +43,10 @@ export interface DesignSummary {
   consumer_type: ConsumerType;
   status: string;
   owner_name: string;
+  product_owner_id?: string | null;
+  product_owner_name?: string | null;
+  /** submitted confidential / restricted / partner design that Security has not reviewed yet */
+  security_review_pending?: boolean;
   updated_at: string;
 }
 
@@ -60,7 +64,14 @@ export interface Design extends DesignSummary {
   published_at?: string | null;
   /** developer-portal publication of this API major version: the live one (APPROVED) and/or a request waiting for a publisher (PENDING) */
   publications?: { id: string; version: string; audience: 'INTERNAL' | 'PUBLIC' | 'BOTH'; status: 'APPROVED' | 'PENDING'; published_at?: string | null }[];
-  reviews:{ id: string; decision: string; comments?: string; reviewer_name: string; created_at: string }[];
+  reviews:{ id: string; decision: string; comments?: string; dpo_reference?: string | null; reviewer_name: string; created_at: string }[];
+  /** Security's review, required for confidential / restricted / partner APIs before the design reviewer approves */
+  security_review: {
+    required: boolean;
+    status: 'NOT_REQUIRED' | 'PENDING' | 'CLEARED' | 'CONCERNS';
+    dpoRequired: boolean;
+    review?: { decision: string; comments?: string | null; dpo_reference?: string | null; reviewer_name: string; created_at: string } | null;
+  };
   devRequests: { id: string; status: string; assignee_name: string; created_at: string }[];
 }
 
