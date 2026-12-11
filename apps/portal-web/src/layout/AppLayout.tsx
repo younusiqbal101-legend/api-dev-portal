@@ -2,7 +2,7 @@ import { Avatar, Badge, Dropdown, Layout, Menu, Space, Tag, Typography } from 'a
 import type { MenuProps } from 'antd';
 import {
   ApiOutlined, AppstoreOutlined, CloudServerOutlined, AuditOutlined, BellOutlined, BookOutlined, CodeOutlined, DashboardOutlined,
-  CloudUploadOutlined, ExperimentOutlined, FileTextOutlined, LogoutOutlined, SafetyOutlined, SolutionOutlined, TeamOutlined, UserAddOutlined,
+  CloudUploadOutlined, ExperimentOutlined, SwapOutlined, FileTextOutlined, LogoutOutlined, SafetyOutlined, SolutionOutlined, TeamOutlined, UserAddOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -32,6 +32,7 @@ const NAV: NavGroup[] = [
   { label: 'Consumers', items: [
     { key: '/onboarding', label: 'Onboarding', icon: <UserAddOutlined /> },
     { key: '/my-apps', label: 'My Apps & Sandbox', icon: <ApiOutlined /> },
+    { key: '/consumer-requests', label: 'Quota & Certificate Requests', icon: <SwapOutlined /> },
   ] },
   { label: 'Administration', items: [
     { key: '/admin/rulesets', label: 'Governance Rulesets', icon: <SafetyOutlined />, roles: ['APPROVER', 'SECURITY'] },

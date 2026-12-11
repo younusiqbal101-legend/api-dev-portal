@@ -47,6 +47,8 @@ const EnvSchema = z.object({
   JENKINS_TRUSTSTORE_JOB: z.string().default('apigee-truststore'),
   /** Create the manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod). */
   JENKINS_MANUAL_PIPELINES: z.enum(['true', 'false']).default('true'),
+  /** true once sf-mtls-cert-binding-v1 accepting several fingerprints per app is deployed: enables certificate renewal with overlap */
+  APIGEE_CERT_BINDING_MULTI: z.enum(['true', 'false']).default('false'),
   /** Branch selection in the manual branch job: dropdown (Git Parameter plugin), text, or auto-detect. */
   JENKINS_BRANCH_PICKER: z.enum(['auto', 'dropdown', 'text']).default('auto'),
 
@@ -102,6 +104,7 @@ export const config = {
     nonProdEnvs,
     /** repo folder holding production target server / KVM files (targetservers/prod, kvms/prod) */
     prodConfigFolder: 'prod',
+    certBindingMulti: env.APIGEE_CERT_BINDING_MULTI === 'true',
   },
   github: {
     apiUrl: env.GITHUB_API_URL,

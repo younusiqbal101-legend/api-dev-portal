@@ -7,7 +7,7 @@ const STATUS_COLORS: Record<string, string> = {
   DRAFT: 'default', SUBMITTED: 'processing', CHANGES_REQUESTED: 'warning', APPROVED: 'success', REJECTED: 'error',
   DEPRECATED: 'orange', RETIRED: 'default', ASSIGNED: 'cyan', IN_PROGRESS: 'blue', PROVISIONING: 'processing', DEPLOYED_DEV: 'success',
   FAILED: 'error', ACTIVE: 'success', PENDING: 'default', SUPERSEDED: 'default', RUNNING: 'processing', SUCCEEDED: 'success', SKIPPED: 'default',
-  SECURITY_OK: 'success', SECURITY_CONCERNS: 'error',
+  SECURITY_OK: 'success', SECURITY_CONCERNS: 'error', REVOKED: 'error', OVERLAP: 'warning', FINISHING: 'processing', COMPLETED: 'success',
 };
 
 export const StatusTag = ({ status }: { status: string }) => <Tag color={STATUS_COLORS[status] ?? 'default'}>{status?.replace(/_/g, ' ')}</Tag>;

@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Table, Tag } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Popconfirm, Radio, Row, Spin, Table, Tag } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -63,7 +63,15 @@ export default function OnboardingDetailPage() {
           <Card title="Credentials" style={{ marginTop: 16 }}>
             <Table size="small" rowKey="id" pagination={false} dataSource={o.credentials}
               columns={[{ title: 'App', dataIndex: 'app_name' }, { title: 'Env', dataIndex: 'environment' }, { title: 'Client ID', dataIndex: 'client_id', render: (c) => <code>{c}</code> },
-                { title: 'Products', dataIndex: 'api_products', render: (p: string[]) => p?.join(', ') }]} />
+                { title: 'Products', dataIndex: 'api_products', render: (p: string[]) => p?.join(', ') },
+                { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} /> },
+                // incident response (RG07): Security revokes a leaked or misused credential at once
+                ...(hasRole('SECURITY') ? [{ title: '', render: (_: unknown, c: any) => c.status === 'ACTIVE' && (
+                  <Popconfirm title="Revoke this credential now?" description="Calls with it stop immediately; the owner is notified." okText="Revoke" okButtonProps={{ danger: true }}
+                    onConfirm={() => api.credentials.revoke(c.id).then(() => { message.success('Credential revoked'); qc.invalidateQueries({ queryKey: ['onboarding', id] }); }, (e) => message.error(errorBody(e).message))}>
+                    <Button size="small" danger>Revoke</Button>
+                  </Popconfirm>
+                ) }] : [])]} />
           </Card>
         </Col>
         <Col span={8}>

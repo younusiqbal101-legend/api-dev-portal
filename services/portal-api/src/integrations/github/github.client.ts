@@ -89,11 +89,12 @@ class GitHubClient {
    * @param opts.prune folder prefixes (ending in "/") the files fully replace: anything already on the branch
    *                   below them that is not in `files` is deleted in the same commit.
    */
-  async commitFiles(branch: string, files: GeneratedFile[], message: string, opts: { prune?: string[] } = {}): Promise<CommitResult> {
+  /** opts.remove: exact paths to delete (ignored when they do not exist). */
+  async commitFiles(branch: string, files: GeneratedFile[], message: string, opts: { prune?: string[]; remove?: string[] } = {}): Promise<CommitResult> {
     const prune = opts.prune ?? [];
     if (isMock('github')) {
       const sha = crypto.createHash('sha1').update(files.map((f) => f.path + f.content).join()).digest('hex');
-      logger.info({ branch, files: files.map((f) => f.path), prune }, '[github:mock] commit');
+      logger.info({ branch, files: files.map((f) => f.path), prune, remove: opts.remove }, '[github:mock] commit');
       return { branch, commitSha: sha, url: `https://github.mock/${this.repo.owner}/${this.repo.repo}/commit/${sha}`, filesChanged: files.length };
     }
     const base = config.github.baseBranch;
@@ -122,6 +123,7 @@ class GitHubClient {
       deleted = stalePaths(blobs, files.map((f) => f.path), prune);
       if (deleted.length) logger.info({ branch, deleted }, 'removing files that are no longer generated');
     }
+    for (const p of opts.remove ?? []) if (!deleted.includes(p) && !files.some((f) => f.path === p) && (await this.exists(p, headSha))) deleted.push(p);
     // 3. tree with all files (content inline => blobs created by GitHub)
     const { data: tree } = await this.octokit.git.createTree({
       ...this.repo,

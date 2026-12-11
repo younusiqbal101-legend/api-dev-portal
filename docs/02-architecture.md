@@ -181,6 +181,31 @@ sequenceDiagram
   P->>P: store clientId + secret ref, notify consumer
 ```
 
+### 4.5 Certificate renewal (partner, no downtime)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Consumer
+  participant P as Portal API
+  participant SEC as Security
+  participant G as GitHub
+  participant J as Jenkins
+  participant A as Apigee X
+  U->>P: POST /consumer-requests/certificate (new PEM)
+  SEC->>P: approve (needs APIGEE_CERT_BINDING_MULTI=true)
+  P->>G: commit truststore/<env>/<app>.pem (old) + <app>-renewal.pem (new)
+  P->>J: apigee-truststore (both trusted)
+  P->>A: app attribute certFingerprint = "old,new"  → OVERLAP
+  U->>U: switch the application to the new certificate
+  U->>P: POST /consumer-requests/{id}/finish
+  P->>A: certFingerprint = "new"
+  P->>G: <app>.pem = new, delete <app>-renewal.pem
+  P->>J: apigee-truststore → COMPLETED
+```
+
+`sf-mtls-cert-binding-v1` accepts a comma-separated list in `certFingerprint` and fails closed when no value matches.
+
 ## 5. Data model
 
 ```mermaid
@@ -210,7 +235,8 @@ erDiagram
 | provisioning_runs / steps | durable automation state |
 | onboarding_requests | consumer requests incl. certificate fingerprint |
 | spec_generation_jobs / spec_generation_documents | YAML generator jobs (input, blueprint, results with lint and traceability) and uploaded originals with extracted text |
-| consumer_credentials | app ↔ client ID ↔ Secret Manager ref ↔ products |
+| consumer_credentials | app ↔ client ID ↔ Secret Manager ref ↔ products; status ACTIVE / REVOKED / DELETED, `rotated_from` |
+| consumer_change_requests | consumer quota requests (product owner decides) and certificate renewals (Security decides; overlap → finish) |
 | api_deployments | catalog: proxy/env/revision/product/commit |
 | notifications, audit_log | user notifications, immutable audit trail |
 
@@ -299,7 +325,10 @@ Jobs (`apigee-<kind>-<name>`) are *Pipeline from SCM* pointing to `ci/Jenkinsfil
 | GET /publications/candidates · GET /publications · /publications/{id} | DESIGNER/PUBLISHER | API Publishing page |
 | POST /publications/from-design · /publications/upload | DESIGNER | request publishing (guideline check; 422 on violation) |
 | POST /publications/{id}/review | PUBLISHER (not the requester) | approve / reject |
-| GET /credentials/mine · POST /credentials/{id}/reveal · /sandbox-invoke | owner | credentials & sandbox |
+| GET /credentials/mine · POST /credentials/{id}/reveal · /sandbox-invoke | owner | credentials & sandbox (active credentials only) |
+| POST /credentials/{id}/rotate · /revoke · DELETE /credentials/{id}/app | owner (revoke also SECURITY) | self-service: new key on the same app, revoke a key, delete the app |
+| GET /consumer-requests · POST /consumer-requests/quota · /certificate · GET /consumer-requests/{id} | owner · PRODUCT_OWNER (quota) · SECURITY (certificates) | quota and certificate renewal requests |
+| POST /consumer-requests/{id}/review · /finish · /retry | approver (not the requester) · owner or SECURITY · SECURITY | decide; finish a renewal after the overlap; retry a failed renewal |
 | GET/PUT /admin/templates · GET /admin/audit | APPROVER · ADMIN/SECURITY | templates · audit |
 | GET /notifications · POST /notifications/read | any | notifications |
 

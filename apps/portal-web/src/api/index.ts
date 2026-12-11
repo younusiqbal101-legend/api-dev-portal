@@ -84,6 +84,19 @@ export const api = {
     mine: () => d<any[]>(http.get('/credentials/mine')),
     reveal: (id: string) => d<{ clientId: string; clientSecret: string }>(http.post(`/credentials/${id}/reveal`)),
     invoke: (id: string, body: any) => d<{ status: number; durationMs: number; headers: any; body: any }>(http.post(`/credentials/${id}/sandbox-invoke`, body)),
+    rotate: (id: string) => d<{ id: string; client_id: string }>(http.post(`/credentials/${id}/rotate`)),
+    revoke: (id: string) => d<{ id: string; status: string }>(http.post(`/credentials/${id}/revoke`)),
+    deleteApp: (id: string) => d<{ app: string; deletedKeys: number }>(http.delete(`/credentials/${id}/app`)),
+  },
+  consumerRequests: {
+    list: () => d<any[]>(http.get('/consumer-requests')),
+    get: (id: string) => d<any>(http.get(`/consumer-requests/${id}`)),
+    createQuota: (body: { credentialId: string; apiProduct: string; requestedLimit: number; timeUnit: string; expectedVolume: string; justification: string }) =>
+      d<{ id: string; status: string }>(http.post('/consumer-requests/quota', body)),
+    createRenewal: (body: { credentialId: string; certPem: string }) => d<{ id: string; status: string }>(http.post('/consumer-requests/certificate', body)),
+    review: (id: string, decision: string, comments?: string) => d<any>(http.post(`/consumer-requests/${id}/review`, { decision, comments })),
+    finish: (id: string) => d<any>(http.post(`/consumer-requests/${id}/finish`)),
+    retry: (id: string) => d<any>(http.post(`/consumer-requests/${id}/retry`)),
   },
   admin: {
     templates: () => d<{ key: string; content: string }[]>(http.get('/admin/templates')),
