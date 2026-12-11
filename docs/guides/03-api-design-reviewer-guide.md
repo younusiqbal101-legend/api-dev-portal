@@ -143,6 +143,17 @@ To change a template: edit it in the editor → **Save template**. The next publ
 | "Security issue" | "Consumer type PARTNER but the scheme is apiKey. Use oauth2 clientCredentials and add x-mtls-required: true (SEC-003)" |
 | "Too much data" | "Remove `dateOfBirth` and `nationalId` from `Account`: not needed by partners, classification CONFIDENTIAL" |
 
+## 7a. Deprecating and retiring an API (role guide RG01)
+
+The API's **product owner** decides deprecation; you (a design reviewer) can do the same steps on their behalf.
+
+| Step | Where | What happens |
+|---|---|---|
+| Deprecate | Approved design → **Deprecate** | Choose the **sunset date** (at least **6 months** away for partner / external APIs and APIs published for public developers, **3 months** for internal ones), the **replacement API** and the **reason**. Status → **DEPRECATED**. Every consumer with an app on the API gets a notification and an e-mail. The catalog shows *Deprecated – switched off <date>* and the replacement. |
+| Remind | Deprecated design → **Remind consumers** | Sends the reminder again. Use it at about 50 % and 90 % of the notice period. |
+| Retire | Deprecated design → **Retire** | Allowed on or after the sunset date, or earlier when no consumer app is left. Status → **RETIRED**. The API disappears from the API Catalog and from consumer onboarding; remaining consumers are told. |
+| After retiring | Release manager / Confluence | The portal lists the proxy deployments: ask the release manager to undeploy them from Apigee (RG09) and archive the Confluence pages. |
+
 ---
 
 ## 8. Quick reference

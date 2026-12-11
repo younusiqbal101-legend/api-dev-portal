@@ -53,6 +53,35 @@ designsRouter.post(
 );
 
 designsRouter.post(
+  '/:id/security-review',
+  requireRole('SECURITY'),
+  validateBody(z.object({ decision: z.enum(['SECURITY_OK', 'SECURITY_CONCERNS']), comments: z.string().max(4000).optional(), dpoReference: z.string().max(200).optional() })),
+  asyncHandler(async (req, res) =>
+    res.json(await designsService.securityReview(param(req, 'id'), req.body.decision, req.body.comments, req.body.dpoReference, req.user!)),
+  ),
+);
+
+designsRouter.post(
+  '/:id/deprecate',
+  requireRole('PRODUCT_OWNER', 'APPROVER'),
+  validateBody(z.object({ sunsetDate: z.string(), replacementDesignId: z.string().uuid().optional(), reason: z.string().trim().min(10, 'Give the reason (at least 10 characters)').max(2000) })),
+  asyncHandler(async (req, res) => res.json(await designsService.deprecate(param(req, 'id'), req.body, req.user!))),
+);
+designsRouter.post(
+  '/:id/deprecation-reminder',
+  requireRole('PRODUCT_OWNER', 'APPROVER'),
+  asyncHandler(async (req, res) => res.json(await designsService.remindConsumers(param(req, 'id'), req.user!))),
+);
+designsRouter.post('/:id/retire', requireRole('PRODUCT_OWNER', 'APPROVER'), asyncHandler(async (req, res) => res.json(await designsService.retire(param(req, 'id'), req.user!))));
+
+designsRouter.put(
+  '/:id/product-owner',
+  requireRole('DESIGNER', 'APPROVER'),
+  validateBody(z.object({ productOwnerId: z.string().uuid() })),
+  asyncHandler(async (req, res) => res.json(await designsService.setProductOwner(param(req, 'id'), req.body.productOwnerId, req.user!))),
+);
+
+designsRouter.post(
   '/:id/publish',
   requireRole('DESIGNER', 'ADMIN'),
   validateBody(z.object({ targets: z.array(z.enum(PUBLISH_TARGETS)).min(1, 'Choose at least one target'), audience: z.enum(AUDIENCES).optional() })),

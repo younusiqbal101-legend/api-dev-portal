@@ -1,0 +1,1520 @@
+# APIM Role Guides — Complete
+
+API lifecycle role guides for the enterprise APIM strategy on Apigee X. Version 1.1 · December 2026 · Restricted-Internal.
+
+Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkins jobs; **[TARGET]** = part of the blueprint roadmap.
+
+> **Version 1.1 – aligned with the API Developer Portal.** Changes from 1.0:
+> - Nothing is approved automatically. Every onboarding request is reviewed by a person: the product owner and/or Security depending on classification and consumer type, otherwise Security or a design approver.
+> - The DPO has no portal role. The DPO agrees outside the portal; **Security records the DPO agreement and contract reference** when approving Restricted designs and onboarding requests.
+> - Confluence pages are **not** created at submit. Reviewers use the Confluence preview; pages are created when the approved API is **published** to Confluence.
+> - Publishing to the developer portal (API Catalog) is requested by the designer and approved by a **PUBLISHER**.
+> - Product owners are named on each design (PRODUCT_OWNER role) and approve onboarding, quota requests and deprecation.
+> - Now in the portal **[NOW]**: security review gate on designs, deprecation and retirement, catalog search and environment filter, credential rotation, revocation, app deletion, quota requests and certificate renewal.
+> - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, expiry and rotation reminders.
+
+## Contents
+
+- RG00 — API Lifecycle Role Guides — Overview, Roles and RACI
+- RG01 — API Product Owner Guide
+- RG02 — API Designer Guide
+- RG03 — API Design Reviewer Guide (Design Authority)
+- RG04 — API Developer Guide
+- RG05 — API Development Reviewer Guide
+- RG06 — API Tester (QA) Guide
+- RG07 — Security and Data Governance Guide
+- RG08 — DevOps and Platform Engineer Guide
+- RG09 — Release and Deployment Guide
+- RG10 — Consumer Onboarding Guide
+
+---
+
+# RG00 — API Lifecycle Role Guides — Overview, Roles and RACI
+
+*How designers, developers, testers, DevOps, security, release and consumer teams deliver APIs on Apigee X under the enterprise APIM strategy*
+
+Role Guide 00 · Version 1.0 · December 2026 · Restricted-Internal
+
+## About the role guides
+
+This set of guides turns the enterprise APIM strategy (blueprint, governance standards D2–D7) into day-to-day steps for every role. Each role has its own guide and PDF. This overview explains how the roles fit together, which tools each one uses and who is responsible for what.
+
+| Guide | Role | Main question it answers |
+|---|---|---|
+| RG00 | Everyone | How does the whole lifecycle work and who does what? |
+| RG01 | API Product Owner | Should we build this API, for whom, and is it delivering value? |
+| RG02 | API Designer | How do I design a compliant API contract? |
+| RG03 | API Design Reviewer (Design Authority) | Is this design right for the enterprise? |
+| RG04 | API Developer | How do I turn an approved design into a deployed proxy? |
+| RG05 | API Development Reviewer | Is this implementation safe to provision and promote? |
+| RG06 | API Tester (QA) | How do I prove the API works — mock, functional, contract, E2E, performance? |
+| RG07 | Security and Data Governance | Is the API secure and is the data protected? |
+| RG08 | DevOps and Platform Engineer | How are pipelines, environments and the platform run? |
+| RG09 | Release Manager (deployment) | How do we promote to preprod and production safely? |
+| RG10 | Consumer and Onboarding Approvers | How does a consumer find, request and use an API? |
+
+### Now versus target
+
+The guides describe two layers:
+
+- **[NOW]** — available today in the API Developer Portal, the APIM GitHub repository and the Jenkins jobs.
+- **[TARGET]** — part of the blueprint roadmap (for example API hub registration, Spectral in CI, SIT/UAT/preprod environments, Advanced API Security). Follow these steps once the capability is live; until then use the manual or interim step given next to them.
+
+## The end-to-end lifecycle
+
+**Flow:** 1 Plan (Product Owner) → 2 Design (Designer) → G1 Review (Design Reviewer) → 3 Build (Developer) → G2 Dev review (Dev Reviewer) → 4 Test (Tester) → G3 Security (Security) → 5 Deploy (DevOps / Release) → G4/G5 Release (Release Manager) → 6 Consume (Consumer)
+
+| Stage | What happens | Lead role | Tool | Gate |
+|---|---|---|---|---|
+| 1 Plan | Business need, reuse search in the catalog, consumers, classification, tier | Product Owner | Portal API Catalog **[NOW]**; API hub **[TARGET]** | — |
+| 2 Design | OpenAPI contract written or generated; live governance check | Designer | Portal Design governance, YAML Generator **[NOW]** | — |
+| 3 Review | Design checked against standards and enterprise fit; approved and assigned | Design Reviewer | Portal design review **[NOW]** | **G1** |
+| 4 Build | Development form; artifacts generated; branch work | Developer | Portal development form, GitHub `apigee-apim` **[NOW]** | — |
+| 5 Dev review | Configuration and security checked; approval starts provisioning to dev | Dev Reviewer | Portal development review **[NOW]** | **G2** |
+| 6 Test | Mock, functional, contract, negative, E2E, performance tests | Tester | Postman/Newman, Prism, k6 **[TARGET]**; smoke scripts **[NOW]** | — |
+| 7 Secure | Security tests, data checks, findings closed | Security | SonarQube, ZAP **[TARGET]**; portal security role **[NOW]** | **G3** |
+| 8 Deploy | Promotion through non-prod, preprod and production | DevOps, Release Manager | Jenkins `…-branch` and `…-prod` jobs **[NOW]** | **G4** |
+| 9 Publish | Confluence pages and catalog listing (designer requests, PUBLISHER approves), consumer onboarding | Designer, Publisher, Product Owner, Consumer, Security | Portal API Publishing, catalog and onboarding **[NOW]** | **G5** |
+| 10 Operate / retire | SLOs, analytics, versioning, deprecation | Product Owner, DevOps | Apigee Analytics, Cloud Monitoring | — |
+
+## Status flows in the portal
+
+| Object | Statuses |
+|---|---|
+| API design | DRAFT → SUBMITTED → APPROVED (or CHANGES_REQUESTED → back to SUBMITTED; or REJECTED) → DEPRECATED → RETIRED. Confidential, Restricted and partner/external designs also need a Security review (Cleared) before approval |
+| Publishing request (developer portal) | WAITING FOR PUBLISHER → APPROVED (listed in the API Catalog) or REJECTED; SUPERSEDED when a newer spec of the same major version is approved |
+| Development request | ASSIGNED → IN_PROGRESS → SUBMITTED → PROVISIONING → DEPLOYED_DEV (or CHANGES_REQUESTED; FAILED → Retry) |
+| Consumer onboarding | SUBMITTED (one approval step per required approver) → PROVISIONING → ACTIVE (or REJECTED; FAILED → Retry) |
+| Consumer credential | ACTIVE → REVOKED (one key) or DELETED (app deleted) |
+| Quota request | SUBMITTED → APPROVED (API team applies the limit) or REJECTED |
+| Certificate renewal | SUBMITTED → PROVISIONING → OVERLAP (old and new certificate work) → FINISHING → COMPLETED (or REJECTED; FAILED → Retry) |
+| Release (Jenkins) | `…-branch` run to a non-prod environment; `…-prod` run with approval to production |
+
+## Environments and promotion path
+
+**Flow:** dev (auto after G2) → sandbox (consumer trials) → sit (integration **[TARGET]**) → uat (acceptance **[TARGET]**) → perf (performance **[TARGET]**) → preprod (final check **[TARGET]**) → prod (approved release)
+
+| Environment | Deployed by | How | Who approves |
+|---|---|---|---|
+| dev | Portal automation | Automatically after development review (G2) | Dev Reviewer |
+| sandbox | Portal automation / `…-branch` job | Consumer onboarding; branch job | Release Manager for branch runs |
+| sit, uat, perf | `…-branch` job | BRANCH = `develop` (or feature branch for sit), TARGET_ENV = env | Tester (entry), Release Manager |
+| preprod | `…-branch` job from the default branch | BRANCH = `main`, TARGET_ENV = preprod | Release Manager + change record |
+| prod | `…-prod` job | Default branch only; approval step in Jenkins | Prod approver group + change approval |
+
+Production values for target servers and KVMs live in `targetservers/prod/` and `kvms/prod/`; the deploy script refuses any file still containing `CHANGE-ME`.
+
+## RACI across the lifecycle
+
+R = Responsible, A = Accountable, C = Consulted, I = Informed.
+
+| Activity | PO | Designer | Design Rev. | Developer | Dev Rev. | Tester | Security | DevOps | Release Mgr | Consumer |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Business case, reuse search | A/R | C | I | I | I | I | I | I | I | C |
+| Data classification | A | R | C | I | I | I | C (DPO for Restricted) | I | I | I |
+| API contract (YAML) | C | A/R | C | C | I | C | C | I | I | C |
+| Design approval (G1) | C | R | A | I | I | I | C | I | I | I |
+| Assign developer | C | I | A/R | I | I | I | I | I | I | I |
+| Development form, branch work | I | C | I | A/R | C | C | I | C | I | I |
+| Development approval (G2) | I | I | I | R | A | C | C | I | I | I |
+| Provisioning to dev | I | I | I | R | A | I | I | C (pipelines) | I | I |
+| Mock and contract tests | I | C | I | C | I | A/R | I | I | I | I |
+| Functional, E2E, regression tests | I | I | I | C | I | A/R | I | C | I | C (UAT) |
+| Performance tests | I | I | I | C | I | A/R | I | C | C | I |
+| Security tests and sign-off (G3) | I | I | I | R (fixes) | I | C | A/R | I | I | I |
+| Pipelines, environments, IaC | I | I | I | I | I | I | C | A/R | C | I |
+| Shared flows (platform) | I | I | C | C | C | C | C | A/R | I | I |
+| Promotion to sit/uat/perf | I | I | I | C | I | R | I | C | A | I |
+| Preprod and production release (G4) | C | I | I | C | I | C | C | R | A | I |
+| Publish and catalog (G5) | A | C | I | C | I | I | I | R | I | I |
+| Consumer onboarding approval | A (Confidential, Restricted, partner) | I | I | I | I | I | A (Partner/Restricted; Security or design approver for the rest) | R (automation) | I | R |
+| Monitoring and incidents | C | I | I | C | I | I | C | A/R | C | I |
+| Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
+
+In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
+
+## Portal roles
+
+| Portal role | Who | Main actions in the portal |
+|---|---|---|
+| CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), sandbox |
+| DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal) |
+| APPROVER | API Design Reviewer (Design Authority) | Design review (G1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
+| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, audit log |
+| PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs |
+| DEVELOPER | API Developer | Development form, provisioning |
+| REVIEWER | API Development Reviewer | Development review (G2), retry provisioning |
+| PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
+| ADMIN | Portal administrators | Users and roles, integration health, everything above |
+
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them.
+
+## Tool map
+
+| Tool | Used by | For | Status |
+|---|---|---|---|
+| API Developer Portal (React, Node.js, PostgreSQL) | All roles | Designs, reviews, development requests, provisioning, catalog, onboarding, audit | **[NOW]** |
+| Portal YAML Generator | Designer | YAML from BRD, user stories or solution design | **[NOW]** |
+| Confluence (generated pages) | Designer, Developer, reviewers | Root, Northbound, Mediation per resource, Southbound pages – preview on the design; created when the approved API is published to Confluence | **[NOW]** |
+| GitHub `apigee-apim` | Developer, Dev Reviewer, DevOps, Release | Proxy bundles, target servers, KVMs, products, apps, tests; PRs to `develop`; default branch for prod | **[NOW]** |
+| Jenkins folder `apigee` | DevOps, Release, Developer | Per-artifact jobs: auto, `…-branch`, `…-prod`, `apigee-truststore` | **[NOW]** |
+| Apigee X (orgs, environments, products, apps) | Developer, DevOps, Release | Runtime and management | **[NOW]** |
+| Google Secret Manager | Developer, DevOps | KVM secrets and client secrets | **[NOW]** |
+| apigeelint | Developer, Dev Reviewer, pipelines | Proxy static checks | **[NOW]** |
+| Postman / Newman, smoke scripts `tests/smoke/<proxy>.sh` | Tester, Release | Functional and smoke tests | **[NOW]** (smoke) / **[TARGET]** (suites in pipeline) |
+| Stoplight Prism | Tester, Designer, Consumer | Mock servers from the spec | **[TARGET]** |
+| Spectral, oasdiff | Designer, pipelines | Lint in IDE/CI, breaking-change check | **[TARGET]** |
+| k6 or JMeter | Tester | Performance tests | **[TARGET]** |
+| SonarQube, Gitleaks, Trivy/Snyk, OWASP ZAP | Security, pipelines | SAST, secrets, dependencies, DAST | **[TARGET]** |
+| Apigee API hub | All | Catalog and system of record across gateways | **[TARGET]** |
+| Advanced API Security, Cloud Armor | Security, DevOps | Risk scoring, abuse detection, WAF | **[TARGET]** |
+| Cloud Monitoring and Logging, SIEM | DevOps, Security | Dashboards, alerts, security events | **[NOW]** (logging) / **[TARGET]** (SLO dashboards) |
+| ITSM, Jira | All | Change records, incidents, tasks | **[NOW]** |
+
+## How the strategy areas are covered
+
+| Strategy area | Where in the guides |
+|---|---|
+| Design governance | RG02 Designer, RG03 Design Reviewer |
+| Security governance | RG07 Security, plus security sections in RG02, RG04, RG05, RG06, RG10 |
+| Data governance | RG01 (classification), RG02 (tagging), RG07 (controls), RG06 (test data) |
+| API lifecycle | This overview, RG01 (plan, versioning, retirement), RG09 (release) |
+| API discovery | RG01 (reuse search), RG10 (consumer discovery) |
+| API development | RG04 Developer, RG05 Dev Reviewer |
+| Mock testing | RG06 Tester (mock strategy), RG02 (examples), RG10 (sandbox) |
+| E2E API testing | RG06 Tester |
+| Deployment (preprod, production) | RG08 DevOps, RG09 Release Manager |
+| Consumer onboarding | RG10 Consumer and Approvers |
+
+## Ruleset alignment items
+
+The portal's active ruleset (Discover → Guidelines & Rules) is the enforced design check today. A few rules differ from the target standard in D6 API Design Guidelines. Until the CoE decides, follow the portal ruleset and raise exceptions only through the Design Authority.
+
+| Topic | Portal ruleset today | D6 target standard | Decision owner |
+|---|---|---|---|
+| Error body | `Error` schema with `code`, `message`, `correlationId` | RFC 9457 problem details with `code` and `traceId` | Design Authority |
+| Pagination | `limit` + `offset` or `pageSize` + `pageToken` | Cursor (`limit`, `cursor`) by default | Design Authority |
+| OpenAPI version | 3.0.x or 3.1.x | 3.1 | Design Authority |
+| Base path | `/{api-name}/v{major}` | `/<domain>/<api-name>/v<major>` | Design Authority |
+
+## Where to get help
+
+| Need | Go to |
+|---|---|
+| Rules and their meaning | Portal → Discover → Guidelines & Rules |
+| A blocked provisioning step | Portal → Provisioning tab error, then DevOps |
+| Pipeline or environment problem | DevOps / platform team (ITSM queue) |
+| Security question or exception | Security office through the exceptions register |
+| Standard interpretation | Design Authority weekly session |
+
+
+---
+
+# RG01 — API Product Owner Guide
+
+*Plan the API, prove reuse, set classification and tier, approve consumers, and manage versions and retirement*
+
+Role Guide 01 · Version 1.0 · December 2026 · Restricted-Internal
+
+## Your role
+
+You are accountable for the API as a **product**: why it exists, who uses it, the value it delivers and how long it lives. You do not write the YAML or the proxy, but you make the decisions that shape them.
+
+| You own | You approve | You are consulted on |
+|---|---|---|
+| Business case and consumers | Consumer access to Confidential and Restricted products and all partner access | Design (domain fit, data exposure) |
+| Data classification and API tier (with the DPO for Restricted) | Major versions, deprecation and higher quota requests | Plans |
+| Product definition, plans and SLAs | Go-live readiness from the business side | Release dates and communication |
+| KPIs and value reporting | Retirement | Incidents affecting consumers |
+
+**Portal access (role PRODUCT_OWNER) [NOW]:** catalog; designs where you are the named product owner (the designer picks you, the design reviewer can change it); development requests (read); onboarding approvals and quota requests for your APIs; deprecate, remind consumers and retire your APIs. Analytics are in Apigee. **Other tools:** Jira, ITSM, Confluence, Apigee Analytics dashboards **[NOW]**; API hub **[TARGET]**.
+
+## Step by step: plan a new API (stage 1)
+
+### Step 1 — Describe the need
+
+1. Write a one-page **product brief** in Confluence: problem, target consumers (internal, partner, public, subsidiary, AI agent), expected volumes, business value and the KPI you will track.
+2. Name the **owning tenant/domain** (for example Customer, Enterprise, Wholesale) and the owning team.
+
+### Step 2 — Search before you build (API discovery)
+
+1. Search the portal **API Catalog** **[NOW]** by business capability, domain and data entities (for example "customer address", "order status").
+2. Search API hub across all gateways, including third-party ones **[TARGET]**.
+3. Check Confluence design pages for APIs still in design.
+4. Record the result in the brief: *reuse as-is*, *extend existing API (minor version)*, or *new API — reason*.
+
+> **Rule:** A new API that duplicates an existing capability is rejected at design review unless the brief explains why reuse or extension does not work.
+
+
+### Step 3 — Classify data and set the tier
+
+| Decision | Values | Drives |
+|---|---|---|
+| Data classification | PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED | Authentication, masking, caching, approvals (see RG07) |
+| Consumer type | INTERNAL, EXTERNAL, PARTNER, BROWSER_APP | Security model enforced by the portal |
+| API tier | Tier 1 (revenue/customer-facing), Tier 2 (internal critical), Tier 3 | SLOs, performance tests, DR, support hours |
+
+For RESTRICTED data (personal data, CPNI, payment data, national ID) get the **DPO's agreement** before design starts and record it in the brief.
+
+### Step 4 — Define the product
+
+| Item | Decide |
+|---|---|
+| Product name | `{apiName}-v{major}-product` (portal default) |
+| Operations included | Which operations each consumer group needs |
+| Plans | Sandbox, Standard, Premium, Internal — quota and rate per plan |
+| Access approval | Always reviewed by a person in the portal: you (Confidential, Restricted, partner), Security (partner, Restricted), otherwise Security or a design approver. Nothing is approved automatically |
+| SLA | Availability and support hours from the tier |
+
+### Step 5 — Hand over to the designer
+
+Create the design task in Jira with the brief, classification, consumer type, tier, known backend, first consumers and target dates. Agree the design review slot with the Design Authority.
+
+## During design and build
+
+| When | You do |
+|---|---|
+| Design draft ready | Check resource names reflect the business language; data exposure is the minimum needed |
+| Design review (G1) | Attend for new APIs and major versions; confirm consumers and value |
+| Development | Confirm quotas and spike arrest with the developer and backend owner |
+| Testing | Join UAT; confirm acceptance criteria with the tester |
+| Release (G4) | Confirm business readiness, communication and support model |
+| Publish (G5) | Check the catalog entry, documentation and plans before consumers see them |
+
+## Approving consumer access
+
+You receive onboarding requests for your products in the portal work queue (RG10 has the full journey).
+
+1. Open the request: consumer type, organisation, application, requested product and environment, business justification.
+2. Check: Is the purpose legitimate? Is this the right product and plan? Is the volume realistic?
+3. For PARTNER or RESTRICTED products, confirm a contract exists; Security approves the technical part and, for RESTRICTED, records the DPO agreement and contract reference.
+4. Approve or reject with a comment (a rejection needs a reason). You decide one step only and never your own request. Targets: internal Confidential 1 working day; partner 3 working days; Restricted 5 working days (including Security and DPO).
+
+### Approving higher quota requests [NOW]
+
+Consumers ask for a higher quota from **My Apps → Manage → Request higher quota** with the limit, the expected volume and a justification. You get *"Approve quota: <app>"* in your work queue (**Consumers → Quota & Certificate Requests**).
+
+1. Check the volume against the contract, the plan and the backend capacity (ask the developer and backend owner when in doubt).
+2. Approve, or reject with a reason.
+3. After approval the design owner and the developer are told to apply the limit (API product or development request). The portal does not change the proxy by itself.
+
+## Operate: measure value
+
+Review monthly in Apigee Analytics (and API hub scorecards **[TARGET]**):
+
+| KPI | Healthy signal |
+|---|---|
+| Active consumer apps | Growing, more than one app (reuse) |
+| Traffic and error rate | Stable; 5xx under 0.5% |
+| SLO attainment | At or above tier target |
+| Onboarding time | Within targets |
+| Business KPI from the brief | Trending to target |
+
+Flag apps with no traffic for 180 days for review; they are revoked after notice (manual review in Apigee Analytics today; automatic flag in the portal **[TARGET]**).
+
+## Versioning decisions
+
+| Change | Version | Your action |
+|---|---|---|
+| Docs or examples only | Patch (1.0.0 → 1.0.1) | None |
+| New optional field or new operation | Minor (1.0 → 1.1), new design in the portal | Inform consumers via changelog |
+| Remove/rename field, change type, make optional field required, change security | Major (`/v2`, new proxy) | Approve; plan migration and deprecation of v1 |
+
+At most **two major versions** of an API may run in production at once.
+
+## Deprecation and retirement
+
+1. Decide deprecation with the replacement named; create the plan in Jira.
+2. On the design click **Deprecate** **[NOW]**: sunset date, replacement API and reason. The portal enforces the notice — **6 months** for partner and public APIs, **3 months** for internal — notifies every consumer app owner and marks the API *Deprecated* in the catalog. You, a design approver or an admin can do this.
+3. Ask the developer to add `Deprecation` and `Sunset` headers **[TARGET]** or a release note **[NOW]**.
+4. Click **Remind consumers** at 50% and 90% of the notice period **[NOW]**.
+5. After the sunset date (or earlier when no consumer is left) click **Retire** **[NOW]**: the API leaves the catalog and onboarding, and you get the list of deployments. Ask the Release Manager to undeploy them and archive the Confluence pages.
+
+## Checklist
+
+- [ ] Brief written with consumers, value and KPI
+- [ ] Catalog search done and recorded
+- [ ] Classification, consumer type and tier set (DPO agreement for Restricted)
+- [ ] Named as product owner on the design in the portal
+- [ ] Product, plans and SLA defined
+- [ ] Design review attended for new and major versions
+- [ ] Business readiness confirmed before production
+- [ ] Monthly value review in place
+
+
+---
+
+# RG02 — API Designer Guide
+
+*Design a compliant OpenAPI contract, pass the governance checks, publish a mock and submit for design review*
+
+Role Guide 02 · Version 1.0 · December 2026 · Restricted-Internal · Portal role: DESIGNER
+
+## Your role
+
+You own the **API contract**: an OpenAPI specification that follows the enterprise design guidelines (D6) and the portal's active ruleset. The contract drives everything after it — the proxy, the tests, the documentation and the catalog entry.
+
+| Responsibility | Output |
+|---|---|
+| Model resources from the consumer's point of view | Paths, operations, schemas |
+| Apply the security model for the consumer type | Security schemes and scopes |
+| Tag sensitive data | Data classification on the API and its fields |
+| Provide examples and a mock | Realistic synthetic examples; Prism mock **[TARGET]** |
+| Pass the governance check | Zero error-level violations |
+| Submit and respond to review | Approved design (G1) |
+
+**Flow:** Brief (from PO) → Write / generate YAML → Fix violations (live check) → Save (DRAFT) → Self-check (tabs + mock) → Submit (to G1) → APPROVED
+
+## Before you start
+
+1. Read the product brief: consumers, consumer type, data classification, tier, backend.
+2. Read **Discover → Guidelines & Rules** in the portal: every active rule, category and severity.
+3. Check the catalog once more for an API you should extend instead (RG01 step 2).
+4. Check the domain model: TM Forum Open API for the domain if one exists, or the stc canonical model.
+
+## Step by step
+
+### Step 1 — Create the design
+
+Menu **Design governance → API Designs → New design**. Choose one starting point:
+
+| Option | When |
+|---|---|
+| **Generate from documents** (YAML Generator) | You have a BRD, user stories, solution or target design document |
+| **Load reference sample** | You want a fully compliant example to adapt |
+| **Load blank template** | You prefer a commented skeleton |
+| **Upload YAML** | You wrote the spec in VS Code (`.yaml`, `.yml`, `.json`, max 2 MB) |
+
+### Step 2 — Fill the mandatory header
+
+| Element | Rule |
+|---|---|
+| `openapi` | 3.0.x or 3.1.x (OAS-001); prefer 3.1 |
+| `info.title`, `info.version`, `info.description` (≥ 20 chars), `info.contact` | INFO-001; semantic version |
+| `info.x-api-metadata` | `apiName` (kebab-case), `domain`, `ownerTeam`, `consumerType`, `dataClassification` (INFO-002) |
+| `x-mtls-required: true` | Required for EXTERNAL and PARTNER (SEC-003) |
+| `x-backend` | Optional; pre-fills the Southbound page and the developer form |
+| `servers[].url` | https (SRV-001), ends with `/v{major}` (SRV-002) |
+
+### Step 3 — Apply the security model
+
+| consumerType | Required scheme |
+|---|---|
+| EXTERNAL, PARTNER | `oauth2` client credentials **and** `x-mtls-required: true` |
+| BROWSER_APP | `oauth2` authorization code (PKCE) or `openIdConnect` |
+| INTERNAL | `oauth2`, `openIdConnect`, http bearer (JWT) or `apiKey` in header |
+| Never | http basic, apiKey in query, oauth2 implicit or password flows |
+
+Give every operation a security requirement with the **least-privilege scopes** (`<domain>.<resource>.<action>` style, for example `accounts.read`).
+
+### Step 4 — Model resources and operations
+
+- Plural nouns, kebab-case paths, no verbs, no trailing slash, version only in the server URL (PATH-001/002/003).
+- Unique camelCase `operationId`, `summary`, `description`, a tag (OP-001/002/003).
+- Request body for POST/PUT/PATCH only (OP-004).
+- 2xx response with schema (RESP-001) and examples (RESP-004).
+- Error responses: 400 (inputs), 401/403 (secured), 404 (path parameter), 429 and 500 always (RESP-002), all referencing the standard `Error` schema (RESP-003).
+- Pagination on collection GETs (PAG-001).
+- No personal data in paths or query strings (SEC-005); use opaque IDs or POST search.
+
+### Step 5 — Schemas and data governance tagging
+
+- camelCase properties (SCHEMA-001); reusable schemas in `components` (SCHEMA-002).
+- `maxLength` on strings and `maxItems` on arrays (SEC-006).
+- Set `x-api-metadata.dataClassification` to the **highest** class of any field.
+- Tag each field carrying personal or sensitive data with `x-data-classification: RESTRICTED` or `CONFIDENTIAL` **[TARGET]** — reviewers use this to decide masking and approvals. Until the rule is enforced, list such fields in the design description.
+- Return only fields consumers need (data minimisation).
+- Examples use **synthetic data only** — never real MSISDNs, national IDs, names or addresses.
+
+### Step 6 — Fix violations in the live governance panel
+
+The panel re-checks about a second after you stop typing:
+
+| Panel | Meaning | Action |
+|---|---|---|
+| Red | Blocking errors | **Save** is disabled; fix every error row |
+| Yellow | Warnings only | Save allowed; fix where you can (reviewers see them) |
+| Green | Fully compliant | Continue |
+
+Common fixes: add `x-api-metadata` (INFO-002); end server URL with `/v1` (SRV-002); rename verb paths to nouns (PATH-003); camelCase `operationId` (OP-001); add missing 401/403/429 (RESP-002); `account_id` → `accountId` (SCHEMA-001).
+
+**Target state** **[TARGET]**: the same ruleset runs as Spectral in VS Code and in CI, and `oasdiff` blocks undeclared breaking changes against the previous version.
+
+### Step 7 — Save and self-check
+
+Click **Save design** (status DRAFT). Then check each tab:
+
+| Tab | Check |
+|---|---|
+| Overview | Consumer type, classification, domain; Resources table (method, path, operation, scopes) |
+| Specification | Read it as a consumer would — is it understandable without backend knowledge? |
+| Governance report | Remaining warnings |
+| Confluence pages | Preview of Root, Northbound, Mediation per resource, Southbound (the real pages are created when you publish the approved API) |
+
+### Step 8 — Publish a mock for early feedback
+
+| Option | How | Status |
+|---|---|---|
+| Prism mock from the spec | `npx @stoplight/prism-cli mock spec.yaml` (local) or shared mock service | **[TARGET]** |
+| Portal specification tab | Share the rendered spec with first consumers for comment | **[NOW]** |
+
+Use consumer feedback to adjust names and fields **before** submitting — changes after approval cost a new review.
+
+### Step 9 — Submit for review
+
+1. On the **Overview** tab choose the **Product owner** (a user with the PRODUCT_OWNER role, from the brief). Submit is refused without one.
+2. Click **Submit for review**. The portal re-checks against the current ruleset and sets status SUBMITTED. No Confluence pages are created yet; the reviewer uses the preview. The Design Authority and the product owner are notified.
+3. For CONFIDENTIAL and RESTRICTED designs and for EXTERNAL/PARTNER consumers, **Security** also reviews the design; the reviewer cannot approve until Security has cleared it (RG07).
+
+Register the API in API hub with owner, domain, classification and lifecycle state *Design* **[TARGET]** (the pipeline will do this automatically later).
+
+### Step 10 — Handle the decision
+
+| Decision | You do |
+|---|---|
+| Approved | The reviewer assigns a developer; follow it under *Development requests* on the design page. Then click **Publish**: **Confluence** (creates the page tree) and/or **Developer portal** with the audience (internal, public or both). A **PUBLISHER** approves the catalog listing (see the API Publishing guide) |
+| Security concerns | Read the Security comment in **Review history**, fix the design and save; Security reviews again |
+| Changes requested | Read **Review history** → **Edit YAML** → fix → **Save** → **Submit** again |
+| Rejected | Discuss with the Design Authority; start a new design if the approach changes |
+
+## Versioning your design
+
+| Change | New version | Portal action |
+|---|---|---|
+| Docs/examples only | Patch | New design version |
+| Additive (optional field, new operation) | Minor | New design with raised minor version |
+| Breaking | Major (`/v2`) | New design; becomes a new proxy |
+
+`apiName` and `info.version` cannot change on an existing design. If save fails with *"API … version … already exists"*, raise the version or edit the existing design.
+
+## Designer checklist (before Submit)
+
+- [ ] Catalog searched; no duplicate
+- [ ] `x-api-metadata` complete; correct consumer type and classification
+- [ ] Security scheme matches the consumer type; least-privilege scopes on every operation
+- [ ] Nouns, plural, kebab-case paths; camelCase fields; version only in the server URL
+- [ ] Standard errors on every operation; pagination on collections; limits on strings and arrays
+- [ ] Sensitive fields identified; minimum data returned; no personal data in URLs
+- [ ] Synthetic, realistic examples for every request and response
+- [ ] `x-backend` filled in if known
+- [ ] Product owner chosen on the design
+- [ ] Confluence preview reviewed; mock shared with first consumers
+- [ ] Governance panel green or justified warnings only
+
+
+---
+
+# RG03 — API Design Reviewer Guide (Design Authority)
+
+*Review designs against enterprise standards, decide at gate G1, assign development and maintain the ruleset*
+
+Role Guide 03 · Version 1.0 · December 2026 · Restricted-Internal · Portal role: APPROVER
+
+## Your role
+
+You run **gate G1 — Design approved**. Machines have already checked syntax and rules; you judge what machines cannot: domain fit, reuse, naming meaning, data exposure and whether the API will be usable and long-lived.
+
+| Responsibility | Detail |
+|---|---|
+| Review submitted designs | Within **3 working days**; complex designs in the weekly Design Authority session |
+| Decide | Approve, request changes or reject — with written reasons |
+| Assign | Hand approved designs to a developer with notes and a due date |
+| Maintain standards | Propose ruleset changes; rule on interpretation; approve design exceptions |
+| Report | Design review turnaround and quality trends to the CoE |
+
+## Step by step: review a design
+
+### Step 1 — Pick up the work
+
+**Dashboard → work queue** shows *"Review design: <API> v<version>"*. You are also notified by bell icon and email. Open the design.
+
+### Step 2 — Read the context
+
+1. Product brief link (from the description or Jira): consumers, value, tier, classification, reuse search result.
+2. **Overview** tab: consumer type, data classification, domain, product owner (you can change it), Security review status, resources table with scopes.
+3. **Governance report** tab: remaining warnings — each must be fixed or justified.
+
+### Step 3 — Review against the checklist
+
+| # | Question | Where to look | Typical finding |
+|---|---|---|---|
+| 1 | Is this the right domain and tenant? Is there an existing API to extend? | Brief, catalog, API hub **[TARGET]** | Duplicate of an existing capability |
+| 2 | Do names reflect business language (TM Forum / canonical), not backend terms? | Specification, schemas | `custAcctTbl`, `sapPartnerId` |
+| 3 | Is the security scheme right for the consumer type, with least-privilege scopes? | Security schemes, operations | One broad scope for read and write |
+| 4 | Is data exposure minimal? Are sensitive fields identified and justified? | Schemas, classification | Full customer record returned to a partner needing only status |
+| 5 | Is personal data kept out of paths and query strings? | Paths, parameters | `/customers/{msisdn}` |
+| 6 | Are errors, pagination and versioning consistent? | Responses, collections, server URL | Custom error bodies; unpaginated lists |
+| 7 | Can a consumer use it from the spec alone? | Specification tab | Missing descriptions or examples |
+| 8 | Are examples realistic and synthetic? | Examples | Real-looking personal data |
+| 9 | Are non-functional needs stated (tier, volume, latency)? | Brief, description | Tier 1 API with no volume estimate |
+| 10 | Is the version change correct (patch/minor/major)? | `info.version`, previous design | Breaking change released as a minor |
+
+For **CONFIDENTIAL** and **RESTRICTED** APIs and for **EXTERNAL/PARTNER** consumers the portal requires a **Security review** **[NOW]**: Security is notified on submit and **Approve** stays blocked until Security has recorded *Cleared* (RG07). For RESTRICTED, Security records the DPO agreement reference with its review. For public APIs of other classifications, ask Security yourself when in doubt.
+
+### Step 4 — Decide
+
+Click **Review design** and choose:
+
+| Decision | Use when | Comment must contain |
+|---|---|---|
+| **Approve** | All checklist items pass | Any conditions to carry into development |
+| **Request changes** | Fixable issues | Numbered list of changes, each linked to a rule or guideline |
+| **Reject** | Wrong approach, duplicate, or not justified | Reason and the recommended alternative |
+
+The designer is notified; the decision is stored in **Review history** and the audit log. Approving is refused while a required Security review is missing or has concerns.
+
+### Step 5 — Assign to a developer
+
+On an approved design click **Assign to developer**:
+
+| Field | Guidance |
+|---|---|
+| Developer | From the owning tenant team |
+| Due date | Agreed with the team lead |
+| Notes | Backend team and contact, first consumer, special mediation needs, conditions from your approval |
+
+The development request opens with status **ASSIGNED** and appears in the developer's queue.
+
+After approval the designer publishes the API (Confluence pages and/or developer portal; a PUBLISHER approves the catalog listing). You can also **Deprecate**, **Remind consumers** and **Retire** an API (RG01).
+
+## Fast track
+
+Patch and minor versions that do not change the security scheme or classification may be approved after a quick check of the diff; full review is required for new APIs and major versions.
+
+## Maintaining the standards
+
+1. Collect recurring findings each month; if the same human finding appears three times, propose an automated rule.
+2. Ruleset changes are versioned; announce them two weeks before activation because submitted designs are re-checked against the **active** ruleset.
+3. Keep the alignment items between the portal ruleset and D6 on the agenda until resolved (error body format, pagination style, OpenAPI version, base path pattern — see RG00).
+4. Design exceptions: approve only with reason, risk, compensating control, owner and expiry (max 6 months), recorded in the exceptions register.
+
+## Metrics you watch
+
+| Metric | Target |
+|---|---|
+| Median review turnaround | ≤ 3 working days |
+| Designs approved first time | Rising trend |
+| Designs with justified-only warnings | 100% |
+| Duplicates caught at review | Reported monthly |
+
+## Reviewer checklist
+
+- [ ] Brief read; reuse confirmed
+- [ ] Domain and names meaningful
+- [ ] Security scheme and scopes correct for the consumer type
+- [ ] Data minimised; sensitive fields known; Security/DPO consulted where required
+- [ ] Errors, pagination, versioning consistent
+- [ ] Examples synthetic and complete
+- [ ] Decision comment clear and actionable
+- [ ] Developer assigned with notes and due date
+
+
+---
+
+# RG04 — API Developer Guide
+
+*Turn an approved design into a deployed Apigee X proxy: development form, provisioning, branch work, tests and hand-over for release*
+
+Role Guide 04 · Version 1.0 · December 2026 · Restricted-Internal · Portal role: DEVELOPER
+
+## Your role
+
+You implement the approved contract on Apigee X. The portal generates most of the proxy from your development form; you complete what the specification cannot know (security details, traffic limits, backend, secrets, shared flows, consumers, product) and you own the code on the branch after provisioning.
+
+**Flow:** ASSIGNED → Development form (IN_PROGRESS) → Validate → Submit (to G2) → PROVISIONING (automatic) → DEPLOYED_DEV → Branch work (tests, PR)
+
+| Responsibility | Output |
+|---|---|
+| Complete the development form | Validated request submitted to the development reviewer |
+| Keep secrets out of code | Secret entries in encrypted KVMs, values in Secret Manager |
+| Follow the development guidelines (D7) | Naming, policies, error handling, logging, timeouts |
+| Write tests | Unit (JavaScript), functional and negative tests, smoke script |
+| Fix findings | Lint, test, security findings before promotion |
+| Prepare release files | Production target server and KVM files, release notes |
+
+## Before you start
+
+1. Open the request from **Dashboard → My work queue** ("Develop: <API> v<version>") or **Development governance → Development Requests**.
+2. Read the approved spec, the designer's and reviewer's notes, and the Northbound/Southbound pages (in Confluence once published, otherwise the **Confluence pages** preview on the design).
+3. Contact the backend team: host, port, base path, authentication, timeouts, capacity and test data.
+4. Confirm quotas and spike arrest with the product owner and backend owner.
+
+## Step by step: development form **[NOW]**
+
+Click **Open development form**. It is pre-filled from the YAML. Complete each tab:
+
+| Tab | What you do | Key rules |
+|---|---|---|
+| General | Keep proxy name `{apiName}-v{major}` and base path `/{api-name}/v{major}`; add a short description | Consumer type is locked from the design |
+| Resources | Disable operations not to expose yet; set quota overrides for expensive operations; write mediation notes | Cannot add operations not in the approved spec |
+| Security | Choose authentication; scopes; IP allowlist; CORS origins | EXTERNAL/PARTNER: OAuth client credentials + mTLS (locked); BROWSER_APP: auth code + PKCE and explicit CORS origins (no `*`); JWT options need issuer, audience, JWKS URI |
+| Traffic & protection | Spike arrest (`30ps`/`600pm`); quota per app; keep JSON threat protection and OAS validation on; max payload | Size to backend capacity and consumer contract |
+| Target & KVM | Target server (create or reuse), host, port, base path, TLS on, timeouts, backend authentication; KVMs and entries | Secret entries marked **secret** in an **encrypted** KVM |
+| Shared flows | Attach platform shared flows (for example `sf-logging-v1` in Proxy PostFlow); request new ones with purpose | New shared flows are built by the platform team |
+| Consumers | Add apps that need dev credentials; partner certificate fingerprints | Partner: SHA-256 fingerprint from `openssl x509 -noout -fingerprint -sha256 -in client.crt` |
+| API product | Name, display name, key approval (`manual` for external), environments | Default `{apiName}-v{major}-product` |
+
+Use **Save draft** any time. Click **Validate** until you see *"All checks passed – ready to submit"*, then **Submit for review**. Secret values move to Secret Manager on submit and are never stored in git, the portal database or Jenkins logs.
+
+## What provisioning does after approval **[NOW]**
+
+After the development reviewer approves (G2), the **Provisioning** tab shows 14 automated steps: validate → create developers/AppGroups → create apps → generate artifacts → commit to `portal/<proxy>` → create Jenkins jobs → deploy target server → KVMs → shared flows → proxy to **dev** → create product → grant apps → update Confluence (only when the design was published to Confluence; otherwise skipped) → record deployment and open a PR to `develop`.
+
+If a step fails, read the error on the failing step, fix the cause (often permissions, agent or configuration) with DevOps, then **Retry provisioning** — completed steps are not repeated.
+
+## Step by step: work on the branch
+
+1. Clone and check out the branch:
+
+    ```
+    git clone <apigee-apim repo>
+    git checkout portal/<proxy-name>
+    ```
+
+2. Read `proxies/<proxy>/README.md`. Layout: `proxies/<proxy>/apiproxy/`, `targetservers/<env>/`, `kvms/<env>/`, `products/`, `apps/dev/`.
+3. Put custom logic in **shared flows** or policies prefixed `X-`; generated files are overwritten if the request is provisioned again. Document custom logic in the README.
+4. Lint locally: `npx apigeelint -s proxies/<proxy>/apiproxy -f table.js --profile apigeex` — zero errors.
+5. Write tests (see section 7) under `tests/`.
+6. Push and deploy your branch to a non-prod environment with **`apigee-proxy-<proxy>-branch`** (BRANCH = your branch, TARGET_ENV = dev or sandbox). It lints, imports, deploys and runs the smoke test.
+7. Open or update the PR to `develop`; request review from the development reviewer and a peer.
+
+## Development standards you must follow (D7 summary)
+
+| Area | Rule |
+|---|---|
+| Naming | Proxy `{apiName}-v{major}`; policies `<Type>-<Purpose>` (for example `AM-SetHeaders`, `RF-NotFound`); KVM kebab-case; target server `{system}-backend` |
+| Gateway vs backend | Security, threat protection, quotas, light mediation in the proxy; no business logic or orchestration of more than two calls |
+| Security | Never skip platform authentication; validate JWT `iss`, `aud`, `exp`; strip incoming auth headers before the backend; target URLs only from target servers |
+| Secrets | Only via encrypted KVMs backed by Secret Manager; never in code, properties or logs |
+| Errors | Standard error schema with correlation ID; no backend stack traces or hostnames |
+| Logging | Platform logging shared flow only; no payload logging for Confidential/Restricted data |
+| Resilience | Explicit connect/IO timeouts (typical 5000/30000 ms or backend SLA); retries only for idempotent calls |
+| JavaScript | Minimal, time-limited, unit-tested (≥ 80% coverage) |
+
+## Testing you own
+
+| Test | Minimum | Where |
+|---|---|---|
+| Unit | Every JavaScript resource | `tests/unit/` **[TARGET]** in pipeline |
+| Smoke | Happy path per proxy | `tests/smoke/<proxy>.sh` **[NOW]** — run by branch and prod jobs |
+| Functional | Each operation: one positive, one validation negative, one authorization negative | Postman/Newman collection in `tests/functional/` (with the tester) |
+| Negative checks on dev | No token → 401; wrong path → 404; oversized body → 413; invalid body → 400 | Manual with curl or Newman |
+
+Example dev call (partner, OAuth + mTLS):
+
+```
+TOKEN=$(curl -s --cert c.crt --key c.key -u $CLIENT_ID:$SECRET \
+  -d grant_type=client_credentials https://api-dev.<domain>/oauth/v1/token | jq -r .access_token)
+curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" \
+  https://api-dev.<domain>/customer-accounts/v1/accounts
+```
+
+## Prepare for release
+
+1. Fill in production files: `targetservers/prod/<name>.json` and `kvms/prod/<name>.json`. Replace every `CHANGE-ME`; create the production Secret Manager secrets first and reference them.
+2. Do the same for any non-prod environment you will deploy to (sit, uat, perf, preprod) **[TARGET]**.
+3. Write release notes in the PR: changes, new configuration, run order (target server → KVMs → shared flows → proxy), smoke test, rollback revision.
+4. Merge to `develop` after review; the Release Manager takes it to the default branch and production (RG09).
+
+## Changing an existing API
+
+| Change | Path |
+|---|---|
+| Policy or mediation change, same contract | Branch from `develop`, change, lint, test, PR; no new design |
+| New optional field or operation | New minor design (designer) → new development request |
+| Breaking change | New major design → new proxy `{apiName}-v2` |
+| New KVM key | Add to `kvms/<env>/` files yourself for every environment (the portal does not touch existing prod files) |
+
+## Developer checklist
+
+- [ ] Backend details, timeouts and auth confirmed with the backend team
+- [ ] Security matches the consumer type; scopes correct; CORS explicit
+- [ ] Quotas and spike arrest agreed
+- [ ] Secret entries are secret, in an encrypted KVM
+- [ ] Only approved shared flows; custom logic outside generated files
+- [ ] **Validate** green; apigeelint zero errors
+- [ ] Smoke script and functional/negative tests present
+- [ ] Production and other env files filled, no `CHANGE-ME`
+- [ ] Release notes and run order in the PR
+
+
+---
+
+# RG05 — API Development Reviewer Guide
+
+*Decide at gate G2: check configuration, security and code, approve provisioning to dev, review pull requests and handle failures*
+
+Role Guide 05 · Version 1.0 · December 2026 · Restricted-Internal · Portal role: REVIEWER
+
+## Your role
+
+You run **gate G2 — Build verified**. Your approval in the portal starts automated provisioning that creates real Apigee resources, commits code and runs pipelines — so you check the request carefully before you approve. You also review the pull requests developers raise on their branches.
+
+| Responsibility | Detail |
+|---|---|
+| Review development requests | Configuration, security, traffic, target, KVMs, shared flows, consumers, product |
+| Approve or request changes | Approve & provision, or request changes with clear comments |
+| Watch provisioning | Ensure it reaches DEPLOYED_DEV; coordinate fixes for failures |
+| Review PRs | Code, policies, tests and release files on `portal/*` and feature branches |
+| Uphold D7 | Development guidelines and naming |
+
+## Step by step: review a development request **[NOW]**
+
+### Step 1 — Open the request
+
+**Dashboard → work queue** shows *"Review development: <proxy>"*. Open it; check the linked approved design and its review comments.
+
+### Step 2 — Configuration tab
+
+| Area | Check | Red flag |
+|---|---|---|
+| General | Proxy name and base path follow `{apiName}-v{major}` | Custom names that break conventions |
+| Resources | Only approved operations; disabled ones justified; quota overrides sensible | Expensive search without a stricter quota |
+| Security | Auth matches consumer type; scopes match the spec; mTLS for external/partner; CORS explicit | API key for a partner; `*` origins; missing JWT issuer/audience |
+| Traffic | Spike arrest and quota agreed with backend and product owner | Quotas far above backend capacity |
+| Protection | JSON threat protection and OAS validation on; sensible payload limit | Validation switched off without reason |
+| Target | Host/port/base path correct; TLS on; timeouts set; backend auth suitable | Public host for an internal backend; TLS off |
+| KVMs | Encrypted where any entry is secret; entries named clearly | Secrets in a plain KVM |
+| Shared flows | Approved platform flows; new ones justified | Re-implementing logging or auth |
+| Consumers | Correct app type (AppGroup for organisations); fingerprints for partners | Missing fingerprint with cert binding on |
+| Product | Key approval `manual` for external; correct environments | `auto` approval on a partner product |
+
+### Step 3 — Raw JSON tab
+
+Check timeouts, quota overrides and that secret entries show only a `secretRef` (never a value).
+
+### Step 4 — Decide
+
+In **Development review** choose:
+
+| Decision | Then |
+|---|---|
+| **Approve & provision** | Tick all checklist items, comment, **Submit review**. Status → PROVISIONING |
+| **Request changes** | Numbered comments with the field path and the rule (D7 ID where possible) |
+
+### Step 5 — Watch provisioning
+
+Open the **Provisioning** tab (refreshes every few seconds). When all 14 steps are green the status is **DEPLOYED_DEV**; the run variables show commit, branch, revision, PR and client IDs.
+
+| If it fails at | Likely cause | Who fixes |
+|---|---|---|
+| Create developers/apps | Apigee permissions, wrong org | DevOps |
+| Commit to GitHub | Token or branch protection on `portal/*` | DevOps |
+| Jenkins jobs / deploy steps | Agent offline, credential missing, deployer cannot act as runtime SA | DevOps |
+| Deploy proxy | Missing shared flow, lint failure, configuration error | Developer / platform team |
+| Confluence (only for designs published to Confluence) | Auth or permissions | DevOps |
+
+After the cause is fixed, click **Retry provisioning** (resumes from the failed step).
+
+## Step by step: review a pull request
+
+1. Confirm the PR targets `develop` and is linked to the development request or Jira story.
+2. Check automated results: apigeelint zero errors; smoke and functional tests green; SAST/secret scan **[TARGET]**.
+3. Review the diff:
+
+| Look for | Standard |
+|---|---|
+| Policy names and flow order | D7 naming; security first, logging in PostClientFlow via shared flow |
+| Custom logic placement | In shared flows or `X-` policies, documented in README |
+| Hard-coded values | None — hosts in target servers, values in KVMs, secrets in Secret Manager |
+| Error handling | Standard error schema; no backend details leaked |
+| JavaScript | Small, time-limited, unit-tested |
+| Timeouts and retries | Explicit; retries only on idempotent calls |
+| Logging | No payload logging of Confidential/Restricted fields |
+| Tests | Positive, validation-negative and authorization-negative per operation |
+| Release files | `targetservers/prod/`, `kvms/prod/` filled; no `CHANGE-ME`; run order and rollback revision in notes |
+
+4. Approve only with two approvals (you + a peer or CODEOWNER).
+
+## Red flags that always block
+
+- A secret value anywhere in git, the request JSON or logs.
+- Security weaker than the consumer type requires.
+- Removing or bypassing platform shared flows.
+- A target URL built from client input.
+- Business logic or multi-call orchestration in the proxy.
+- No tests for a changed operation.
+
+## Reviewer checklist
+
+- [ ] Design approved and request matches it
+- [ ] Security, traffic and protection settings correct
+- [ ] Target, TLS, timeouts and backend auth verified
+- [ ] Secrets only as references; KVMs encrypted
+- [ ] Consumers and product correct
+- [ ] Provisioning reached DEPLOYED_DEV
+- [ ] PR: lint and tests green, standards met, release files ready
+
+
+---
+
+# RG06 — API Tester (QA) Guide
+
+*Test strategy and step-by-step testing: mock, contract, functional, negative, security, end-to-end, performance, migration parity and UAT*
+
+Role Guide 06 · Version 1.0 · December 2026 · Restricted-Internal
+
+## Your role
+
+You prove that the API does what the contract says, rejects what it should, performs within its SLO and works end to end with real consumers and backends. You decide whether a build may enter the next environment from a quality point of view.
+
+| Responsibility | Output |
+|---|---|
+| Test plan per API | Scope, environments, data, entry/exit criteria |
+| Mock and contract testing | Early tests against the spec, before the backend is ready |
+| Functional and negative tests | Newman/Postman collections in the repo |
+| End-to-end tests | Consumer → gateway → backend flows in SIT/UAT |
+| Performance tests | Results against the SLO for Tier 1–2 APIs |
+| Security test support | Authorization negative tests; DAST coordination with Security |
+| Defects and reports | Jira defects; test summary for release (G4 input) |
+
+## Test levels and where they run
+
+**Flow:** Mock (design time) → Contract (dev) → Functional (dev / sit) → Negative & security (sit / uat) → E2E (sit / uat) → Performance (perf) → Smoke (preprod / prod)
+
+| Level | Purpose | Tool | Environment | Status |
+|---|---|---|---|---|
+| Mock | Test consumer flows and spec quality before the backend exists | Prism mock from spec; portal sandbox | Local / shared mock | **[TARGET]** Prism, **[NOW]** sandbox |
+| Contract | Responses match the OpenAPI schema | Newman with schema checks, or Pact | dev | **[TARGET]** in pipeline |
+| Functional | Each operation behaves as specified | Postman/Newman, apickli | dev, sit | **[NOW]** manual / **[TARGET]** pipeline |
+| Negative | Errors, limits, validation, auth failures | Newman | dev, sit | **[NOW]** |
+| Security | Authorization (BOLA/BFLA), injection, DAST | Newman, OWASP ZAP | uat | **[TARGET]** ZAP |
+| End-to-end | Real consumer journeys through LB, Apigee and backend | Newman / consumer test harness | sit, uat | **[TARGET]** sit/uat |
+| Performance | SLO at 1.5× forecast peak | k6 or JMeter | perf | **[TARGET]** |
+| Smoke | Release health check | `tests/smoke/<proxy>.sh` | every deploy incl. prod | **[NOW]** |
+| Parity (migration) | OPDK and Apigee X give the same responses | Replay tool | migration waves | **[TARGET]** |
+
+## Step 1 — Plan the tests
+
+Start when the design is submitted (not when the code is ready).
+
+1. Read the spec, product brief (tier, volumes, classification) and Confluence Mediation pages.
+2. Write the test plan in Confluence or Jira with: operations in scope, environments, test data, entry/exit criteria, performance target, security cases.
+3. Agree **test data** with the backend team: synthetic only; never production personal data. For Restricted APIs use generated MSISDNs/IDs in reserved test ranges.
+
+| Entry criteria | Exit criteria |
+|---|---|
+| Design approved (G1); dev deployment done (DEPLOYED_DEV); test data ready | All planned tests executed; no open critical/high defects; performance within SLO (Tier 1–2); security findings closed or accepted |
+
+## Step 2 — Mock testing strategy
+
+| Situation | Mock approach |
+|---|---|
+| Backend not ready; consumers want to start | **Prism mock** from the approved spec serves the examples; dynamic mode (`--dynamic`) for broader data **[TARGET]** |
+| Proxy ready, backend not ready | **Backend virtualisation**: WireMock (or a mock target in sandbox) behind a temporary target server; proxy policies, security and quotas are real **[TARGET]** |
+| Consumer onboarding trials | **Portal sandbox** environment and Sandbox console with sandbox credentials **[NOW]** |
+| Hard-to-create backend errors (timeouts, 5xx) | Fault injection in WireMock: delays, 500/503, malformed bodies **[TARGET]** |
+
+Steps for a Prism mock:
+
+1. `npx @stoplight/prism-cli mock spec.yaml -p 4010`
+2. Run the functional collection against `http://localhost:4010` — failures here are spec problems (missing examples, wrong schemas); report them to the designer.
+3. Share the mock URL with the first consumer for early integration.
+
+> **Rule:** Mocks prove the contract and consumer flows, not the backend. Every test passed on a mock must be re-run against the real backend in SIT before release.
+
+
+## Step 3 — Build the test collection
+
+Store tests in the API repository: `tests/functional/<proxy>.postman_collection.json` and environment files per environment (no secrets in them — use variables injected by Jenkins).
+
+Minimum cases per operation:
+
+| Case | Expected |
+|---|---|
+| Valid request | 2xx, schema-valid body, correlation ID header |
+| Missing/invalid token or key | 401 |
+| Valid token, missing scope | 403 |
+| Another customer's/partner's ID (BOLA) | 403 or 404, never data |
+| Invalid body / parameter | 400 with standard error body |
+| Unknown path | 404 |
+| Oversized payload | 413 |
+| Quota/spike exceeded | 429 |
+| Backend timeout or 5xx (mocked) | 502/503/504 with standard error, no backend details |
+| Partner without client certificate (mTLS) | Rejected at the load balancer |
+
+Add schema assertions for every 2xx and error response (contract check).
+
+## Step 4 — Test in dev
+
+1. Wait for **DEPLOYED_DEV** (developer is notified with run variables and client IDs).
+2. Get dev credentials from the developer or **My Apps & Sandbox**; for partner APIs use the test client certificate.
+3. Run the collection: `newman run tests/functional/<proxy>.postman_collection.json -e env/dev.json`.
+4. Log defects in Jira with request, response, correlation ID and expected result.
+
+## Step 5 — End-to-end testing (SIT/UAT)
+
+E2E tests follow real consumer journeys through every layer:
+
+**Flow:** Consumer app → Load balancer (TLS / mTLS, WAF) → Apigee proxy (auth, quota, mediation) → Backend (real system) → Side effects (DB, events, logs)
+
+1. Ask the Release Manager to deploy the `develop` build to **sit** via the `…-branch` job **[TARGET]** (until sit exists, use dev).
+2. Run journey tests that chain operations (for example create account → get account → update contact → list accounts) and verify backend side effects.
+3. Verify cross-cutting behaviour: correlation ID appears in logs; masked fields are masked in logs and debug sessions; analytics records the call.
+4. In **uat**, run consumer acceptance with the product owner and, for partner APIs, the partner's certification suite.
+
+## Step 6 — Security tests (with Security)
+
+| Test | How |
+|---|---|
+| Authorization (BOLA, BFLA) | Newman cases with other users' IDs and wrong scopes |
+| Injection and threat protection | Deep JSON, long strings, large arrays, SQL/script patterns |
+| DAST | OWASP ZAP API scan with the spec against uat **[TARGET]** |
+| Data exposure | Responses contain only documented fields; no personal data beyond need |
+| Error leakage | No stack traces, hostnames or internal codes |
+
+Critical and high findings block promotion (gate G3).
+
+## Step 7 — Performance tests (Tier 1–2, new or changed)
+
+1. Target: 1.5× forecast peak from the brief; ramp-up, steady state 30 minutes, spike.
+2. Measure gateway overhead p95 (Tier 1 < 50 ms, Tier 2 < 80 ms) separately from backend time, error rate, 429 behaviour at quota.
+3. Run in **perf** **[TARGET]** with the backend team informed; never against production.
+4. Report results and bottlenecks; failing the SLO blocks preprod.
+
+## Step 8 — Regression and smoke
+
+- Keep the collection current; run it on every change in dev/sit.
+- Maintain `tests/smoke/<proxy>.sh` with the developer: fast, read-only where possible, safe to run in production.
+
+## Step 9 — Test summary for release
+
+Attach to the release record: scope, environments, pass/fail counts, open defects with severity and agreed workarounds, performance results, security results, recommendation (go / no-go). This is your input to gate G4.
+
+## Migration parity testing **[TARGET]**
+
+For APIs moving from OPDK to Apigee X: replay sanitised production requests to both gateways, compare status, headers and bodies (ignoring timestamps and IDs), and report differences per wave.
+
+## Defect severity
+
+| Severity | Definition | Release impact |
+|---|---|---|
+| Critical | Security breach, data exposure, outage of core function | Blocks |
+| High | Major function fails, no workaround | Blocks |
+| Medium | Function fails with workaround | Product owner decides |
+| Low | Cosmetic or documentation | Does not block |
+
+## Tester checklist
+
+- [ ] Test plan with entry/exit criteria and synthetic data
+- [ ] Mock tests run; spec issues reported to the designer
+- [ ] Collection covers positive, negative, security and error cases per operation
+- [ ] Contract (schema) assertions on every response
+- [ ] E2E journeys verified including logs, masking and analytics
+- [ ] Performance within SLO (Tier 1–2)
+- [ ] Security findings closed or accepted
+- [ ] Smoke script current
+- [ ] Test summary attached to the release
+
+
+---
+
+# RG07 — Security and Data Governance Guide
+
+*Security reviewer, security approver and data protection activities across design, build, test, onboarding and operations*
+
+Role Guide 07 · Version 1.0 · December 2026 · Restricted-Internal · Portal role: SECURITY
+
+## Your role
+
+You make sure every API is secure by default and that data is handled according to its classification. You act at several points in the lifecycle rather than once at the end.
+
+| Role | Responsibilities |
+|---|---|
+| Security reviewer / approver (portal SECURITY role) | Security review of Confidential/Restricted and partner/external designs (design approval waits for it); consumer onboarding approvals for partner and restricted products; recording the DPO agreement; certificate checks and renewals; revoking credentials |
+| Security engineer | Security tests (G3), Advanced API Security, Cloud Armor rules, findings management |
+| Data Protection Officer (DPO) | Classification rules; approval of Restricted data exposure; cross-border decisions (default: none). No portal role: Security records the DPO agreement reference in the portal |
+| SOC | Monitoring security events and responding to incidents |
+
+| Stage | Activities |
+|---|---|
+| Plan | Confirm classification; DPO agreement for Restricted |
+| Design | Security scheme vs consumer type; Scopes; Data minimisation; **Input to G1** |
+| Build | Secrets in Secret Manager; mTLS, CORS, IP allowlist; Masking config |
+| Test | SAST / secrets scan; Authorization tests; DAST; **G3 Security cleared** |
+| Onboard | Partner / Restricted approvals; Certificate validation; Credential reveal audit |
+| Operate | Risk scores; Abuse detection; SIEM alerts; Access reviews; Key/cert rotation |
+
+## Data classification and required controls
+
+| Control | PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED |
+|---|---|---|---|---|
+| Authentication | API key + quota | OAuth CC / JWT / API key in header | OAuth + scopes | OAuth + mTLS (FAPI-style for high value), step-up for users |
+| Logging and debug | Allowed | Allowed | Masked fields | Masked; no payload logging; prod debug only with approval |
+| Response cache | Allowed | Allowed | Per-user keys | Not allowed |
+| Analytics dimensions | Any | Any | No personal data | No personal data |
+| Residency | KSA preferred | KSA | KSA | KSA only; cross-border blocked |
+| Consumer approval (portal; never automatic) | Security or design approver | Security or design approver | Product owner | Product owner + Security (Security records the DPO agreement) |
+| Test data | Any | Synthetic/masked | Synthetic | Synthetic only |
+
+## Step by step: security review of a design
+
+Triggered when a CONFIDENTIAL or RESTRICTED design, or a design for EXTERNAL/PARTNER consumers, is submitted **[NOW]**: you are notified and **Dashboard → work queue** shows *"Security review: <API> v<version>"*. For other public APIs the Design Reviewer asks you.
+
+1. Open the design (Overview, Specification, Governance report).
+2. Check:
+
+| Check | Pass when |
+|---|---|
+| Consumer type vs security scheme | EXTERNAL/PARTNER: OAuth client credentials + `x-mtls-required: true`; BROWSER_APP: auth code + PKCE/OIDC; no basic, no query keys, no implicit/password |
+| Scopes | Least privilege; read and write separated; admin operations separate |
+| Personal data in URLs | None (no MSISDN, national ID, email in paths/query) |
+| Data exposure | Only fields the consumer needs; sensitive fields identified |
+| Object-level authorization | Description states how the backend checks ownership |
+| Limits | `maxLength`, `maxItems`, pagination present |
+
+3. Click **Security review** and choose **Cleared** or **Concerns – needs changes** (concerns need a description). For RESTRICTED, enter the **DPO agreement reference** — clearing is refused without it. The Design Reviewer cannot approve (G1) until you have cleared the design; the designer and the reviewer are notified of your decision.
+
+## Step by step: security checks in build (with the development reviewer)
+
+| Item | Expectation |
+|---|---|
+| Secrets | Secret KVM entries are `secretRef` only; values in Secret Manager |
+| Northbound | mTLS locked on for external/partner; cert binding on where fingerprints exist |
+| CORS | Explicit origins; never `*` on authenticated APIs |
+| IP allowlist | Used where partner contracts require it |
+| Southbound | TLS on; certificate validation on; mTLS to backends where required |
+| Masking | Debug data masking covers all classified fields **[TARGET]** (configured by DevOps per environment) |
+| Logging | Only via the platform logging shared flow; no Restricted payloads |
+
+## Step by step: gate G3 — Security cleared
+
+1. Confirm pipeline security results **[TARGET]**: SonarQube quality gate, Gitleaks (no secrets), Trivy/Snyk (no critical/high dependencies).
+2. Review the tester's authorization and threat tests (BOLA, BFLA, injection, oversized payloads).
+3. Run or review **OWASP ZAP** API scan against uat **[TARGET]**.
+4. Classify findings and set due dates:
+
+| Severity | Production fix | Before promotion |
+|---|---|---|
+| Critical | 7 days (compensating control in 24 h) | Must be fixed |
+| High | 30 days | Must be fixed |
+| Medium | 90 days | May proceed with ticket |
+| Low | Next release | May proceed |
+
+5. Sign off G3 in the release record, or block with reasons.
+
+## Step by step: approve consumer onboarding **[NOW]**
+
+1. **Dashboard → work queue**: *"Approve onboarding: <organisation>"*.
+2. Check type (PARTNER, EXTERNAL…), requested API product and environment, business justification and the **Approvals** card (which steps are needed and who decided them; the product owner approves Confidential, Restricted and partner access).
+3. For partners check the **certificate**: it is a leaf (not CA) certificate, subject matches the organisation and application, validity period is reasonable, key size ≥ 2048 RSA (or equivalent), SHA-256 fingerprint shown.
+4. For RESTRICTED products tick **DPO approval and contract confirmed** and enter the reference — approval is refused without it.
+5. Choose **Approve** (or reject with reason). When the last required step is approved, automation registers the certificate in the mTLS trust store (`apigee-truststore` job), creates the developer/AppGroup, app, credentials and access. Status → ACTIVE. You decide one step only and never your own request.
+
+## Step by step: approve a certificate renewal **[NOW]**
+
+Partners renew their client certificate from **My Apps → Manage → Renew client certificate**. You get *"Approve certificate renewal: <app>"* (**Consumers → Quota & Certificate Requests**).
+
+1. Check the new certificate as in onboarding step 3 (leaf, subject, validity, key size, fingerprint).
+2. Approve, or reject with a reason. On approval automation trusts the **old and the new** certificate (trust store and app binding): status OVERLAP. The partner switches and clicks **Finish renewal**, which removes the old certificate: status COMPLETED.
+3. If a step fails, fix the cause with DevOps and click **Retry**.
+
+Renewal needs the platform shared flow `sf-mtls-cert-binding-v1` version that accepts several fingerprints and the portal setting `APIGEE_CERT_BINDING_MULTI=true` (RG08); until then renewals can only be rejected.
+6. Secret reveals by consumers are audited (SECRET_REVEALED) — review them in the audit log.
+
+## Operate: monitoring and response
+
+| Activity | Frequency | Tool |
+|---|---|---|
+| Advanced API Security risk scores per proxy | Weekly | Apigee Advanced API Security **[TARGET]** |
+| Abuse detection incidents (bots, credential stuffing, unusual access) | Continuous | AAS alerts → SIEM/SOC **[TARGET]** |
+| WAF events | Continuous | Cloud Armor logs → SIEM **[TARGET]** |
+| Audit log review (approvals, secret reveals, admin actions) | Weekly | Portal Administration → Audit Log **[NOW]** |
+| Access review: apps on Restricted products | Quarterly | Portal / Apigee |
+| Partner certificate expiry | Monthly | Days left shown to the partner in My Apps **[NOW]**; trust config / alerts |
+| Credential rotation and certificate expiry reminders | 60/30/7 days | Portal **[TARGET]** |
+
+**Incident response:** revoke the app's credentials immediately — in the portal open the onboarding request → **Credentials** → **Revoke** **[NOW]** (works on any key, the owner is notified, the action is audited); block the source in Cloud Armor if needed, open the security incident in ITSM, involve the DPO for any personal data exposure (regulatory notification timelines apply).
+
+## Exceptions
+
+Security exceptions need: rule, API, reason, risk, compensating control, owner, expiry (max 6 months). CISO office approves; DPO co-approves for Restricted data. Record in the exceptions register; expired exceptions must fail the pipeline **[TARGET]**.
+
+## Compliance evidence
+
+Keep evidence (design reviews, G3 sign-offs, approvals, audit logs, scan results) linked from the release record, mapped to NCA ECC, NCA CCC, PDPL and OWASP API Security Top 10. Review the evidence pack every six months.
+
+## Security checklist
+
+- [ ] Classification confirmed; DPO agreement for Restricted
+- [ ] Security scheme, scopes and data exposure reviewed (Confidential/Restricted/partner)
+- [ ] Secrets only in Secret Manager; KVMs encrypted
+- [ ] mTLS/CORS/IP allowlist correct
+- [ ] G3: scans clean, authorization tests passed, findings handled
+- [ ] Onboarding approvals with certificate validation; DPO reference recorded for Restricted
+- [ ] Certificate renewals reviewed; leaked credentials revoked at once
+- [ ] Monitoring, audit and access reviews running
+
+
+---
+
+# RG08 — DevOps and Platform Engineer Guide
+
+*Run the delivery platform: repositories, Jenkins jobs, environments, secrets, shared flows, tenant onboarding, provisioning support and monitoring*
+
+Role Guide 08 · Version 1.0 · December 2026 · Restricted-Internal
+
+## Your role
+
+You own the machinery that turns approved designs into running APIs: the APIM repository, Jenkins jobs, Apigee environments and configuration, secrets, platform shared flows, the portal's integrations and the monitoring of all of it. Developers and release managers use what you build; you keep it reliable, secure and repeatable.
+
+| Area | You own |
+|---|---|
+| Source control | `apigee-apim` repository, branch protection, CODEOWNERS, bot access |
+| CI/CD | Jenkins folder `apigee`, shared scripts, agents, credentials, per-artifact jobs |
+| Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
+| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1` and future shared flows |
+| Secrets and identities | Secret Manager, service accounts and roles, key rotation |
+| Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |
+| Observability | Pipeline health, provisioning failures, platform dashboards and alerts |
+| Infrastructure as code | Terraform for the platform **[TARGET]** |
+
+## The delivery platform at a glance
+
+| Component | Detail |
+|---|---|
+| Repository | `apigee-apim`; base branch `develop`; default branch `main`; portal pushes `portal/<proxy>` branches |
+| Layout | `proxies/<name>/apiproxy/`, `sharedflows/<name>/sharedflowbundle/`, `targetservers/<env>/`, `kvms/<env>/`, `products/`, `apps/<env>/`, `tests/smoke/`, `ci/` |
+| Jenkins jobs per artifact | Auto job (used by portal provisioning to dev), `…-branch` (any branch → any non-prod env), `…-prod` (default branch → production, approval) |
+| Kinds | `proxy`, `sharedflow`, `targetserver`, `kvm`; plus `apigee-truststore` for partner certificates |
+| Service accounts | `portal-api`, `apigee-deployer`, `apigee-network`, `apigee-proxy-runtime` |
+| Jenkins credentials | `apigee-deployer-sa`, `apigee-network-sa`, `github-apim` |
+| Global properties | `APIGEE_PROD_ENV` (required for prod jobs), `APIGEE_PROD_ORG`, `APIGEE_PROD_CREDENTIALS_ID`, `APIGEE_PROD_PROXY_SERVICE_ACCOUNT`, `APIGEE_PROD_APPROVERS` |
+| Portal settings | `APIGEE_NONPROD_ENVS`, `JENKINS_MANUAL_PIPELINES=true`, `JENKINS_BRANCH_PICKER=auto` |
+
+## Step by step: set up or extend an environment
+
+1. Create the Apigee environment and attach it to the instance; add it to an environment group with its hostname (Terraform **[TARGET]**; console/gcloud with change record **[NOW]**).
+2. Configure DNS and the load balancer route; for partner hosts configure the ServerTlsPolicy and TrustConfig `apigee-<env>-partners`.
+3. Deploy platform artifacts to the new environment: `npm run bootstrap:apim -- --deploy --envs <env>`.
+4. Add the environment to `APIGEE_NONPROD_ENVS` (non-prod) so the `…-branch` job offers it.
+5. Configure debug data masking for classified fields **[TARGET]**.
+6. Add the environment to monitoring dashboards and alerts.
+7. Run `npm run preflight` / **Administration → Integration Health** — all green.
+
+## Step by step: onboard a tenant (department) **[TARGET]**
+
+1. ITSM request with domain, product owner, isolation tier.
+2. Create the Apigee Space, IAM groups and bindings, budget alert, naming prefix (Terraform).
+3. Create portal users and roles (CONSUMER, DESIGNER, APPROVER, SECURITY, PRODUCT_OWNER, DEVELOPER, REVIEWER, PUBLISHER, ADMIN — see RG00) mapped from IdP groups (SSO **[TARGET]**; portal accounts today).
+4. Run the tenant enablement session and point the team to these role guides.
+
+## Step by step: support provisioning
+
+When a development request shows **FAILED**:
+
+| Failed step | Check | Fix |
+|---|---|---|
+| Create developers / apps | Apigee 403/404 | `portal-api` roles; correct `APIGEE_ORG` |
+| Commit to GitHub | 403/422 | Token permissions; allow pushes to `portal/*` |
+| Create Jenkins jobs | 403 on createItem | Bot permissions on folder `apigee` |
+| Deploy steps wait forever | No agent | Agent with label `apigee` online |
+| Deploy fails at auth | Credential | `apigee-deployer-sa` secret file |
+| Deploy fails: act as service account | IAM | `iam.serviceAccountUser` on `apigee-proxy-runtime` |
+| Shared flow not found | Platform artifacts | `bootstrap:apim -- --deploy` for the env |
+
+After fixing, ask the developer or reviewer to click **Retry provisioning**.
+
+## Step by step: maintain platform shared flows
+
+1. Change in `sharedflows/<name>/` on a feature branch; version name changes for breaking behaviour (`sf-<purpose>-v2`).
+2. Lint; deploy to dev with `apigee-sharedflow-<name>-branch`.
+3. Regression: redeploy and test a set of reference proxies that use the flow.
+4. PR review by the CoE; merge; release to production with `apigee-sharedflow-<name>-prod` **before** proxies that need the new version.
+5. Announce changes to tenants.
+
+**Partner trust store.** The portal keeps all partner certificates on one branch (`portal/truststore`) and always rebuilds the trust config from the complete set; `npm run truststore:sync` shows what each environment should trust, `-- --apply` restores it. Do not edit `truststore/<env>/<app>.pem` or `<app>-renewal.pem` by hand – the next sync overwrites them; your own files and `ca/` anchors are left alone.
+
+**Partner certificate renewal** needs the version of `sf-mtls-cert-binding-v1` that accepts a comma-separated list of fingerprints in the app attribute `certFingerprint` (it fails closed when none matches). Deploy it to every environment that serves partners (`npm run bootstrap:apim -- --deploy` for dev and sandbox; the `…-prod` job for production), then set `APIGEE_CERT_BINDING_MULTI=true` in the portal and restart it. Until then Security can only reject renewal requests.
+
+## Step by step: production configuration readiness
+
+Before any first production release:
+
+1. `APIGEE_PROD_ENV` (and optional prod properties) set in Jenkins global properties; `…-prod` jobs refuse to run until then.
+2. Production service account and credentials (`APIGEE_PROD_CREDENTIALS_ID`) created with least privilege.
+3. `APIGEE_PROD_APPROVERS` set to the release approver group.
+4. Production secrets created in Secret Manager; teams reference them in `kvms/prod/` files.
+5. Production hostnames, certificates, mTLS trust config and Cloud Armor policy **[TARGET]** in place.
+
+## Pipelines: current and target
+
+| Stage | Today **[NOW]** | Target **[TARGET]** |
+|---|---|---|
+| Lint | apigeelint in deploy jobs | + Spectral, oasdiff, ESLint on every PR |
+| Tests | Smoke script after deploy | + unit, functional (Newman), contract on PR/merge |
+| Security | — | SonarQube, Gitleaks, Trivy/Snyk on PR; ZAP in uat |
+| Environments | dev (auto), sandbox, branch job to any non-prod, prod job | dev → sit → uat → perf → preprod → prod with gates |
+| Catalog | Portal catalog | API hub registration step after each release |
+| Evidence | Jenkins logs, portal audit | Evidence bucket per run (KSA) |
+| Infrastructure | Manual with change record | Terraform with OPA/Conftest policy checks and drift detection |
+
+Plan the target items as a backlog in this order: PR checks (lint, unit, secrets) → functional tests in pipeline → sit/uat/preprod environments → security scans → API hub step → Terraform.
+
+## Operate the platform
+
+| Activity | Frequency |
+|---|---|
+| Integration Health / preflight | Daily (automated) and after every change |
+| Failed provisioning runs and failed jobs | Alert on every failure; triage same day |
+| Jenkins agents, plugins, credentials | Patch monthly; rotate credentials per policy |
+| Certificate expiry (LB, keystores, partner trust) | Alerts at 60/30/7 days |
+| Platform dashboards (traffic, errors, latency, quota) | Continuous; weekly review |
+| Portal database backups and restore test | Daily backups; quarterly restore test |
+| Capacity vs entitlements | Monthly |
+
+## DevOps checklist
+
+- [ ] Branch protection on `develop` and `main`; pushes allowed to `portal/*` only for the bot
+- [ ] Jenkins credentials and agents healthy; Integration Health green
+- [ ] Every environment has platform artifacts, masking and monitoring
+- [ ] Production properties, approvers and secrets ready before first release
+- [ ] Shared flows regression-tested before release
+- [ ] Failed runs triaged the same day
+- [ ] Target pipeline backlog prioritised and tracked
+
+
+---
+
+# RG09 — Release and Deployment Guide
+
+*Promote APIs through SIT, UAT, performance, preprod and production: entry criteria, change control, run order, smoke tests, rollback and post-release steps*
+
+Role Guide 09 · Version 1.0 · December 2026 · Restricted-Internal
+
+## Your role
+
+The Release Manager owns **gate G4 — Release ready** and runs promotions beyond dev. You make sure only tested, approved code from the right branch reaches each environment, in the right order, with a way back.
+
+| You own | You coordinate with |
+|---|---|
+| Release calendar and freeze periods | Product owner (business readiness, communication) |
+| Promotion to sit, uat, perf, preprod and prod | Tester (test summary), Security (G3), DevOps (environments) |
+| Change records in ITSM | Developer (release notes, run order, rollback revision) |
+| Running the `…-branch` and `…-prod` jobs (or approving them) | Operations (hyper-care) |
+| Rollback decisions | Consumers (notices for changes and outages) |
+
+## Promotion path and rules
+
+**Flow:** dev (auto after G2) → sit (develop) → uat (develop) → perf (develop) → preprod (main) → prod (main + approval)
+
+| Target | Job | Branch | Entry criteria | Approver |
+|---|---|---|---|---|
+| sit **[TARGET]** | `apigee-<kind>-<name>-branch` | `develop` | DEPLOYED_DEV; PR merged; dev tests green | Tester |
+| uat **[TARGET]** | `…-branch` | `develop` | SIT tests green; no open critical/high | Tester + Product owner |
+| perf **[TARGET]** | `…-branch` | `develop` | Tier 1–2, new or changed | Tester |
+| preprod **[TARGET]** | `…-branch` | `main` (default branch) | UAT accepted; G3 cleared; release PR merged to `main` | Release Manager |
+| prod **[NOW]** | `apigee-<kind>-<name>-prod` | default branch only | G4 met; change approved | `APIGEE_PROD_APPROVERS` group |
+
+Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent checks and record that in the release record.
+
+> **Preprod note.** In the target topology preprod lives in the production Apigee organization. The current `…-branch` job deploys to environments listed in `APIGEE_NONPROD_ENVS` within the job's org. Running preprod in the prod org needs an org parameter or a dedicated preprod job — raise this with DevOps (RG08) before the first preprod release.
+
+
+## Gate G4 — Release readiness checklist
+
+- [ ] Design approved (G1) and development approved (G2)
+- [ ] Test summary attached: functional, E2E, performance (Tier 1–2) — no open critical/high defects (RG06)
+- [ ] Security cleared (G3) (RG07)
+- [ ] Release PR merged to the default branch (`main`); commit hash recorded
+- [ ] Production files present: `targetservers/prod/…`, `kvms/prod/…` — **no `CHANGE-ME`**; prod secrets exist in Secret Manager
+- [ ] Run order, smoke test and rollback revision in the release notes
+- [ ] Runbook and monitoring/alerts configured; support team informed
+- [ ] Change record approved in ITSM (standard, normal or emergency)
+- [ ] Consumers notified where behaviour changes (4 weeks for partner-visible changes)
+- [ ] Product owner confirms business readiness
+
+## Step by step: deploy to a non-prod environment (sit, uat, perf, preprod)
+
+1. Confirm entry criteria for the target environment.
+2. In Jenkins open `apigee-<kind>-<name>-branch` → **Build with Parameters**.
+3. Choose **BRANCH** (`develop` for sit/uat/perf, `main` for preprod) and **TARGET_ENV**. Production names are always refused by this job.
+4. Run in order for a new API: **target server → KVMs → shared flows → proxy**. For a change, run only the changed artifacts.
+5. Check the build description (for example `proxy orders-v1 -> uat @ 3f2a9c1d`) and the smoke test result.
+6. Hand over to the tester; record the environment, commit and build URLs in the release record.
+
+## Step by step: production release **[NOW]**
+
+### Before the window
+
+1. Verify G4 checklist and approved change.
+2. Confirm `APIGEE_PROD_ENV` is set (otherwise the prod jobs stop with *"production environment is not configured yet"*).
+3. Note the **current production revision** of each artifact (Apigee UI or `apigeecli`) — this is your rollback target.
+4. Brief the on-call engineer and product owner.
+
+### During the window
+
+1. Open `apigee-<kind>-<name>-prod` → **Build with Parameters** (no branch or environment choice — it always uses the latest commit of the default branch).
+2. The job checks out the default branch and verifies it is the latest commit; if someone pushed meanwhile it stops — re-run.
+3. **Approval step**: check artifact, org, environment and commit hash against the change record; an approver from `APIGEE_PROD_APPROVERS` approves (30-minute timeout).
+4. Run order for a new API: **target server → KVMs → shared flows → proxy**. For KVMs leave **PRUNE_ENTRIES** off unless deleting keys is intended (the approval step warns when on).
+5. The job deploys and runs `tests/smoke/<proxy>.sh <env>`.
+6. Verify for 15 minutes: error rate, latency, 401/403 spikes, backend errors in Apigee Analytics and Cloud Monitoring.
+
+### After the window
+
+1. Update the release record: commit, revisions, build URLs, smoke result.
+2. Update the product's environments to include production (developer or portal) and grant production apps.
+3. Publish (G5): catalog entry and docs updated; API hub lifecycle state *Production* **[TARGET]**; consumers notified.
+4. Close the change record; start hyper-care (Tier 1: 2 weeks of daily checks).
+
+## Rollback
+
+| Trigger | Action |
+|---|---|
+| Smoke test fails | Job fails; redeploy the previous revision (below) |
+| Error rate or latency above threshold in the first 15 minutes | Roll back immediately; then investigate |
+| Wrong configuration value | Fix the `prod` file on `main` and re-run the KVM/target job, or roll back |
+
+**How:** redeploy the previous proxy revision (Apigee UI → Deployments, or `apigeecli apis deploy --rev <previous>`), or revert the commit on `main` and re-run the `…-prod` job. Restore previous target server/KVM values from the previous commit. Record the rollback in the change and open a problem ticket.
+
+## Emergency changes
+
+Security or outage fixes follow the same pipeline with an emergency change approval. Never deploy from a laptop or the Apigee console in production; post-implementation review within 5 working days.
+
+## Release types
+
+| Type | Example | Approval |
+|---|---|---|
+| Standard (pre-approved) | Minor/patch version that passed all gates | Standard change |
+| Normal | New API, major version, partner-visible change, new shared flow | Change advisory |
+| Platform | Environments, hostnames, trust config, flow hooks | Architecture Review Board + CAB |
+| Emergency | Security or incident fix | Emergency CAB |
+
+## Release checklist
+
+- [ ] Entry criteria met for each environment
+- [ ] Correct branch per environment (`develop` non-prod, `main` preprod/prod)
+- [ ] Run order followed; KVM prune decided deliberately
+- [ ] Rollback revision recorded before prod
+- [ ] Smoke and 15-minute verification passed
+- [ ] Product, catalog and consumer communication updated
+- [ ] Change closed; hyper-care started
+
+
+---
+
+# RG10 — Consumer Onboarding Guide
+
+*For consumers (internal teams, partners, public developers, subsidiaries, AI agents) and their approvers: discover, request, test, go live, rotate and offboard*
+
+Role Guide 10 · Version 1.0 · December 2026 · Restricted-Internal · Portal role: CONSUMER
+
+## Who this guide is for
+
+| Persona | Identity | Approval for access |
+|---|---|---|
+| Internal team | Enterprise SSO | Security or a design approver for Public/Internal; product owner for Confidential |
+| Subsidiary | Federated SSO | Product owner |
+| Partner / B2B | Portal account + organisation (AppGroup); client certificate (mTLS) | Product owner + Security; Security records the DPO agreement for Restricted |
+| Public developer | Verified portal account | Security or a design approver; free plan **[TARGET]** |
+| AI agent | Registered app owned by a team | Product owner; token budget for AI gateway products **[TARGET]** |
+
+**Flow:** Discover → Register → Request access → Approve → Credentials → Sandbox test → Go live → Operate / offboard
+
+## Step 1 — Discover
+
+1. Sign in to the portal and open the **API Catalog** **[NOW]**. Search by name, domain or capability; filter by environment tags (dev, sandbox, prod).
+2. Open an API: overview, specification (Swagger UI), authentication, quotas, environments, contact.
+3. Try it against the mock or sandbox where available **[TARGET]** (Prism mock) / **[NOW]** (Sandbox console).
+4. If nothing fits, contact the domain's product owner rather than building point-to-point integrations.
+
+## Step 2 — Prepare (partners only): client certificate
+
+Partners call APIs with mutual TLS. Create a key pair and get a **leaf** certificate signed by your CA (not a CA certificate). For testing:
+
+```
+openssl req -newkey rsa:2048 -nodes -keyout client.key -out client.csr \
+  -subj "/O=Partner Inc/CN=partner-inc-orders"
+# have it signed by your CA → client.crt
+openssl x509 -noout -fingerprint -sha256 -in client.crt
+```
+
+Keep `client.key` private. You will paste only `client.crt` (public certificate) into the portal.
+
+## Step 3 — Request access **[NOW]**
+
+On the API page click **Request access** and complete the wizard:
+
+| Step | Fill in |
+|---|---|
+| Consumer | Consumer type, organisation, application name (kebab-case), contact details |
+| APIs | API product (pre-selected), environment (sandbox first), **business justification** |
+| Security | Partners: paste the client certificate (PEM); the portal rejects CA certificates |
+| Review | Check certificate subject and SHA-256 fingerprint → **Submit request** |
+
+Status becomes **SUBMITTED** and the approvers are notified.
+
+## Step 4 — Approval (for approvers)
+
+| Product | Approver | Target time |
+|---|---|---|
+| Public / Internal | Security or a design approver (one review; nothing is approved automatically) | 1 working day |
+| Confidential (internal) | Product owner | 1 working day |
+| Any product for a partner / external consumer | Product owner + Security | 3 working days |
+| Restricted | Product owner + Security (Security confirms the DPO agreement and contract) | 5 working days |
+
+The strictest classification of the requested products decides. Approvers open the request from **Dashboard → work queue**, check purpose, product, plan and (for partners) the certificate, then choose **Approve** or reject with a reason. Each approver decides one step; nobody approves their own request. When every step is approved, automation registers the certificate in the trust store, creates the developer or AppGroup, the app and credentials, and grants access. Status → **ACTIVE**.
+
+## Step 5 — Get your credentials
+
+1. You receive *"Credentials ready: <app>"*.
+2. **My Apps & Sandbox** lists the app with its **Client ID**. Click **Show secret** — the reveal is audited. Store the secret in your own secret store immediately; never email it or commit it.
+
+## Step 6 — Call the API
+
+**Partner / external (OAuth client credentials + mTLS):**
+
+```
+TOKEN=$(curl -s --cert client.crt --key client.key -u $CLIENT_ID:$CLIENT_SECRET \
+  -d grant_type=client_credentials https://<host>/oauth/v1/token | jq -r .access_token)
+curl --cert client.crt --key client.key -H "Authorization: Bearer $TOKEN" \
+  https://<host>/customer-accounts/v1/accounts
+```
+
+**Internal with API key:** send `x-api-key: <client id>` in a header (never in the URL).
+
+**Good-citizen rules:** cache tokens until expiry; respect `429` and `Retry-After`; send a correlation ID (`X-Request-Id`); ignore unknown response fields (tolerant reader); handle the standard error body.
+
+## Step 7 — Test in sandbox, then go live
+
+1. Run your integration tests in **sandbox** with sandbox credentials and test data.
+2. Partners: run the certification suite provided by the product owner against uat **[TARGET]** and share the results.
+3. Request **production** access (new request or environment upgrade); approvers check certification and contract. A separate, stricter production onboarding flow is **[TARGET]**; until then contact the product owner.
+4. Use production credentials only from production systems.
+
+## Step 8 — Operate
+
+| Task | How |
+|---|---|
+| Monitor usage and errors | App usage dashboard **[TARGET]**; contact product owner for reports **[NOW]** |
+| Higher quota | **My Apps → Manage → Request higher quota** with justification and expected volume; the product owner decides, the API team applies it **[NOW]** |
+| Rotate secrets | **My Apps → Manage → Rotate secret** creates a new credential on the same app; deploy it, then **Revoke** the old one (overlap avoids downtime) **[NOW]**; rotate at least every 12 months (partners) |
+| Renew certificates | **My Apps → Manage → Renew client certificate** at least 30 days before expiry (days left are shown); Security approves; both are trusted during the overlap; switch, then **Finish renewal** **[NOW]** |
+| Changes and deprecations | Watch portal notifications; migrate before the sunset date (6 months' notice for partner/public, 3 months internal) |
+| Incidents | Raise a ticket with the correlation ID, time, endpoint and response |
+
+## Step 9 — Offboard
+
+Delete apps you no longer use (**My Apps → Manage → Delete app** **[NOW]**); partner admins remove leavers. Apps without traffic for 180 days are flagged and revoked after notice **[TARGET]**. Contract termination revokes all partner credentials immediately (Security revokes them in the portal).
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| TLS handshake fails | Missing or wrong client certificate | Use the certificate registered in the portal with its key |
+| 401 | Missing/expired token or wrong key | Get a new token; check header name |
+| 403 | Missing scope or no access to product | Request the right product/scope |
+| 404 | Wrong path or version | Check the base path `/…/v1` and environment host |
+| 413 | Payload too large | Reduce size or paginate |
+| 429 | Quota or spike limit | Back off per `Retry-After`; request a higher quota (My Apps → Manage) |
+| 5xx with correlation ID | Platform or backend issue | Raise a ticket with the correlation ID |
+
+## Consumer checklist
+
+- [ ] Searched the catalog; chose the right product and plan
+- [ ] Partner certificate is a leaf certificate; key kept private
+- [ ] Secret stored in a secret store; never in code or email
+- [ ] Sandbox tests passed; certification done (partners)
+- [ ] Token caching, retries with back-off and correlation IDs in place
+- [ ] Rotation and certificate renewal dates planned

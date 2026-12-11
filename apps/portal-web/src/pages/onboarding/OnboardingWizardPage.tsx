@@ -82,7 +82,7 @@ export default function OnboardingWizardPage() {
           </div>
           <div style={{ display: step === 1 ? 'block' : 'none' }}>
             <Form.Item name="requestedProducts" label="Which APIs do you need access to?" rules={[{ required: true }]}>
-              <Select mode="multiple" loading={products.isLoading} options={products.data?.map((p) => ({ value: p.name, label: `${p.title} v${p.version} (${p.name})` }))} />
+              <Select mode="multiple" loading={products.isLoading} options={products.data?.map((p) => ({ value: p.name, label: `${p.title} v${p.version} (${p.name})${p.lifecycle_status === 'DEPRECATED' ? ` – deprecated, switched off ${p.sunset_date}` : ''}` }))} />
             </Form.Item>
             <Form.Item name="environment" label="Environment"><Radio.Group options={[{ value: 'sandbox', label: 'Sandbox (testing)' }, { value: 'dev', label: 'Development' }]} /></Form.Item>
             <Form.Item name="justification" label="Business justification" rules={[{ required: true, min: 10 }]}><Input.TextArea rows={3} /></Form.Item>

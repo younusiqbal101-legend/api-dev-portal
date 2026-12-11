@@ -39,11 +39,11 @@ sequenceDiagram
   AX-->>P: access token (short-lived)
   P->>LB: GET /customer-accounts/v1/accounts (Bearer)
   LB->>AX: + cert headers
-  AX->>AX: RF-mTLS-Required → OA-VerifyAccessToken → sf-mtls-cert-binding (fingerprint == app.certFingerprint)
+  AX->>AX: RF-mTLS-Required → OA-VerifyAccessToken → sf-mtls-cert-binding (fingerprint ∈ app.certFingerprint; two values only during a renewal overlap)
 ```
 
 * Client certificate: leaf (not CA), RSA ≥ 2048 or ECDSA P-256+, validity ≤ 825 days, not expired; private key never uploaded.
-* Certificates registered in `truststore/<env>/` and applied to the Certificate Manager TrustConfig by `Jenkinsfile.truststore`.
+* Certificates registered in `truststore/<env>/` on the portal's trust-store branch (complete set per environment, from the portal database) and applied to the Certificate Manager TrustConfig by `Jenkinsfile.truststore`. Certificates of deleted apps are removed at the next sync.
 * LB custom request headers: `X-Client-Cert-Present: {client_cert_present}`, `X-Client-Cert-Hash: {client_cert_sha256_fingerprint}`; the proxy strips any inbound copies (configure LB to overwrite).
 * Access token lifetime ≤ 1 h (recommended 15 min), no refresh tokens for client credentials.
 * Scopes least privilege per operation; product scopes restrict what a client may request.
@@ -103,8 +103,10 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 | Approval | Security governance approves every consumer (SoD: requester ≠ approver) |
 | Least privilege | consumer selects specific products; products contain only designed operations |
 | Environment separation | sandbox credentials ≠ production credentials; prod onboarding separate approval (backlog E12) |
-| Certificate lifecycle | expiry tracked (`cert_not_after`); reminders and rotation (backlog US-908) |
-| Revocation | revoke app key / remove cert from truststore → pipeline |
+| Certificate lifecycle | expiry tracked (`cert_not_after`) and shown to the consumer; renewal = Security approval → old and new certificate both trusted (overlap) → consumer finishes → old removed from the truststore and the app. Expiry reminders: backlog US-908 |
+| Secret rotation | consumer creates a second key on the same app (max. two active), switches, revokes the old key; secrets only in Secret Manager |
+| Revocation | owner revokes a key (never the last one) or deletes the app; **Security can revoke any credential at once** (incident response, owner notified); all audited |
+| Quota changes | consumer request with expected volume and justification; the API's product owner approves; the API team applies it (no change without approval) |
 | Review | quarterly access review of apps per product |
 
 ## 8. Portal (application) security

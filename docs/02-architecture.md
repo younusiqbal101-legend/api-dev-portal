@@ -170,8 +170,8 @@ sequenceDiagram
   P->>P: validate cert (expiry, leaf, key size) → fingerprint
   SEC->>P: approve
   alt EXTERNAL / PARTNER
-    P->>G: commit truststore/<env>/<app>.pem
-    P->>J: apigee-truststore → Certificate Manager TrustConfig
+    P->>G: portal/truststore: merge base, commit all live partner certificates of <env>
+    P->>J: apigee-truststore on portal/truststore → Certificate Manager TrustConfig (complete set)
     P->>A: ensure AppGroup (company)
   else BROWSER_APP / INTERNAL
     P->>A: ensure developer
@@ -180,6 +180,33 @@ sequenceDiagram
   P->>A: add requested products to key
   P->>P: store clientId + secret ref, notify consumer
 ```
+
+### 4.5 Certificate renewal (partner, no downtime)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Consumer
+  participant P as Portal API
+  participant SEC as Security
+  participant G as GitHub
+  participant J as Jenkins
+  participant A as Apigee X
+  U->>P: POST /consumer-requests/certificate (new PEM)
+  SEC->>P: approve (needs APIGEE_CERT_BINDING_MULTI=true)
+  P->>G: portal/truststore: all certificates of <env>, incl. <app>.pem (old) + <app>-renewal.pem (new)
+  P->>J: apigee-truststore (both trusted)
+  P->>A: app attribute certFingerprint = "old,new"  → OVERLAP
+  U->>U: switch the application to the new certificate
+  U->>P: POST /consumer-requests/{id}/finish
+  P->>A: certFingerprint = "new"
+  P->>G: portal/truststore: <app>.pem = new, <app>-renewal.pem deleted
+  P->>J: apigee-truststore → COMPLETED
+```
+
+`sf-mtls-cert-binding-v1` accepts a comma-separated list in `certFingerprint` and fails closed when no value matches.
+
+**Trust store.** All partner certificates live on one branch (`GITHUB_TRUSTSTORE_BRANCH`, default `portal/truststore`), kept up to date with the base branch. Every change writes the complete set of the environment from the portal database (`provisioning/truststore.ts`), so a run can never drop another partner's certificate. `npm run truststore:sync` shows or restores it.
 
 ## 5. Data model
 
@@ -210,7 +237,8 @@ erDiagram
 | provisioning_runs / steps | durable automation state |
 | onboarding_requests | consumer requests incl. certificate fingerprint |
 | spec_generation_jobs / spec_generation_documents | YAML generator jobs (input, blueprint, results with lint and traceability) and uploaded originals with extracted text |
-| consumer_credentials | app ↔ client ID ↔ Secret Manager ref ↔ products |
+| consumer_credentials | app ↔ client ID ↔ Secret Manager ref ↔ products; status ACTIVE / REVOKED / DELETED, `rotated_from` |
+| consumer_change_requests | consumer quota requests (product owner decides) and certificate renewals (Security decides; overlap → finish) |
 | api_deployments | catalog: proxy/env/revision/product/commit |
 | notifications, audit_log | user notifications, immutable audit trail |
 
@@ -288,14 +316,21 @@ Jobs (`apigee-<kind>-<name>`) are *Pipeline from SCM* pointing to `ci/Jenkinsfil
 | GET /dev-requests/{id}/provisioning/{runId} | any authorised | run status |
 | GET /onboarding/products · POST /onboarding/inspect-certificate | any | products · cert check |
 | GET/POST /onboarding · GET /onboarding/{id} | any | requests |
-| POST /onboarding/{id}/review · /retry | SECURITY/APPROVER | approve (starts automation) |
+| POST /onboarding/{id}/review | the approver of a pending step: PRODUCT_OWNER / SECURITY / APPROVER (see approval.rules.ts) | decide one approval step; the last approval starts the automation (dpoConfirmed + dpoReference for RESTRICTED) |
+| POST /onboarding/{id}/retry | SECURITY/APPROVER | retry failed automation |
+| POST /designs/{id}/deprecate · /deprecation-reminder · /retire | the API's PRODUCT_OWNER / APPROVER | API lifecycle (RG01): APPROVED → DEPRECATED (sunset date, replacement, reason; consumers notified) → RETIRED (hidden from catalog and onboarding) |
+| PUT /designs/{id}/product-owner | DESIGNER (owner, until approval) / APPROVER | set the API's product owner |
+| POST /designs/{id}/security-review | SECURITY (not the owner) | SECURITY_OK / SECURITY_CONCERNS on a submitted design; required before approval of confidential / restricted / partner APIs |
 | GET /spec-generation/settings · GET/POST /spec-generation · GET /spec-generation/{id} | DESIGNER | YAML generator jobs (multipart upload) |
 | PUT /spec-generation/{id}/results/{i} · POST …/results/{i}/design · POST /spec-generation/{id}/retry | DESIGNER (owner) | edit & re-check, create design draft, retry |
-| GET /catalog · /catalog/domains · /catalog/{id} | any (consumers: PUBLIC/BOTH audience only) | discovery of approved publications |
+| GET /catalog (?q=name/domain/capability, domain, env) · /catalog/domains · /catalog/environments · /catalog/{id} | any (consumers: PUBLIC/BOTH audience only) | discovery of approved publications; the API page adds authentication, quotas, contact and gateway URLs (catalog.summary.ts) |
 | GET /publications/candidates · GET /publications · /publications/{id} | DESIGNER/PUBLISHER | API Publishing page |
 | POST /publications/from-design · /publications/upload | DESIGNER | request publishing (guideline check; 422 on violation) |
 | POST /publications/{id}/review | PUBLISHER (not the requester) | approve / reject |
-| GET /credentials/mine · POST /credentials/{id}/reveal · /sandbox-invoke | owner | credentials & sandbox |
+| GET /credentials/mine · POST /credentials/{id}/reveal · /sandbox-invoke | owner | credentials & sandbox (active credentials only) |
+| POST /credentials/{id}/rotate · /revoke · DELETE /credentials/{id}/app | owner (revoke also SECURITY) | self-service: new key on the same app, revoke a key, delete the app |
+| GET /consumer-requests · POST /consumer-requests/quota · /certificate · GET /consumer-requests/{id} | owner · PRODUCT_OWNER (quota) · SECURITY (certificates) | quota and certificate renewal requests |
+| POST /consumer-requests/{id}/review · /finish · /retry | approver (not the requester) · owner or SECURITY · SECURITY | decide; finish a renewal after the overlap; retry a failed renewal |
 | GET/PUT /admin/templates · GET /admin/audit | APPROVER · ADMIN/SECURITY | templates · audit |
 | GET /notifications · POST /notifications/read | any | notifications |
 

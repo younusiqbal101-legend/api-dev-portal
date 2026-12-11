@@ -123,7 +123,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-905 | Security approval with comments | SoD; notifications | M | 3 | ✅ |
 | US-906 | Automated developer/AppGroup + app + product grant + credential record | no manual steps | M | 8 | ✅ |
 | US-907 | IdP client registration for PKCE apps (DCR) | client created in IdP with redirect URIs | S | 8 | ⬜ |
-| US-908 | Certificate expiry reminders & rotation | 30/14/7 day notices; upload new cert | S | 5 | ⬜ |
+| US-908 | Certificate expiry reminders & rotation | 30/14/7 day notices; upload new cert (upload + rotation done in US-1613; reminders open) | S | 5 | ⬜ |
 
 ### E10 – Sandbox
 | ID | Story | Acceptance criteria | P | SP | Status |
@@ -183,6 +183,29 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1503 | As a publisher I want to approve or reject publishing requests | PUBLISHER role; no self-approval; reject needs comment | M | 3 | ✅ |
 | US-1504 | As a public developer I want to see only APIs published for public developers | catalog + onboarding filtered by audience | M | 3 | ✅ |
 | US-1505 | As a designer I want to publish to Apigee API hub | API hub integration | S | 8 | ⬜ |
+
+### E16 – Role guides alignment (RG00–RG10)
+
+Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides: production onboarding, plans, 180-day inactive apps, expiry and rotation reminders (US-908).
+
+| ID | Story | Acceptance | Priority | Points | Status |
+|---|---|---|---|---|---|
+| US-1601 | As a product owner I want to be named on every API I own | PRODUCT_OWNER role; designer (or design reviewer) picks the PO; submit refused without one; PO notified; PO reads designs and dev requests | M | 3 | ✅ |
+| US-1602 | As Security I want to review confidential, restricted and partner designs before approval | Security review (cleared / concerns); approver cannot approve until cleared; DPO reference required for RESTRICTED | M | 5 | ✅ |
+| US-1603 | As a product owner I want to approve consumer access to my Confidential / Restricted / partner APIs | approval steps by classification; one step per person; no self-approval; work queue + notifications | M | 8 | ✅ |
+| US-1604 | As Security I want to confirm the DPO approval and contract for Restricted onboarding | checkbox + reference required to approve | M | 2 | ✅ |
+| US-1605 | As a product owner I want to deprecate an API with a sunset date and its replacement | minimum notice 6 months partner/public, 3 months internal; reason required; consumers notified; catalog shows deprecated | M | 5 | ✅ |
+| US-1606 | As a product owner I want to remind consumers of a deprecated API | reminder to every consumer app owner | S | 1 | ✅ |
+| US-1607 | As a product owner I want to retire a deprecated API | after the sunset date or when no consumer is left; hidden from catalog and onboarding; undeploy list for the release manager | M | 3 | ✅ |
+| US-1608 | As a consumer I want to search the catalog by capability and filter by environment | search covers resources/operations and domain; environment filter from real deployments | M | 2 | ✅ |
+| US-1609 | As a consumer I want to see authentication, quotas, environments and contact on the API page | auth from the spec (scopes, mTLS); quotas from the deployed configuration only; gateway URL per environment | M | 3 | ✅ |
+| US-1610 | As a consumer I want to rotate my client secret without downtime | second key on the same app (max. two active); secret in Secret Manager; old key works until revoked | M | 3 | ✅ |
+| US-1611 | As a consumer I want to revoke a credential or delete my app | never the last key (delete the app instead); app deletion removes all keys; audited | M | 2 | ✅ |
+| US-1612 | As a consumer I want to request a higher quota | product, limit, time unit, expected volume, justification; the API's product owner approves; the API team is told to apply it | M | 3 | ✅ |
+| US-1613 | As a partner I want to renew my client certificate without downtime | Security approves; old + new trusted (truststore + app attribute) during an overlap; consumer finishes; needs `sf-mtls-cert-binding-v1` with fingerprint lists (`APIGEE_CERT_BINDING_MULTI`) | L | 8 | ✅ |
+| US-1614 | As Security I want to revoke any credential immediately | revoke on the onboarding request; owner notified; audited | S | 1 | ✅ |
+| US-1615 | As every role I want the role guides in the repository and matching the portal | RG00–RG10 in docs/role-guides (v1.1): no automatic approval, Security records the DPO agreement, Confluence pages at publish, PUBLISHER approves listings, portal roles table, [NOW]/[TARGET] updated | M | 2 | ✅ |
+| US-1616 | As a partner I want my mTLS certificate to stay trusted when other partners are onboarded | one trust-store branch synced with the base branch; complete set per environment from the portal database (renewal overlap, deleted apps removed); PR to the base branch; `npm run truststore:sync` (read-only / --apply) | M | 3 | ✅ |
 
 ## Release & sprint plan (2-week sprints)
 

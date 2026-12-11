@@ -13,7 +13,8 @@ targetservers/<env>/<name>.json   production: targetservers/prod/
 kvms/<env>/<name>.json   secret entries hold only Secret Manager references; production: kvms/prod/
 products/<name>.json
 apps/<env>/<app>.json    app metadata – never credentials
-truststore/<env>/*.pem   partner client certificates for northbound mTLS
+truststore/<env>/*.pem   partner client certificates for northbound mTLS (maintained by the portal on branch portal/truststore;
+                         <app>.pem and <app>-renewal.pem are managed by the portal, other files and ca/ are left alone)
 tests/smoke/<proxy>.sh   optional smoke tests executed after deployment
 ```
 

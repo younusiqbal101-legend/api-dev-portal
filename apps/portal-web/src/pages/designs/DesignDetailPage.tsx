@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -7,6 +7,7 @@ import 'swagger-ui-react/swagger-ui.css';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import dayjs from 'dayjs';
 import SpecEditor from '../../components/SpecEditor';
 import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
 
@@ -16,12 +17,16 @@ export default function DesignDetailPage() {
   const { id } = useParams();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { user, hasRole } = useAuth();
   const { data: d, isLoading } = useQuery({ queryKey: ['design', id], queryFn: () => api.designs.get(id!) });
   const preview = useQuery({ queryKey: ['design-preview', id], queryFn: () => api.designs.confluencePreview(id!), enabled: !!d });
   const developers = useQuery({ queryKey: ['users', 'DEVELOPER'], queryFn: () => api.users.list('DEVELOPER'), enabled: hasRole('APPROVER') });
+  const productOwners = useQuery({ queryKey: ['users', 'PRODUCT_OWNER'], queryFn: () => api.users.list('PRODUCT_OWNER'), enabled: hasRole('DESIGNER', 'APPROVER') });
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
+  const [deprecateOpen, setDeprecateOpen] = useState(false);
+  const approvedApis = useQuery({ queryKey: ['designs', 'APPROVED'], queryFn: () => api.designs.list({ status: 'APPROVED' }), enabled: deprecateOpen });
   const [assignOpen, setAssignOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,6 +58,37 @@ export default function DesignDetailPage() {
   const pendingPub = d.publications?.find((p) => p.status === 'PENDING');
   const portalBusy = !!livePub || !!pendingPub || published.includes('DEV_PORTAL');
   const canPublishMore = !portalBusy || !published.includes('CONFLUENCE');
+  // product owner: the designer sets it until approval, a design reviewer at any time
+  const canSetOwner = hasRole('APPROVER') || (isOwner && ['DRAFT', 'CHANGES_REQUESTED', 'SUBMITTED'].includes(d.status));
+  const sec = d.security_review;
+  const securityBlocksApproval = sec?.required && sec.status !== 'CLEARED';
+  // lifecycle (RG01): the API's product owner or a design reviewer deprecates and retires it
+  const canManageLifecycle = hasRole('APPROVER') || (hasRole('PRODUCT_OWNER') && d.product_owner_id === user?.id);
+  const life = d.lifecycle;
+  const retire = () =>
+    modal.confirm({
+      title: `Retire ${d.title} v${d.version}?`,
+      content: life.activeConsumers
+        ? `${life.activeConsumers} consumer app(s) still use it; they are told it is retired. It disappears from the API Catalog and onboarding.`
+        : 'It disappears from the API Catalog and consumer onboarding.',
+      okText: 'Retire',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const r = await api.designs.retire(d.id);
+          refresh();
+          modal.info({
+            title: 'API retired',
+            content: r.deployments.length
+              ? <>Ask the release manager to undeploy it from Apigee (RG09): {r.deployments.map((x) => <Tag key={x.environment}>{x.proxy_name} @ {x.environment}</Tag>)}. Archive its Confluence pages.</>
+              : 'Archive its Confluence pages if it has any.',
+          });
+        } catch (e) {
+          message.error(errorBody(e).message);
+        }
+      },
+    });
+  const SEC_TAG = { PENDING: ['gold', 'Waiting for Security'], CLEARED: ['green', 'Cleared by Security'], CONCERNS: ['red', 'Security raised concerns'] } as const;
 
   return (
     <>
@@ -64,12 +100,24 @@ export default function DesignDetailPage() {
             {isOwner && ['DRAFT', 'CHANGES_REQUESTED'].includes(d.status) && (
               <>
                 <Button onClick={() => nav(`/designs/${d.id}/edit`)}>Edit YAML</Button>
-                <Button type="primary" loading={busy} onClick={() => run(() => api.designs.submit(d.id), 'Submitted for review')}>Submit for review</Button>
+                <Tooltip title={!d.product_owner_id && 'Choose the product owner on the Overview tab first'}>
+                  <Button type="primary" loading={busy} disabled={!d.product_owner_id} onClick={() => run(() => api.designs.submit(d.id), 'Submitted for review')}>Submit for review</Button>
+                </Tooltip>
               </>
+            )}
+            {hasRole('SECURITY') && sec?.required && d.status === 'SUBMITTED' && !isOwner && (
+              <Button type={sec.status === 'PENDING' ? 'primary' : 'default'} onClick={() => setSecurityOpen(true)}>Security review</Button>
             )}
             {hasRole('APPROVER') && d.status === 'SUBMITTED' && !isOwner && <Button type="primary" onClick={() => setReviewOpen(true)}>Review design</Button>}
             {hasRole('APPROVER') && d.status === 'APPROVED' && <Button type="primary" onClick={() => setAssignOpen(true)}>Assign to developer</Button>}
             {canPublish && canPublishMore && <Button type="primary" onClick={() => setPublishOpen(true)}>Publish</Button>}
+            {canManageLifecycle && d.status === 'APPROVED' && <Button danger onClick={() => setDeprecateOpen(true)}>Deprecate</Button>}
+            {canManageLifecycle && d.status === 'DEPRECATED' && (
+              <>
+                <Button loading={busy} onClick={() => run(async () => message.info(`${(await api.designs.remindConsumers(d.id)).notifiedConsumers} consumer(s) reminded`), 'Reminder sent')}>Remind consumers</Button>
+                <Button danger onClick={retire}>Retire</Button>
+              </>
+            )}
           </>
         }
       />
@@ -84,7 +132,29 @@ export default function DesignDetailPage() {
                     <Descriptions.Item label="Data classification">{d.data_classification}</Descriptions.Item>
                     <Descriptions.Item label="Domain">{d.domain}</Descriptions.Item>
                     <Descriptions.Item label="Updated">{fmtDate(d.updated_at)}</Descriptions.Item>
+                    <Descriptions.Item label="Product owner" span={sec?.required ? 1 : 2}>
+                      {canSetOwner ? (
+                        <Select style={{ minWidth: 220 }} placeholder="Choose the product owner" value={d.product_owner_id ?? undefined} loading={productOwners.isLoading}
+                          options={productOwners.data?.filter((u) => u.active !== false).map((u) => ({ value: u.id, label: `${u.name}${u.team ? ` (${u.team})` : ''}` }))}
+                          onChange={(v) => run(() => api.designs.setProductOwner(d.id, v), 'Product owner saved')} />
+                      ) : (d.product_owner_name ?? <Tag>Not set</Tag>)}
+                    </Descriptions.Item>
+                    {sec?.required && (
+                      <Descriptions.Item label="Security review">
+                        {sec.status === 'NOT_REQUIRED' || d.status === 'DRAFT' ? <Tag>Needed after submit</Tag> : <Tag color={SEC_TAG[sec.status as keyof typeof SEC_TAG][0]}>{SEC_TAG[sec.status as keyof typeof SEC_TAG][1]}</Tag>}
+                        {sec.review && <small> {sec.review.reviewer_name}, {fmtDate(sec.review.created_at)}</small>}
+                        {sec.review?.dpo_reference && <div><small>DPO agreement: {sec.review.dpo_reference}</small></div>}
+                      </Descriptions.Item>
+                    )}
                     <Descriptions.Item label="Description" span={2}>{d.description}</Descriptions.Item>
+                    {['DEPRECATED', 'RETIRED'].includes(d.status) && (
+                      <Descriptions.Item label={d.status === 'RETIRED' ? 'Retired' : 'Deprecated'} span={2}>
+                        {d.status === 'RETIRED' ? <>Retired {fmtDate(d.retired_at ?? undefined)} · </> : <>Switched off on <b>{d.sunset_date}</b> · </>}
+                        {life.replacement ? <>replaced by <Link to={`/designs/${life.replacement.id}`}>{life.replacement.title} v{life.replacement.version}</Link> · </> : 'no replacement · '}
+                        {life.activeConsumers} consumer app(s) still active
+                        {d.deprecation_reason && <div>Reason: {d.deprecation_reason}</div>}
+                      </Descriptions.Item>
+                    )}
                     {d.status === 'APPROVED' && (
                       <Descriptions.Item label="Published to" span={2}>
                         {published.length ? published.map((t) => <Tag key={t} color="green">{TARGET_LABEL[t]}</Tag>) : !pendingPub && <Tag>Not published yet</Tag>}
@@ -134,16 +204,70 @@ export default function DesignDetailPage() {
       </Row>
 
       <Modal title="Design governance review" open={reviewOpen} onCancel={() => setReviewOpen(false)} footer={null} destroyOnClose>
-        <Form layout="vertical" initialValues={{ decision: 'APPROVED' }}
+        <Form layout="vertical"
           onFinish={async (v) => (await run(() => api.designs.review(d.id, v.decision, v.comments), 'Review recorded')) && setReviewOpen(false)}>
-          <Form.Item name="decision" label="Decision">
-            <Radio.Group options={[{ value: 'APPROVED', label: 'Approve' }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }, { value: 'REJECTED', label: 'Reject' }]} />
+          {securityBlocksApproval && (
+            <Alert showIcon type={sec.status === 'CONCERNS' ? 'error' : 'warning'} style={{ marginBottom: 12 }}
+              message={sec.status === 'CONCERNS' ? 'Security raised concerns about this API' : 'Waiting for the security review'}
+              description="Confidential, restricted and partner / external APIs need Security's review before they can be approved. You can still request changes or reject." />
+          )}
+          <Form.Item name="decision" label="Decision" initialValue={securityBlocksApproval ? 'CHANGES_REQUESTED' : 'APPROVED'}>
+            <Radio.Group options={[{ value: 'APPROVED', label: 'Approve', disabled: securityBlocksApproval }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }, { value: 'REJECTED', label: 'Reject' }]} />
           </Form.Item>
           <Form.Item name="comments" label="Comments" dependencies={['decision']}
             rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') !== 'APPROVED', message: 'Comments are required' })]}>
             <Input.TextArea rows={4} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Submit review</Button>
+        </Form>
+      </Modal>
+
+      <Modal title={`Deprecate ${d.title} v${d.version}`} open={deprecateOpen} onCancel={() => setDeprecateOpen(false)} footer={null} destroyOnClose>
+        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+          message={`Consumers get at least ${life.noticeMonths} months' notice (${life.noticeMonths === 6 ? 'partner / public API' : 'internal API'})`}
+          description={`${life.activeConsumers} consumer app(s) use this API; their owners are notified now. The API stays in the catalog, marked deprecated, until you retire it.`} />
+        <Form layout="vertical" initialValues={{ sunsetDate: dayjs(life.earliestSunset) }}
+          onFinish={async (v) => {
+            const ok = await run(
+              async () => message.info(`${(await api.designs.deprecate(d.id, { sunsetDate: v.sunsetDate.format('YYYY-MM-DD'), replacementDesignId: v.replacementDesignId, reason: v.reason })).notifiedConsumers} consumer(s) notified`),
+              'API deprecated',
+            );
+            if (ok) setDeprecateOpen(false);
+          }}>
+          <Form.Item name="sunsetDate" label="Sunset date (switched off on)" rules={[{ required: true }]}>
+            <DatePicker disabledDate={(x) => x.isBefore(dayjs(life.earliestSunset), 'day')} format="DD MMM YYYY" />
+          </Form.Item>
+          <Form.Item name="replacementDesignId" label="Replacement API">
+            <Select allowClear placeholder="No replacement" loading={approvedApis.isLoading}
+              options={approvedApis.data?.filter((x) => x.id !== d.id).map((x) => ({ value: x.id, label: `${x.title} v${x.version}` }))} />
+          </Form.Item>
+          <Form.Item name="reason" label="Reason (sent to consumers)" rules={[{ required: true, min: 10 }]}>
+            <Input.TextArea rows={3} placeholder="e.g. Replaced by v2 with cursor pagination and the new address model" />
+          </Form.Item>
+          <Button danger type="primary" htmlType="submit" loading={busy}>Deprecate and notify consumers</Button>
+        </Form>
+      </Modal>
+
+      <Modal title="Security review" open={securityOpen} onCancel={() => setSecurityOpen(false)} footer={null} destroyOnClose>
+        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+          message={`${d.data_classification ?? 'INTERNAL'} data · ${d.consumer_type} consumers`}
+          description="Check the security scheme for the consumer type, least-privilege scopes, no personal data in paths or query strings, minimal data exposure, how the backend checks object ownership, and limits (maxLength, maxItems, pagination). The design reviewer decides approval." />
+        <Form layout="vertical" initialValues={{ decision: 'SECURITY_OK' }}
+          onFinish={async (v) => (await run(() => api.designs.securityReview(d.id, v), 'Security review recorded')) && setSecurityOpen(false)}>
+          <Form.Item name="decision" label="Result">
+            <Radio.Group options={[{ value: 'SECURITY_OK', label: 'Cleared' }, { value: 'SECURITY_CONCERNS', label: 'Concerns – needs changes' }]} />
+          </Form.Item>
+          {sec?.dpoRequired && (
+            <Form.Item name="dpoReference" label="DPO agreement reference (restricted data)" dependencies={['decision']}
+              rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') === 'SECURITY_OK', message: 'Enter the reference of the DPO agreement' })]}>
+              <Input placeholder="e.g. DPO-2026-014 or the ticket ID" />
+            </Form.Item>
+          )}
+          <Form.Item name="comments" label="Comments" dependencies={['decision']}
+            rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') === 'SECURITY_CONCERNS', message: 'Describe the concerns' })]}>
+            <Input.TextArea rows={4} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={busy}>Record security review</Button>
         </Form>
       </Modal>
 

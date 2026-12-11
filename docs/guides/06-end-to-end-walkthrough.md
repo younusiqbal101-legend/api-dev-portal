@@ -2,7 +2,7 @@
 
 **A hands-on exercise: take the *Customer Accounts API* from YAML to a deployed Apigee X proxy and an onboarded partner, performing every action in the portal**
 
-Version 1.0 · Roles: Designer → Design Reviewer → Developer → Development Reviewer → Consumer → Security
+Version 1.1 · Roles: Designer → Security → Design Reviewer → Developer → Development Reviewer → Consumer → Product Owner → Security
 
 ---
 
@@ -27,15 +27,16 @@ Every role uses the password `Portal@12345`. Use a private browser window per us
 | Chris Consumer | consumer@example.com | CONSUMER |
 | Sam Security | security@example.com | SECURITY |
 | Priya Publisher | publisher@example.com | PUBLISHER (approves publishing to the developer portal) |
+| Pat Product | productowner@example.com | PRODUCT_OWNER (accountable for the API; approves consumer access to it) |
 
 ### 0.3 The journey
 ```
-A Designer      : create YAML → fix violations → save → submit → (after approval) publish to developer portal / Confluence
-B Design review : review → approve → assign to developer;  Publisher approves the developer-portal publication
+A Designer      : create YAML → fix violations → save → choose product owner → submit → (after approval) publish
+B Design review : Security reviews (partner / confidential API) → reviewer approves → assign;  Publisher approves the publication
 C Developer     : complete development form → validate → submit
 D Dev review    : checklist → approve → automation deploys to dev
 E Consumer      : find API → onboarding request (partner, certificate)
-F Security      : approve → credentials created → consumer tests in sandbox
+F Approvals     : product owner approves, then Security → credentials created → consumer tests in sandbox
 ```
 
 ---
@@ -72,20 +73,28 @@ The panel turns red: *"blocking violation(s) – the specification cannot be upl
    * **Specification**: the rendered documentation
    * **Confluence pages**: preview of Root, Northbound, *Mediation – GET /accounts*, *Mediation – POST /accounts*, *Mediation – GET /accounts/{accountId}*, Southbound
 
-### A4. Submit for review
-1. Click **Submit for review**.
-2. Message: *"Submitted for review"*. The status is **SUBMITTED**.
-3. **Confluence pages** tab: a preview of the pages; real pages are created when the approved API is published to Confluence.
-4. Sign out.
+### A4. Choose the product owner and submit for review
+1. On the **Overview** tab, **Product owner**: choose *Pat Product (Customer Domain)*. **Submit for review** stays disabled until a product owner is chosen.
+2. Click **Submit for review**.
+3. Message: *"Submitted for review"*. The status is **SUBMITTED**. Pat Product is notified.
+4. **Confluence pages** tab: a preview of the pages; real pages are created when the approved API is published to Confluence.
+5. Sign out.
 
 ---
 
-## Part B: Design reviewer approves and assigns (approver@example.com)
+## Part B: Security review, then the design reviewer approves and assigns
 
-### B1. Review
+### B0. Security review (security@example.com)
+The sample is a **PARTNER** API with **CONFIDENTIAL** data, so Security must review it before the design reviewer can approve it (role guides RG03 / RG07).
+1. Sign in as **security@example.com**. The work queue shows *"Security review: Customer Accounts API v1.0.0"*. Open it.
+2. Check the security scheme (OAuth client credentials + mTLS for partners), scopes, personal data in paths, data exposure and limits.
+3. Click **Security review** → **Cleared** → comment *"Scheme and scopes fine"* → **Record security review**. For a **RESTRICTED** API you must also enter the DPO agreement reference.
+4. **Overview** shows *Security review: Cleared by Security*. Sign out.
+
+### B1. Review (approver@example.com)
 1. Sign in as **approver@example.com**. The **Dashboard** work queue shows *"Review design: Customer Accounts API v1.0.0"*. Click it.
 2. Review the **Overview**, **Specification**, **Governance report** and **Confluence pages** tabs against the design checklist (business fit, naming, security for a PARTNER API, data classification CONFIDENTIAL).
-3. Click **Review design** → **Decision: Approve** → comment *"Approved – consistent with customer domain"* → **Submit review**.
+3. Click **Review design** → **Decision: Approve** (disabled, with a warning, until Security has cleared the API) → comment *"Approved – consistent with customer domain"* → **Submit review**.
 4. The status becomes **APPROVED**. The designer is notified.
 
 > To practise the loop, choose **Request changes** with a comment first. The designer then sees it under **Review history**, edits the YAML (**Edit YAML** → **Save design**), and submits again.
@@ -202,12 +211,19 @@ cat client.crt      # paste this (public certificate only) into the portal
 
 ---
 
-## Part F: Security approves; the consumer tests (security@example.com, then consumer@example.com)
+## Part F: Product owner and Security approve; the consumer tests
 
-### F1. Approve
+Who approves depends on the API's data classification and the consumer (role guides RG07 / RG10): a partner needs the **product owner** and **Security**. Each approver decides one step; the request is approved when all steps are approved.
+
+### F0. Product owner approves (productowner@example.com)
+1. Sign in as **productowner@example.com**. The work queue shows *"Approve onboarding: Partner Inc"*. Open it.
+2. Check the purpose, the API product and the volume. The **Approvals** card lists *Product owner* and *Security*, both PENDING.
+3. In **Your approval: Product owner** choose **Approve** → **Submit**. The request stays SUBMITTED and waits for Security. Sign out.
+
+### F1. Security approves (security@example.com)
 1. Sign in as **security@example.com**. The work queue shows *"Approve onboarding: Partner Inc"*. Open it.
 2. Check the type (PARTNER), the API, the certificate details and the justification.
-3. In the **Security approval** panel choose **Approve & provision** → **Submit**.
+3. In **Your approval: Security** choose **Approve & provision** → **Submit**. (For a RESTRICTED API, also tick *DPO approval and the contract are confirmed* and enter the reference.)
 4. The **Automation** panel runs: *Register client certificate in mTLS trust store* → *Create developer / AppGroup* → *Create app and credentials* → *Grant access to requested APIs* → *Store credential references*. The status is **ACTIVE**.
 
 ### F2. Consumer uses the credentials
@@ -229,7 +245,7 @@ cat client.crt      # paste this (public certificate only) into the portal
 | Secret Manager | client secrets and the KVM password |
 
 ## Part H: Audit the journey (admin@example.com)
-**Administration → Audit Log** → entity type `design`, `dev_request` or `onboarding`. Every action is listed with who did it and when: DESIGN_CREATED, DESIGN_SUBMITTED, DESIGN_APPROVED, DEV_REQUEST_ASSIGNED, DEV_REQUEST_SUBMITTED, DEV_REQUEST_APPROVED, PROVISIONING_SUCCEEDED, ONBOARDING_SUBMITTED, ONBOARDING_APPROVED, ONBOARDING_ACTIVE, SECRET_REVEALED.
+**Administration → Audit Log** → entity type `design`, `dev_request` or `onboarding`. Every action is listed with who did it and when: DESIGN_CREATED, DESIGN_PRODUCT_OWNER_SET, DESIGN_SUBMITTED, DESIGN_SECURITY_OK, DESIGN_APPROVED, DEV_REQUEST_ASSIGNED, DEV_REQUEST_SUBMITTED, DEV_REQUEST_APPROVED, PROVISIONING_SUCCEEDED, ONBOARDING_SUBMITTED, ONBOARDING_PRODUCT_OWNER_APPROVED, ONBOARDING_SECURITY_APPROVED, ONBOARDING_APPROVED, ONBOARDING_ACTIVE, SECRET_REVEALED.
 
 ---
 

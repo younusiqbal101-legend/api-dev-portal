@@ -1,10 +1,10 @@
-export const ROLES = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER'] as const;
+export const ROLES = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const CONSUMER_TYPES = ['INTERNAL', 'EXTERNAL', 'PARTNER', 'BROWSER_APP'] as const;
 export type ConsumerType = (typeof CONSUMER_TYPES)[number];
 
-export type DesignStatus = 'DRAFT' | 'SUBMITTED' | 'CHANGES_REQUESTED' | 'APPROVED' | 'REJECTED' | 'DEPRECATED';
+export type DesignStatus = 'DRAFT' | 'SUBMITTED' | 'CHANGES_REQUESTED' | 'APPROVED' | 'REJECTED' | 'DEPRECATED' | 'RETIRED';
 
 export type DevRequestStatus =
   | 'ASSIGNED'

@@ -1,5 +1,9 @@
-import { Pool, PoolClient, QueryResultRow } from 'pg';
+import { Pool, PoolClient, QueryResultRow, types } from 'pg';
 import { config } from '../config';
+
+// DATE columns (due dates, sunset dates) stay 'YYYY-MM-DD' strings: converting them to a JS Date at local midnight
+// shifts the day when the value is serialised as UTC (e.g. India, UTC+5:30).
+types.setTypeParser(1082, (v: string) => v);
 
 // client_encoding UTF8 is the pg default; set explicitly so behaviour does not depend on the environment
 export const pool = new Pool({ connectionString: config.databaseUrl, max: 10, client_encoding: 'UTF8' } as any);

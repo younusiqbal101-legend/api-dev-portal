@@ -175,8 +175,9 @@ Rule groups: structure (`OAS-001`), metadata (`INFO-001/002`), servers (`SRV-001
 * `specParser.ts` → `summarizeSpec(doc)` returns a `SpecSummary`: `name` (from `x-api-metadata.apiName`), `version`, `majorVersion` (`v1`), `consumerType`, `mtlsRequired`, `basePath` (from the server URL), `backend` (from `x-backend`), `securitySchemes`, and `resources`. Each resource lists its path, verb, operationId, scopes, parameters, request body and responses. The Confluence pages, the developer form pre-fill and the API product all use this one summary.
 * `designs.service.ts` implements the state machine:
   * `create` / `updateSpec` call `governSpec()`, which blocks on errors. The name and version cannot change on an existing design.
-  * `submit` re-lints with the current ruleset, publishes the Confluence pages, sets status `SUBMITTED` and notifies all APPROVERs.
-  * `review` requires the design to be SUBMITTED, blocks self-review (segregation of duties), requires comments unless approving, and notifies the owner.
+  * `submit` requires a product owner, re-lints with the current ruleset, sets status `SUBMITTED` and notifies all APPROVERs, the product owner and, when a security review is required (Confidential / Restricted / partner / external), SECURITY. No Confluence pages are created here (the reviewer uses `confluencePreview`).
+  * `securityReview` records Cleared or Concerns (DPO reference required for RESTRICTED). `review` requires the design to be SUBMITTED, blocks self-review (segregation of duties), requires comments unless approving, refuses approval while a required security review is missing or has concerns, and notifies the owner.
+  * `publish` creates the Confluence pages and/or a developer-portal publishing request (a PUBLISHER approves it). `deprecate`, `remindConsumers` and `retire` handle the API lifecycle (`lifecycle.rules.ts`).
   * `assign` works only on APPROVED designs. It creates a `dev_requests` row and notifies the developer.
 * `designs.routes.ts`: `multer` with a 2 MB limit accepts multipart uploads; JSON `{ spec }` also works.
 
@@ -217,7 +218,7 @@ Explained in section 6.
 
 ### 5.8 `onboarding/`
 * `certificate.ts` → `inspectClientCert(pem)` uses Node's built-in `crypto.X509Certificate`. It rejects expired, not-yet-valid and CA certificates, RSA keys under 2048 bits, and validity over 825 days. It returns the SHA-256 fingerprint, subject and expiry.
-* `onboarding.service.ts`: the zod schema `OnboardingInput` requires a certificate for external/partner consumers, and redirect URIs plus origins for browser apps (https only). `availableProducts()` lists only products deployed through the portal. `review()` enforces segregation of duties and starts the ONBOARDING workflow on approval.
+* `onboarding.service.ts`: the zod schema `OnboardingInput` requires a certificate for external/partner consumers, and redirect URIs plus origins for browser apps (https only). `availableProducts()` lists only products deployed through the portal. `create()` asks `approval.rules.ts` which approval steps the request needs (product owner / Security / standard review, by data classification and consumer type) and stores them in `onboarding_approvals`. `review()` lets each approver decide one step (segregation of duties) and starts the ONBOARDING workflow when every step is approved.
 * `onboarding.routes.ts`: list products, inspect a certificate, create, list, get, review and retry.
 
 ### 5.9 `catalog/` and `credentials/`
@@ -226,6 +227,9 @@ Explained in section 6.
   * `mine` lists your credentials.
   * `reveal` returns the secret from Secret Manager to its owner and is audited.
   * `sandbox-invoke` calls the sandbox gateway for you. The host is fixed and the path must start with a base path of your products (SSRF protection). It fetches an OAuth token with your client ID and secret when needed.
+  * `rotate`, `revoke` and `DELETE /:id/app` call `credentials.service.ts`. Rotate stores the new secret in Secret Manager first, then adds a key to the same Apigee app (`apigeeClient.createAppKey`). Reveal and sandbox-invoke refuse non-active credentials.
+* `selfservice.rules.ts`: pure rules (who may manage a credential, never revoke the last key, at most two active keys, who decides quota and renewals, the fingerprint list during the overlap). Tested in `tests/selfservice.test.ts`.
+* `changeRequests.service.ts` / `changeRequests.routes.ts` (`/consumer-requests`): quota requests (decided by the API's product owner; the API team applies the limit) and certificate renewals (decided by Security; approval starts the CERT_RENEWAL run). Approving a renewal is refused until `APIGEE_CERT_BINDING_MULTI=true`.
 
 ### 5.10 `specgen/` — YAML generator (designer only)
 Designers upload requirement documents. The portal generates one guideline-compliant OpenAPI YAML per integration point.
@@ -294,7 +298,14 @@ Every step calls `load(ctx)` to read the development request, the design and the
 `onSuccess` sets DEPLOYED_DEV and notifies the developer; `onFailure` sets FAILED and notifies.
 
 ### 6.3 `provisioning/onboarding.workflow.ts`
-REGISTER_CLIENT_CERT (commit the PEM and run the `apigee-truststore` job; skipped without a certificate) → APIGEE_OWNER (AppGroup for external/partner, otherwise developer) → APIGEE_APP (attributes: `certFingerprint`, `allowedOrigins`, `ipAllowlist`) → GRANT_PRODUCTS → STORE_CREDENTIALS. On success the status is ACTIVE.
+REGISTER_CLIENT_CERT (`syncTruststore`: the complete trust store of the environment, including this request, on the trust-store branch, then the `apigee-truststore` job; skipped without a certificate) → APIGEE_OWNER (AppGroup for external/partner, otherwise developer) → APIGEE_APP (attributes: `certFingerprint`, `allowedOrigins`, `ipAllowlist`) → GRANT_PRODUCTS → STORE_CREDENTIALS. On success the status is ACTIVE.
+
+### 6.3a `provisioning/certRenewal.workflow.ts`
+CERT_RENEWAL: TRUSTSTORE_ADD (`syncTruststore`: the current certificate stays `<app>.pem`, the new one is added as `<app>-renewal.pem`) → APP_BOTH_FINGERPRINTS (app attribute `certFingerprint` = "old,new"). Status OVERLAP.
+CERT_RENEWAL_FINISH (started by the consumer's **Finish renewal**): APP_NEW_FINGERPRINT → TRUSTSTORE_REMOVE_OLD (`syncTruststore` with status FINISHING: `<app>.pem` = new certificate, `<app>-renewal.pem` deleted). Status COMPLETED. A failure sets FAILED; Security can retry.
+
+### 6.3b `provisioning/truststore.ts` and `truststore.rules.ts` — partner trust store
+All partner certificates are on one branch (`GITHUB_TRUSTSTORE_BRANCH`, default `portal/truststore`). `syncTruststore(env)` merges the base branch into it (`githubClient.updateFromBase`), computes the complete set of the environment from the database (`desiredTruststore`: every live partner app's current certificate, the new one during a renewal overlap, deleted apps removed; other files untouched), commits it, keeps a PR to the base branch open and runs `apigee-truststore`. Idempotent, so every caller can simply retry. `npm run truststore:sync` (script `scripts/truststore-sync.ts`) shows the set read-only, or applies it with `--apply`. Tested in `tests/truststore.test.ts`.
 
 ### 6.4 `src/integrations/` — external system clients
 Every client follows the same pattern: **if `config.mockIntegrations`, log and return realistic fake data; otherwise call the real API.** Every method is idempotent (check, then create or update).
@@ -419,7 +430,7 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | Area | Page file | What it does |
 |---|---|---|
 | Login | `pages/LoginPage.tsx` | Email and password form, error alert, redirect to the original page |
-| Dashboard | `pages/DashboardPage.tsx` | KPI statistics plus a role-aware **work queue**: designs to review (APPROVER), rework (DESIGNER), dev reviews (REVIEWER), development tasks (DEVELOPER), onboarding approvals (SECURITY); recent notifications |
+| Dashboard | `pages/DashboardPage.tsx` | KPI statistics plus a role-aware **work queue**: designs to review (APPROVER), rework (DESIGNER), dev reviews (REVIEWER), development tasks (DEVELOPER), security reviews of designs (SECURITY), onboarding approvals waiting for you (PRODUCT_OWNER / SECURITY / APPROVER); recent notifications |
 | Catalog | `pages/catalog/CatalogPage.tsx` | Card grid of approved APIs with search and domain filter |
 | | `pages/catalog/ApiDetailPage.tsx` | Swagger UI of the spec (with gateway URLs), overview, deployments table, **Request access** button that opens onboarding with the product pre-selected |
 | Guidelines | `pages/governance/GuidelinesPage.tsx` | Read-only table of active rules by category and severity |
@@ -431,8 +442,9 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | | `pages/devrequests/DevRequestDetailPage.tsx` | Configuration summary, live Provisioning timeline, raw JSON. A REVIEWER panel with the **mandatory checklist** and approve / request changes. Retry on failure |
 | Onboarding | `pages/onboarding/OnboardingListPage.tsx` | My requests (or all, for SECURITY) |
 | | `pages/onboarding/OnboardingWizardPage.tsx` | 4-step wizard: consumer type and organisation → APIs and environment → security material (PEM certificate checked by the server, or redirect URIs and origins) → review and submit |
-| | `pages/onboarding/OnboardingDetailPage.tsx` | Request details, certificate info, credentials table, a SECURITY approval panel and the automation timeline |
-| Sandbox | `pages/sandbox/MyAppsPage.tsx` | My credentials (copyable client ID, audited "show secret"), and a sandbox console (method, path, auth type, JSON body, response with status and timing) |
+| | `pages/onboarding/OnboardingDetailPage.tsx` | Request details, certificate info, credentials table, the approval steps, a decision panel for the step waiting for you (DPO confirmation for Restricted) and the automation timeline |
+| Sandbox | `pages/sandbox/MyAppsPage.tsx` | My credentials (copyable client ID, audited "show secret", status, certificate expiry, open requests), the **Manage** menu (rotate, revoke, higher quota, renew certificate, delete app) and a sandbox console (method, path, auth type, JSON body, response with status and timing) |
+| | `pages/sandbox/ConsumerRequestsPage.tsx` | Quota and certificate requests: list, detail, approval panel (product owner / Security), **Finish renewal**, automation timeline |
 | Admin | `pages/admin/RulesetPage.tsx` | Toggle rules and change severity, publish a new version, version history |
 | | `pages/admin/TemplatesPage.tsx` | Monaco editor for each Confluence template, with the variable reference |
 | | `pages/admin/UsersPage.tsx` | User table and a create/edit modal (roles multi-select, password reset, active switch) |
@@ -494,9 +506,9 @@ Written in Confluence **storage format** (XHTML plus `ac:` macros) with Handleba
 | `ci/Jenkinsfile.sharedflow` | Same flow for shared flows |
 | `ci/Jenkinsfile.targetserver` | Create or update the target server from JSON |
 | `ci/Jenkinsfile.kvm` | Create the KVM and upsert entries; secrets resolved from Secret Manager with `set +x` |
-| `ci/Jenkinsfile.truststore` | Rebuild the Certificate Manager TrustConfig from all approved partner certificates |
+| `ci/Jenkinsfile.truststore` | Rebuild the Certificate Manager TrustConfig from all approved partner certificates on the trust-store branch (validates every certificate; refuses an empty set) |
 | `proxies/oauth-token-v1/` | Platform token endpoint (OAuthV2 GenerateAccessToken, client_credentials) |
-| `sharedflows/sf-mtls-cert-binding-v1/` | AccessEntity → ExtractVariables → JavaScript normalisation → RaiseFault if the presented certificate fingerprint does not match the app attribute |
+| `sharedflows/sf-mtls-cert-binding-v1/` | AccessEntity → ExtractVariables → JavaScript normalisation → RaiseFault if the presented certificate fingerprint matches none of the values in the app attribute (a comma-separated list during a certificate renewal) |
 
 Tools used by the pipelines: **gcloud** (auth, Secret Manager, Certificate Manager), **curl** (Apigee REST API), **jq** (JSON), **zip**, **openssl** (certificate checks) and **apigeelint** (static analysis of proxy bundles, run with `npx`).
 

@@ -8,7 +8,18 @@ Audience: application teams, partners and external developers (portal role **CON
 
 ## 1. Overview
 
-Onboarding is self-service and automated. You submit one request in the portal, security governance approves it, and the portal creates your credentials in Apigee automatically. Nobody configures anything by hand.
+Onboarding is self-service and automated. You submit one request in the portal, the approvers decide on it, and the portal creates your credentials in Apigee automatically.
+
+Who approves depends on the data classification of the APIs you request and on your consumer type (role guides RG07 / RG10). Nothing is approved automatically:
+
+| Request | Approvers |
+|---|---|
+| Public / Internal data, internal or browser consumer | Security or a design approver (one review) |
+| Confidential data | The API's product owner |
+| Restricted data | The product owner and Security; Security confirms the DPO approval and the contract |
+| Partner or external consumer (any data) | The product owner and Security (Security checks your certificate) |
+
+Each approver decides one step. One rejection rejects the request; provisioning starts when every step is approved. Nobody configures anything by hand.
 
 ```
 1 Get a portal account ─▶ 2 Find the API ─▶ 3 Prepare security material ─▶ 4 Submit onboarding request
@@ -22,7 +33,7 @@ Onboarding is self-service and automated. You submit one request in the portal, 
 | 2. Find the API | You | minutes |
 | 3. Prepare security material (certificate, redirect URIs, IP ranges) | You | 1 hour to 1 day (if a certificate must be issued) |
 | 4. Submit the onboarding request | You | 10 minutes |
-| 5. Security approval and automatic provisioning | Security governance, then the portal | approval within the agreed SLA; provisioning takes minutes |
+| 5. Approval (product owner / Security) and automatic provisioning | Approvers, then the portal | approval within the agreed SLA; provisioning takes minutes |
 | 6. Test in the sandbox | You | – |
 | 7. Integrate your application | You | – |
 
@@ -56,13 +67,14 @@ Optional for every type: **source IP ranges** (CIDR) if you call from fixed addr
 ## 4. Step 2: Find the API you need
 
 1. In the left menu, open **API Catalog**.
-2. Use **Search APIs** (name or description) and the **Domain** filter.
+2. Search by **name, domain or capability** – the search also looks in the API's resources and operations, so *"customer address"* or *"order status"* finds the APIs that offer them. Narrow the list with the **Domain** and **Environment** (dev, sandbox, …) filters.
 3. Each card shows the API title, version, consumer type, domain, data classification, and the environments where it is deployed (for example **sandbox** or **dev**).
-   * An orange tag **"design approved – not deployed"** means the API is not available yet, so you cannot request access.
+   * An orange tag **"specification only – not deployed yet"** means the API is not available yet, so you cannot request access.
+   * An orange tag **"Deprecated – switched off <date>"** means the API is being replaced; do not start new integrations on it.
 4. Click a card to open the API page:
+   * **Overview** tab: API facts; **Authentication** (e.g. OAuth 2.0 client credentials with the token URL and scopes, mutual TLS); **Quotas** (requests per app, spike arrest, stricter limits on expensive operations); **Contact** (team, e-mail, product owner); and the **Environments** table with the gateway URL, proxy, product and revision of each deployment.
    * **Specification** tab: interactive documentation of every resource, parameter, schema and example. The server URLs are the real gateway URLs.
-   * **Overview** tab: API facts, deployment table (environment, proxy, base path, product, revision) and a link to the design documentation.
-5. Write down the **API product** name shown in the deployments table. This is what you request access to.
+5. Write down the **API product** name shown in the environments table. This is what you request access to.
 
 ---
 
@@ -178,7 +190,7 @@ You receive an in-app notification (bell icon) and an email: **"Credentials read
 
 ### 8.1 Credentials
 1. Open **My Apps & Sandbox**.
-2. The **Credentials** table lists every app you own: app, consumer, environment, **Client ID** (copy icon), APIs and created date.
+2. The **Credentials** table lists every app you own: app, consumer, environment, **Client ID** (copy icon), APIs, status (ACTIVE or REVOKED), the days left on your client certificate (partners), open quota or certificate requests and the created date.
 3. Click **Show secret** to see the client secret.
    * Copy it straight into your own secret store (vault, key manager).
    * Every reveal is recorded in the audit log.
@@ -256,7 +268,7 @@ curl --cert partner-client.crt --key partner-client.key \
 | 404 `RESOURCE_NOT_FOUND` | Wrong path or method | Compare with the **Specification** tab (base path plus resource) |
 | 400 | Request does not match the API specification | Check required fields, types and lengths in the spec |
 | 413 `PAYLOAD_TOO_LARGE` | Body larger than allowed | Reduce the payload or paginate |
-| 429 | Spike arrest or quota exceeded | Back off and retry; ask for a higher quota if your contract needs it |
+| 429 | Spike arrest or quota exceeded | Back off and retry; if your contract needs more, use **Manage → Request higher quota** (section 11.3) |
 | 502 `BACKEND_ERROR` / 503 / 504 | Backend problem | Retry with backoff; contact support with the `correlationId` |
 
 When you contact support, always give the **correlationId**, the time (with timezone), the environment and your app name.
@@ -268,10 +280,46 @@ When you contact support, always give the **correlationId**, the time (with time
 | Need | What to do |
 |---|---|
 | Access to another API | Submit a new onboarding request for that API (or for a new app) |
-| Certificate renewal | Before expiry, submit a request with the new certificate; keep the old one until the new one is active |
-| Lost or leaked secret | Contact the platform team immediately to revoke and reissue |
+| New client secret (regular rotation) | **Manage → Rotate secret**, then revoke the old credential (section 11.1) |
+| Lost or leaked secret | Rotate at once and revoke the old credential (section 11.1). If you cannot, contact Security: they can revoke it for you |
+| Higher quota | **Manage → Request higher quota** (section 11.3) |
+| Certificate renewal | At least 30 days before expiry: **Manage → Renew client certificate** (section 11.4) |
+| App no longer needed | **Manage → Delete app** (section 11.2) |
 | Production access | Production onboarding is a separate, stricter request (planned portal feature); contact the API owner |
 | Contact person changes | Ask a portal administrator to update the contact |
+| An API you use is deprecated | You get a notification and an e-mail with the date it is switched off, the replacement and the reason; the catalog marks it *Deprecated*. Migrate before that date (at least 6 months' notice for partner / public APIs, 3 months for internal). After it is retired it is no longer listed or requestable. |
+
+All self-service actions are in **My Apps & Sandbox → Manage** on an active credential. Every action is recorded in the audit log.
+
+### 11.1 Rotate your client secret (no downtime)
+1. Click **Manage → Rotate secret** and confirm.
+2. The portal creates a **new client ID and secret on the same app** and shows them once. The old credential keeps working.
+3. Put the new credential in your secret store and deploy your application with it.
+4. Check that your calls work with the new credential.
+5. On the old row, click **Manage → Revoke this credential**. Calls with the old client ID stop immediately.
+
+An app has at most two active credentials. You cannot revoke the last one (that would stop the app); delete the app instead (11.2).
+If a secret has leaked, do steps 1–5 straight away. Security can also revoke any credential at once from the onboarding request (incident response).
+
+### 11.2 Delete an app
+**Manage → Delete app** deletes the app and all its credentials in the gateway. Every call from this app stops working. Use it when you stop using the API (offboarding). This cannot be undone; to use the API again, submit a new onboarding request.
+
+### 11.3 Request a higher quota
+1. Click **Manage → Request higher quota**.
+2. Choose the API product, the limit you need (requests per minute, hour, day or month), your expected volume and peak, and why you need it.
+3. The **product owner** of that API decides. You get a notification with the decision; a rejection includes the reason.
+4. After approval the API team applies the new limit and you are told when it is live. Until then the current limit applies.
+
+### 11.4 Renew your client certificate (partners)
+The **Certificate** column shows the days left: orange at 30 days or less, red when expired.
+1. Create a new key and certificate (section 5.1) **before** the old one expires.
+2. Click **Manage → Renew client certificate** and paste the new certificate (PEM, leaf only, never the private key).
+3. **Security** checks and approves it.
+4. The portal registers the new certificate next to the old one. Both work for a while (status **OVERLAP**); you get a notification.
+5. Switch your application to the new certificate and key, and test a call.
+6. Open the request (**Quota & Certificate Requests**) and click **Finish renewal**. The old certificate is removed and only the new one works (status **COMPLETED**).
+
+Do not click **Finish renewal** before your application uses the new certificate: calls with the old one then fail with 403 `CERTIFICATE_MISMATCH`.
 
 ---
 
@@ -285,4 +333,5 @@ When you contact support, always give the **correlationId**, the time (with time
 - [ ] Onboarding request submitted with a clear business justification
 - [ ] Credentials received, secret stored in your own vault
 - [ ] Successful sandbox calls (portal console and your own system)
+- [ ] Reminder set to rotate the secret regularly and to renew the certificate at least 30 days before expiry
 - [ ] Correlation IDs, retries on 429/5xx, and token caching implemented

@@ -1,7 +1,9 @@
 // Rebuilds the load balancer mTLS trust configuration (Certificate Manager TrustConfig) used by the Apigee X
 // northbound HTTPS load balancer (ServerTlsPolicy with clientValidationMode=REJECT_INVALID) from every approved
 // partner certificate in truststore/<env>/*.pem (allowlisted certificates) and truststore/<env>/ca/*.pem (trust anchors).
-// Parameters: BRANCH, APIGEE_ENV, CERT_PATH   |  Job name: apigee-truststore (single shared job)
+// The portal runs it on ONE branch that holds all partner certificates (GITHUB_TRUSTSTORE_BRANCH, default
+// portal/truststore, kept up to date with the base branch) - the trust config is always the complete set.
+// Parameters: BRANCH, APIGEE_ENV, CERT_PATH (optional: the certificate that changed)  |  Job name: apigee-truststore
 pipeline {
   agent { label 'apigee' }
   options { timestamps(); timeout(time: 15, unit: 'MINUTES'); disableConcurrentBuilds() }
@@ -10,24 +12,46 @@ pipeline {
     LOCATION = 'global'
   }
   stages {
-    stage('Validate certificate') {
-      steps { sh 'openssl x509 -in "$CERT_PATH" -noout -subject -enddate -checkend 0' }
+    stage('Validate certificates') {
+      steps {
+        sh '''
+          set -eu
+          case "$APIGEE_ENV" in *[!A-Za-z0-9-]*|"") echo "Invalid APIGEE_ENV"; exit 1;; esac
+          # the certificate that changed must be valid now
+          if [ -n "${CERT_PATH:-}" ]; then
+            case "$CERT_PATH" in "truststore/$APIGEE_ENV/"*.pem) ;; *) echo "CERT_PATH must be below truststore/$APIGEE_ENV/"; exit 1;; esac
+            openssl x509 -in "$CERT_PATH" -noout -subject -enddate -checkend 0
+          fi
+          # every file must be a readable certificate; expired ones are reported (the partner must renew)
+          count=0
+          for f in truststore/$APIGEE_ENV/*.pem truststore/$APIGEE_ENV/ca/*.pem; do
+            [ -e "$f" ] || continue
+            openssl x509 -in "$f" -noout >/dev/null || { echo "Not a PEM certificate: $f"; exit 1; }
+            openssl x509 -in "$f" -noout -checkend 0 >/dev/null || echo "WARNING: expired certificate $f"
+            count=$((count+1))
+          done
+          if [ "$count" -eq 0 ]; then echo "No certificates in truststore/$APIGEE_ENV - trust config left unchanged"; exit 1; fi
+          echo "$count certificate(s) for $APIGEE_ENV"
+        '''
+      }
     }
     stage('Import trust config') {
       steps {
         sh '''
+          set -eu
           gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet
           PROJECT=$(gcloud config get-value project)
           TRUST_CONFIG="apigee-$APIGEE_ENV-partners"
-          for f in truststore/$APIGEE_ENV/*.pem; do jq -Rs '{pemCertificate: .}' "$f"; done > allow.jsonl
+          : > allow.jsonl
+          for f in truststore/$APIGEE_ENV/*.pem; do [ -e "$f" ] && jq -Rs '{pemCertificate: .}' "$f" >> allow.jsonl; done
           : > anchors.jsonl
-          if ls truststore/$APIGEE_ENV/ca/*.pem >/dev/null 2>&1; then
-            for f in truststore/$APIGEE_ENV/ca/*.pem; do jq -Rs '{pemCertificate: .}' "$f"; done > anchors.jsonl
-          fi
+          for f in truststore/$APIGEE_ENV/ca/*.pem; do [ -e "$f" ] && jq -Rs '{pemCertificate: .}' "$f" >> anchors.jsonl; done
           jq -n --arg name "projects/$PROJECT/locations/$LOCATION/trustConfigs/$TRUST_CONFIG" \
                 --slurpfile allow allow.jsonl --slurpfile anchors anchors.jsonl \
-                '{name: $name, allowlistedCertificates: $allow}
+                '{name: $name}
+                 + (if ($allow | length) > 0 then {allowlistedCertificates: $allow} else {} end)
                  + (if ($anchors | length) > 0 then {trustStores: [{trustAnchors: $anchors}]} else {} end)' > trust-config.json
+          echo "allowlisted: $(wc -l < allow.jsonl), anchors: $(wc -l < anchors.jsonl)"
           gcloud certificate-manager trust-configs import "$TRUST_CONFIG" --location="$LOCATION" --source=trust-config.json
         '''
       }

@@ -15,7 +15,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
 - `apps/portal-web` – React 18 + Vite + Ant Design + TanStack Query. Pages in `src/pages/<area>/`, all HTTP in `src/api/index.ts`.
 - `templates/confluence` – Handlebars page templates · `templates/apim-repo` – Jenkinsfiles + platform proxy/shared flows (bootstrap)
 - `templates/samples` – reference spec, blank design template, sample requirement documents + expected generated YAML
-- `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` role guides, code walkthrough, **08-go-live-guide.md**
+- `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` portal manuals per role, code walkthrough, **08-go-live-guide.md**
+- `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
 ```
