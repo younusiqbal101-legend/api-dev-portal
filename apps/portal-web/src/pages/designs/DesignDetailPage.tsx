@@ -7,6 +7,7 @@ import 'swagger-ui-react/swagger-ui.css';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import dayjs from 'dayjs';
 import SpecEditor from '../../components/SpecEditor';
 import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
 
@@ -16,7 +17,7 @@ export default function DesignDetailPage() {
   const { id } = useParams();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { user, hasRole } = useAuth();
   const { data: d, isLoading } = useQuery({ queryKey: ['design', id], queryFn: () => api.designs.get(id!) });
   const preview = useQuery({ queryKey: ['design-preview', id], queryFn: () => api.designs.confluencePreview(id!), enabled: !!d });
@@ -24,6 +25,8 @@ export default function DesignDetailPage() {
   const productOwners = useQuery({ queryKey: ['users', 'PRODUCT_OWNER'], queryFn: () => api.users.list('PRODUCT_OWNER'), enabled: hasRole('DESIGNER', 'APPROVER') });
   const [reviewOpen, setReviewOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [deprecateOpen, setDeprecateOpen] = useState(false);
+  const approvedApis = useQuery({ queryKey: ['designs', 'APPROVED'], queryFn: () => api.designs.list({ status: 'APPROVED' }), enabled: deprecateOpen });
   const [assignOpen, setAssignOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,6 +62,32 @@ export default function DesignDetailPage() {
   const canSetOwner = hasRole('APPROVER') || (isOwner && ['DRAFT', 'CHANGES_REQUESTED', 'SUBMITTED'].includes(d.status));
   const sec = d.security_review;
   const securityBlocksApproval = sec?.required && sec.status !== 'CLEARED';
+  // lifecycle (RG01): the API's product owner or a design reviewer deprecates and retires it
+  const canManageLifecycle = hasRole('APPROVER') || (hasRole('PRODUCT_OWNER') && d.product_owner_id === user?.id);
+  const life = d.lifecycle;
+  const retire = () =>
+    modal.confirm({
+      title: `Retire ${d.title} v${d.version}?`,
+      content: life.activeConsumers
+        ? `${life.activeConsumers} consumer app(s) still use it; they are told it is retired. It disappears from the API Catalog and onboarding.`
+        : 'It disappears from the API Catalog and consumer onboarding.',
+      okText: 'Retire',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const r = await api.designs.retire(d.id);
+          refresh();
+          modal.info({
+            title: 'API retired',
+            content: r.deployments.length
+              ? <>Ask the release manager to undeploy it from Apigee (RG09): {r.deployments.map((x) => <Tag key={x.environment}>{x.proxy_name} @ {x.environment}</Tag>)}. Archive its Confluence pages.</>
+              : 'Archive its Confluence pages if it has any.',
+          });
+        } catch (e) {
+          message.error(errorBody(e).message);
+        }
+      },
+    });
   const SEC_TAG = { PENDING: ['gold', 'Waiting for Security'], CLEARED: ['green', 'Cleared by Security'], CONCERNS: ['red', 'Security raised concerns'] } as const;
 
   return (
@@ -82,6 +111,13 @@ export default function DesignDetailPage() {
             {hasRole('APPROVER') && d.status === 'SUBMITTED' && !isOwner && <Button type="primary" onClick={() => setReviewOpen(true)}>Review design</Button>}
             {hasRole('APPROVER') && d.status === 'APPROVED' && <Button type="primary" onClick={() => setAssignOpen(true)}>Assign to developer</Button>}
             {canPublish && canPublishMore && <Button type="primary" onClick={() => setPublishOpen(true)}>Publish</Button>}
+            {canManageLifecycle && d.status === 'APPROVED' && <Button danger onClick={() => setDeprecateOpen(true)}>Deprecate</Button>}
+            {canManageLifecycle && d.status === 'DEPRECATED' && (
+              <>
+                <Button loading={busy} onClick={() => run(async () => message.info(`${(await api.designs.remindConsumers(d.id)).notifiedConsumers} consumer(s) reminded`), 'Reminder sent')}>Remind consumers</Button>
+                <Button danger onClick={retire}>Retire</Button>
+              </>
+            )}
           </>
         }
       />
@@ -111,6 +147,14 @@ export default function DesignDetailPage() {
                       </Descriptions.Item>
                     )}
                     <Descriptions.Item label="Description" span={2}>{d.description}</Descriptions.Item>
+                    {['DEPRECATED', 'RETIRED'].includes(d.status) && (
+                      <Descriptions.Item label={d.status === 'RETIRED' ? 'Retired' : 'Deprecated'} span={2}>
+                        {d.status === 'RETIRED' ? <>Retired {fmtDate(d.retired_at ?? undefined)} · </> : <>Switched off on <b>{d.sunset_date}</b> · </>}
+                        {life.replacement ? <>replaced by <Link to={`/designs/${life.replacement.id}`}>{life.replacement.title} v{life.replacement.version}</Link> · </> : 'no replacement · '}
+                        {life.activeConsumers} consumer app(s) still active
+                        {d.deprecation_reason && <div>Reason: {d.deprecation_reason}</div>}
+                      </Descriptions.Item>
+                    )}
                     {d.status === 'APPROVED' && (
                       <Descriptions.Item label="Published to" span={2}>
                         {published.length ? published.map((t) => <Tag key={t} color="green">{TARGET_LABEL[t]}</Tag>) : !pendingPub && <Tag>Not published yet</Tag>}
@@ -175,6 +219,32 @@ export default function DesignDetailPage() {
             <Input.TextArea rows={4} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Submit review</Button>
+        </Form>
+      </Modal>
+
+      <Modal title={`Deprecate ${d.title} v${d.version}`} open={deprecateOpen} onCancel={() => setDeprecateOpen(false)} footer={null} destroyOnClose>
+        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+          message={`Consumers get at least ${life.noticeMonths} months' notice (${life.noticeMonths === 6 ? 'partner / public API' : 'internal API'})`}
+          description={`${life.activeConsumers} consumer app(s) use this API; their owners are notified now. The API stays in the catalog, marked deprecated, until you retire it.`} />
+        <Form layout="vertical" initialValues={{ sunsetDate: dayjs(life.earliestSunset) }}
+          onFinish={async (v) => {
+            const ok = await run(
+              async () => message.info(`${(await api.designs.deprecate(d.id, { sunsetDate: v.sunsetDate.format('YYYY-MM-DD'), replacementDesignId: v.replacementDesignId, reason: v.reason })).notifiedConsumers} consumer(s) notified`),
+              'API deprecated',
+            );
+            if (ok) setDeprecateOpen(false);
+          }}>
+          <Form.Item name="sunsetDate" label="Sunset date (switched off on)" rules={[{ required: true }]}>
+            <DatePicker disabledDate={(x) => x.isBefore(dayjs(life.earliestSunset), 'day')} format="DD MMM YYYY" />
+          </Form.Item>
+          <Form.Item name="replacementDesignId" label="Replacement API">
+            <Select allowClear placeholder="No replacement" loading={approvedApis.isLoading}
+              options={approvedApis.data?.filter((x) => x.id !== d.id).map((x) => ({ value: x.id, label: `${x.title} v${x.version}` }))} />
+          </Form.Item>
+          <Form.Item name="reason" label="Reason (sent to consumers)" rules={[{ required: true, min: 10 }]}>
+            <Input.TextArea rows={3} placeholder="e.g. Replaced by v2 with cursor pagination and the new address model" />
+          </Form.Item>
+          <Button danger type="primary" htmlType="submit" loading={busy}>Deprecate and notify consumers</Button>
         </Form>
       </Modal>
 

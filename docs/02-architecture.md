@@ -290,6 +290,7 @@ Jobs (`apigee-<kind>-<name>`) are *Pipeline from SCM* pointing to `ci/Jenkinsfil
 | GET/POST /onboarding · GET /onboarding/{id} | any | requests |
 | POST /onboarding/{id}/review | the approver of a pending step: PRODUCT_OWNER / SECURITY / APPROVER (see approval.rules.ts) | decide one approval step; the last approval starts the automation (dpoConfirmed + dpoReference for RESTRICTED) |
 | POST /onboarding/{id}/retry | SECURITY/APPROVER | retry failed automation |
+| POST /designs/{id}/deprecate · /deprecation-reminder · /retire | the API's PRODUCT_OWNER / APPROVER | API lifecycle (RG01): APPROVED → DEPRECATED (sunset date, replacement, reason; consumers notified) → RETIRED (hidden from catalog and onboarding) |
 | PUT /designs/{id}/product-owner | DESIGNER (owner, until approval) / APPROVER | set the API's product owner |
 | POST /designs/{id}/security-review | SECURITY (not the owner) | SECURITY_OK / SECURITY_CONCERNS on a submitted design; required before approval of confidential / restricted / partner APIs |
 | GET /spec-generation/settings · GET/POST /spec-generation · GET /spec-generation/{id} | DESIGNER | YAML generator jobs (multipart upload) |

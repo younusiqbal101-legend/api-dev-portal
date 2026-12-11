@@ -1,10 +1,10 @@
-import { Button, Card, Descriptions, Spin, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Card, Descriptions, Spin, Table, Tabs, Tag } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import SwaggerUI from 'swagger-ui-react';
 import 'swagger-ui-react/swagger-ui.css';
 import { api } from '../../api';
-import { AudienceTag, ConsumerTypeTag, PageHeader, fmtDate } from '../../components/common';
+import { AudienceTag, ConsumerTypeTag, DeprecatedTag, PageHeader, fmtDate } from '../../components/common';
 
 export default function ApiDetailPage() {
   const { id } = useParams();
@@ -16,10 +16,19 @@ export default function ApiDetailPage() {
   return (
     <>
       <PageHeader
-        title={<>{data.title} <Tag>v{data.version}</Tag></>}
+        title={<>{data.title} <Tag>v{data.version}</Tag> {data.lifecycle_status === 'DEPRECATED' && <DeprecatedTag sunset={data.sunset_date} />}</>}
         subtitle={data.description}
         extra={<Button type="primary" disabled={!products.length} onClick={() => nav(`/onboarding/new?products=${products.join(',')}`)}>Request access</Button>}
       />
+      {data.lifecycle_status === 'DEPRECATED' && (
+        <Alert showIcon type="warning" style={{ marginBottom: 16 }}
+          message={`This API is deprecated and will be switched off on ${fmtDate(data.sunset_date).slice(0, 11)}`}
+          description={<>
+            {data.replacement_design_id && <div>Use <Link to={`/catalog/${data.replacement_design_id}`}>{data.replacement_title} v{data.replacement_version}</Link> instead.</div>}
+            {data.deprecation_reason && <div>Reason: {data.deprecation_reason}</div>}
+            <div>Migrate before the sunset date. New integrations should not start on this API.</div>
+          </>} />
+      )}
       <Tabs
         items={[
           { key: 'spec', label: 'Specification', children: <Card><SwaggerUI spec={data.spec_json} docExpansion="list" supportedSubmitMethods={[]} /></Card> },

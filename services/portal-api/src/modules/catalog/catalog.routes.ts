@@ -20,13 +20,15 @@ catalogRouter.get(
     const rows = await query(
       `SELECT pb.id, pb.api_name AS name, pb.version, pb.title, pb.description, pb.domain, pb.consumer_type, pb.data_classification,
               pb.published_at AS approved_at, pb.audience, pb.source, pb.design_id,
+              ds.status AS lifecycle_status, ds.sunset_date, ds.replacement_design_id, rd.title AS replacement_title, rd.version AS replacement_version,
               COALESCE(json_agg(json_build_object('environment', p.environment, 'proxyName', p.proxy_name, 'basePath', p.base_path,
                        'product', p.product_name, 'revision', p.revision, 'deployedAt', p.deployed_at)) FILTER (WHERE p.id IS NOT NULL), '[]') AS deployments
        FROM api_publications pb LEFT JOIN api_deployments p ON p.design_id = pb.design_id
-       WHERE pb.status = 'APPROVED' AND pb.audience = ANY($3)
+         LEFT JOIN api_designs ds ON ds.id = pb.design_id LEFT JOIN api_designs rd ON rd.id = ds.replacement_design_id
+       WHERE pb.status = 'APPROVED' AND pb.audience = ANY($3) AND (ds.id IS NULL OR ds.status <> 'RETIRED')
          AND ($1::text IS NULL OR pb.title ILIKE '%'||$1||'%' OR pb.description ILIKE '%'||$1||'%' OR pb.api_name ILIKE '%'||$1||'%')
          AND ($2::text IS NULL OR pb.domain = $2)
-       GROUP BY pb.id ORDER BY pb.title, pb.version DESC`,
+       GROUP BY pb.id, ds.id, rd.id ORDER BY pb.title, pb.version DESC`,
       [q, domain, visibleAudiences(req.user!.roles)],
     );
     res.json(rows);
@@ -53,9 +55,12 @@ catalogRouter.get(
     const d = await queryOne(
       `SELECT pb.id, pb.api_name AS name, pb.version, pb.title, pb.description, pb.domain, pb.consumer_type, pb.data_classification,
               pb.spec_json, pb.resources, pb.published_at AS approved_at, pb.published_at, pb.audience, pb.source, pb.design_id,
-              CASE WHEN 'CONFLUENCE' = ANY(ds.published_targets) THEN ds.confluence END AS confluence
-       FROM api_publications pb LEFT JOIN api_designs ds ON ds.id = pb.design_id
+              CASE WHEN 'CONFLUENCE' = ANY(ds.published_targets) THEN ds.confluence END AS confluence,
+              ds.status AS lifecycle_status, ds.sunset_date, ds.deprecation_reason, ds.replacement_design_id,
+              rd.title AS replacement_title, rd.version AS replacement_version
+       FROM api_publications pb LEFT JOIN api_designs ds ON ds.id = pb.design_id LEFT JOIN api_designs rd ON rd.id = ds.replacement_design_id
        WHERE (pb.id::text = $1 OR pb.design_id::text = $1) AND pb.status = 'APPROVED' AND pb.audience = ANY($2)
+         AND (ds.id IS NULL OR ds.status <> 'RETIRED')
        ORDER BY pb.published_at DESC LIMIT 1`,
       [param(req, 'id'), visibleAudiences(req.user!.roles)],
     );

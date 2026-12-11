@@ -283,6 +283,7 @@ When you contact support, always give the **correlationId**, the time (with time
 | Lost or leaked secret | Contact the platform team immediately to revoke and reissue |
 | Production access | Production onboarding is a separate, stricter request (planned portal feature); contact the API owner |
 | Contact person changes | Ask a portal administrator to update the contact |
+| An API you use is deprecated | You get a notification and an e-mail with the date it is switched off, the replacement and the reason; the catalog marks it *Deprecated*. Migrate before that date (at least 6 months' notice for partner / public APIs, 3 months for internal). After it is retired it is no longer listed or requestable. |
 
 ---
 
