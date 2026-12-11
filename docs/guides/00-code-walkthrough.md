@@ -226,6 +226,9 @@ Explained in section 6.
   * `mine` lists your credentials.
   * `reveal` returns the secret from Secret Manager to its owner and is audited.
   * `sandbox-invoke` calls the sandbox gateway for you. The host is fixed and the path must start with a base path of your products (SSRF protection). It fetches an OAuth token with your client ID and secret when needed.
+  * `rotate`, `revoke` and `DELETE /:id/app` call `credentials.service.ts`. Rotate stores the new secret in Secret Manager first, then adds a key to the same Apigee app (`apigeeClient.createAppKey`). Reveal and sandbox-invoke refuse non-active credentials.
+* `selfservice.rules.ts`: pure rules (who may manage a credential, never revoke the last key, at most two active keys, who decides quota and renewals, the fingerprint list during the overlap). Tested in `tests/selfservice.test.ts`.
+* `changeRequests.service.ts` / `changeRequests.routes.ts` (`/consumer-requests`): quota requests (decided by the API's product owner; the API team applies the limit) and certificate renewals (decided by Security; approval starts the CERT_RENEWAL run). Approving a renewal is refused until `APIGEE_CERT_BINDING_MULTI=true`.
 
 ### 5.10 `specgen/` — YAML generator (designer only)
 Designers upload requirement documents. The portal generates one guideline-compliant OpenAPI YAML per integration point.
@@ -295,6 +298,10 @@ Every step calls `load(ctx)` to read the development request, the design and the
 
 ### 6.3 `provisioning/onboarding.workflow.ts`
 REGISTER_CLIENT_CERT (commit the PEM and run the `apigee-truststore` job; skipped without a certificate) → APIGEE_OWNER (AppGroup for external/partner, otherwise developer) → APIGEE_APP (attributes: `certFingerprint`, `allowedOrigins`, `ipAllowlist`) → GRANT_PRODUCTS → STORE_CREDENTIALS. On success the status is ACTIVE.
+
+### 6.3a `provisioning/certRenewal.workflow.ts`
+CERT_RENEWAL: TRUSTSTORE_ADD (commit the current certificate as `<app>.pem` and the new one as `<app>-renewal.pem`, run `apigee-truststore`) → APP_BOTH_FINGERPRINTS (app attribute `certFingerprint` = "old,new"). Status OVERLAP.
+CERT_RENEWAL_FINISH (started by the consumer's **Finish renewal**): APP_NEW_FINGERPRINT → TRUSTSTORE_REMOVE_OLD (`<app>.pem` = new certificate, delete `<app>-renewal.pem`, rerun the job). Status COMPLETED. A failure sets FAILED; Security can retry.
 
 ### 6.4 `src/integrations/` — external system clients
 Every client follows the same pattern: **if `config.mockIntegrations`, log and return realistic fake data; otherwise call the real API.** Every method is idempotent (check, then create or update).
@@ -432,7 +439,8 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | Onboarding | `pages/onboarding/OnboardingListPage.tsx` | My requests (or all, for SECURITY) |
 | | `pages/onboarding/OnboardingWizardPage.tsx` | 4-step wizard: consumer type and organisation → APIs and environment → security material (PEM certificate checked by the server, or redirect URIs and origins) → review and submit |
 | | `pages/onboarding/OnboardingDetailPage.tsx` | Request details, certificate info, credentials table, the approval steps, a decision panel for the step waiting for you (DPO confirmation for Restricted) and the automation timeline |
-| Sandbox | `pages/sandbox/MyAppsPage.tsx` | My credentials (copyable client ID, audited "show secret"), and a sandbox console (method, path, auth type, JSON body, response with status and timing) |
+| Sandbox | `pages/sandbox/MyAppsPage.tsx` | My credentials (copyable client ID, audited "show secret", status, certificate expiry, open requests), the **Manage** menu (rotate, revoke, higher quota, renew certificate, delete app) and a sandbox console (method, path, auth type, JSON body, response with status and timing) |
+| | `pages/sandbox/ConsumerRequestsPage.tsx` | Quota and certificate requests: list, detail, approval panel (product owner / Security), **Finish renewal**, automation timeline |
 | Admin | `pages/admin/RulesetPage.tsx` | Toggle rules and change severity, publish a new version, version history |
 | | `pages/admin/TemplatesPage.tsx` | Monaco editor for each Confluence template, with the variable reference |
 | | `pages/admin/UsersPage.tsx` | User table and a create/edit modal (roles multi-select, password reset, active switch) |
@@ -496,7 +504,7 @@ Written in Confluence **storage format** (XHTML plus `ac:` macros) with Handleba
 | `ci/Jenkinsfile.kvm` | Create the KVM and upsert entries; secrets resolved from Secret Manager with `set +x` |
 | `ci/Jenkinsfile.truststore` | Rebuild the Certificate Manager TrustConfig from all approved partner certificates |
 | `proxies/oauth-token-v1/` | Platform token endpoint (OAuthV2 GenerateAccessToken, client_credentials) |
-| `sharedflows/sf-mtls-cert-binding-v1/` | AccessEntity → ExtractVariables → JavaScript normalisation → RaiseFault if the presented certificate fingerprint does not match the app attribute |
+| `sharedflows/sf-mtls-cert-binding-v1/` | AccessEntity → ExtractVariables → JavaScript normalisation → RaiseFault if the presented certificate fingerprint matches none of the values in the app attribute (a comma-separated list during a certificate renewal) |
 
 Tools used by the pipelines: **gcloud** (auth, Secret Manager, Certificate Manager), **curl** (Apigee REST API), **jq** (JSON), **zip**, **openssl** (certificate checks) and **apigeelint** (static analysis of proxy bundles, run with `npx`).
 

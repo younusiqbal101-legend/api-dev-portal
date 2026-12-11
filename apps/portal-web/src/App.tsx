@@ -16,6 +16,7 @@ import OnboardingListPage from './pages/onboarding/OnboardingListPage';
 import OnboardingWizardPage from './pages/onboarding/OnboardingWizardPage';
 import OnboardingDetailPage from './pages/onboarding/OnboardingDetailPage';
 import MyAppsPage from './pages/sandbox/MyAppsPage';
+import ConsumerRequestsPage, { ConsumerRequestDetailPage } from './pages/sandbox/ConsumerRequestsPage';
 import GuidelinesPage from './pages/governance/GuidelinesPage';
 import RulesetPage from './pages/admin/RulesetPage';
 import TemplatesPage from './pages/admin/TemplatesPage';
@@ -61,6 +62,8 @@ export default function App() {
         <Route path="onboarding/new" element={<OnboardingWizardPage />} />
         <Route path="onboarding/:id" element={<OnboardingDetailPage />} />
         <Route path="my-apps" element={<MyAppsPage />} />
+        <Route path="consumer-requests" element={<ConsumerRequestsPage />} />
+        <Route path="consumer-requests/:id" element={<ConsumerRequestDetailPage />} />
 
         <Route path="admin/rulesets" element={<RequireRole roles={['APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
         <Route path="admin/templates" element={<RequireRole roles={['APPROVER']}><TemplatesPage /></RequireRole>} />

@@ -3,26 +3,21 @@ import axios from 'axios';
 import { z } from 'zod';
 import { asyncHandler, param, validateBody } from '../../common/http';
 import { query, queryOne } from '../../db/pool';
-import { BadRequest, Forbidden, NotFound } from '../../common/errors';
+import { BadRequest, Forbidden, InvalidState, NotFound } from '../../common/errors';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { config, isMock } from '../../config';
 import { audit } from '../audit/audit.service';
 import { hasRole } from '../../middleware/auth';
+import { credentialsService } from './credentials.service';
 
 export const credentialsRouter = Router();
 
-credentialsRouter.get(
-  '/mine',
-  asyncHandler(async (req, res) =>
-    res.json(
-      await query(
-        `SELECT id, consumer_name, app_name, environment, client_id, api_products, status, created_at FROM consumer_credentials
-         WHERE owner_user_id=$1 ORDER BY created_at DESC`,
-        [req.user!.id],
-      ),
-    ),
-  ),
-);
+credentialsRouter.get('/mine', asyncHandler(async (req, res) => res.json(await credentialsService.mine(req.user!))));
+
+/** Self-service (RG10): rotate the secret, revoke a key, delete the app. Security may revoke / delete any (RG07). */
+credentialsRouter.post('/:id/rotate', asyncHandler(async (req, res) => res.status(201).json(await credentialsService.rotate(param(req, 'id'), req.user!))));
+credentialsRouter.post('/:id/revoke', asyncHandler(async (req, res) => res.json(await credentialsService.revoke(param(req, 'id'), req.user!))));
+credentialsRouter.delete('/:id/app', asyncHandler(async (req, res) => res.json(await credentialsService.deleteApp(param(req, 'id'), req.user!))));
 
 async function ownedCredential(id: string, userId: string, admin: boolean) {
   const c = await queryOne('SELECT * FROM consumer_credentials WHERE id=$1', [id]);
@@ -36,6 +31,7 @@ credentialsRouter.post(
   '/:id/reveal',
   asyncHandler(async (req, res) => {
     const c = await ownedCredential(param(req, 'id'), req.user!.id, false);
+    if (c.status !== 'ACTIVE') throw InvalidState('This credential is no longer active');
     if (!c.secret_ref) throw BadRequest('No secret stored for this credential');
     await audit(req.user!.id, 'SECRET_REVEALED', 'credential', c.id);
     res.json({ clientId: c.client_id, clientSecret: await secretService.get(c.secret_ref) });
@@ -59,6 +55,7 @@ credentialsRouter.post(
   ),
   asyncHandler(async (req, res) => {
     const c = await ownedCredential(param(req, 'id'), req.user!.id, hasRole(req.user, 'ADMIN'));
+    if (c.status !== 'ACTIVE') throw InvalidState('This credential is no longer active');
     if (c.environment !== 'sandbox' && c.environment !== config.apigee.sandboxEnv) throw BadRequest('Sandbox testing is only available for sandbox credentials');
     const allowedBasePaths = (
       await query('SELECT DISTINCT base_path FROM api_deployments WHERE product_name = ANY($1)', [c.api_products])

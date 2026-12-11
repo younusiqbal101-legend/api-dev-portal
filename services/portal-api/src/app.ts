@@ -15,12 +15,14 @@ import { onboardingRouter } from './modules/onboarding/onboarding.routes';
 import { catalogRouter } from './modules/catalog/catalog.routes';
 import { publicationsRouter } from './modules/publications/publications.routes';
 import { credentialsRouter } from './modules/credentials/credentials.routes';
+import { changeRequestsRouter } from './modules/credentials/changeRequests.routes';
 import { adminRouter, notificationsRouter } from './modules/admin/admin.routes';
 import { specgenRouter } from './modules/specgen/specgen.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
 import './modules/provisioning/onboarding.workflow';
 import './modules/provisioning/specGeneration.workflow';
+import './modules/provisioning/certRenewal.workflow';
 
 export function createApp() {
   const app = express();
@@ -44,6 +46,7 @@ export function createApp() {
   api.use('/catalog', catalogRouter);
   api.use('/publications', publicationsRouter);
   api.use('/credentials', credentialsRouter);
+  api.use('/consumer-requests', changeRequestsRouter);
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);
   app.use('/api/v1', api);

@@ -9,7 +9,7 @@ import { query, queryOne } from '../../db/pool';
 import { logger } from '../../common/logger';
 import { isEncodingError, UTF8_FIX_HINT } from '../../db/encoding';
 
-export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION';
+export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH';
 
 export interface StepContext {
   runId: string;
