@@ -43,7 +43,7 @@ sequenceDiagram
 ```
 
 * Client certificate: leaf (not CA), RSA ≥ 2048 or ECDSA P-256+, validity ≤ 825 days, not expired; private key never uploaded.
-* Certificates registered in `truststore/<env>/` and applied to the Certificate Manager TrustConfig by `Jenkinsfile.truststore`.
+* Certificates registered in `truststore/<env>/` on the portal's trust-store branch (complete set per environment, from the portal database) and applied to the Certificate Manager TrustConfig by `Jenkinsfile.truststore`. Certificates of deleted apps are removed at the next sync.
 * LB custom request headers: `X-Client-Cert-Present: {client_cert_present}`, `X-Client-Cert-Hash: {client_cert_sha256_fingerprint}`; the proxy strips any inbound copies (configure LB to overwrite).
 * Access token lifetime ≤ 1 h (recommended 15 min), no refresh tokens for client credentials.
 * Scopes least privilege per operation; product scopes restrict what a client may request.

@@ -205,6 +205,7 @@ Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides
 | US-1613 | As a partner I want to renew my client certificate without downtime | Security approves; old + new trusted (truststore + app attribute) during an overlap; consumer finishes; needs `sf-mtls-cert-binding-v1` with fingerprint lists (`APIGEE_CERT_BINDING_MULTI`) | L | 8 | ✅ |
 | US-1614 | As Security I want to revoke any credential immediately | revoke on the onboarding request; owner notified; audited | S | 1 | ✅ |
 | US-1615 | As every role I want the role guides in the repository and matching the portal | RG00–RG10 in docs/role-guides (v1.1): no automatic approval, Security records the DPO agreement, Confluence pages at publish, PUBLISHER approves listings, portal roles table, [NOW]/[TARGET] updated | M | 2 | ✅ |
+| US-1616 | As a partner I want my mTLS certificate to stay trusted when other partners are onboarded | one trust-store branch synced with the base branch; complete set per environment from the portal database (renewal overlap, deleted apps removed); PR to the base branch; `npm run truststore:sync` (read-only / --apply) | M | 3 | ✅ |
 
 ## Release & sprint plan (2-week sprints)
 

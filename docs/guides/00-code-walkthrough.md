@@ -298,11 +298,14 @@ Every step calls `load(ctx)` to read the development request, the design and the
 `onSuccess` sets DEPLOYED_DEV and notifies the developer; `onFailure` sets FAILED and notifies.
 
 ### 6.3 `provisioning/onboarding.workflow.ts`
-REGISTER_CLIENT_CERT (commit the PEM and run the `apigee-truststore` job; skipped without a certificate) → APIGEE_OWNER (AppGroup for external/partner, otherwise developer) → APIGEE_APP (attributes: `certFingerprint`, `allowedOrigins`, `ipAllowlist`) → GRANT_PRODUCTS → STORE_CREDENTIALS. On success the status is ACTIVE.
+REGISTER_CLIENT_CERT (`syncTruststore`: the complete trust store of the environment, including this request, on the trust-store branch, then the `apigee-truststore` job; skipped without a certificate) → APIGEE_OWNER (AppGroup for external/partner, otherwise developer) → APIGEE_APP (attributes: `certFingerprint`, `allowedOrigins`, `ipAllowlist`) → GRANT_PRODUCTS → STORE_CREDENTIALS. On success the status is ACTIVE.
 
 ### 6.3a `provisioning/certRenewal.workflow.ts`
-CERT_RENEWAL: TRUSTSTORE_ADD (commit the current certificate as `<app>.pem` and the new one as `<app>-renewal.pem`, run `apigee-truststore`) → APP_BOTH_FINGERPRINTS (app attribute `certFingerprint` = "old,new"). Status OVERLAP.
-CERT_RENEWAL_FINISH (started by the consumer's **Finish renewal**): APP_NEW_FINGERPRINT → TRUSTSTORE_REMOVE_OLD (`<app>.pem` = new certificate, delete `<app>-renewal.pem`, rerun the job). Status COMPLETED. A failure sets FAILED; Security can retry.
+CERT_RENEWAL: TRUSTSTORE_ADD (`syncTruststore`: the current certificate stays `<app>.pem`, the new one is added as `<app>-renewal.pem`) → APP_BOTH_FINGERPRINTS (app attribute `certFingerprint` = "old,new"). Status OVERLAP.
+CERT_RENEWAL_FINISH (started by the consumer's **Finish renewal**): APP_NEW_FINGERPRINT → TRUSTSTORE_REMOVE_OLD (`syncTruststore` with status FINISHING: `<app>.pem` = new certificate, `<app>-renewal.pem` deleted). Status COMPLETED. A failure sets FAILED; Security can retry.
+
+### 6.3b `provisioning/truststore.ts` and `truststore.rules.ts` — partner trust store
+All partner certificates are on one branch (`GITHUB_TRUSTSTORE_BRANCH`, default `portal/truststore`). `syncTruststore(env)` merges the base branch into it (`githubClient.updateFromBase`), computes the complete set of the environment from the database (`desiredTruststore`: every live partner app's current certificate, the new one during a renewal overlap, deleted apps removed; other files untouched), commits it, keeps a PR to the base branch open and runs `apigee-truststore`. Idempotent, so every caller can simply retry. `npm run truststore:sync` (script `scripts/truststore-sync.ts`) shows the set read-only, or applies it with `--apply`. Tested in `tests/truststore.test.ts`.
 
 ### 6.4 `src/integrations/` — external system clients
 Every client follows the same pattern: **if `config.mockIntegrations`, log and return realistic fake data; otherwise call the real API.** Every method is idempotent (check, then create or update).
@@ -503,7 +506,7 @@ Written in Confluence **storage format** (XHTML plus `ac:` macros) with Handleba
 | `ci/Jenkinsfile.sharedflow` | Same flow for shared flows |
 | `ci/Jenkinsfile.targetserver` | Create or update the target server from JSON |
 | `ci/Jenkinsfile.kvm` | Create the KVM and upsert entries; secrets resolved from Secret Manager with `set +x` |
-| `ci/Jenkinsfile.truststore` | Rebuild the Certificate Manager TrustConfig from all approved partner certificates |
+| `ci/Jenkinsfile.truststore` | Rebuild the Certificate Manager TrustConfig from all approved partner certificates on the trust-store branch (validates every certificate; refuses an empty set) |
 | `proxies/oauth-token-v1/` | Platform token endpoint (OAuthV2 GenerateAccessToken, client_credentials) |
 | `sharedflows/sf-mtls-cert-binding-v1/` | AccessEntity → ExtractVariables → JavaScript normalisation → RaiseFault if the presented certificate fingerprint matches none of the values in the app attribute (a comma-separated list during a certificate renewal) |
 

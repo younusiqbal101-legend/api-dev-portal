@@ -170,8 +170,8 @@ sequenceDiagram
   P->>P: validate cert (expiry, leaf, key size) → fingerprint
   SEC->>P: approve
   alt EXTERNAL / PARTNER
-    P->>G: commit truststore/<env>/<app>.pem
-    P->>J: apigee-truststore → Certificate Manager TrustConfig
+    P->>G: portal/truststore: merge base, commit all live partner certificates of <env>
+    P->>J: apigee-truststore on portal/truststore → Certificate Manager TrustConfig (complete set)
     P->>A: ensure AppGroup (company)
   else BROWSER_APP / INTERNAL
     P->>A: ensure developer
@@ -194,17 +194,19 @@ sequenceDiagram
   participant A as Apigee X
   U->>P: POST /consumer-requests/certificate (new PEM)
   SEC->>P: approve (needs APIGEE_CERT_BINDING_MULTI=true)
-  P->>G: commit truststore/<env>/<app>.pem (old) + <app>-renewal.pem (new)
+  P->>G: portal/truststore: all certificates of <env>, incl. <app>.pem (old) + <app>-renewal.pem (new)
   P->>J: apigee-truststore (both trusted)
   P->>A: app attribute certFingerprint = "old,new"  → OVERLAP
   U->>U: switch the application to the new certificate
   U->>P: POST /consumer-requests/{id}/finish
   P->>A: certFingerprint = "new"
-  P->>G: <app>.pem = new, delete <app>-renewal.pem
+  P->>G: portal/truststore: <app>.pem = new, <app>-renewal.pem deleted
   P->>J: apigee-truststore → COMPLETED
 ```
 
 `sf-mtls-cert-binding-v1` accepts a comma-separated list in `certFingerprint` and fails closed when no value matches.
+
+**Trust store.** All partner certificates live on one branch (`GITHUB_TRUSTSTORE_BRANCH`, default `portal/truststore`), kept up to date with the base branch. Every change writes the complete set of the environment from the portal database (`provisioning/truststore.ts`), so a run can never drop another partner's certificate. `npm run truststore:sync` shows or restores it.
 
 ## 5. Data model
 

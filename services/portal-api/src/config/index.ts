@@ -37,6 +37,8 @@ const EnvSchema = z.object({
   GITHUB_APIM_OWNER: z.string().default('my-org'),
   GITHUB_APIM_REPO: z.string().default('apigee-apim'),
   GITHUB_APIM_BASE_BRANCH: z.string().default('develop'),
+  // one branch for all partner certificates; the trust config is rebuilt from it
+  GITHUB_TRUSTSTORE_BRANCH: z.string().regex(/^[A-Za-z0-9._/-]+$/).default('portal/truststore'),
 
   JENKINS_URL: z.string().default('https://jenkins.example.com'),
   JENKINS_USER: z.string().default(''),
@@ -112,6 +114,7 @@ export const config = {
     owner: env.GITHUB_APIM_OWNER,
     repo: env.GITHUB_APIM_REPO,
     baseBranch: env.GITHUB_APIM_BASE_BRANCH,
+    truststoreBranch: env.GITHUB_TRUSTSTORE_BRANCH,
   },
   jenkins: {
     url: env.JENKINS_URL,

@@ -18,6 +18,8 @@ import { audit } from '../audit/audit.service';
 import { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { generateCorsAppKvm } from '../generator/frameworks';
 import type { GeneratedFile } from '../generator/xml';
+import { syncTruststore } from './truststore';
+import { certPath } from './truststore.rules';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
 
@@ -51,20 +53,11 @@ registerWorkflow({
       key: 'REGISTER_CLIENT_CERT',
       title: 'Register client certificate in mTLS trust store',
       skip: async (ctx) => !(await load(ctx)).r.mtls_cert_pem,
+      // the complete trust store of the environment (this request is PROVISIONING, so its certificate is included)
       run: async (ctx) => {
         const { r, env } = await load(ctx);
-        const branch = `portal/onboarding-${r.app_name}`;
-        const commit = await githubClient.commitFiles(
-          branch,
-          [{ path: `truststore/${env}/${r.app_name}.pem`, content: r.mtls_cert_pem }],
-          `chore(truststore): client certificate for ${r.org_name} / ${r.app_name}`,
-        );
-        const params = { BRANCH: branch, APIGEE_ENV: env, CERT_PATH: `truststore/${env}/${r.app_name}.pem` };
-        const job = jobName('truststore', '');
-        await jenkinsClient.upsertJob('truststore', job, params, githubClient.cloneUrl); // created on first use
-        const build = await jenkinsClient.runAndWait(job, params);
-        if (build.result !== 'SUCCESS') throw new Error(`Truststore pipeline failed: ${build.url}`);
-        return { certCommit: commit.commitSha, truststoreBuild: build.url };
+        const s = await syncTruststore(env, `client certificate for ${r.org_name} / ${r.app_name}`, certPath(env, r.app_name));
+        return { certCommit: s.commit, truststoreBranch: s.branch, truststoreBuild: s.build, trustedCertificates: s.certificates };
       },
     },
     {

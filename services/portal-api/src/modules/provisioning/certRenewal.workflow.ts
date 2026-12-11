@@ -2,12 +2,12 @@
  * Partner client certificate renewal with an overlap (role guide RG10 step 8 "Renew certificates"):
  *
  *   CERT_RENEWAL (after Security approves)
- *     1. trust store: commit the current certificate (<app>.pem) and the new one (<app>-renewal.pem) and rebuild the trust config
+ *     1. trust store: the current certificate (<app>.pem) and the new one (<app>-renewal.pem) are trusted (truststore.ts)
  *     2. app attribute certFingerprint = "<old>,<new>" – sf-mtls-cert-binding-v1 accepts either certificate
  *     -> OVERLAP: the partner switches to the new certificate
  *   CERT_RENEWAL_FINISH (the partner, or Security, finishes)
  *     1. app attribute certFingerprint = "<new>" – the old certificate is no longer bound to the app
- *     2. trust store: <app>.pem = new certificate, <app>-renewal.pem removed, trust config rebuilt
+ *     2. trust store: <app>.pem = new certificate, <app>-renewal.pem removed (status FINISHING), trust config rebuilt
  *     -> COMPLETED
  * Every step is idempotent (same files, same attribute value), so failed runs can be retried.
  */
@@ -15,12 +15,11 @@ import { config } from '../../config';
 import { query, queryOne } from '../../db/pool';
 import { registerWorkflow, StepContext } from './engine';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
-import { githubClient } from '../../integrations/github/github.client';
-import { jenkinsClient, jobName } from '../../integrations/jenkins/jenkins.client';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { apigeeEnvOf, overlapFingerprints, ownerOf } from '../credentials/selfservice.rules';
-import { currentCertificate } from '../credentials/credentials.service';
+import { syncTruststore } from './truststore';
+import { certPath, renewalPath } from './truststore.rules';
 
 async function load(ctx: StepContext) {
   const r = await queryOne('SELECT * FROM consumer_change_requests WHERE id=$1', [ctx.subjectId]);
@@ -30,17 +29,7 @@ async function load(ctx: StepContext) {
   const owner = ownerOf(c);
   if (!owner) throw new Error('The app has no Apigee developer or AppGroup recorded');
   const env = apigeeEnvOf(c, config.apigee);
-  const dir = `truststore/${env}`;
-  return { r, c, owner, env, branch: `portal/cert-renewal-${r.app_name}-${String(r.id).slice(0, 8)}`, current: `${dir}/${r.app_name}.pem`, next: `${dir}/${r.app_name}-renewal.pem` };
-}
-
-async function rebuildTrustConfig(branch: string, env: string, certPath: string) {
-  const params = { BRANCH: branch, APIGEE_ENV: env, CERT_PATH: certPath };
-  const job = jobName('truststore', '');
-  await jenkinsClient.upsertJob('truststore', job, params, githubClient.cloneUrl);
-  const build = await jenkinsClient.runAndWait(job, params);
-  if (build.result !== 'SUCCESS') throw new Error(`Truststore pipeline failed: ${build.url}`);
-  return build.url;
+  return { r, c, owner, env };
 }
 
 registerWorkflow({
@@ -49,16 +38,12 @@ registerWorkflow({
     {
       key: 'TRUSTSTORE_ADD',
       title: 'Trust the new certificate next to the current one',
+      // status PROVISIONING: the trust store keeps <app>.pem and adds <app>-renewal.pem
       run: async (ctx) => {
-        const { r, c, env, branch, current, next } = await load(ctx);
-        const cur = await currentCertificate(c);
-        if (!cur?.cert_pem) throw new Error('The current certificate of the app is not stored in the portal');
-        const commit = await githubClient.commitFiles(
-          branch,
-          [{ path: current, content: cur.cert_pem }, { path: next, content: r.cert_pem }],
-          `chore(truststore): renew client certificate of ${r.app_name} (overlap)`,
-        );
-        return { renewalCommit: commit.commitSha, truststoreBuild: await rebuildTrustConfig(branch, env, next) };
+        const { r, env } = await load(ctx);
+        const s = await syncTruststore(env, `renew client certificate of ${r.app_name} (overlap)`, renewalPath(env, r.app_name));
+        if (!s.certificates) throw new Error('The trust store is empty – the current certificate of the app is not stored in the portal');
+        return { renewalCommit: s.commit, truststoreBuild: s.build };
       },
     },
     {
@@ -101,12 +86,11 @@ registerWorkflow({
     {
       key: 'TRUSTSTORE_REMOVE_OLD',
       title: 'Remove the old certificate from the trust store',
+      // status FINISHING: <app>.pem becomes the new certificate and <app>-renewal.pem is removed
       run: async (ctx) => {
-        const { r, env, branch, current, next } = await load(ctx);
-        const commit = await githubClient.commitFiles(branch, [{ path: current, content: r.cert_pem }], `chore(truststore): finish certificate renewal of ${r.app_name}`, {
-          remove: [next],
-        });
-        return { finishCommit: commit.commitSha, truststoreBuild: await rebuildTrustConfig(branch, env, current) };
+        const { r, env } = await load(ctx);
+        const s = await syncTruststore(env, `finish certificate renewal of ${r.app_name}`, certPath(env, r.app_name));
+        return { finishCommit: s.commit, truststoreBuild: s.build };
       },
     },
   ],

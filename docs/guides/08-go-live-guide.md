@@ -114,6 +114,11 @@ Partner APIs require mTLS on the northbound HTTPS load balancer:
 
 The `apigee-truststore` pipeline keeps the TrustConfig up to date with every approved partner certificate. Internal-only rollouts can postpone this step.
 
+**One branch for all partner certificates.** The portal keeps every partner certificate on `GITHUB_TRUSTSTORE_BRANCH` (default `portal/truststore`). Before each change it merges the base branch into it, writes the complete set of the environment from the portal database (every live partner app; during a renewal also the new certificate; deleted apps removed), opens or updates a PR to the base branch and runs `apigee-truststore` on that branch. Files the portal does not manage (other names, `ca/` anchors) are left alone. Allow the portal's token to push to this branch like the other `portal/*` branches.
+
+* Check or restore the trust store at any time: `npm run truststore:sync` lists what each environment should trust (read-only); `npm run truststore:sync -- --apply` commits it and rebuilds the TrustConfig (a cloud change – run it deliberately). Run `--apply` once after upgrading from a version that used one branch per onboarding.
+* After `npm run bootstrap:apim` the job uses the improved `ci/Jenkinsfile.truststore` (validates every certificate, warns on expired ones, refuses an empty trust config). The portal works with the old Jenkinsfile too.
+
 ---
 
 ## 5. GitHub: APIM repository
@@ -273,6 +278,8 @@ If a provisioning step fails, the error and the external system's response appea
 | Proxy deploy fails: shared flow not found | Platform artifacts not deployed | Section 7 `--deploy` |
 | Confluence 401 | Wrong auth type | Cloud `basic` + e-mail; DC `bearer` + PAT |
 | `… has no equivalent in encoding "WIN1252"` | Database not UTF8 | Section 3 |
+| Partner gets TLS handshake errors after another partner was onboarded | Old portal version: trust config rebuilt from one onboarding branch | Upgrade, then `npm run truststore:sync -- --apply` (section 4.4) |
+| *Branch portal/truststore has a merge conflict* | Someone changed `truststore/` on the base branch and the branch | Resolve the conflict in GitHub, then **Retry** the provisioning |
 
 ---
 

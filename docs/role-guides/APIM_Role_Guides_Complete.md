@@ -1223,6 +1223,8 @@ After fixing, ask the developer or reviewer to click **Retry provisioning**.
 4. PR review by the CoE; merge; release to production with `apigee-sharedflow-<name>-prod` **before** proxies that need the new version.
 5. Announce changes to tenants.
 
+**Partner trust store.** The portal keeps all partner certificates on one branch (`portal/truststore`) and always rebuilds the trust config from the complete set; `npm run truststore:sync` shows what each environment should trust, `-- --apply` restores it. Do not edit `truststore/<env>/<app>.pem` or `<app>-renewal.pem` by hand – the next sync overwrites them; your own files and `ca/` anchors are left alone.
+
 **Partner certificate renewal** needs the version of `sf-mtls-cert-binding-v1` that accepts a comma-separated list of fingerprints in the app attribute `certFingerprint` (it fails closed when none matches). Deploy it to every environment that serves partners (`npm run bootstrap:apim -- --deploy` for dev and sandbox; the `…-prod` job for production), then set `APIGEE_CERT_BINDING_MULTI=true` in the portal and restart it. Until then Security can only reject renewal requests.
 
 ## Step by step: production configuration readiness
