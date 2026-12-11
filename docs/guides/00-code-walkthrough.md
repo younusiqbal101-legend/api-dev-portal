@@ -175,8 +175,9 @@ Rule groups: structure (`OAS-001`), metadata (`INFO-001/002`), servers (`SRV-001
 * `specParser.ts` → `summarizeSpec(doc)` returns a `SpecSummary`: `name` (from `x-api-metadata.apiName`), `version`, `majorVersion` (`v1`), `consumerType`, `mtlsRequired`, `basePath` (from the server URL), `backend` (from `x-backend`), `securitySchemes`, and `resources`. Each resource lists its path, verb, operationId, scopes, parameters, request body and responses. The Confluence pages, the developer form pre-fill and the API product all use this one summary.
 * `designs.service.ts` implements the state machine:
   * `create` / `updateSpec` call `governSpec()`, which blocks on errors. The name and version cannot change on an existing design.
-  * `submit` re-lints with the current ruleset, publishes the Confluence pages, sets status `SUBMITTED` and notifies all APPROVERs.
-  * `review` requires the design to be SUBMITTED, blocks self-review (segregation of duties), requires comments unless approving, and notifies the owner.
+  * `submit` requires a product owner, re-lints with the current ruleset, sets status `SUBMITTED` and notifies all APPROVERs, the product owner and, when a security review is required (Confidential / Restricted / partner / external), SECURITY. No Confluence pages are created here (the reviewer uses `confluencePreview`).
+  * `securityReview` records Cleared or Concerns (DPO reference required for RESTRICTED). `review` requires the design to be SUBMITTED, blocks self-review (segregation of duties), requires comments unless approving, refuses approval while a required security review is missing or has concerns, and notifies the owner.
+  * `publish` creates the Confluence pages and/or a developer-portal publishing request (a PUBLISHER approves it). `deprecate`, `remindConsumers` and `retire` handle the API lifecycle (`lifecycle.rules.ts`).
   * `assign` works only on APPROVED designs. It creates a `dev_requests` row and notifies the developer.
 * `designs.routes.ts`: `multer` with a 2 MB limit accepts multipart uploads; JSON `{ spec }` also works.
 

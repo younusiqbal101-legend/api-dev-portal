@@ -185,6 +185,9 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1505 | As a designer I want to publish to Apigee API hub | API hub integration | S | 8 | ⬜ |
 
 ### E16 – Role guides alignment (RG00–RG10)
+
+Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides: production onboarding, plans, 180-day inactive apps, expiry and rotation reminders (US-908).
+
 | ID | Story | Acceptance | Priority | Points | Status |
 |---|---|---|---|---|---|
 | US-1601 | As a product owner I want to be named on every API I own | PRODUCT_OWNER role; designer (or design reviewer) picks the PO; submit refused without one; PO notified; PO reads designs and dev requests | M | 3 | ✅ |
@@ -201,6 +204,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1612 | As a consumer I want to request a higher quota | product, limit, time unit, expected volume, justification; the API's product owner approves; the API team is told to apply it | M | 3 | ✅ |
 | US-1613 | As a partner I want to renew my client certificate without downtime | Security approves; old + new trusted (truststore + app attribute) during an overlap; consumer finishes; needs `sf-mtls-cert-binding-v1` with fingerprint lists (`APIGEE_CERT_BINDING_MULTI`) | L | 8 | ✅ |
 | US-1614 | As Security I want to revoke any credential immediately | revoke on the onboarding request; owner notified; audited | S | 1 | ✅ |
+| US-1615 | As every role I want the role guides in the repository and matching the portal | RG00–RG10 in docs/role-guides (v1.1): no automatic approval, Security records the DPO agreement, Confluence pages at publish, PUBLISHER approves listings, portal roles table, [NOW]/[TARGET] updated | M | 2 | ✅ |
 
 ## Release & sprint plan (2-week sprints)
 
