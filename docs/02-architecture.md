@@ -295,7 +295,7 @@ Jobs (`apigee-<kind>-<name>`) are *Pipeline from SCM* pointing to `ci/Jenkinsfil
 | POST /designs/{id}/security-review | SECURITY (not the owner) | SECURITY_OK / SECURITY_CONCERNS on a submitted design; required before approval of confidential / restricted / partner APIs |
 | GET /spec-generation/settings · GET/POST /spec-generation · GET /spec-generation/{id} | DESIGNER | YAML generator jobs (multipart upload) |
 | PUT /spec-generation/{id}/results/{i} · POST …/results/{i}/design · POST /spec-generation/{id}/retry | DESIGNER (owner) | edit & re-check, create design draft, retry |
-| GET /catalog · /catalog/domains · /catalog/{id} | any (consumers: PUBLIC/BOTH audience only) | discovery of approved publications |
+| GET /catalog (?q=name/domain/capability, domain, env) · /catalog/domains · /catalog/environments · /catalog/{id} | any (consumers: PUBLIC/BOTH audience only) | discovery of approved publications; the API page adds authentication, quotas, contact and gateway URLs (catalog.summary.ts) |
 | GET /publications/candidates · GET /publications · /publications/{id} | DESIGNER/PUBLISHER | API Publishing page |
 | POST /publications/from-design · /publications/upload | DESIGNER | request publishing (guideline check; 422 on violation) |
 | POST /publications/{id}/review | PUBLISHER (not the requester) | approve / reject |

@@ -67,13 +67,14 @@ Optional for every type: **source IP ranges** (CIDR) if you call from fixed addr
 ## 4. Step 2: Find the API you need
 
 1. In the left menu, open **API Catalog**.
-2. Use **Search APIs** (name or description) and the **Domain** filter.
+2. Search by **name, domain or capability** – the search also looks in the API's resources and operations, so *"customer address"* or *"order status"* finds the APIs that offer them. Narrow the list with the **Domain** and **Environment** (dev, sandbox, …) filters.
 3. Each card shows the API title, version, consumer type, domain, data classification, and the environments where it is deployed (for example **sandbox** or **dev**).
-   * An orange tag **"design approved – not deployed"** means the API is not available yet, so you cannot request access.
+   * An orange tag **"specification only – not deployed yet"** means the API is not available yet, so you cannot request access.
+   * An orange tag **"Deprecated – switched off <date>"** means the API is being replaced; do not start new integrations on it.
 4. Click a card to open the API page:
+   * **Overview** tab: API facts; **Authentication** (e.g. OAuth 2.0 client credentials with the token URL and scopes, mutual TLS); **Quotas** (requests per app, spike arrest, stricter limits on expensive operations); **Contact** (team, e-mail, product owner); and the **Environments** table with the gateway URL, proxy, product and revision of each deployment.
    * **Specification** tab: interactive documentation of every resource, parameter, schema and example. The server URLs are the real gateway URLs.
-   * **Overview** tab: API facts, deployment table (environment, proxy, base path, product, revision) and a link to the design documentation.
-5. Write down the **API product** name shown in the deployments table. This is what you request access to.
+5. Write down the **API product** name shown in the environments table. This is what you request access to.
 
 ---
 

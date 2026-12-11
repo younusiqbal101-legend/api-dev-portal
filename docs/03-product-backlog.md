@@ -194,6 +194,8 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1605 | As a product owner I want to deprecate an API with a sunset date and its replacement | minimum notice 6 months partner/public, 3 months internal; reason required; consumers notified; catalog shows deprecated | M | 5 | ✅ |
 | US-1606 | As a product owner I want to remind consumers of a deprecated API | reminder to every consumer app owner | S | 1 | ✅ |
 | US-1607 | As a product owner I want to retire a deprecated API | after the sunset date or when no consumer is left; hidden from catalog and onboarding; undeploy list for the release manager | M | 3 | ✅ |
+| US-1608 | As a consumer I want to search the catalog by capability and filter by environment | search covers resources/operations and domain; environment filter from real deployments | M | 2 | ✅ |
+| US-1609 | As a consumer I want to see authentication, quotas, environments and contact on the API page | auth from the spec (scopes, mTLS); quotas from the deployed configuration only; gateway URL per environment | M | 3 | ✅ |
 
 ## Release & sprint plan (2-week sprints)
 

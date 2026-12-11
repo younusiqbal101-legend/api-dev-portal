@@ -75,8 +75,9 @@ export const api = {
     review: (id: string, decision: 'APPROVED' | 'REJECTED', comments?: string) => d<any>(http.post(`/publications/${id}/review`, { decision, comments })),
   },
   catalog: {
-    list: (q?: string, domain?: string) => d<any[]>(http.get('/catalog', { params: { q, domain } })),
+    list: (q?: string, domain?: string, env?: string) => d<any[]>(http.get('/catalog', { params: { q, domain, env } })),
     domains: () => d<string[]>(http.get('/catalog/domains')),
+    environments: () => d<string[]>(http.get('/catalog/environments')),
     get: (id: string) => d<any>(http.get(`/catalog/${id}`)),
   },
   credentials: {
