@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api';
-import { AudienceTag, ConsumerTypeTag, PageHeader } from '../../components/common';
+import { AudienceTag, DeprecatedTag, ConsumerTypeTag, PageHeader } from '../../components/common';
 
 export default function CatalogPage() {
   const nav = useNavigate();
@@ -26,6 +26,7 @@ export default function CatalogPage() {
             <Card hoverable onClick={() => nav(`/catalog/${a.id}`)} title={<>{a.title} <Tag>v{a.version}</Tag></>} extra={<ConsumerTypeTag type={a.consumer_type} />}>
               <Typography.Paragraph ellipsis={{ rows: 3 }}>{a.description}</Typography.Paragraph>
               <Space wrap>
+                {a.lifecycle_status === 'DEPRECATED' && <DeprecatedTag sunset={a.sunset_date} />}
                 <AudienceTag audience={a.audience} />
                 {a.domain && <Tag color="blue">{a.domain}</Tag>}
                 {a.data_classification && <Tag>{a.data_classification}</Tag>}

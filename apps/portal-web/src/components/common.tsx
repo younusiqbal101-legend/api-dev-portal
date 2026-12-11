@@ -5,7 +5,7 @@ import type { LintReport } from '../types';
 
 const STATUS_COLORS: Record<string, string> = {
   DRAFT: 'default', SUBMITTED: 'processing', CHANGES_REQUESTED: 'warning', APPROVED: 'success', REJECTED: 'error',
-  DEPRECATED: 'default', ASSIGNED: 'cyan', IN_PROGRESS: 'blue', PROVISIONING: 'processing', DEPLOYED_DEV: 'success',
+  DEPRECATED: 'orange', RETIRED: 'default', ASSIGNED: 'cyan', IN_PROGRESS: 'blue', PROVISIONING: 'processing', DEPLOYED_DEV: 'success',
   FAILED: 'error', ACTIVE: 'success', PENDING: 'default', SUPERSEDED: 'default', RUNNING: 'processing', SUCCEEDED: 'success', SKIPPED: 'default',
   SECURITY_OK: 'success', SECURITY_CONCERNS: 'error',
 };
@@ -20,6 +20,11 @@ export const AudienceTag = ({ audience }: { audience: string }) => (
 
 export const ConsumerTypeTag = ({ type }: { type: string }) => (
   <Tag color={{ PARTNER: 'purple', EXTERNAL: 'magenta', BROWSER_APP: 'geekblue', INTERNAL: 'green' }[type] ?? 'default'}>{type}</Tag>
+);
+
+/** "Deprecated – switched off on <date>" shown wherever consumers pick an API (RG01 / RG10). */
+export const DeprecatedTag = ({ sunset }: { sunset?: string | null }) => (
+  <Tag color="orange">Deprecated{sunset ? ` – switched off ${dayjs(sunset).format('DD MMM YYYY')}` : ''}</Tag>
 );
 
 export const fmtDate = (d?: string) => (d ? dayjs(d).format('DD MMM YYYY HH:mm') : '–');

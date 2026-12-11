@@ -65,6 +65,18 @@ export interface Design extends DesignSummary {
   /** developer-portal publication of this API major version: the live one (APPROVED) and/or a request waiting for a publisher (PENDING) */
   publications?: { id: string; version: string; audience: 'INTERNAL' | 'PUBLIC' | 'BOTH'; status: 'APPROVED' | 'PENDING'; published_at?: string | null }[];
   reviews:{ id: string; decision: string; comments?: string; dpo_reference?: string | null; reviewer_name: string; created_at: string }[];
+  /** deprecation / retirement (role guide RG01) */
+  sunset_date?: string | null;
+  replacement_design_id?: string | null;
+  deprecation_reason?: string | null;
+  deprecated_at?: string | null;
+  retired_at?: string | null;
+  lifecycle: {
+    activeConsumers: number;
+    noticeMonths: number;
+    earliestSunset: string;
+    replacement: { id: string; title: string; version: string } | null;
+  };
   /** Security's review, required for confidential / restricted / partner APIs before the design reviewer approves */
   security_review: {
     required: boolean;

@@ -191,6 +191,9 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1602 | As Security I want to review confidential, restricted and partner designs before approval | Security review (cleared / concerns); approver cannot approve until cleared; DPO reference required for RESTRICTED | M | 5 | ✅ |
 | US-1603 | As a product owner I want to approve consumer access to my Confidential / Restricted / partner APIs | approval steps by classification; one step per person; no self-approval; work queue + notifications | M | 8 | ✅ |
 | US-1604 | As Security I want to confirm the DPO approval and contract for Restricted onboarding | checkbox + reference required to approve | M | 2 | ✅ |
+| US-1605 | As a product owner I want to deprecate an API with a sunset date and its replacement | minimum notice 6 months partner/public, 3 months internal; reason required; consumers notified; catalog shows deprecated | M | 5 | ✅ |
+| US-1606 | As a product owner I want to remind consumers of a deprecated API | reminder to every consumer app owner | S | 1 | ✅ |
+| US-1607 | As a product owner I want to retire a deprecated API | after the sunset date or when no consumer is left; hidden from catalog and onboarding; undeploy list for the release manager | M | 3 | ✅ |
 
 ## Release & sprint plan (2-week sprints)
 

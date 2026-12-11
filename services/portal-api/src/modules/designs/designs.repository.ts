@@ -25,6 +25,11 @@ export interface DesignRow {
   submitted_at: string | null;
   approved_by: string | null;
   approved_at: string | null;
+  sunset_date: string | null;
+  replacement_design_id: string | null;
+  deprecation_reason: string | null;
+  deprecated_at: string | null;
+  retired_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -90,6 +95,22 @@ export const designsRepo = {
          published_at = now(), published_by = $3, updated_at = now()
        WHERE id=$1 RETURNING *`,
       [id, targets, userId],
+    ),
+  deprecate: (id: string, v: { sunsetDate: string; replacementDesignId?: string | null; reason: string }, userId: string) =>
+    queryOne<DesignRow>(
+      `UPDATE api_designs SET status='DEPRECATED', sunset_date=$2, replacement_design_id=$3, deprecation_reason=$4, deprecated_at=now(),
+         deprecated_by=$5, updated_at=now() WHERE id=$1 RETURNING *`,
+      [id, v.sunsetDate, v.replacementDesignId ?? null, v.reason, userId],
+    ),
+  retire: (id: string, userId: string) =>
+    queryOne<DesignRow>(`UPDATE api_designs SET status='RETIRED', retired_at=now(), retired_by=$2, updated_at=now() WHERE id=$1 RETURNING *`, [id, userId]),
+  /** Active consumer apps (credentials) on this API's products. */
+  consumers: (designId: string) =>
+    query<{ id: string; owner_user_id: string | null; app_name: string; environment: string }>(
+      `SELECT DISTINCT c.id, c.owner_user_id, c.app_name, c.environment FROM consumer_credentials c
+       JOIN api_deployments p ON p.product_name = ANY(c.api_products)
+       WHERE p.design_id = $1 AND c.status = 'ACTIVE'`,
+      [designId],
     ),
   setConfluence: (id: string, confluence: unknown) =>
     query('UPDATE api_designs SET confluence=$2, updated_at=now() WHERE id=$1', [id, confluence]),

@@ -64,9 +64,10 @@ export const onboardingService = {
   /** API products a user can request: deployed APIs with a publisher-approved spec on the developer portal for their audience. */
   async availableProducts(user: AuthUser) {
     return query(
-      `SELECT DISTINCT ON (p.product_name) p.product_name AS name, d.title, d.version, d.consumer_type, d.id AS design_id, p.environment
+      `SELECT DISTINCT ON (p.product_name) p.product_name AS name, d.title, d.version, d.consumer_type, d.id AS design_id, p.environment,
+              d.status AS lifecycle_status, d.sunset_date
        FROM api_deployments p JOIN api_designs d ON d.id=p.design_id
-       WHERE p.product_name IS NOT NULL
+       WHERE p.product_name IS NOT NULL AND d.status <> 'RETIRED'
          AND EXISTS (SELECT 1 FROM api_publications pb WHERE pb.design_id = d.id AND pb.status = 'APPROVED' AND pb.audience = ANY($1))
        ORDER BY p.product_name, p.deployed_at DESC`,
       [visibleAudiences(user.roles)],

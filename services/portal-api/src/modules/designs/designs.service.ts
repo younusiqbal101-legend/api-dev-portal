@@ -16,6 +16,7 @@ import { publicationsService } from '../publications/publications.service';
 import type { Audience } from '../publications/publication.rules';
 import { normalizeClassification, securityReviewRequired } from '../onboarding/approval.rules';
 import { queryOne } from '../../db/pool';
+import { canManageLifecycle, canRetire, earliestSunset, isValidDate, noticeMonths } from './lifecycle.rules';
 
 /** Where an approved API can be published. */
 export const PUBLISH_TARGETS = ['DEV_PORTAL', 'CONFLUENCE'] as const;
@@ -35,6 +36,34 @@ async function governSpec(specText: string) {
 }
 
 const EDITABLE: DesignStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
+
+/** Notice period and earliest sunset date for deprecating this API (RG01). */
+async function lifecycleInfo(d: { id: string; consumer_type: string; replacement_design_id?: string | null }) {
+  const audiences = (await publicationsService.forDesign(d.id)).filter((p: any) => p.status === 'APPROVED').map((p: any) => p.audience);
+  const months = noticeMonths(d.consumer_type, audiences);
+  const replacement = d.replacement_design_id ? await designsRepo.get(d.replacement_design_id) : null;
+  return {
+    activeConsumers: (await designsRepo.consumers(d.id)).length,
+    noticeMonths: months,
+    earliestSunset: earliestSunset(new Date(), months),
+    replacement: replacement ? { id: replacement.id, title: replacement.title, version: replacement.version } : null,
+  };
+}
+
+/** Notifies every user who owns an active consumer app on this API; returns how many were notified. */
+async function notifyConsumers(designId: string, title: string, body: string, link: string) {
+  const owners = [...new Set((await designsRepo.consumers(designId)).map((c) => c.owner_user_id).filter((u): u is string => !!u))];
+  for (const u of owners) await notify(u, title, body, link);
+  return owners.length;
+}
+
+async function lifecycleDesign(id: string, user: AuthUser, status: string) {
+  const d = await designsRepo.get(id);
+  if (!d) throw NotFound('API design');
+  if (!canManageLifecycle(user, d.product_owner_id)) throw Forbidden("Only the API's product owner or a design reviewer can deprecate or retire it");
+  if (d.status !== status) throw InvalidState(`Only ${status.toLowerCase()} APIs can do this (status is ${d.status})`);
+  return d;
+}
 
 /** Security review state of a design (RG03 / RG07): required for confidential, restricted and partner / external APIs. */
 async function securityReviewState(d: { id: string; consumer_type: string; data_classification: string | null; status: string; submitted_at: string | null }) {
@@ -56,6 +85,7 @@ export const designsService = {
       devRequests: await devRequestsRepo.listByDesign(id),
       publications: await publicationsService.forDesign(id),
       security_review: await securityReviewState(d),
+      lifecycle: await lifecycleInfo(d),
     };
   },
 
@@ -183,6 +213,62 @@ export const designsService = {
     if (productOwnerId !== d.product_owner_id)
       await notify(productOwnerId, `You are the product owner of ${d.title} v${d.version}`, `${user.name} named you the product owner of this API.`, `/designs/${id}`);
     return this.get(id);
+  },
+
+  /**
+   * Deprecate an approved API (RG01): sunset date with the minimum notice (6 months partner / public, 3 months internal),
+   * the replacement and the reason. Every consumer with an app on the API is notified.
+   */
+  async deprecate(id: string, v: { sunsetDate: string; replacementDesignId?: string; reason: string }, user: AuthUser) {
+    const d = await lifecycleDesign(id, user, 'APPROVED');
+    if (!isValidDate(v.sunsetDate)) throw BadRequest('Sunset date must be a date (YYYY-MM-DD)');
+    const info = await lifecycleInfo(d);
+    if (v.sunsetDate < info.earliestSunset)
+      throw BadRequest(`Consumers must get at least ${info.noticeMonths} months' notice: choose ${info.earliestSunset} or later`);
+    let replacement = null;
+    if (v.replacementDesignId) {
+      replacement = await designsRepo.get(v.replacementDesignId);
+      if (!replacement || replacement.id === id || replacement.status !== 'APPROVED') throw BadRequest('The replacement must be another approved API');
+    }
+    await designsRepo.deprecate(id, v, user.id);
+    await audit(user.id, 'DESIGN_DEPRECATED', 'design', id, { sunsetDate: v.sunsetDate, replacementDesignId: v.replacementDesignId, reason: v.reason });
+    const move = replacement ? ` Move to ${replacement.title} v${replacement.version}.` : '';
+    const notified = await notifyConsumers(id, `Deprecated: ${d.title} v${d.version}`, `This API will be switched off on ${v.sunsetDate}.${move} Reason: ${v.reason}`, `/catalog/${id}`);
+    for (const u of new Set([d.owner_id, d.product_owner_id].filter((x): x is string => !!x && x !== user.id)))
+      await notify(u, `Deprecated: ${d.title} v${d.version}`, `${user.name} deprecated this API; sunset ${v.sunsetDate}. ${notified} consumer(s) notified.`, `/designs/${id}`);
+    return { ...(await this.get(id)), notifiedConsumers: notified };
+  },
+
+  /** Remind the consumers still using a deprecated API (RG01: at 50% and 90% of the notice period). */
+  async remindConsumers(id: string, user: AuthUser) {
+    const d = await lifecycleDesign(id, user, 'DEPRECATED');
+    const move = d.replacement_design_id ? (await lifecycleInfo(d)).replacement : null;
+    const notified = await notifyConsumers(
+      id,
+      `Reminder: ${d.title} v${d.version} is switched off on ${d.sunset_date}`,
+      `Please migrate before the sunset date${move ? ` to ${move.title} v${move.version}` : ''}.`,
+      `/catalog/${id}`,
+    );
+    await audit(user.id, 'DESIGN_DEPRECATION_REMINDER', 'design', id, { notified });
+    return { notifiedConsumers: notified };
+  },
+
+  /**
+   * Retire a deprecated API (RG01): from the sunset date, or earlier when no consumer is left. It disappears from the
+   * API Catalog and from consumer onboarding. Undeploying it from Apigee stays a release step (RG09).
+   */
+  async retire(id: string, user: AuthUser) {
+    const d = await lifecycleDesign(id, user, 'DEPRECATED');
+    const consumers = await designsRepo.consumers(id);
+    const check = canRetire(d.sunset_date, consumers.length, new Date());
+    if (!check.ok) throw InvalidState(check.reason!);
+    await designsRepo.retire(id, user.id);
+    await audit(user.id, 'DESIGN_RETIRED', 'design', id, { remainingConsumers: consumers.length });
+    await notifyConsumers(id, `Retired: ${d.title} v${d.version}`, 'This API has been retired and is no longer available.', '/my-apps');
+    for (const u of new Set([d.owner_id, d.product_owner_id].filter((x): x is string => !!x && x !== user.id)))
+      await notify(u, `Retired: ${d.title} v${d.version}`, `${user.name} retired this API.`, `/designs/${id}`);
+    const deployments = await query('SELECT proxy_name, environment FROM api_deployments WHERE design_id=$1', [id]);
+    return { ...(await this.get(id)), deployments };
   },
 
   /** Design governance assigns an approved design to a developer -> creates a development request. */

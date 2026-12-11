@@ -61,6 +61,19 @@ designsRouter.post(
   ),
 );
 
+designsRouter.post(
+  '/:id/deprecate',
+  requireRole('PRODUCT_OWNER', 'APPROVER'),
+  validateBody(z.object({ sunsetDate: z.string(), replacementDesignId: z.string().uuid().optional(), reason: z.string().trim().min(10, 'Give the reason (at least 10 characters)').max(2000) })),
+  asyncHandler(async (req, res) => res.json(await designsService.deprecate(param(req, 'id'), req.body, req.user!))),
+);
+designsRouter.post(
+  '/:id/deprecation-reminder',
+  requireRole('PRODUCT_OWNER', 'APPROVER'),
+  asyncHandler(async (req, res) => res.json(await designsService.remindConsumers(param(req, 'id'), req.user!))),
+);
+designsRouter.post('/:id/retire', requireRole('PRODUCT_OWNER', 'APPROVER'), asyncHandler(async (req, res) => res.json(await designsService.retire(param(req, 'id'), req.user!))));
+
 designsRouter.put(
   '/:id/product-owner',
   requireRole('DESIGNER', 'APPROVER'),

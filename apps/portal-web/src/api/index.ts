@@ -28,6 +28,10 @@ export const api = {
     review: (id: string, decision: string, comments?: string) => d(http.post(`/designs/${id}/review`, { decision, comments })),
     securityReview: (id: string, body: { decision: 'SECURITY_OK' | 'SECURITY_CONCERNS'; comments?: string; dpoReference?: string }) =>
       d<Design>(http.post(`/designs/${id}/security-review`, body)),
+    deprecate: (id: string, body: { sunsetDate: string; replacementDesignId?: string; reason: string }) =>
+      d<Design & { notifiedConsumers: number }>(http.post(`/designs/${id}/deprecate`, body)),
+    remindConsumers: (id: string) => d<{ notifiedConsumers: number }>(http.post(`/designs/${id}/deprecation-reminder`)),
+    retire: (id: string) => d<Design & { deployments: { proxy_name: string; environment: string }[] }>(http.post(`/designs/${id}/retire`)),
     setProductOwner: (id: string, productOwnerId: string) => d<Design>(http.put(`/designs/${id}/product-owner`, { productOwnerId })),
     assign: (id: string, body: { assigneeId: string; dueDate?: string; notes?: string }) => d<{ id: string }>(http.post(`/designs/${id}/assign`, body)),
     publish: (id: string, targets: string[], audience?: string) => d<Design>(http.post(`/designs/${id}/publish`, { targets, audience })),
@@ -54,7 +58,7 @@ export const api = {
     run: (id: string, runId: string) => d<ProvisioningRun>(http.get(`/dev-requests/${id}/provisioning/${runId}`)),
   },
   onboarding: {
-    products: () => d<{ name: string; title: string; version: string; consumer_type: string; design_id: string }[]>(http.get('/onboarding/products')),
+    products: () => d<{ name: string; title: string; version: string; consumer_type: string; design_id: string; lifecycle_status?: string; sunset_date?: string | null }[]>(http.get('/onboarding/products')),
     inspectCert: (pem: string) => d<{ fingerprint256: string; subject: string; validTo: string }>(http.post('/onboarding/inspect-certificate', { pem })),
     list: () => d<any[]>(http.get('/onboarding')),
     get: (id: string) => d<any>(http.get(`/onboarding/${id}`)),
