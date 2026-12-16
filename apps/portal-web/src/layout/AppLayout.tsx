@@ -1,89 +1,477 @@
-import { Avatar, Badge, Dropdown, Layout, Menu, Space, Tag, Typography } from 'antd';
-import type { MenuProps } from 'antd';
+import { Breadcrumb, Dropdown, Tag, Tooltip } from 'antd';
 import {
-  ApiOutlined, AppstoreOutlined, CloudServerOutlined, AuditOutlined, BellOutlined, BookOutlined, CodeOutlined, DashboardOutlined,
-  CloudUploadOutlined, ExperimentOutlined, SwapOutlined, FileTextOutlined, LogoutOutlined, SafetyOutlined, SolutionOutlined, TeamOutlined, UserAddOutlined,
-} from '@ant-design/icons';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+  AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Code, Files, FileText, GitBranch, History,
+  LayoutDashboard, Library, LogOut, Menu, Moon, MoreVertical, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Sun, Upload, UserPlus,
+  Users, X, type LucideIcon,
+} from 'lucide-react';
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../api';
+import { fmtDate } from '../components/common';
+import { ListSkeleton } from '../components/feedback';
+import { useThemeMode } from '../theme/ThemeMode';
+import { track } from '../analytics/track';
+import { useNotificationStream } from './useNotificationStream';
 import type { Role } from '../types';
+import './AppLayout.css';
 
-const { Sider, Header, Content } = Layout;
-
-interface NavItem { key: string; label: string; icon: JSX.Element; roles?: Role[] }
+interface NavItem { key: string; label: string; icon: LucideIcon; roles?: Role[] }
 interface NavGroup { label: string; items: NavItem[] }
 
 const NAV: NavGroup[] = [
   { label: 'Discover', items: [
-    { key: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
-    { key: '/catalog', label: 'API Catalog', icon: <AppstoreOutlined /> },
-    { key: '/guidelines', label: 'Guidelines & Rules', icon: <BookOutlined /> },
+    { key: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { key: '/lifecycle', label: 'API Lifecycle', icon: GitBranch, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
+    { key: '/catalog', label: 'API Catalog', icon: Library },
+    { key: '/guidelines', label: 'Guidelines & Rules', icon: BookOpen },
   ] },
   { label: 'Design governance', items: [
-    { key: '/yaml-generator', label: 'YAML Generator', icon: <ExperimentOutlined />, roles: ['DESIGNER'] },
-    { key: '/designs', label: 'API Designs', icon: <FileTextOutlined />, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER'] },
-    { key: '/publishing', label: 'API Publishing', icon: <CloudUploadOutlined />, roles: ['DESIGNER', 'PUBLISHER'] },
+    { key: '/yaml-generator', label: 'YAML Generator', icon: Sparkles, roles: ['DESIGNER'] },
+    { key: '/designs', label: 'API Designs', icon: FileText, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER'] },
+    { key: '/publishing', label: 'API Publishing', icon: Upload, roles: ['DESIGNER', 'PUBLISHER'] },
   ] },
   { label: 'Development governance', items: [
-    { key: '/dev-requests', label: 'Development Requests', icon: <CodeOutlined />, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER'] },
+    { key: '/dev-requests', label: 'Development Requests', icon: Code, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER'] },
   ] },
   { label: 'Consumers', items: [
-    { key: '/onboarding', label: 'Onboarding', icon: <UserAddOutlined /> },
-    { key: '/my-apps', label: 'My Apps & Sandbox', icon: <ApiOutlined /> },
-    { key: '/consumer-requests', label: 'Quota & Certificate Requests', icon: <SwapOutlined /> },
+    { key: '/onboarding', label: 'Onboarding', icon: UserPlus },
+    { key: '/my-apps', label: 'My Apps & Sandbox', icon: AppWindow },
+    { key: '/consumer-requests', label: 'Quota & Certificate Requests', icon: ArrowLeftRight },
   ] },
   { label: 'Administration', items: [
-    { key: '/admin/rulesets', label: 'Governance Rulesets', icon: <SafetyOutlined />, roles: ['APPROVER', 'SECURITY'] },
-    { key: '/admin/templates', label: 'Doc Templates', icon: <SolutionOutlined />, roles: ['APPROVER'] },
-    { key: '/admin/users', label: 'Users & Roles', icon: <TeamOutlined />, roles: ['ADMIN'] },
-    { key: '/admin/integrations', label: 'Integration Health', icon: <CloudServerOutlined />, roles: ['ADMIN'] },
-    { key: '/admin/audit', label: 'Audit Log', icon: <AuditOutlined />, roles: ['ADMIN', 'SECURITY'] },
+    { key: '/admin/rulesets', label: 'Governance Rulesets', icon: ShieldCheck, roles: ['APPROVER', 'SECURITY'] },
+    { key: '/admin/templates', label: 'Doc Templates', icon: Files, roles: ['APPROVER'] },
+    { key: '/admin/users', label: 'Users & Roles', icon: Users, roles: ['ADMIN'] },
+    { key: '/admin/integrations', label: 'Integration Health', icon: Server, roles: ['ADMIN'] },
+    { key: '/admin/analytics', label: 'Portal Analytics', icon: ChartColumn, roles: ['ADMIN'] },
+    { key: '/admin/audit', label: 'Audit Log', icon: History, roles: ['ADMIN', 'SECURITY'] },
   ] },
 ];
 
+const COLLAPSED_KEY = 'portal.sidebarCollapsed';
+const PINS_KEY = 'portal.pinnedPages'; // favorites (kept under the old key so earlier pins carry over)
+const TOOLTIP_COLOR = '#1f3a7a';
+const RECENT_KEY = 'portal.recentPages';
+const isSmallScreen = () => window.matchMedia('(max-width: 900px)').matches;
+
+function readList(key: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+const writeList = (key: string, list: string[]) => {
+  try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* storage unavailable */ }
+};
+
+function initials(name?: string) {
+  return (name ?? '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '?';
+}
+
+/** "/designs/<id>/edit" → API Designs › Details › Edit (detail pages only). */
+const SEGMENT_LABEL: Record<string, string> = { new: 'New', edit: 'Edit' };
+
+interface SearchHit { key: string; label: string; hint?: string; to: string; icon: LucideIcon }
+
 export default function AppLayout() {
   const { user, logout, hasRole } = useAuth();
+  const { dark, toggle: toggleDark } = useThemeMode();
   const nav = useNavigate();
   const loc = useLocation();
-  const { data: notif } = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list, refetchInterval: 30000 });
+  const qc = useQueryClient();
 
-  const items: MenuProps['items'] = NAV.map((g) => ({
-    type: 'group' as const,
-    label: g.label,
-    children: g.items.filter((i) => !i.roles || hasRole(...i.roles)).map((i) => ({ key: i.key, icon: i.icon, label: i.label })),
-  })).filter((g) => g.children.length);
+  // Live notifications (stream) with slow polling as a fallback.
+  useNotificationStream(!!user);
+  const { data: notif } = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list, refetchInterval: 120000 });
 
-  const selected = '/' + (loc.pathname.split('/').filter(Boolean).slice(0, loc.pathname.startsWith('/admin') ? 2 : 1).join('/'));
+  // Sidebar: on large screens a full menu or a slim icon rail (remembered); on phones/tablets a drawer, closed by default.
+  const [collapsed, setCollapsed] = useState<boolean>(() => isSmallScreen() || localStorage.getItem(COLLAPSED_KEY) === '1');
+  const toggleSidebar = () => setCollapsed((c) => {
+    if (!isSmallScreen()) localStorage.setItem(COLLAPSED_KEY, c ? '0' : '1');
+    return !c;
+  });
+  const closeDrawerOnSmallScreen = () => { if (isSmallScreen()) setCollapsed(true); };
+
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [menu, setMenu] = useState<'notifications' | 'profile' | null>(null);
+  const [pins, setPins] = useState<string[]>(() => readList(PINS_KEY));
+  const [recent, setRecent] = useState<string[]>(() => readList(RECENT_KEY));
+  const searchInput = useRef<HTMLInputElement>(null);
+  const topRight = useRef<HTMLDivElement>(null);
+
+  const groups = NAV
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.roles || hasRole(...i.roles)) }))
+    .filter((g) => g.items.length);
+  const allItems = groups.flatMap((g) => g.items);
+  const byKey = new Map(allItems.map((i) => [i.key, i]));
+  const pinnedItems = pins.map((k) => byKey.get(k)).filter((i): i is NavItem => !!i);
+  const groupOf = new Map(groups.flatMap((g) => g.items.map((i) => [i.key, g.label] as const)));
+  const [moreOpen, setMoreOpen] = useState<string | null>(null);
+  const [editFavs, setEditFavs] = useState(false);
+  useEffect(() => { if (!pinnedItems.length) setEditFavs(false); }, [pinnedItems.length]);
+  const recentItems = recent.map((k) => byKey.get(k)).filter((i): i is NavItem => !!i);
+
+  const segments = loc.pathname.split('/').filter(Boolean);
+  const baseDepth = loc.pathname.startsWith('/admin') ? 2 : 1;
+  const selected = '/' + segments.slice(0, baseDepth).join('/');
+
+  // Page views (analytics) and the "recent pages" list.
+  useEffect(() => {
+    track.pageView(loc.pathname);
+    if (!byKey.has(selected)) return;
+    setRecent((r) => {
+      const next = [selected, ...r.filter((k) => k !== selected)].slice(0, 5);
+      writeList(RECENT_KEY, next);
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loc.pathname]);
+
+  const togglePin = (key: string) => setPins((p) => {
+    const next = p.includes(key) ? p.filter((k) => k !== key) : [...p, key];
+    writeList(PINS_KEY, next);
+    return next;
+  });
+  const moveFav = (key: string, by: -1 | 1) => setPins((p) => {
+    const visible = p.filter((k) => byKey.has(k));
+    const i = visible.indexOf(key);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= visible.length) return p;
+    [visible[i], visible[j]] = [visible[j], visible[i]];
+    const next = [...visible, ...p.filter((k) => !byKey.has(k))];
+    writeList(PINS_KEY, next);
+    return next;
+  });
+
+  const go = (path: string) => {
+    nav(path);
+    closeDrawerOnSmallScreen();
+  };
+
+  // Header search: pages, plus APIs, designs, development requests and onboarding requests the user can see.
+  const term = query.trim().toLowerCase();
+  const searching = term.length >= 2;
+  const canDesigns = hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER');
+  const canDev = hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER');
+  const catalogQ = useQuery({ queryKey: ['catalog', 'search'], queryFn: () => api.catalog.list(), enabled: searching, staleTime: 60000 });
+  const designsQ = useQuery({ queryKey: ['designs', 'search'], queryFn: () => api.designs.list({}), enabled: searching && canDesigns, staleTime: 60000 });
+  const devQ = useQuery({ queryKey: ['dev-requests', 'search'], queryFn: () => api.devRequests.list(), enabled: searching && canDev, staleTime: 60000 });
+  const onboardingQ = useQuery({ queryKey: ['onboarding', 'search'], queryFn: api.onboarding.list, enabled: searching, staleTime: 60000 });
+
+  const results = useMemo(() => {
+    if (!searching) return [] as { group: string; hits: SearchHit[] }[];
+    const has = (...vals: (string | undefined | null)[]) => vals.some((v) => v?.toLowerCase().includes(term));
+    const out: { group: string; hits: SearchHit[] }[] = [
+      { group: 'Pages', hits: allItems.filter((i) => has(i.label)).map((i) => ({ key: `p${i.key}`, label: i.label, to: i.key, icon: i.icon })) },
+      { group: 'APIs', hits: (catalogQ.data ?? []).filter((a) => has(a.title, a.name, a.domain)).map((a) => ({ key: `a${a.id}`, label: a.title, hint: `v${a.version}`, to: `/catalog/${a.id}`, icon: Library })) },
+      { group: 'Designs', hits: (designsQ.data ?? []).filter((d) => has(d.title, d.name)).map((d) => ({ key: `d${d.id}`, label: d.title, hint: `v${d.version} · ${d.status.replace(/_/g, ' ').toLowerCase()}`, to: `/designs/${d.id}`, icon: FileText })) },
+      { group: 'Development requests', hits: (devQ.data ?? []).filter((r) => has(r.proxy_name, r.design_title)).map((r) => ({ key: `r${r.id}`, label: r.proxy_name ?? r.design_title, hint: r.status.replace(/_/g, ' ').toLowerCase(), to: `/dev-requests/${r.id}`, icon: Code })) },
+      { group: 'Onboarding', hits: (onboardingQ.data ?? []).filter((o) => has(o.org_name, o.app_name)).map((o) => ({ key: `o${o.id}`, label: `${o.org_name}${o.app_name ? ` – ${o.app_name}` : ''}`, hint: o.status?.replace(/_/g, ' ').toLowerCase(), to: `/onboarding/${o.id}`, icon: UserPlus })) },
+    ];
+    return out.map((g) => ({ ...g, hits: g.hits.slice(0, 5) })).filter((g) => g.hits.length);
+  }, [searching, term, allItems, catalogQ.data, designsQ.data, devQ.data, onboardingQ.data]);
+  const firstHit = results[0]?.hits[0];
+  const totalHits = results.reduce((n, g) => n + g.hits.length, 0);
+  const searchLoading = searching && (catalogQ.isLoading || designsQ.isFetching || devQ.isFetching || onboardingQ.isLoading);
+
+  // Analytics: record the search once the user stops typing (finds terms that return nothing).
+  useEffect(() => {
+    if (!searching || searchLoading) return;
+    const t = setTimeout(() => track.search(term, totalHits), 1200);
+    return () => clearTimeout(t);
+  }, [searching, searchLoading, term, totalHits]);
+
+  const closeSearch = () => {
+    setQuery('');
+    setSearchOpen(false);
+    searchInput.current?.blur();
+  };
+  const openHit = (to: string) => {
+    go(to);
+    closeSearch();
+  };
+
+  // Ctrl/Cmd+K focuses the search; Escape or a click outside closes the header menus.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        setTimeout(() => searchInput.current?.focus(), 0);
+      }
+      if (e.key === 'Escape') setMenu(null);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (topRight.current && !topRight.current.contains(e.target as Node)) setMenu(null);
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClick);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClick);
+    };
+  }, []);
+
+  const recentNotifications: any[] = (notif?.items ?? []).slice(0, 5);
+  const refreshNotifications = () => qc.invalidateQueries({ queryKey: ['notifications'] });
+  const openNotification = async (n: any) => {
+    setMenu(null);
+    if (!n.read) {
+      await api.notifications.markRead(n.id);
+      refreshNotifications();
+    }
+    if (n.link) go(n.link);
+  };
+  const markAllRead = async () => {
+    await api.notifications.markRead();
+    refreshNotifications();
+  };
+
+  // Breadcrumbs on detail pages: section › Details › Edit
+  const section = byKey.get(selected);
+  const crumbs = segments.length > baseDepth && section
+    ? [
+        { title: <Link to={section.key}>{section.label}</Link> },
+        ...segments.slice(baseDepth).map((seg, i, rest) => {
+          const label = SEGMENT_LABEL[seg] ?? 'Details';
+          const to = '/' + segments.slice(0, baseDepth + i + 1).join('/');
+          return { title: i < rest.length - 1 ? <Link to={to}>{label}</Link> : label };
+        }),
+      ]
+    : null;
+
+  /** A menu item: icon + label, and an always-visible "⋮" button with "Add to favorites" – as in the Google Cloud console. */
+  const navButton = (i: NavItem) => {
+    const fav = pins.includes(i.key);
+    return (
+      <div className={`nav-row ${moreOpen === i.key ? 'menu-open' : ''}`} key={i.key}>
+        <button type="button" className={`nav ${selected === i.key ? 'active' : ''}`}
+          title={collapsed ? i.label : undefined} aria-current={selected === i.key ? 'page' : undefined} onClick={() => go(i.key)}>
+          <i.icon className="nav-icon" strokeWidth={1.8} aria-hidden />
+          <span className="nav-label">{i.label}</span>
+        </button>
+        <Dropdown trigger={['click']} placement="bottomLeft" open={moreOpen === i.key}
+          onOpenChange={(o) => setMoreOpen(o ? i.key : null)}
+          menu={{
+            items: [{ key: 'fav', icon: <Star size={18} aria-hidden fill={fav ? 'currentColor' : 'none'} />, label: fav ? 'Remove from favorites' : 'Add to favorites' }],
+            onClick: () => { togglePin(i.key); setMoreOpen(null); },
+          }}>
+          <Tooltip title="More options" color={TOOLTIP_COLOR} placement="bottom" mouseEnterDelay={0.3}
+            open={moreOpen === i.key ? false : undefined}>
+            <button type="button" className="nav-more" aria-label={`More options for ${i.label}`} aria-haspopup="menu">
+              <MoreVertical aria-hidden />
+            </button>
+          </Tooltip>
+        </Dropdown>
+      </div>
+    );
+  };
+
+  /** Favorites (only shown once something is added): name with its section below and a blue star (click to remove);
+   *  the pencil switches to reorder/remove. */
+  const favorites = pinnedItems.length > 0 && (
+    <section className="nav-favorites" aria-label="Favorites">
+      <div className="nav-fav-head">
+        <span className="nav-fav-title">Portal favorites</span>
+        <Tooltip title={editFavs ? 'Done' : 'Edit favorites'} color={TOOLTIP_COLOR} placement="bottom" mouseEnterDelay={0.3}>
+          <button type="button" className="nav-fav-edit" onClick={() => setEditFavs((e) => !e)}
+            aria-label={editFavs ? 'Done editing favorites' : 'Edit favorites'} aria-pressed={editFavs}>
+            {editFavs ? <Check aria-hidden /> : <Pencil aria-hidden />}
+          </button>
+        </Tooltip>
+      </div>
+      {pinnedItems.map((i, idx) => (
+        <div className="fav-row" key={i.key}>
+          <button type="button" className={`fav ${selected === i.key ? 'active' : ''}`} aria-current={selected === i.key ? 'page' : undefined}
+            onClick={() => go(i.key)}>
+            <span className="fav-label">{i.label}</span>
+            <span className="fav-sub">{groupOf.get(i.key)}</span>
+          </button>
+          {editFavs ? (
+            <span className="fav-actions">
+              <button type="button" className="fav-action" disabled={idx === 0} onClick={() => moveFav(i.key, -1)} aria-label={`Move ${i.label} up`}><ChevronUp aria-hidden /></button>
+              <button type="button" className="fav-action" disabled={idx === pinnedItems.length - 1} onClick={() => moveFav(i.key, 1)} aria-label={`Move ${i.label} down`}><ChevronDown aria-hidden /></button>
+              <button type="button" className="fav-action" onClick={() => togglePin(i.key)} aria-label={`Remove ${i.label} from favorites`}><X aria-hidden /></button>
+            </span>
+          ) : (
+            <Tooltip title="Remove from favorites" color={TOOLTIP_COLOR} placement="bottom" mouseEnterDelay={0.3}>
+              <button type="button" className="fav-star" onClick={() => togglePin(i.key)} aria-label={`Remove ${i.label} from favorites`}>
+                <Star aria-hidden fill="currentColor" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+
+  const showRecent = searchFocused && !searching && recentItems.length > 0;
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Sider width={240} theme="light" style={{ borderRight: '1px solid #f0f0f0' }}>
-        <div style={{ padding: 16, fontWeight: 700, fontSize: 16 }}>
-          <ApiOutlined /> API Developer Portal
+    <div className={`shell ${dark ? 'dark-mode' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <header className="shell-header">
+        <div className="header-left">
+          <button type="button" className="icon-button sidebar-toggle" onClick={toggleSidebar}
+            aria-label="Toggle navigation" title="Toggle navigation" aria-expanded={!collapsed}>
+            <Menu aria-hidden />
+          </button>
+          <button type="button" className="brand" onClick={() => go('/')} title="Dashboard">
+            API <em>Developer Portal</em>
+          </button>
         </div>
-        <Menu mode="inline" selectedKeys={[selected]} items={items} onClick={(e) => nav(e.key)} />
-      </Sider>
-      <Layout>
-        <Header style={{ background: '#fff', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 24, borderBottom: '1px solid #f0f0f0' }}>
-          <Badge count={notif?.unread ?? 0} size="small">
-            <BellOutlined style={{ fontSize: 18, cursor: 'pointer' }} onClick={() => nav('/notifications')} />
-          </Badge>
-          <Dropdown menu={{ items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Sign out', onClick: () => { logout(); nav('/login'); } }] }}>
-            <Space style={{ cursor: 'pointer' }}>
-              <Avatar>{user?.name?.[0]}</Avatar>
-              <div style={{ lineHeight: 1.2 }}>
-                <Typography.Text strong>{user?.name}</Typography.Text>
-                <div>{user?.roles.map((r) => <Tag key={r} style={{ fontSize: 10 }}>{r}</Tag>)}</div>
+
+        <div
+          className={`header-search ${searchOpen ? 'is-open' : ''}`}
+          role="search"
+          onFocus={() => setSearchFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) { setQuery(''); setSearchOpen(false); setSearchFocused(false); }
+          }}
+          onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }}
+        >
+          <button type="button" className="icon-button search-toggle" aria-label={searchOpen ? 'Close search' : 'Open search'}
+            aria-expanded={searchOpen}
+            onClick={() => { setSearchOpen((o) => !o); setTimeout(() => searchInput.current?.focus(), 0); }}>
+            <Search aria-hidden />
+          </button>
+          <label className="search-field">
+            <span className="sr-only">Search pages, APIs, designs and requests</span>
+            <Search aria-hidden />
+            <input
+              ref={searchInput}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && firstHit) openHit(firstHit.to); }}
+              placeholder="Search pages, APIs, designs, requests (Ctrl+K)"
+              autoComplete="off"
+              aria-controls="header-search-results"
+            />
+          </label>
+          {(searching || showRecent) && (
+            <div className="search-results" id="header-search-results">
+              {showRecent && (
+                <section>
+                  <h3>Recent pages</h3>
+                  <ul>
+                    {recentItems.map((i) => (
+                      <li key={i.key}><button type="button" onClick={() => openHit(i.key)}><Clock aria-hidden />{i.label}</button></li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {results.map((g) => (
+                <section key={g.group}>
+                  <h3>{g.group}</h3>
+                  <ul>
+                    {g.hits.map((h) => (
+                      <li key={h.key}>
+                        <button type="button" onClick={() => openHit(h.to)}>
+                          <h.icon aria-hidden /><span className="hit-label">{h.label}</span>{h.hint && <small>{h.hint}</small>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {searching && !totalHits && (
+                <p className="search-empty">{searchLoading ? 'Searching…' : `Nothing matches “${query.trim()}”. Try an API name, a domain or a page.`}</p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="top-right" ref={topRight}>
+          <button type="button" className="icon-button" onClick={toggleDark}
+            aria-label={dark ? 'Use light theme' : 'Use dark theme'} title={dark ? 'Use light theme' : 'Use dark theme'}>
+            {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
+          </button>
+          <button type="button" className="icon-button notification-button"
+            onClick={() => setMenu((m) => (m === 'notifications' ? null : 'notifications'))}
+            aria-label={`Notifications${notif?.unread ? ` (${notif.unread} unread)` : ''}`}
+            aria-expanded={menu === 'notifications'} title="Notifications">
+            <Bell aria-hidden />
+            {!!notif?.unread && <i aria-hidden />}
+          </button>
+          <button type="button" className="avatar" onClick={() => setMenu((m) => (m === 'profile' ? null : 'profile'))}
+            aria-label="Open profile" aria-expanded={menu === 'profile'} title={user?.name}>
+            {initials(user?.name)}
+          </button>
+
+          {menu === 'notifications' && (
+            <section className="top-menu notifications-menu" aria-label="Notifications">
+              <div className="top-menu-heading">
+                <strong>Notifications</strong>
+                {notif?.unread ? (
+                  <button type="button" className="text-button" onClick={markAllRead}><CheckCheck aria-hidden /> Mark all read</button>
+                ) : <span>All read</span>}
               </div>
-            </Space>
-          </Dropdown>
-        </Header>
-        <Content style={{ padding: 24 }}>
+              {recentNotifications.length === 0 && (
+                <p className="top-menu-empty">You're all caught up. Updates about your designs, requests and apps appear here.</p>
+              )}
+              {recentNotifications.map((n) => (
+                <button key={n.id} type="button" className={`notification-item ${n.read ? '' : 'is-unread'}`}
+                  onClick={() => openNotification(n)}>
+                  <b>{n.title}</b>
+                  {n.body && <span>{n.body}</span>}
+                  <small>{fmtDate(n.created_at)}</small>
+                </button>
+              ))}
+              <button type="button" className="view-all-notifications" onClick={() => { setMenu(null); go('/notifications'); }}>
+                View all notifications
+              </button>
+            </section>
+          )}
+
+          {menu === 'profile' && (
+            <section className="top-menu profile-menu" aria-label="Account menu">
+              <div className="profile-summary">
+                <span className="profile-avatar-large">{initials(user?.name)}</span>
+                <div>
+                  <strong>{user?.name}</strong>
+                  <small>{user?.email}</small>
+                </div>
+              </div>
+              <div className="profile-section-label">Roles</div>
+              <div className="profile-roles">
+                {user?.roles.map((r) => <Tag key={r} bordered={false} color="blue">{r}</Tag>)}
+              </div>
+              {user?.team && <p className="profile-note">Team: {user.team}</p>}
+              <button type="button" className="profile-menu-item sign-out" onClick={() => { logout(); nav('/login'); }}>
+                <LogOut aria-hidden /> Sign out
+              </button>
+            </section>
+          )}
+        </div>
+      </header>
+
+      <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Main navigation">
+        {favorites}
+        {groups.map((g, gi) => (
+          <Fragment key={g.label}>
+            {gi > 0 && <hr />}
+            <div className="nav-section">{g.label}</div>
+            {g.items.map((i) => navButton(i))}
+          </Fragment>
+        ))}
+      </aside>
+
+      {/* Phone/tablet: tapping outside the open drawer closes it. */}
+      {!collapsed && <div className="sidebar-backdrop" aria-hidden onClick={() => setCollapsed(true)} />}
+
+      <main className="shell-main" id="main-content" tabIndex={-1}>
+        {crumbs && <Breadcrumb className="shell-breadcrumb" items={crumbs} />}
+        <Suspense fallback={<ListSkeleton rows={4} />}>
           <Outlet />
-        </Content>
-      </Layout>
-    </Layout>
+        </Suspense>
+      </main>
+    </div>
   );
 }

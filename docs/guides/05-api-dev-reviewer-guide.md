@@ -22,6 +22,7 @@ Developer submits ─▶ YOU review ─┬─ Approve & provision ─▶ automat
 
 ## 2. Find requests to review
 * **Dashboard** → *My work queue* → "Review development: <proxy>".
+* **Discover → API Lifecycle** shows every API as a graph from the first draft to its consumers: where it is stopped, who has to act (with how long it has been waiting) and where the work goes back to if it is rejected. **Waiting on me** lists the development requests waiting for your review and failed deployments you can retry. The same graph is the **Journey** tab on each design.
 * **Bell icon** / email: "Development review: <proxy>".
 * **Development governance → Development Requests** → status **SUBMITTED**.
 

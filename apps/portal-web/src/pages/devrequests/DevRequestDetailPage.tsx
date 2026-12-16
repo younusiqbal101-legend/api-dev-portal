@@ -6,7 +6,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
 
 /** Development governance checklist the reviewer must confirm (docs/05-development-guidelines.md §8). */
 const CHECKLIST = [
@@ -62,14 +62,14 @@ export default function DevRequestDetailPage() {
           </>
         }
       />
-      <Row gutter={16}>
-        <Col span={16}>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={16}>
           <Tabs
             items={[
               { key: 'summary', label: 'Configuration', children: (
                 <Card>
                   {!r.config ? <Typography.Text type="secondary">The developer has not started yet. {r.notes && <>Notes: {r.notes}</>}</Typography.Text> : (
-                    <Descriptions bordered size="small" column={2}>
+                    <Descriptions bordered size="small" column={DESC_COLUMNS_BESIDE_PANEL}>
                       <Descriptions.Item label="Proxy">{c.proxyName}</Descriptions.Item>
                       <Descriptions.Item label="Base path"><code>{c.basePath}</code></Descriptions.Item>
                       <Descriptions.Item label="Consumer type"><ConsumerTypeTag type={c.consumerType} /></Descriptions.Item>
@@ -78,14 +78,14 @@ export default function DevRequestDetailPage() {
                       <Descriptions.Item label="Quota">{c.traffic?.quota?.limit} / {c.traffic?.quota?.interval} {c.traffic?.quota?.timeUnit}</Descriptions.Item>
                       <Descriptions.Item label="IP allowlist">{c.ipAllowlist?.enabled ? c.ipAllowlist.cidrs?.join(', ') : 'off'}</Descriptions.Item>
                       <Descriptions.Item label="CORS">{c.cors?.enabled ? c.cors.allowOrigins?.join(', ') : 'off'}</Descriptions.Item>
-                      <Descriptions.Item label="Target" span={2}>{c.target?.serverName} → {c.target?.host}:{c.target?.port}{c.target?.basePath} ({c.target?.backendAuth})</Descriptions.Item>
-                      <Descriptions.Item label="KVMs" span={2}>{c.kvms?.map((k: any) => k.name).join(', ') || '–'}</Descriptions.Item>
-                      <Descriptions.Item label="Shared flows" span={2}>
+                      <Descriptions.Item label="Target" span="filled">{c.target?.serverName} → {c.target?.host}:{c.target?.port}{c.target?.basePath} ({c.target?.backendAuth})</Descriptions.Item>
+                      <Descriptions.Item label="KVMs" span="filled">{c.kvms?.map((k: any) => k.name).join(', ') || '–'}</Descriptions.Item>
+                      <Descriptions.Item label="Shared flows" span="filled">
                         pre: {c.sharedFlows?.preFlow?.join(', ') || '–'} · post: {c.sharedFlows?.postFlow?.join(', ') || '–'} · target pre: {c.sharedFlows?.targetPreFlow?.join(', ') || '–'} · target post: {c.sharedFlows?.targetPostFlow?.join(', ') || '–'} · new: {c.sharedFlows?.newSharedFlows?.map((s: any) => s.name).join(', ') || '–'}
                       </Descriptions.Item>
-                      <Descriptions.Item label="Consumers" span={2}>{c.consumers?.map((x: any) => `${x.consumerName} (${x.kind} app ${x.appName})`).join('; ')}</Descriptions.Item>
-                      <Descriptions.Item label="Product" span={2}>{c.product?.name}</Descriptions.Item>
-                      <Descriptions.Item label="Resources" span={2}>{c.resources?.filter((x: any) => x.enabled !== false).map((x: any) => `${x.verb} ${x.path}`).join(' · ')}</Descriptions.Item>
+                      <Descriptions.Item label="Consumers" span="filled">{c.consumers?.map((x: any) => `${x.consumerName} (${x.kind} app ${x.appName})`).join('; ')}</Descriptions.Item>
+                      <Descriptions.Item label="Product" span="filled">{c.product?.name}</Descriptions.Item>
+                      <Descriptions.Item label="Resources" span="filled">{c.resources?.filter((x: any) => x.enabled !== false).map((x: any) => `${x.verb} ${x.path}`).join(' · ')}</Descriptions.Item>
                     </Descriptions>
                   )}
                 </Card>
@@ -95,7 +95,7 @@ export default function DevRequestDetailPage() {
             ]}
           />
         </Col>
-        <Col span={8}>
+        <Col xs={24} xl={8}>
           {hasRole('REVIEWER') && r.status === 'SUBMITTED' && !isAssignee && (
             <Card title="Development review" style={{ marginBottom: 16 }}>
               <Form layout="vertical" initialValues={{ decision: 'APPROVED' }} onFinish={review}>

@@ -4,10 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
+import { useThemeMode } from '../../theme/ThemeMode';
 import { PageHeader } from '../../components/common';
 
 /** Standard Confluence templates (Handlebars + Confluence storage format) maintained by design governance. */
 export default function TemplatesPage() {
+  const { dark } = useThemeMode();
   const { message } = App.useApp();
   const { data } = useQuery({ queryKey: ['templates'], queryFn: api.admin.templates });
   const [content, setContent] = useState<Record<string, string>>({});
@@ -35,8 +37,8 @@ export default function TemplatesPage() {
         <Tabs items={(data ?? []).map((t) => ({
           key: t.key, label: t.key.replace('confluence.', ''), children: (
             <>
-              <div style={{ border: '1px solid #d9d9d9' }}>
-                <Editor height="60vh" language="html" value={content[t.key]} onChange={(v) => setContent({ ...content, [t.key]: v ?? '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+              <div style={{ border: '1px solid var(--line, #d9d9d9)' }}>
+                <Editor theme={dark ? 'vs-dark' : 'light'} height="60vh" language="html" value={content[t.key]} onChange={(v) => setContent({ ...content, [t.key]: v ?? '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
               </div>
               <Button type="primary" style={{ marginTop: 12 }} onClick={() => save(t.key)}>Save template</Button>
             </>

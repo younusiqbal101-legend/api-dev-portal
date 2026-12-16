@@ -32,6 +32,7 @@ ASSIGNED ─▶ you fill the form (IN_PROGRESS) ─▶ Validate ─▶ Submit (S
 
 ## 2. Find your requests
 * **Dashboard** → *My work queue* → "Develop: <API> v<version>".
+* **Discover → API Lifecycle** shows every API as a graph from the first draft to its consumers: where it is stopped, who has to act (with how long it has been waiting) and where the work goes back to if it is rejected. **Waiting on me** lists the APIs waiting for you to build, rework or retry a failed deployment. The same graph is the **Journey** tab on each design.
 * **Bell icon** / email: "New development request: …" with the designer's notes.
 * **Development governance → Development Requests** (status filter).
 

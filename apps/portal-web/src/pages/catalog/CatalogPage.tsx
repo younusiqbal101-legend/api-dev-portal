@@ -1,9 +1,13 @@
-import { Card, Col, Empty, Input, Row, Select, Space, Tag, Typography } from 'antd';
+import { Button, Card, Col, Input, Row, Select, Space, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Library, SearchX } from 'lucide-react';
 import { api } from '../../api';
 import { AudienceTag, DeprecatedTag, ConsumerTypeTag, PageHeader } from '../../components/common';
+import { CardGridSkeleton, EmptyState } from '../../components/feedback';
+import { ScoreBadge } from './Scorecard';
+import { track } from '../../analytics/track';
 
 export default function CatalogPage() {
   const nav = useNavigate();
@@ -13,20 +17,36 @@ export default function CatalogPage() {
   const { data, isLoading } = useQuery({ queryKey: ['catalog', q, domain, env], queryFn: () => api.catalog.list(q, domain, env) });
   const domains = useQuery({ queryKey: ['catalog-domains'], queryFn: api.catalog.domains });
   const envs = useQuery({ queryKey: ['catalog-envs'], queryFn: api.catalog.environments });
+  const filtered = !!(q || domain || env);
+
+  // analytics: searches that return nothing point at missing APIs or unclear descriptions
+  useEffect(() => {
+    if (q && data) track.search(q, data.length);
+  }, [q, data]);
 
   return (
     <>
       <PageHeader title="API Catalog" subtitle="Discover governed APIs, read the specification and request access" />
-      <Space style={{ marginBottom: 16 }}>
-        <Input.Search placeholder="Name, domain or capability – e.g. customer address" allowClear onSearch={(v) => setQ(v || undefined)} style={{ width: 380 }} />
-        <Select placeholder="Domain" allowClear style={{ width: 200 }} onChange={setDomain} options={domains.data?.map((d) => ({ value: d, label: d }))} />
-        <Select placeholder="Environment" allowClear style={{ width: 180 }} onChange={setEnv} options={envs.data?.map((e) => ({ value: e, label: e }))} />
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input.Search placeholder="Name, domain or capability – e.g. customer address" allowClear onSearch={(v) => setQ(v || undefined)} style={{ width: 380, maxWidth: '100%' }} />
+        <Select placeholder="Domain" allowClear style={{ width: 200 }} value={domain} onChange={setDomain} options={domains.data?.map((d) => ({ value: d, label: d }))} />
+        <Select placeholder="Environment" allowClear style={{ width: 180 }} value={env} onChange={setEnv} options={envs.data?.map((e) => ({ value: e, label: e }))} />
       </Space>
-      {!isLoading && !data?.length && <Empty description="No published APIs yet" />}
+      {isLoading && <CardGridSkeleton />}
+      {!isLoading && !data?.length && (filtered ? (
+        <EmptyState icon={SearchX} title="No APIs match these filters"
+          description="Try another word (an API name, a domain like “customer”, or what the API does), or clear the filters."
+          action={<Button onClick={() => { setQ(undefined); setDomain(undefined); setEnv(undefined); }}>Clear filters</Button>} />
+      ) : (
+        <EmptyState icon={Library} title="No published APIs yet"
+          description="APIs appear here once their design is approved and a publisher releases the specification." />
+      ))}
       <Row gutter={[16, 16]}>
         {data?.map((a) => (
-          <Col span={8} key={a.id}>
-            <Card hoverable onClick={() => nav(`/catalog/${a.id}`)} title={<>{a.title} <Tag>v{a.version}</Tag></>} extra={<ConsumerTypeTag type={a.consumer_type} />}>
+          <Col xs={24} md={12} xl={8} key={a.id}>
+            <Card hoverable onClick={() => nav(`/catalog/${a.id}`)}
+              title={<>{a.title} <Tag>v{a.version}</Tag></>}
+              extra={<Space size={6}>{a.scorecard && <ScoreBadge score={a.scorecard} />}<ConsumerTypeTag type={a.consumer_type} /></Space>}>
               <Typography.Paragraph ellipsis={{ rows: 3 }}>{a.description}</Typography.Paragraph>
               <Space wrap>
                 {a.lifecycle_status === 'DEPRECATED' && <DeprecatedTag sunset={a.sunset_date} />}

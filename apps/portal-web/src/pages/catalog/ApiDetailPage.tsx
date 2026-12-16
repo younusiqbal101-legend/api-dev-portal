@@ -1,24 +1,46 @@
-import { Alert, Button, Card, Descriptions, Space, Spin, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Skeleton, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { Download } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import SwaggerUI from 'swagger-ui-react';
 import 'swagger-ui-react/swagger-ui.css';
 import { api } from '../../api';
-import { AudienceTag, ConsumerTypeTag, DeprecatedTag, PageHeader, fmtDate } from '../../components/common';
+import { AudienceTag, ConsumerTypeTag, DeprecatedTag, PageHeader, fmtDate, DESC_COLUMNS_WIDE } from '../../components/common';
+import { errorBody } from '../../api/client';
+import { track } from '../../analytics/track';
+import { downloadText } from '../../utils/download';
+import { ScoreBadge, ScorecardPanel } from './Scorecard';
+import TryItPanel from './TryItPanel';
+import VersionsPanel from './VersionsPanel';
 
 export default function ApiDetailPage() {
   const { id } = useParams();
   const nav = useNavigate();
+  const { message } = App.useApp();
   const { data, isLoading } = useQuery({ queryKey: ['catalog', id], queryFn: () => api.catalog.get(id!) });
-  if (isLoading || !data) return <Spin />;
+  useEffect(() => {
+    if (data?.id) track.apiView(data.id);
+  }, [data?.id]);
+  if (isLoading || !data) return <><Skeleton active title={{ width: '40%' }} paragraph={{ rows: 1 }} /><Card><Skeleton active paragraph={{ rows: 6 }} /></Card></>;
+  const downloadMarkdown = async () => {
+    try {
+      downloadText(`${data.name}-v${data.version}.md`, await api.catalog.markdown(data.id), 'text/markdown');
+    } catch (e) {
+      message.error(errorBody(e).message);
+    }
+  };
   const products = data.deployments.map((d: any) => d.product_name).filter(Boolean);
 
   return (
     <>
       <PageHeader
-        title={<>{data.title} <Tag>v{data.version}</Tag> {data.lifecycle_status === 'DEPRECATED' && <DeprecatedTag sunset={data.sunset_date} />}</>}
+        title={<>{data.title} <Tag>v{data.version}</Tag> {data.scorecard && <ScoreBadge score={data.scorecard} />} {data.lifecycle_status === 'DEPRECATED' && <DeprecatedTag sunset={data.sunset_date} />}</>}
         subtitle={data.description}
-        extra={<Button type="primary" disabled={!products.length} onClick={() => nav(`/onboarding/new?products=${products.join(',')}`)}>Request access</Button>}
+        extra={<>
+          <Button icon={<Download size={16} />} onClick={downloadMarkdown} title="The API as one Markdown file – for AI coding assistants or offline reading">Download as Markdown</Button>
+          <Button type="primary" disabled={!products.length} onClick={() => nav(`/onboarding/new?products=${products.join(',')}`)}>Request access</Button>
+        </>}
       />
       {data.lifecycle_status === 'DEPRECATED' && (
         <Alert showIcon type="warning" style={{ marginBottom: 16 }}
@@ -34,7 +56,7 @@ export default function ApiDetailPage() {
           {
             key: 'info', label: 'Overview', children: (
               <Card>
-                <Descriptions column={2} bordered size="small">
+                <Descriptions column={DESC_COLUMNS_WIDE} bordered size="small">
                   <Descriptions.Item label="API name">{data.name}</Descriptions.Item>
                   <Descriptions.Item label="Consumer type"><ConsumerTypeTag type={data.consumer_type} /></Descriptions.Item>
                   <Descriptions.Item label="Domain">{data.domain}</Descriptions.Item>
@@ -42,7 +64,7 @@ export default function ApiDetailPage() {
                   <Descriptions.Item label="Published">{fmtDate(data.published_at)}</Descriptions.Item>
                   <Descriptions.Item label="Available to"><AudienceTag audience={data.audience} /></Descriptions.Item>
                   <Descriptions.Item label="Design documentation">{data.confluence?.url ? <a href={data.confluence.url} target="_blank" rel="noreferrer">Confluence</a> : '–'}</Descriptions.Item>
-                  <Descriptions.Item label="Authentication" span={2}>
+                  <Descriptions.Item label="Authentication" span="filled">
                     {data.authentication?.length ? data.authentication.map((a: any) => (
                       <div key={a.scheme + a.description}>
                         {a.description}
@@ -50,7 +72,7 @@ export default function ApiDetailPage() {
                       </div>
                     )) : '–'}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Quotas" span={2}>
+                  <Descriptions.Item label="Quotas" span="filled">
                     {data.quotas ? (
                       <>
                         {data.quotas.quota && <div>{data.quotas.quota}</div>}
@@ -60,7 +82,7 @@ export default function ApiDetailPage() {
                       </>
                     ) : 'Set when the API is deployed'}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Contact" span={2}>
+                  <Descriptions.Item label="Contact" span="filled">
                     <Space wrap size={[16, 0]}>
                       {data.contact?.name && <span>{data.contact.name}</span>}
                       {data.contact?.email && <a href={`mailto:${data.contact.email}`}>{data.contact.email}</a>}
@@ -78,6 +100,9 @@ export default function ApiDetailPage() {
             ),
           },
           { key: 'spec', label: 'Specification', children: <Card><SwaggerUI spec={data.spec_json} docExpansion="list" supportedSubmitMethods={[]} /></Card> },
+          { key: 'try', label: 'Code samples & try it', children: <TryItPanel spec={data.spec_json} deployments={data.deployments} /> },
+          ...(data.scorecard ? [{ key: 'quality', label: 'Quality', children: <ScorecardPanel score={data.scorecard} /> }] : []),
+          { key: 'versions', label: 'Versions & changes', children: <VersionsPanel id={data.id} /> },
         ]}
       />
     </>

@@ -1,12 +1,14 @@
-import { Alert, App, Button, Card, Col, Dropdown, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Dropdown, Empty, Form, Grid, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
+import '../catalog/TryItPanel.css';
+import './MyAppsPage.css';
 
 type Dialog = { kind: 'QUOTA' | 'CERT'; cred: any } | null;
 const appKey = (c: any) => `${c.app_name}|${c.environment}`;
@@ -29,9 +31,12 @@ export default function MyAppsPage() {
   const qc = useQueryClient();
   const creds = useQuery({ queryKey: ['credentials'], queryFn: api.credentials.mine });
   const [selected, setSelected] = useState<string>();
-  const [method, setMethod] = useState('GET');
-  const [path, setPath] = useState('/');
-  const [body, setBody] = useState('');
+  // "Send in the sandbox" on an API page opens this page with the request pre-filled
+  const [params] = useSearchParams();
+  const loc = useLocation() as { state?: { body?: unknown } };
+  const [method, setMethod] = useState(params.get('method') ?? 'GET');
+  const [path, setPath] = useState(params.get('path') ?? '/');
+  const [body, setBody] = useState(loc.state?.body !== undefined ? JSON.stringify(loc.state.body, null, 2) : '');
   const [authType, setAuthType] = useState('OAUTH2_CC');
   const [result, setResult] = useState<any>();
   const [busy, setBusy] = useState(false);
@@ -154,24 +159,46 @@ export default function MyAppsPage() {
     ];
   };
 
+  const wide = Grid.useBreakpoint().lg; // pin the action buttons only where there is room
+
   return (
     <>
       <PageHeader title="My apps & sandbox" subtitle="Your API credentials, self-service (rotate, revoke, quota, certificate) and a console to test against the sandbox gateway"
         extra={<Link to="/consumer-requests">My quota & certificate requests</Link>} />
       <Card title="Credentials">
-        <Table size="small" rowKey="id" loading={creds.isLoading} dataSource={creds.data} locale={{ emptyText: <Empty description="No credentials yet – request access from the API Catalog" /> }}
+        <Table size="small" rowKey="id" className="creds-table" loading={creds.isLoading} dataSource={creds.data} scroll={{ x: 'max-content' }}
+          locale={{ emptyText: <Empty description="No credentials yet – request access from the API Catalog" /> }}
           rowSelection={{ type: 'radio', selectedRowKeys: selected ? [selected] : [], onChange: (k) => setSelected(k[0] as string), getCheckboxProps: (r) => ({ disabled: r.status !== 'ACTIVE' }) }}
           columns={[
-            { title: 'App', dataIndex: 'app_name', render: (a, r: any) => <>{a}{r.rotated_from && r.status === 'ACTIVE' && <Tag color="blue" style={{ marginLeft: 6 }}>rotated</Tag>}</> },
-            { title: 'Consumer', dataIndex: 'consumer_name' },
+            { title: 'App', dataIndex: 'app_name', render: (a, r: any) => (
+              <div className="creds-app">
+                <span className="creds-app-name">{a}{r.rotated_from && r.status === 'ACTIVE' && <Tag color="blue" style={{ marginLeft: 6 }}>rotated</Tag>}</span>
+                <Typography.Text type="secondary">{r.consumer_name}</Typography.Text>
+              </div>
+            ) },
             { title: 'Environment', dataIndex: 'environment', render: (e) => <Tag>{e}</Tag> },
-            { title: 'Client ID', dataIndex: 'client_id', render: (c, r: any) => <Typography.Text code copyable={r.status === 'ACTIVE'} delete={r.status !== 'ACTIVE'}>{c}</Typography.Text> },
+            { title: 'Client ID', dataIndex: 'client_id', render: (c: string, r: any) => (
+              <Tooltip title={c}>
+                <Typography.Text code className="nowrap" copyable={r.status === 'ACTIVE' ? { text: c, tooltips: ['Copy full client ID', 'Copied'] } : false} delete={r.status !== 'ACTIVE'}>
+                  {c && c.length > 14 ? `${c.slice(0, 6)}…${c.slice(-4)}` : c}
+                </Typography.Text>
+              </Tooltip>
+            ) },
             { title: 'APIs', dataIndex: 'api_products', render: (p: string[]) => p?.map((x) => <Tag key={x}>{x}</Tag>) },
-            { title: 'Status', dataIndex: 'status', render: (s, r: any) => <Tooltip title={r.revoked_at ? `revoked ${fmtDate(r.revoked_at)}` : undefined}><StatusTag status={s} /></Tooltip> },
-            { title: 'Certificate', dataIndex: 'certificate', render: (cert) => <CertExpiry cert={cert} /> },
-            { title: 'Open requests', dataIndex: 'openRequests', render: (o: any[]) => o?.map((x) => <Link key={x.id} to={`/consumer-requests/${x.id}`}><Tag color="processing">{KIND_LABEL[x.kind]}: {x.status.toLowerCase()}</Tag></Link>) },
-            { title: 'Created', dataIndex: 'created_at', render: fmtDate },
-            { title: '', render: (_, r: any) => r.status === 'ACTIVE' && (
+            { title: 'Status', dataIndex: 'status', render: (s, r: any) => (
+              <div className="creds-status">
+                <Tooltip title={r.revoked_at ? `revoked ${fmtDate(r.revoked_at)}` : undefined}><span><StatusTag status={s} /></span></Tooltip>
+                {r.openRequests?.map((x: any) => (
+                  <Link key={x.id} to={`/consumer-requests/${x.id}`}><Tag color="processing">{KIND_LABEL[x.kind]}: {x.status.toLowerCase()}</Tag></Link>
+                ))}
+              </div>
+            ) },
+            // Only partner apps have a client certificate: show the column when at least one does.
+            ...(creds.data?.some((c: any) => c.certificate)
+              ? [{ title: 'Certificate', dataIndex: 'certificate', render: (cert: any) => <CertExpiry cert={cert} /> }]
+              : []),
+            { title: 'Created', dataIndex: 'created_at', render: (d) => <Tooltip title={fmtDate(d)}><span className="nowrap">{dayjs(d).format('DD MMM YYYY')}</span></Tooltip> },
+            { title: '', key: 'actions', fixed: wide ? 'right' : undefined, render: (_, r: any) => r.status === 'ACTIVE' && (
               <Space size={4}>
                 <Button size="small" onClick={() => reveal(r.id)}>Show secret</Button>
                 <Dropdown menu={{ items: actions(r) }} trigger={['click']}><Button size="small">Manage <DownOutlined /></Button></Dropdown>
@@ -219,20 +246,20 @@ export default function MyAppsPage() {
 
       <Card title="Sandbox console" style={{ marginTop: 16 }}>
         {!selected && <Alert type="info" showIcon message="Select an active sandbox credential above" style={{ marginBottom: 12 }} />}
-        <Space.Compact style={{ width: '100%' }}>
-          <Select value={method} onChange={setMethod} style={{ width: 110 }} options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m }))} />
-          <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/customer-accounts/v1/accounts" />
-          <Select value={authType} onChange={setAuthType} style={{ width: 200 }} options={[{ value: 'OAUTH2_CC', label: 'OAuth2 client credentials' }, { value: 'API_KEY', label: 'API key' }]} />
+        <div className="sandbox-request">
+          <Select aria-label="HTTP method" value={method} onChange={setMethod} className="sandbox-method" options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m }))} />
+          <Input aria-label="Path" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/customer-accounts/v1/accounts" className="sandbox-path" />
+          <Select aria-label="Authentication" value={authType} onChange={setAuthType} className="sandbox-auth" options={[{ value: 'OAUTH2_CC', label: 'OAuth2 client credentials' }, { value: 'API_KEY', label: 'API key' }]} />
           <Button type="primary" loading={busy} disabled={!selected} onClick={invoke}>Send</Button>
-        </Space.Compact>
-        <Row gutter={16} style={{ marginTop: 12 }}>
-          <Col span={12}>
+        </div>
+        <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
+          <Col xs={24} lg={12}>
             <Typography.Text strong>Request body (JSON)</Typography.Text>
             <Input.TextArea rows={12} value={body} onChange={(e) => setBody(e.target.value)} style={{ fontFamily: 'monospace' }} />
           </Col>
-          <Col span={12}>
+          <Col xs={24} lg={12}>
             <Typography.Text strong>Response {result && <Tag color={result.status < 400 ? 'green' : 'red'}>{result.status} · {result.durationMs} ms</Tag>}</Typography.Text>
-            <pre style={{ background: '#fafafa', border: '1px solid #eee', padding: 8, height: 270, overflow: 'auto', fontSize: 12 }}>{result ? JSON.stringify(result.body, null, 2) : ''}</pre>
+            <pre className="tryit-code" style={{ height: 270 }}>{result ? JSON.stringify(result.body, null, 2) : ''}</pre>
           </Col>
         </Row>
       </Card>

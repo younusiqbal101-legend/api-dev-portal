@@ -281,5 +281,38 @@ If a provisioning step fails, the error and the external system's response appea
 - [ ] **SSO (OIDC)**: connect the corporate identity provider (Azure AD / Okta / Google) and map groups to roles. The portal currently uses local login (backlog US-1301).
 - [ ] Rotate all tokens; secrets only in Secret Manager
 - [ ] Cloud SQL backups and point-in-time recovery; restore test
-- [ ] Alerting on failed provisioning runs and on Integration Health failures
+- [ ] Alerting on failed provisioning runs (section 15.1) and on Integration Health failures
 - [ ] Penetration test
+
+---
+
+## 15. Operations for the portal itself
+
+### 15.1 Alert on failed provisioning runs (US-1303)
+The portal already notifies every ADMIN (in-app and e-mail) when a run fails, and writes one log line with `alert: "provisioning_failed"` (`kind`, `runId`, `subjectId`, `step`). Turn that into an on-call alert in Cloud Monitoring (needs your OK before running, it creates cloud resources):
+
+```bash
+gcloud logging metrics create portal_provisioning_failed \
+  --description="Portal provisioning runs that failed" \
+  --log-filter='jsonPayload.alert="provisioning_failed"'
+```
+Then in *Monitoring → Alerting → Create policy* choose the metric `logging/user/portal_provisioning_failed`, condition *any time series > 0 over 5 min*, and your notification channel.
+
+### 15.2 Live notifications behind a proxy
+The bell updates through a Server-Sent Events stream (`/api/v1/notifications/stream`). The bundled `apps/portal-web/nginx.conf` already turns off buffering for it. If another proxy or load balancer sits in front, make sure it does not buffer responses and allows connections open for longer than 30 s (the API sends a heartbeat every 25 s). When the stream cannot connect, the bell falls back to polling every 2 minutes.
+
+### 15.3 Background jobs
+Every 6 hours one API instance (Postgres advisory lock) sends **certificate expiry reminders** (30, 14, 7 days before and on expiry; each only once) and deletes **usage analytics** events older than 180 days. Nothing to configure; reminders go by e-mail once SMTP (section 9) is live.
+
+### 15.4 Browser tests (US-1306)
+Run them after each deployment to a test environment:
+```bash
+cd apps/portal-web
+npx playwright install --with-deps chromium   # first time on a machine
+E2E_BASE_URL=https://<portal-host> npm run e2e
+```
+They sign in as `admin@example.com` with the demo password (override with `E2E_ADMIN` / `E2E_PASSWORD`; never commit real passwords). The setup signs in once per run, because login allows 20 attempts per 15 minutes.
+
+### 15.5 Spectral ruleset and Apigee API hub (US-209 / US-1505)
+*Guidelines → Download Spectral ruleset* (or *Ruleset → Export for Spectral / API hub*) gives a `.spectral.yaml` of the active rules. Designers can lint in VS Code or CI with it. To use it in Apigee API hub, upload it as the hub's lint ruleset; automatic publishing of APIs to API hub (US-1505) is not built yet.
+

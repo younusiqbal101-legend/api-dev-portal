@@ -50,7 +50,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-206 | As an approver I want to approve / request changes / reject with comments | comments mandatory unless approve; SoD enforced; owner notified | M | 5 | ✅ |
 | US-207 | As an approver I want to assign an approved design to a developer | developer picker; due date; notes; dev request created & notified | M | 5 | ✅ |
 | US-208 | As a designer I want to see design history and reviews | review timeline on detail page | S | 3 | ✅ |
-| US-209 | As governance I want Spectral-compatible export of the ruleset | `.spectral.yaml` generated for IDE linting | C | 5 | ⬜ |
+| US-209 | As governance I want Spectral-compatible export of the ruleset | `.spectral.yaml` generated for IDE linting | C | 5 | ✅ (download on Guidelines and Ruleset pages; core functions only so API hub accepts it; portal-only rules listed in the file header) |
 
 ### E3 – Confluence documentation
 | ID | Story | Acceptance criteria | P | SP | Status |
@@ -123,14 +123,14 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-905 | Security approval with comments | SoD; notifications | M | 3 | ✅ |
 | US-906 | Automated developer/AppGroup + app + product grant + credential record | no manual steps | M | 8 | ✅ |
 | US-907 | IdP client registration for PKCE apps (DCR) | client created in IdP with redirect URIs | S | 8 | ⬜ |
-| US-908 | Certificate expiry reminders & rotation | 30/14/7 day notices; upload new cert (upload + rotation done in US-1613; reminders open) | S | 5 | ⬜ |
+| US-908 | Certificate expiry reminders & rotation | 30/14/7 day notices; upload new cert (upload + rotation done in US-1613; reminders at 30/14/7 days and on expiry, in-app + e-mail, once per certificate and threshold) | S | 5 | ✅ |
 
 ### E10 – Sandbox
 | ID | Story | Acceptance criteria | P | SP | Status |
 |---|---|---|---|---|---|
 | US-1001 | See my credentials and reveal secret (audited) | owner only | M | 3 | ✅ |
 | US-1002 | Sandbox console with OAuth token handling | sandbox host only; path whitelist from products | M | 5 | ✅ |
-| US-1003 | Sandbox mock backends generated from OAS examples | Apigee mock target / response from examples | C | 5 | ⬜ |
+| US-1003 | Sandbox mock backends generated from OAS examples | Apigee mock target / response from examples | C | 5 | 🔶 (portal-side: mock response per operation from OAS examples/schemas on the API page; no Apigee mock target yet) |
 
 ### E11 – Governance administration
 | ID | Story | Acceptance criteria | P | SP | Status |
@@ -147,7 +147,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1201 | Promotion request dev → test → prod with approvals and change ticket | M | 13 |
 | US-1202 | Production onboarding (separate from sandbox) with stricter approval | M | 8 |
 | US-1203 | API deprecation & sunset workflow (headers, consumer notices) | S | 8 |
-| US-1204 | Breaking-change detection between spec versions | S | 8 |
+| US-1204 | Breaking-change detection between spec versions (catalog "Versions & changes" tab shows added/removed/changed operations and breaking changes – done) | S | 8 |
 | US-1205 | Consumer key rotation self-service | S | 3 |
 
 ### E13 – Hardening & operations
@@ -155,10 +155,10 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 |---|---|---|---|---|
 | US-1301 | OIDC SSO with IdP group → role mapping | M | 8 | 🔶 (extension point) |
 | US-1302 | Workload Identity instead of key files | M | 3 | ⬜ |
-| US-1303 | Metrics & alerting on failed provisioning | M | 5 | ⬜ |
+| US-1303 | Metrics & alerting on failed provisioning | M | 5 | 🔶 (admins notified + structured log `alert=provisioning_failed`; Cloud Monitoring alert policy to be created at go-live, see 08 §Monitoring) |
 | US-1304 | Backup/restore & DR runbook | M | 5 | ⬜ |
 | US-1305 | Penetration test & remediation | M | 8 | ⬜ |
-| US-1306 | Frontend & API e2e tests (Playwright) | S | 5 | ⬜ |
+| US-1306 | Frontend & API e2e tests (Playwright) | S | 5 | 🔶 (frontend Playwright suite `apps/portal-web/e2e`, desktop + phone; API covered by unit tests only) |
 
 ### E14 – YAML generator from requirement documents (designer only)
 | ID | Story | Acceptance criteria | P | SP | Status |
@@ -186,7 +186,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 
 ### E16 – Role guides alignment (RG00–RG10)
 
-Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides: production onboarding, plans, 180-day inactive apps, expiry and rotation reminders (US-908).
+Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides: production onboarding, plans, 180-day inactive apps.
 
 | ID | Story | Acceptance | Priority | Points | Status |
 |---|---|---|---|---|---|
@@ -205,6 +205,19 @@ Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides
 | US-1613 | As a partner I want to renew my client certificate without downtime | Security approves; old + new trusted (truststore + app attribute) during an overlap; consumer finishes; needs `sf-mtls-cert-binding-v1` with fingerprint lists (`APIGEE_CERT_BINDING_MULTI`) | L | 8 | ✅ |
 | US-1614 | As Security I want to revoke any credential immediately | revoke on the onboarding request; owner notified; audited | S | 1 | ✅ |
 | US-1615 | As every role I want the role guides in the repository and matching the portal | RG00–RG10 in docs/role-guides (v1.1): no automatic approval, Security records the DPO agreement, Confluence pages at publish, PUBLISHER approves listings, portal roles table, [NOW]/[TARGET] updated | M | 2 | ✅ |
+
+### E17 – Portal experience & insights
+| ID | Story | Acceptance | Priority | Points | Status |
+|---|---|---|---|---|---|
+| US-1701 | As a user I want to find pages, APIs, designs, requests and onboarding by name from the header | grouped results; Enter opens first hit; Ctrl/Cmd+K; recent and pinned pages | S | 3 | ✅ |
+| US-1702 | As a user I want notifications to arrive without reloading | SSE stream (Postgres LISTEN/NOTIFY, multi-instance); "Mark all read"; polling fallback | S | 3 | ✅ |
+| US-1703 | As a consumer I want a quality grade for each API | scorecard per API (security / design / documentation, A–E) in catalog and API page | S | 3 | ✅ |
+| US-1704 | As a consumer I want code samples and example responses | curl / JavaScript / Python / Java per operation with auth from the spec; open in sandbox console | S | 3 | ✅ |
+| US-1705 | As an admin I want portal usage analytics | active users, top pages/APIs, searches without results, onboarding funnel; events kept 180 days | S | 5 | ✅ |
+| US-1706 | As a consumer or AI assistant I want docs in Markdown | `/catalog/:id/markdown`, `/catalog/llms.txt` (role-filtered) | C | 2 | ✅ |
+| US-1707 | As a user I want an accessible, fast portal | skip link, focus rings, 24px targets, empty states, skeletons, per-page code splitting, dark-mode audit | S | 3 | ✅ |
+| US-1709 | As a team member I want to see where every API is in its lifecycle, who has to act next and where rejected work goes | API Lifecycle page + Journey tab: graph like a git commit graph (trunk, branches per development request / consumer, rework branches merging back), waiting-on people and age, "Waiting on me" / "Blocked" filters, live refresh | S | 5 | ✅ |
+| US-1708 | As a consumer I want to ask questions of the docs | Claude answers from published specs only, with links | C | 5 | ⬜ |
 
 ## Release & sprint plan (2-week sprints)
 

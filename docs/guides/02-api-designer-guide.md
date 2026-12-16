@@ -34,8 +34,9 @@ You own the **API contract**: an OpenAPI 3 specification that follows the enterp
 
 1. Sign in to the portal (single sign-on or email and password).
 2. The **Dashboard** work queue shows your designs that need rework (status CHANGES_REQUESTED).
-3. Menu **Design governance → API Designs** lists designs. Filter by status, search by name, and toggle **Mine / All**.
-4. Menu **Discover → Guidelines & Rules** shows every active rule, its category and its severity. Read it before you start.
+3. **Discover → API Lifecycle** shows every API as a graph from the first draft to its consumers: where it is stopped, who has to act (with how long it has been waiting) and where the work goes back to if it is rejected. **Waiting on me** lists the APIs waiting on you – rework asked by a reviewer, a design to submit, or publishing to request. The same graph is the **Journey** tab on each design.
+4. Menu **Design governance → API Designs** lists designs. Filter by status, search by name, and toggle **Mine / All**.
+5. Menu **Discover → Guidelines & Rules** shows every active rule, its category and its severity. Read it before you start. **Download Spectral ruleset** gives you the same rules as a `.spectral.yaml` file: use it with the Spectral extension in VS Code (or `npx @stoplight/spectral-cli lint your-api.yaml --ruleset .spectral.yaml`) to see problems while you type. A few rules can only be checked by the portal (they are listed at the top of the file), so the portal check on upload stays the deciding one.
 
 ---
 

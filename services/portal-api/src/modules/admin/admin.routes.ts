@@ -8,6 +8,7 @@ import { loadTemplate, TEMPLATE_KEYS, TemplateKey } from '../confluence/confluen
 import { listAudit, audit } from '../audit/audit.service';
 import { notificationsRepo } from '../notifications/notification.service';
 import { integrationHealth } from './health.service';
+import { notificationStream } from '../notifications/notification.stream';
 
 /** Templates (governance), audit log (admin/security), notifications (everyone). */
 export const adminRouter = Router();
@@ -44,6 +45,7 @@ adminRouter.get(
 adminRouter.get('/integrations/health', requireRole('ADMIN'), asyncHandler(async (_req, res) => res.json(await integrationHealth())));
 
 export const notificationsRouter = Router();
+notificationsRouter.get('/stream', notificationStream);
 notificationsRouter.get('/', asyncHandler(async (req, res) => res.json({ items: await notificationsRepo.list(req.user!.id), unread: await notificationsRepo.unreadCount(req.user!.id) })));
 notificationsRouter.post('/read', asyncHandler(async (req, res) => {
   await notificationsRepo.markRead(req.user!.id, req.body?.id);

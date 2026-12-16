@@ -1,0 +1,90 @@
+/* Portal analytics charts. One series, one hue (validated: light #0b57d0 on white, dark #4c8df6 on #16203a). */
+.analytics-chart,
+.analytics-funnel {
+  --bar: #0b57d0;
+  --grid: #e3e6eb;
+  --axis-ink: #5f6368;
+}
+.dark-mode .analytics-chart,
+.dark-mode .analytics-funnel {
+  --bar: #4c8df6;
+  --grid: #2e3d63;
+  --axis-ink: #a7b3c6;
+}
+
+.analytics-chart-plot {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 2px; /* surface gap between adjacent bars */
+  height: 200px;
+  padding-top: 18px;
+  border-bottom: 1px solid var(--grid);
+}
+.analytics-chart-max {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--axis-ink);
+  font-size: 11px;
+}
+.analytics-chart-plot::before {
+  /* recessive gridline at the maximum */
+  content: '';
+  position: absolute;
+  top: 18px;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--grid);
+}
+/* the whole column is the hover target, bigger than the bar itself */
+.analytics-chart-col {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  min-width: 2px;
+  cursor: default;
+}
+.analytics-chart-col:hover {
+  background: color-mix(in srgb, var(--bar) 8%, transparent);
+}
+.analytics-chart-bar {
+  width: 100%;
+  min-height: 0;
+  border-radius: 4px 4px 0 0; /* rounded data end, square on the baseline */
+  background: var(--bar);
+}
+.analytics-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--axis-ink);
+  font-size: 11px;
+}
+
+.analytics-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.analytics-funnel-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.analytics-funnel-label small {
+  color: var(--axis-ink);
+  font-weight: 400;
+}
+.analytics-funnel-track {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--grid);
+}
+.analytics-funnel-bar {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--bar);
+}

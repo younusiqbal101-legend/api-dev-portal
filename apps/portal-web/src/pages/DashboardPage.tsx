@@ -1,11 +1,32 @@
-import { Card, Col, List, Row, Statistic, Typography } from 'antd';
+import { Card, Col, List, Row, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import {
+  AppWindow, BellOff, CircleCheck, Code, FilePlus2, Library, ListChecks, Sparkles, Upload, UserPlus, type LucideIcon,
+} from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../components/common';
+import { EmptyState, ListSkeleton, StatSkeleton } from '../components/feedback';
+import type { Role } from '../types';
+import './DashboardPage.css';
 
-/** Role-aware landing page: shows the work waiting for the current user. */
+interface QuickAction { title: string; text: string; to: string; icon: LucideIcon; roles?: Role[] }
+
+/** Role-specific actions first, then the ones everybody can use; the first four are shown. */
+const ACTIONS: QuickAction[] = [
+  { title: 'Design a new API', text: 'Upload or write an OpenAPI YAML; it is checked against the guidelines as you type.', to: '/designs/new', icon: FilePlus2, roles: ['DESIGNER'] },
+  { title: 'Generate YAML from a document', text: 'Turn a requirement document into a governed OpenAPI draft.', to: '/yaml-generator/new', icon: Sparkles, roles: ['DESIGNER'] },
+  { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY'] },
+  { title: 'Review development', text: 'Development requests waiting for your checklist and decision.', to: '/dev-requests?status=SUBMITTED', icon: ListChecks, roles: ['REVIEWER'] },
+  { title: 'My development requests', text: 'Configure, validate and submit the APIs assigned to you.', to: '/dev-requests', icon: Code, roles: ['DEVELOPER'] },
+  { title: 'Publish APIs', text: 'Choose which specifications developers can find in the catalog.', to: '/publishing', icon: Upload, roles: ['PUBLISHER'] },
+  { title: 'Browse the API catalog', text: 'Find APIs by name, domain or capability and read their specifications.', to: '/catalog', icon: Library },
+  { title: 'Request API access', text: 'Register your app and get credentials for the APIs you need.', to: '/onboarding/new', icon: UserPlus },
+  { title: 'Open the sandbox', text: 'Your credentials and a console to try APIs against the sandbox.', to: '/my-apps', icon: AppWindow },
+];
+
+/** Role-aware landing page: quick actions, key numbers (each opens the matching list) and the work waiting for the user. */
 export default function DashboardPage() {
   const { user, hasRole } = useAuth();
   const designs = useQuery({ queryKey: ['designs', 'dash'], queryFn: () => api.designs.list({}), enabled: hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER') });
@@ -27,36 +48,74 @@ export default function DashboardPage() {
   // quota requests (product owner) and certificate renewals (Security); the consumer finishes a renewal in its overlap
   changeReqs.data?.filter((r) => r.awaiting_me).forEach((r) => tasks.push({ title: `Approve ${r.kind === 'QUOTA' ? 'quota' : 'certificate renewal'}: ${r.app_name}`, link: `/consumer-requests/${r.id}`, status: r.status, date: r.created_at }));
   changeReqs.data?.filter((r) => r.mine && r.status === 'OVERLAP').forEach((r) => tasks.push({ title: `Switch to the new certificate, then finish: ${r.app_name}`, link: `/consumer-requests/${r.id}`, status: r.status, date: r.created_at }));
+  const tasksLoading = designs.isLoading || devReqs.isLoading || onboarding.isLoading || changeReqs.isLoading;
+
+  const actions = ACTIONS.filter((a) => !a.roles || hasRole(...a.roles)).slice(0, 4);
+  const canDesigns = hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER');
+  const canDev = hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER');
+  const tiles = [
+    { label: 'APIs in catalog', value: catalog.data?.length, loading: catalog.isLoading, to: '/catalog', show: true },
+    { label: 'Designs awaiting review', value: count(designs.data, 'SUBMITTED'), loading: designs.isLoading, to: '/designs?status=SUBMITTED', show: canDesigns },
+    { label: 'Dev requests in review', value: count(devReqs.data, 'SUBMITTED'), loading: devReqs.isLoading, to: '/dev-requests?status=SUBMITTED', show: canDev },
+    { label: 'Deployed to dev', value: count(devReqs.data, 'DEPLOYED_DEV'), loading: devReqs.isLoading, to: '/dev-requests?status=DEPLOYED_DEV', show: canDev },
+  ].filter((t) => t.show);
 
   return (
     <>
-      <PageHeader title={`Welcome, ${user?.name}`} subtitle="Your API governance workspace" />
-      <Row gutter={16}>
-        <Col span={6}><Card><Statistic title="APIs in catalog" value={catalog.data?.length ?? 0} /></Card></Col>
-        <Col span={6}><Card><Statistic title="Designs awaiting review" value={count(designs.data, 'SUBMITTED')} /></Card></Col>
-        <Col span={6}><Card><Statistic title="Dev requests in review" value={count(devReqs.data, 'SUBMITTED')} /></Card></Col>
-        <Col span={6}><Card><Statistic title="Deployed to dev" value={count(devReqs.data, 'DEPLOYED_DEV')} /></Card></Col>
+      <PageHeader title={`Welcome, ${user?.name}`} subtitle="Choose what you want to do, or pick up the work waiting for you" />
+
+      <section className="dash-actions" aria-label="Quick actions">
+        {actions.map((a) => (
+          <Link key={a.to} to={a.to} className="dash-action">
+            <span className="dash-action-icon" aria-hidden><a.icon /></span>
+            <strong>{a.title}</strong>
+            <span>{a.text}</span>
+          </Link>
+        ))}
+      </section>
+
+      <Row gutter={[16, 16]}>
+        {tiles.map((t) => (
+          <Col xs={12} lg={24 / tiles.length} key={t.label}>
+            <Link to={t.to} className="dash-tile" aria-label={`${t.label}: ${t.value ?? 0}, open the list`}>
+              <span>{t.label}</span>
+              {t.loading ? <StatSkeleton /> : <strong>{t.value ?? 0}</strong>}
+            </Link>
+          </Col>
+        ))}
       </Row>
-      <Row gutter={16} style={{ marginTop: 16 }}>
-        <Col span={14}>
+
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24} xl={14}>
           <Card title="My work queue">
-            <List dataSource={tasks} locale={{ emptyText: 'Nothing waiting for you' }}
-              renderItem={(t) => (
-                <List.Item extra={<StatusTag status={t.status} />}>
-                  <List.Item.Meta title={<Link to={t.link}>{t.title}</Link>} description={fmtDate(t.date)} />
-                </List.Item>
-              )} />
+            {tasksLoading ? <ListSkeleton /> : tasks.length === 0 ? (
+              <EmptyState icon={CircleCheck} title="Nothing waiting for you"
+                description="Reviews, approvals and development work assigned to you appear here as soon as they arrive."
+                action={<Link to="/catalog">Browse the API catalog</Link>} />
+            ) : (
+              <List dataSource={tasks}
+                renderItem={(t) => (
+                  <List.Item extra={<StatusTag status={t.status} />}>
+                    <List.Item.Meta title={<Link to={t.link}>{t.title}</Link>} description={fmtDate(t.date)} />
+                  </List.Item>
+                )} />
+            )}
           </Card>
         </Col>
-        <Col span={10}>
-          <Card title="Recent notifications" extra={<Link to="/notifications">All</Link>}>
-            <List size="small" dataSource={notif.data?.items.slice(0, 8) ?? []}
-              renderItem={(n: any) => (
-                <List.Item>
-                  <List.Item.Meta title={n.link ? <Link to={n.link}>{n.title}</Link> : n.title}
-                    description={<Typography.Text type="secondary" style={{ fontSize: 12 }}>{fmtDate(n.created_at)}</Typography.Text>} />
-                </List.Item>
-              )} />
+        <Col xs={24} xl={10}>
+          <Card title="Recent notifications" extra={<Link to="/notifications">View all</Link>}>
+            {notif.isLoading ? <ListSkeleton rows={3} /> : !notif.data?.items.length ? (
+              <EmptyState icon={BellOff} title="You're all caught up"
+                description="Decisions on your designs and requests, new tasks and credential updates appear here (and by email)." />
+            ) : (
+              <List size="small" dataSource={notif.data.items.slice(0, 8)}
+                renderItem={(n: any) => (
+                  <List.Item>
+                    <List.Item.Meta title={n.link ? <Link to={n.link}>{n.title}</Link> : n.title}
+                      description={<Typography.Text type="secondary" style={{ fontSize: 12 }}>{fmtDate(n.created_at)}</Typography.Text>} />
+                  </List.Item>
+                )} />
+            )}
           </Card>
         </Col>
       </Row>

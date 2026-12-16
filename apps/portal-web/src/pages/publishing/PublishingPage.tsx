@@ -9,7 +9,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import SpecEditor from '../../components/SpecEditor';
-import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_WIDE } from '../../components/common';
 
 const audienceField = (
   <Form.Item name="audience" label="Who may see this API on the developer portal?" rules={[{ required: true, message: 'Choose the audience' }]}>
@@ -87,7 +87,7 @@ export default function PublishingPage() {
                 <Typography.Paragraph type="secondary">Approved API designs. APIs whose development is completed are listed first.</Typography.Paragraph>
                 <Table size="small" rowKey="id" loading={candidates.isLoading} dataSource={candidates.data} pagination={{ pageSize: 20 }}
                   columns={[
-                    { title: 'API', render: (_, r) => <Link to={`/designs/${r.id}`}>{r.title}</Link> },
+                    { title: 'API', render: (_, r) => <Link className="cell-title" to={`/designs/${r.id}`}>{r.title}</Link> },
                     { title: 'Version', dataIndex: 'version', render: (v) => <Tag>v{v}</Tag> },
                     { title: 'Consumer type', dataIndex: 'consumer_type', render: (t) => <ConsumerTypeTag type={t} /> },
                     { title: 'Development', render: (_, r) => devState(r) },
@@ -108,7 +108,7 @@ export default function PublishingPage() {
                 <Table size="small" rowKey="id" loading={requests.isLoading} dataSource={requests.data} pagination={{ pageSize: 20 }}
                   onRow={(r) => ({ onClick: () => setParams({ request: r.id }), style: { cursor: 'pointer' } })}
                   columns={[
-                    { title: 'API', render: (_, r) => <>{r.title} <Tag>v{r.version}</Tag></> },
+                    { title: 'API', render: (_, r) => <span className="cell-title">{r.title} <Tag>v{r.version}</Tag></span> },
                     { title: 'Source', dataIndex: 'source', render: (s) => (s === 'UPLOAD' ? <Tag color="blue">Uploaded YAML</Tag> : <Tag>From design</Tag>) },
                     { title: 'Audience', dataIndex: 'audience', render: (a) => <AudienceTag audience={a} /> },
                     { title: 'Requested by', render: (_, r) => <>{r.requested_by_name}<br /><small>{fmtDate(r.created_at)}</small></> },
@@ -168,15 +168,15 @@ function RequestDetail({ p, canDecide, busy, onDecide }: { p: any; canDecide: bo
   const [form] = Form.useForm();
   return (
     <>
-      <Descriptions column={2} size="small" bordered>
+      <Descriptions column={DESC_COLUMNS_WIDE} size="small" bordered>
         <Descriptions.Item label="Status">{p.status === 'PENDING' ? <Tag color="gold">WAITING FOR PUBLISHER</Tag> : <StatusTag status={p.status} />}</Descriptions.Item>
         <Descriptions.Item label="Audience"><AudienceTag audience={p.audience} /></Descriptions.Item>
         <Descriptions.Item label="API name">{p.api_name} ({p.major_version})</Descriptions.Item>
         <Descriptions.Item label="Source">{p.source === 'UPLOAD' ? 'Uploaded YAML' : <>From design {p.design_id && <Link to={`/designs/${p.design_id}`}>(open)</Link>}</>}</Descriptions.Item>
         <Descriptions.Item label="Consumer type"><ConsumerTypeTag type={p.consumer_type} /></Descriptions.Item>
         <Descriptions.Item label="Requested">{p.requested_by_name} · {fmtDate(p.created_at)}</Descriptions.Item>
-        <Descriptions.Item label="Notes" span={2}>{p.request_notes ?? '–'}</Descriptions.Item>
-        {p.reviewed_by_name && <Descriptions.Item label="Decision" span={2}>{p.reviewed_by_name} · {fmtDate(p.reviewed_at)}{p.review_comments ? ` – ${p.review_comments}` : ''}</Descriptions.Item>}
+        <Descriptions.Item label="Notes" span="filled">{p.request_notes ?? '–'}</Descriptions.Item>
+        {p.reviewed_by_name && <Descriptions.Item label="Decision" span="filled">{p.reviewed_by_name} · {fmtDate(p.reviewed_at)}{p.review_comments ? ` – ${p.review_comments}` : ''}</Descriptions.Item>}
       </Descriptions>
 
       {canDecide && (

@@ -8,6 +8,7 @@
 import { query, queryOne } from '../../db/pool';
 import { logger } from '../../common/logger';
 import { isEncodingError, UTF8_FIX_HINT } from '../../db/encoding';
+import { notifyRole } from '../notifications/notification.service';
 
 export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH';
 
@@ -86,6 +87,7 @@ export async function executeRun(runId: string) {
       await query(`UPDATE provisioning_steps SET status='FAILED', error=$3, finished_at=now() WHERE run_id=$1 AND step_key=$2`, [runId, step.key, msg]);
       await query(`UPDATE provisioning_runs SET status='FAILED', error=$2, finished_at=now(), context=$3 WHERE id=$1`, [runId, `${step.title}: ${msg}`, ctx.vars]);
       await wf.onFailure(ctx, new Error(`${step.title}: ${msg}`)).catch((x) => logger.error(x));
+      await alertFailedRun(run.kind, run.subject_id, runId, step.title, msg);
       return;
     }
   }
@@ -113,4 +115,24 @@ export async function recoverInterruptedRuns() {
     logger.warn({ count: rows.length }, 'marked interrupted provisioning runs as FAILED; resuming');
     rows.forEach((r) => startRun(r.id));
   }
+}
+
+/** Where admins can look at (and retry) a failed run, per workflow kind. */
+export const RUN_LINKS: Record<RunKind, (subjectId: string) => string> = {
+  DEV_REQUEST: (id) => `/dev-requests/${id}`,
+  ONBOARDING: (id) => `/onboarding/${id}`,
+  SPEC_GENERATION: (id) => `/yaml-generator/${id}`,
+  CERT_RENEWAL: (id) => `/consumer-requests/${id}`,
+  CERT_RENEWAL_FINISH: (id) => `/consumer-requests/${id}`,
+};
+
+/**
+ * US-1303: a failed run alerts the platform admins (in-app + email) and writes one structured log line
+ * (alert="provisioning_failed") for a Cloud Logging log-based alert. See docs/guides/08-go-live-guide.md.
+ */
+async function alertFailedRun(kind: RunKind, subjectId: string, runId: string, stepTitle: string, msg: string) {
+  logger.error({ alert: 'provisioning_failed', kind, runId, subjectId, step: stepTitle }, 'provisioning run failed');
+  await notifyRole('ADMIN', `Provisioning failed: ${kind.toLowerCase().replace(/_/g, ' ')} – ${stepTitle}`, msg.slice(0, 500), RUN_LINKS[kind](subjectId)).catch((e) =>
+    logger.error(e, 'could not alert admins about the failed run'),
+  );
 }

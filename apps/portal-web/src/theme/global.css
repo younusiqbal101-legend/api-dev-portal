@@ -1,0 +1,155 @@
+/* Global base: bundled Inter font (same look on every machine), no default page margin. */
+html,
+body {
+  margin: 0;
+  font-family: "Inter Variable", Inter, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Empty states (components/feedback.tsx): what the area is for and what to do next. */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--muted, #5f6368);
+}
+.empty-state.is-compact {
+  padding: 16px 8px;
+}
+.empty-state-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--accent-soft, #e8f0fe);
+  color: var(--accent, #0b57d0);
+}
+.empty-state-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.empty-state strong {
+  color: var(--ink, #202124);
+  font-size: 15px;
+  font-weight: 600;
+}
+.empty-state p {
+  max-width: 420px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.empty-state-action {
+  margin-top: 10px;
+}
+
+/* WCAG 2.2 target size: clickable tags and small links are at least 24px tall. */
+.ant-tag[role='button'],
+a.ant-tag,
+.ant-tag-checkable {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Page header: title on the left, actions on the right; actions move below the title
+   (and wrap) when there is not enough room, so the title never gets squeezed. */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+.page-header-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.page-header-actions {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+}
+
+/* ---------- Responsive safety nets (all pages) ---------- */
+
+/* Tables: header labels stay on one line, and a table wider than its card scrolls
+   sideways inside the card instead of running past the page edge. */
+.shell-main .ant-table-thead > tr > th {
+  white-space: nowrap;
+}
+.shell-main .ant-table-content {
+  overflow-x: auto;
+}
+/* Short values that must never break (ids, dates, codes) */
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Detail boxes (Descriptions): scroll rather than overflow if content is very wide */
+.shell-main .ant-descriptions-view {
+  overflow-x: auto;
+}
+.shell-main .ant-descriptions-item-label {
+  min-width: 120px;
+}
+
+/* Status filter strips (Segmented) with many options: scroll sideways within the page */
+.shell-main .ant-segmented {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* Phones: side-by-side grid columns (form fields, panels) stack to full width */
+@media (max-width: 640px) {
+  .shell-main .ant-row:not(.ant-form-item-row) > .ant-col {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+}
+
+/* Name / title cells keep a readable width instead of being squeezed by other columns */
+.cell-title {
+  display: inline-block;
+  min-width: 150px;
+}
+/* A Space and its items never get wider than the page (e.g. a long filter strip) */
+.shell-main .ant-space {
+  max-width: 100%;
+}
+.shell-main .ant-space-item {
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Phones: detail boxes put each label above its value, so long values wrap instead of being cut */
+@media (max-width: 640px) {
+  .shell-main .ant-descriptions-view > table,
+  .shell-main .ant-descriptions-view > table > tbody,
+  .shell-main .ant-descriptions-row {
+    display: block;
+    width: 100%;
+  }
+  .shell-main .ant-descriptions-row > th,
+  .shell-main .ant-descriptions-row > td {
+    display: block;
+    width: 100%;
+  }
+  .shell-main .ant-descriptions-item-label {
+    min-width: 0;
+  }
+  .shell-main .ant-descriptions-bordered .ant-descriptions-item-label {
+    border-inline-end: none !important;
+    padding-bottom: 4px !important;
+  }
+  .shell-main .ant-descriptions-item-content .ant-select {
+    max-width: 100%;
+  }
+}
