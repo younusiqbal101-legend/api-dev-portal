@@ -96,7 +96,9 @@ Runs once when the process starts:
 1. `migrate()` applies any new SQL migration.
 2. `createApp()` builds the Express app and starts listening on `config.port`.
 3. `recoverInterruptedRuns()` resumes any provisioning run that a previous restart interrupted.
-4. On `SIGTERM`/`SIGINT` it closes the HTTP server and the database pool (graceful shutdown, important on Cloud Run/Kubernetes).
+4. `startNotificationListener()` opens one Postgres `LISTEN portal_notifications` connection that feeds the live notification streams (section 5.11).
+5. `startScheduler()` (`modules/scheduler.ts`) runs background jobs every 6 hours, the first one a minute after start: certificate expiry reminders and deleting usage events older than 180 days. A Postgres advisory lock makes sure only one instance runs them.
+6. On `SIGTERM`/`SIGINT` it stops the scheduler and listener, then closes the HTTP server and the database pool (graceful shutdown, important on Cloud Run/Kubernetes).
 
 ### 4.2 `src/app.ts` — application assembly
 Builds the middleware chain in this order:
@@ -167,7 +169,9 @@ The convention in every module:
 | `rules.ts` | The **rule catalogue**. Each rule has `id`, `category`, `description`, `guideline` (the section in docs/04 or docs/06), `defaultSeverity` and a `check(ctx)` function that returns violations. `buildContext(doc)` flattens all operations into `{ path, verb, op }`. `resolveRef()` follows local `$ref` pointers. |
 | `ruleEngine.ts` | `parseSpec(text)` parses YAML with the **yaml** library. `lintSpec(doc, overrides)` runs **swagger-parser** validation first (structural errors become `OAS-SCHEMA`), then every enabled rule with its configured severity. The report is `valid: false` when any `error` exists. `describeRules()` lists the rules for the UI. |
 | `governance.service.ts` | Reads the active ruleset from the `rulesets` table. Publishing creates a new version and makes it the only active one. |
-| `governance.routes.ts` | `POST /governance/lint` (live check, nothing stored), `GET /governance/rules`, and `GET/POST /governance/rulesets` (APPROVER/SECURITY). |
+| `governance.routes.ts` | `POST /governance/lint` (live check, nothing stored), `GET /governance/rules`, `GET/POST /governance/rulesets` (APPROVER/SECURITY), and `GET /governance/spectral` (the active ruleset as a `.spectral.yaml` download). |
+| `scorecard.ts` | `scoreSpec(doc, overrides)` turns a lint report into a **quality grade**: each category (security 40 %, design 35 %, documentation 25 %) starts at 100 and loses 15 per error, 5 per warning, 1 per info (a rule counts at most 3 times). Grades A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 40, else E. Used by the catalog. |
+| `spectralExport.ts` | `toSpectralYaml(overrides)` maps portal rules to Spectral rules using **core functions only** (`truthy`, `pattern`, `schema`, …), so the file works in IDEs, CI and Apigee API hub. Rules that need code (`portalOnlyRules()`) are listed in the file header; the portal lint stays the gate. |
 
 Rule groups: structure (`OAS-001`), metadata (`INFO-001/002`), servers (`SRV-001/002`), paths (`PATH-001..003`), operations (`OP-001..004`), responses (`RESP-001..004`), schemas (`SCHEMA-001/002`), pagination (`PAG-001`), security (`SEC-001..006`).
 
@@ -223,12 +227,16 @@ Explained in section 6.
 
 ### 5.9 `catalog/` and `credentials/`
 * `catalog.routes.ts`: approved designs joined with `api_deployments`, with search and domain filters. The detail endpoint rewrites the spec's `servers` to the **gateway** URLs so the docs show how consumers really call the API.
+  * Every list entry carries `scorecard: { overall, grade }`; the detail adds the full scorecard. Scores are cached per publication and ruleset version.
+  * `GET /catalog/:id/versions` returns every published version with a changelog against the previous one (`changelog.ts` → `diffSpecs`: added, removed and changed operations, and **breaking** changes such as removed operations, new required parameters or fields, removed response codes).
+  * `GET /catalog/:id/markdown` and `GET /catalog/llms.txt` (`markdown.ts`) give the docs as Markdown for people and AI assistants. Both honour the caller's audience, like the catalog itself.
 * `credentials.routes.ts`:
   * `mine` lists your credentials.
   * `reveal` returns the secret from Secret Manager to its owner and is audited.
   * `sandbox-invoke` calls the sandbox gateway for you. The host is fixed and the path must start with a base path of your products (SSRF protection). It fetches an OAuth token with your client ID and secret when needed.
   * `rotate`, `revoke` and `DELETE /:id/app` call `credentials.service.ts`. Rotate stores the new secret in Secret Manager first, then adds a key to the same Apigee app (`apigeeClient.createAppKey`). Reveal and sandbox-invoke refuse non-active credentials.
 * `selfservice.rules.ts`: pure rules (who may manage a credential, never revoke the last key, at most two active keys, who decides quota and renewals, the fingerprint list during the overlap). Tested in `tests/selfservice.test.ts`.
+* `certReminders.ts`: `sendCertificateReminders()` (run by the scheduler) notifies the owner of a partner certificate 30, 14 and 7 days before expiry and once it has expired. The `cert_expiry_reminders` table (key: credential, fingerprint, threshold) makes each reminder go out once, also after a renewal changes the fingerprint.
 * `changeRequests.service.ts` / `changeRequests.routes.ts` (`/consumer-requests`): quota requests (decided by the API's product owner; the API team applies the limit) and certificate renewals (decided by Security; approval starts the CERT_RENEWAL run). Approving a renewal is refused until `APIGEE_CERT_BINDING_MULTI=true`.
 
 ### 5.10 `specgen/` — YAML generator (designer only)
@@ -248,7 +256,19 @@ Designers upload requirement documents. The portal generates one guideline-compl
 ### 5.11 `admin/`, `notifications/`, `audit/`
 * `admin.routes.ts`: list and save documentation templates (upsert into `doc_templates`), view the audit log, list notifications and mark them read.
 * `notification.service.ts`: `notify(userId, …)` writes an in-app notification and sends an email through **nodemailer**. In mock mode, or without SMTP, it only logs. `notifyRole(role, …)` notifies everyone with a role.
+* `notification.stream.ts`: `GET /notifications/stream` is a **Server-Sent Events** stream. `notify()` and `markRead()` call `signalUser()`, which does `pg_notify('portal_notifications', userId)`; every instance listens and pushes `event: notifications` to that user's open streams, so it works with several replicas. A heartbeat every 25 s keeps proxies from closing the stream; `X-Accel-Buffering: no` stops nginx from buffering it.
 * `audit.service.ts`: `audit(actor, action, entityType, entityId, details)`. A failed audit write is logged but never breaks the business action.
+
+### 5.12 `analytics/` — portal usage
+* `POST /analytics/events` (any signed-in user): batches of 1–20 events of kind `PAGE_VIEW`, `API_VIEW` or `SEARCH`. Ids in paths are replaced with `:id` (`normalisePath`) so no record ids are stored; the user id is kept for active-user counts.
+* `GET /analytics/summary?days=7|30|90` (ADMIN): totals, daily active users, top pages and APIs, top searches, **searches without results**, and the onboarding funnel (API viewed → access requested → approved → active).
+* Events live in `portal_events` (migration `008_portal_insights.sql`) and are deleted after 180 days by the scheduler.
+
+### 5.13 `journey/` — API lifecycle tracker
+The whole life of one API design as a graph (the model of a git commit graph): what happened, where it is stopped now, who has to act, and where the work goes back to when it is rejected. No new tables: everything is derived from existing data.
+* `journey.rules.ts` — pure `buildJourney(facts)` (unit-tested). Returns nodes in display order (history by time, then the open steps). Each node has a `lane` (`design` trunk; `dev-<id>` per development request; `publishing`; `onb-<id>` per consumer onboarding; `…-rework-N` rework branches), a `state` (`done`, `changes`, `rejected`, `failed`, `current`, `pending`), the actor and role, `waitingOn` (the people who can act: the named assignee, or every active holder of the role), `onReject` (where a rejection sends the work) and `from` (fork and merge edges from another lane). Also `waiting` (what is waiting now; kind `action` / `rework` / `failure` / `automation`), `milestones`, `phase` (DESIGN, BUILD, LIVE, REJECTED, DEPRECATED, RETIRED), `headline` and `blocked`.
+* `journey.service.ts` — `loadJourneys(designId?)`: a fixed number of bulk queries (designs, users with their roles, design reviews, development requests and reviews, publications, deployments, failed provisioning steps, onboarding requests and approvals, and the audit events `DESIGN_SUBMITTED`, `DESIGN_PUBLISHED`, `DEV_REQUEST_SUBMITTED`, `PROVISIONING_FAILED` / `RETRY` / `SUCCEEDED`) mapped into facts.
+* `journey.routes.ts` — `GET /journey` (summaries without nodes, newest activity first) and `GET /journey/:designId`; staff roles only (DESIGNER, APPROVER, SECURITY, DEVELOPER, REVIEWER, PRODUCT_OWNER, PUBLISHER, ADMIN).
 
 ---
 
@@ -275,6 +295,7 @@ interface Workflow { kind; steps: StepDef[]; onSuccess(ctx); onFailure(ctx, err)
   3. Runs each step: sets RUNNING, then SUCCEEDED with its output, or FAILED with the error (including the external API response body).
   4. Saves `ctx.vars` after every step. Later steps read values such as `apps[].clientId` or `commitSha` from it.
   5. Calls `onSuccess` or `onFailure` (status change, audit, notification).
+  6. On failure it also calls `alertFailedRun()`: one structured log line with `alert: "provisioning_failed"` (kind, subject, run, step, error) for a Cloud Monitoring log-based alert, and an in-app + e-mail notification to every ADMIN with a link to the request (`RUN_LINKS`).
 * `recoverInterruptedRuns()`: on boot, runs stuck in RUNNING are marked FAILED and resumed.
 
 ### 6.2 `provisioning/devRequest.workflow.ts`
@@ -318,6 +339,9 @@ Every client follows the same pattern: **if `config.mockIntegrations`, log and r
 ### 6.5 Tests (`services/portal-api/tests/`)
 * `governance.test.ts`: the reference spec passes, a broken spec fails with the expected rule IDs, and severity overrides apply.
 * `generator.test.ts`: a partner configuration generates every expected file, every `<Step>` has a matching policy file, KVM secrets appear only as references, and a partner configuration without mTLS is rejected.
+* `insights.test.ts`: scorecard grades, the Spectral export (every rule mapped or listed as portal-only, valid regexes), the version changelog and breaking changes, Markdown/llms.txt, certificate reminder thresholds, and analytics path normalisation.
+* `journey.test.ts`: the lifecycle tracker — open step and who it waits on for every status, rework branches that merge back at the resubmission, failed deployment → retry, rejected publishing, consumer approvals, deprecation and retirement, time order, and every branch starting from a node of another lane.
+* Browser tests live in the frontend: `apps/portal-web/e2e/` (section 10.2).
 
 ---
 
@@ -372,7 +396,7 @@ Every client follows the same pattern: **if `config.mockIntegrations`, log and r
 The app is wrapped in providers, from the outside in:
 
 ```tsx
-<ConfigProvider theme={...}>        // Ant Design theme (primary colour, radius)
+<ThemeModeProvider>                 // light/dark Ant Design theme (src/theme/ThemeMode.tsx)
   <AntApp>                          // context for message/modal/notification hooks
     <QueryClientProvider>           // TanStack Query cache (retry 1, no refetch on focus)
       <BrowserRouter>               // React Router history
@@ -380,7 +404,10 @@ The app is wrapped in providers, from the outside in:
           <App/>
 ```
 
+`main.tsx` also loads the bundled **Inter** font (`@fontsource-variable/inter`, no Google Fonts call) and `theme/global.css` (empty states, minimum 24 px click targets).
+
 ### 8.2 `src/App.tsx` — route table
+* Every page except the login page is loaded with `React.lazy`, so each page is its own JavaScript file and the first load stays small (Swagger UI and Monaco only load on the pages that use them). `<Suspense fallback={<PageLoading/>}>` shows a spinner meanwhile.
 * `/login` is public.
 * Every other route is nested under `<RequireAuth><AppLayout/></RequireAuth>`, so the layout (menu and header) wraps each page through `<Outlet/>`.
 * Role-restricted pages are wrapped in `<RequireRole roles={[…]}>`. For example `designs/new` requires DESIGNER and `admin/users` requires ADMIN.
@@ -402,15 +429,24 @@ The app is wrapped in providers, from the outside in:
 * `index.ts`: one typed function per backend endpoint, grouped as `api.designs.*`, `api.devRequests.*`, `api.onboarding.*` and so on. **Pages never call axios directly**, so endpoint changes happen in one place.
 
 ### 8.5 `src/layout/AppLayout.tsx`
-* An Ant Design `Layout` with a side `Menu` built from the `NAV` config. Items carry optional `roles` and are hidden when the user lacks them.
-* The header shows the notification bell (unread count refreshed every 30 s with `useQuery`) and a user menu with role tags and sign-out.
+* A Google Cloud console–style shell (same design as the aamp control center), styled in `AppLayout.css`: a light-blue frame holds the top bar and the side menu, and each page sits in a white rounded panel that scrolls on its own.
+* The side menu is built from the `NAV` config (lucide icons). Items carry optional `roles` and are hidden when the user lacks them. The ☰ button switches between the full menu and an icon-only rail (remembered in `localStorage`); at 900 px and below it is a drawer over the page.
+* Menu items work like the Google Cloud console: hovering shows a **⋮** (More options) button with **Add to favorites**. Favorites are listed under **Portal favorites** at the top (page name, its section below, a blue star to remove it; the pencil reorders and removes). The last visited pages appear as **recent** pages in the search box. Both lists are kept in `localStorage` (favorites under `portal.pinnedPages`).
+* The top bar search (Ctrl/Cmd+K) finds pages the user can open and, from 2 characters, APIs, designs, development requests and onboarding requests by name (results grouped by type, Enter opens the first). Searches are sent to usage analytics.
+* The notification bell is updated live by `useNotificationStream.ts` (an SSE stream read with `fetch`, so the token goes in a header; reconnects with back-off; a 2-minute poll is the fallback). The drop-down shows the latest five and has **Mark all read**.
+* Accessibility: a "Skip to main content" link, `main#main-content`, visible focus rings, and breadcrumbs on detail pages.
+* `src/analytics/track.ts` records page views (ids replaced with `:id`), API views and searches, and sends them in batches every 5 s or when the tab is hidden.
+* The theme lives in `src/theme/ThemeMode.tsx`: it switches Ant Design's light/dark tokens for every page and remembers the choice. The login page always stays light.
 
 ### 8.6 `src/components/`
 | Component | Purpose |
 |---|---|
 | `common.tsx` | `StatusTag` (coloured status labels), `ConsumerTypeTag`, `fmtDate` (dayjs), `PageHeader` (title, subtitle, action buttons), `LintReportView` (blocking or success alert plus a sortable violations table) |
 | `ProvisioningTimeline.tsx` | Vertical Ant Design `Steps` showing each automation step's status, time, attempts and error, plus a collapsible view of the run variables with clickable links (PR, commit, Jenkins builds, Confluence) |
-| `SpecEditor.tsx` | Wrapper around the Monaco editor in YAML mode (optionally read-only) |
+| `SpecEditor.tsx` | Wrapper around the Monaco editor in YAML mode (optionally read-only); follows the dark theme |
+| `feedback.tsx` | `EmptyState` (icon, text, action), and loading skeletons `ListSkeleton`, `CardGridSkeleton`, `StatSkeleton` |
+| `journey/JourneyGraph.tsx` | The journey as an SVG lane graph like the VS Code Source Control graph: a column per lane (free columns are reused), straight lines within a lane, fork and merge curves for `from`; filled dot = done, ringed = waiting now, dashed = upcoming, red × = rejected or failed, amber ! = changes asked. Rows grow with their text, so the graph is drawn from measured row positions (`ResizeObserver`). Lane colours are validated colour-blind-safe slots with light and dark variants; every row also names its lane |
+| `journey/JourneyView.tsx` | Loads `/journey/:designId` and shows the milestones, the **Waiting now** cards (who, for how long, where a rejection goes; "You" when it is waiting on you), a legend and the graph, with a "Show upcoming steps" switch. Refreshed every 60 s and whenever a live notification arrives |
 
 ### 8.7 `src/types.ts`
 TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintReport`, `Design`, `DesignSummary`, `DevRequest`, `ProvisioningRun`, `ProvisioningStep`, `ApiResource`.
@@ -427,13 +463,18 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | Area | Page file | What it does |
 |---|---|---|
 | Login | `pages/LoginPage.tsx` | Email and password form, error alert, redirect to the original page |
-| Dashboard | `pages/DashboardPage.tsx` | KPI statistics plus a role-aware **work queue**: designs to review (APPROVER), rework (DESIGNER), dev reviews (REVIEWER), development tasks (DEVELOPER), security reviews of designs (SECURITY), onboarding approvals waiting for you (PRODUCT_OWNER / SECURITY / APPROVER); recent notifications |
-| Catalog | `pages/catalog/CatalogPage.tsx` | Card grid of approved APIs with search and domain filter |
-| | `pages/catalog/ApiDetailPage.tsx` | Swagger UI of the spec (with gateway URLs), overview, deployments table, **Request access** button that opens onboarding with the product pre-selected |
-| Guidelines | `pages/governance/GuidelinesPage.tsx` | Read-only table of active rules by category and severity |
+| Dashboard | `pages/DashboardPage.tsx` | Role-based **quick actions**, clickable KPI tiles (they open the list pre-filtered with `?status=`) plus a role-aware **work queue**: designs to review (APPROVER), rework (DESIGNER), dev reviews (REVIEWER), development tasks (DEVELOPER), security reviews of designs (SECURITY), onboarding approvals waiting for you (PRODUCT_OWNER / SECURITY / APPROVER); recent notifications |
+| Catalog | `pages/catalog/CatalogPage.tsx` | Card grid of approved APIs with search and domain filter, quality grade on each card, skeletons and "Clear filters" empty state |
+| | `pages/catalog/ApiDetailPage.tsx` | Swagger UI of the spec (with gateway URLs), overview, deployments table, **Request access** button that opens onboarding with the product pre-selected, **Download as Markdown**, and the tabs below |
+| | `pages/catalog/TryItPanel.tsx` + `specSamples.ts` | "Code samples & try it": per operation a curl / JavaScript / Python / Java sample with the auth headers from the spec, an example (mock) response from the spec's examples or schema, and **Send in the sandbox** (opens the sandbox console pre-filled) |
+| | `pages/catalog/Scorecard.tsx` | "Quality" tab: overall grade, per-category bars and the top findings; `ScoreBadge` for cards and titles |
+| | `pages/catalog/VersionsPanel.tsx` | "Versions & changes" tab: timeline of published versions with added, removed, changed and breaking changes |
+| Lifecycle (staff) | `pages/lifecycle/LifecyclePage.tsx` | **API Lifecycle**: every API with its phase, what it is waiting on and who, for how long, and milestone progress; filters Waiting on me / Blocked / In progress / Live / All and search by API or person. On wide screens the selected API's journey (`JourneyView`) is shown beside the list; on narrow screens it opens on its own page (`/lifecycle/:designId`) |
+| Analytics (ADMIN) | `pages/admin/AnalyticsPage.tsx` | Portal usage: totals, daily active users (chart or table), onboarding funnel, top APIs and pages, searches without results; 7/30/90 days |
+| Guidelines | `pages/governance/GuidelinesPage.tsx` | Read-only table of active rules by category and severity; **Download Spectral ruleset** |
 | Designs | `pages/designs/DesignListPage.tsx` | Status filter, search, "mine vs all" toggle |
 | | `pages/designs/DesignEditorPage.tsx` | Monaco editor, file upload, "load reference sample", debounced live lint, **Save disabled while errors exist**, shows the server's 422 report |
-| | `pages/designs/DesignDetailPage.tsx` | Tabs: Overview (resources), Specification (Swagger UI), YAML, Governance report, Confluence pages (published links and a rendered preview of every page). Actions by role: Edit/Submit (owner), Review modal (APPROVER), Assign-to-developer modal (APPROVER) |
+| | `pages/designs/DesignDetailPage.tsx` | Tabs: Overview (resources), **Journey** (`JourneyView`, staff roles), Specification (Swagger UI), YAML, Governance report, Confluence pages (published links and a rendered preview of every page). Actions by role: Edit/Submit (owner), Review modal (APPROVER), Assign-to-developer modal (APPROVER) |
 | Development | `pages/devrequests/DevRequestListPage.tsx` | Status filter over development requests |
 | | `pages/devrequests/DevRequestFormPage.tsx` | The main developer form, pre-filled from `/prefill`. Tabs: General, Resources (enable flag, quota override, mediation notes), Security (fields change with consumer type and auth type), Traffic & protection, Target & KVM (nested `Form.List` for KVM entries with a secret flag), Shared flows, Consumers (Developer vs AppGroup app; fingerprint for external), API product. Buttons: Save draft, Validate (shows the issue list), Submit |
 | | `pages/devrequests/DevRequestDetailPage.tsx` | Configuration summary, live Provisioning timeline, raw JSON. A REVIEWER panel with the **mandatory checklist** and approve / request changes. Retry on failure |
@@ -442,7 +483,7 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | | `pages/onboarding/OnboardingDetailPage.tsx` | Request details, certificate info, credentials table, the approval steps, a decision panel for the step waiting for you (DPO confirmation for Restricted) and the automation timeline |
 | Sandbox | `pages/sandbox/MyAppsPage.tsx` | My credentials (copyable client ID, audited "show secret", status, certificate expiry, open requests), the **Manage** menu (rotate, revoke, higher quota, renew certificate, delete app) and a sandbox console (method, path, auth type, JSON body, response with status and timing) |
 | | `pages/sandbox/ConsumerRequestsPage.tsx` | Quota and certificate requests: list, detail, approval panel (product owner / Security), **Finish renewal**, automation timeline |
-| Admin | `pages/admin/RulesetPage.tsx` | Toggle rules and change severity, publish a new version, version history |
+| Admin | `pages/admin/RulesetPage.tsx` | Toggle rules and change severity, publish a new version, version history, **Export for Spectral / API hub** |
 | | `pages/admin/TemplatesPage.tsx` | Monaco editor for each Confluence template, with the variable reference |
 | | `pages/admin/UsersPage.tsx` | User table and a create/edit modal (roles multi-select, password reset, active switch) |
 | | `pages/admin/AuditPage.tsx` | Filter the audit log by entity type and id |
@@ -467,6 +508,8 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | **@monaco-editor/react** | ^4.6 | React wrapper for the Monaco editor (the editor inside VS Code) | YAML editing with syntax highlighting (`SpecEditor.tsx`), template editing (`TemplatesPage.tsx`). Monaco loads from a CDN by default; the nginx CSP allows it. |
 | **swagger-ui-react** | ^5.18 | Interactive OpenAPI documentation renderer | API detail and design detail pages. Its "Try it out" is disabled (`supportedSubmitMethods={[]}`) because testing goes through the governed sandbox console. |
 | **dayjs** | ^1.11 | Small date library | `fmtDate` formatting; DatePicker values in the assign modal |
+| **lucide-react** | ^1.9 | Line icon set | Side menu, top bar and dashboard quick-action icons in the shell |
+| **@fontsource-variable/inter** | ^5 | Self-hosted Inter font | Loaded in `main.tsx`, so no request to an external font service |
 
 ### 10.2 Development dependencies
 | Library | Purpose |
@@ -475,6 +518,7 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | **@vitejs/plugin-react** ^4.3 | React and JSX support with Fast Refresh for Vite |
 | **typescript** ^5.7 | Type checking (`npm run build` runs `tsc --noEmit` before `vite build`) |
 | **@types/react**, **@types/react-dom**, **@types/swagger-ui-react** | Type definitions |
+| **@playwright/test** | Browser tests in `e2e/` (`npm run e2e`): login, shell (search, menu, pins, dark mode, notifications, skip link), catalog API page, phone layout. `e2e/global-setup.ts` signs in once through the API, because the login endpoint allows only 20 attempts per 15 minutes. Point it at any stack with `E2E_BASE_URL`. |
 
 ### 10.3 Serving in production
 `apps/portal-web/Dockerfile` builds with Node and serves `dist/` with **nginx-unprivileged**. `nginx.conf`:
@@ -541,7 +585,7 @@ cd apps/portal-web && npm install && npm run dev   # :5173, /api proxied to :400
 ### 12.3 npm scripts
 | Backend | Frontend |
 |---|---|
-| `dev` (tsx watch), `build` (tsc + copy SQL), `start`, `migrate`, `seed`, `test`, `lint` | `dev` (vite), `build` (tsc + vite build), `preview`, `lint` |
+| `dev` (tsx watch), `build` (tsc + copy SQL), `start`, `migrate`, `seed`, `test`, `lint` | `dev` (vite), `build` (tsc + vite build), `preview`, `lint`, `e2e` (Playwright, against a running stack) |
 
 ---
 

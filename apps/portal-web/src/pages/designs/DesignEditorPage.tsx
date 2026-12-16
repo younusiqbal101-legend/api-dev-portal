@@ -75,9 +75,9 @@ export default function DesignEditorPage() {
           </>
         }
       />
-      <Row gutter={16}>
-        <Col span={14}><SpecEditor value={spec} onChange={setSpec} /></Col>
-        <Col span={10}>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={14}><SpecEditor value={spec} onChange={setSpec} /></Col>
+        <Col xs={24} lg={10}>
           <Card title={<Space>Governance check {linting && <Typography.Text type="secondary">checking…</Typography.Text>}</Space>} size="small">
             {report ? <LintReportView report={report} compact /> : <Typography.Text type="secondary">Start typing or upload a specification.</Typography.Text>}
           </Card>

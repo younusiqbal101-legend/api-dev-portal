@@ -26,6 +26,7 @@ Designer submits ─▶ YOU review ─┬─ Approve ─▶ YOU assign developer
 ## 2. Find designs waiting for review
 
 * **Dashboard** → *My work queue*: "Review design: <title> v<version>" items, linked straight to the design.
+* **Discover → API Lifecycle** shows every API as a graph from the first draft to its consumers: where it is stopped, who has to act (with how long it has been waiting) and where the work goes back to if it is rejected. **Waiting on me** lists the designs waiting for your approval (or security review) and APIs waiting for a developer to be assigned. The same graph is the **Journey** tab on each design.
 * **Bell icon**: a notification for every new submission (also sent by email).
 * **Design governance → API Designs** → status filter **SUBMITTED**.
 

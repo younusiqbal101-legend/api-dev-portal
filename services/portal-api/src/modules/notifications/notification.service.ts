@@ -3,6 +3,7 @@ import { config, isMock } from '../../config';
 import { query, queryOne } from '../../db/pool';
 import { logger } from '../../common/logger';
 import type { Role } from '../../types/domain';
+import { signalUser } from './notification.stream';
 
 const transporter = config.mail.host
   ? nodemailer.createTransport({
@@ -35,6 +36,7 @@ async function sendMail(to: string, subject: string, text: string) {
 /** In-app + email notification to a single user. */
 export async function notify(userId: string, title: string, body: string, link?: string) {
   await query('INSERT INTO notifications(user_id, title, body, link) VALUES ($1,$2,$3,$4)', [userId, title, body, link ?? null]);
+  await signalUser(userId);
   const u = await queryOne<{ email: string }>('SELECT email FROM users WHERE id=$1', [userId]);
   if (u) await sendMail(u.email, `[API Portal] ${title}`, `${body}\n\n${link ? config.portalBaseUrl + link : ''}`);
 }
@@ -47,8 +49,10 @@ export async function notifyRole(role: Role, title: string, body: string, link?:
 
 export const notificationsRepo = {
   list: (userId: string) => query('SELECT * FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100', [userId]),
-  markRead: (userId: string, id?: string) =>
-    query('UPDATE notifications SET read=true WHERE user_id=$1 AND ($2::uuid IS NULL OR id=$2)', [userId, id ?? null]),
+  markRead: async (userId: string, id?: string) => {
+    await query('UPDATE notifications SET read=true WHERE user_id=$1 AND ($2::uuid IS NULL OR id=$2)', [userId, id ?? null]);
+    await signalUser(userId); // other open tabs update their unread count
+  },
   unreadCount: async (userId: string) =>
     Number((await queryOne<{ c: string }>('SELECT count(*) AS c FROM notifications WHERE user_id=$1 AND NOT read', [userId]))?.c ?? 0),
 };

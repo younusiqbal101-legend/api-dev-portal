@@ -9,7 +9,8 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import dayjs from 'dayjs';
 import SpecEditor from '../../components/SpecEditor';
-import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import JourneyView from '../../components/journey/JourneyView';
+import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
 
 const TARGET_LABEL = { DEV_PORTAL: 'Developer portal', CONFLUENCE: 'Confluence' } as const;
 
@@ -33,7 +34,10 @@ export default function DesignDetailPage() {
 
   if (isLoading || !d) return <Spin />;
   const isOwner = d.owner_id === user?.id;
-  const refresh = () => qc.invalidateQueries({ queryKey: ['design', id] });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['design', id] });
+    qc.invalidateQueries({ queryKey: ['journey'] });
+  };
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -121,18 +125,18 @@ export default function DesignDetailPage() {
           </>
         }
       />
-      <Row gutter={16}>
-        <Col span={17}>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={17}>
           <Tabs
             items={[
               { key: 'overview', label: 'Overview', children: (
                 <Card>
-                  <Descriptions column={2} size="small" bordered>
+                  <Descriptions column={DESC_COLUMNS_BESIDE_PANEL} size="small" bordered>
                     <Descriptions.Item label="Consumer type"><ConsumerTypeTag type={d.consumer_type} /></Descriptions.Item>
                     <Descriptions.Item label="Data classification">{d.data_classification}</Descriptions.Item>
                     <Descriptions.Item label="Domain">{d.domain}</Descriptions.Item>
                     <Descriptions.Item label="Updated">{fmtDate(d.updated_at)}</Descriptions.Item>
-                    <Descriptions.Item label="Product owner" span={sec?.required ? 1 : 2}>
+                    <Descriptions.Item label="Product owner" span={sec?.required ? 1 : 'filled'}>
                       {canSetOwner ? (
                         <Select style={{ minWidth: 220 }} placeholder="Choose the product owner" value={d.product_owner_id ?? undefined} loading={productOwners.isLoading}
                           options={productOwners.data?.filter((u) => u.active !== false).map((u) => ({ value: u.id, label: `${u.name}${u.team ? ` (${u.team})` : ''}` }))}
@@ -146,9 +150,9 @@ export default function DesignDetailPage() {
                         {sec.review?.dpo_reference && <div><small>DPO agreement: {sec.review.dpo_reference}</small></div>}
                       </Descriptions.Item>
                     )}
-                    <Descriptions.Item label="Description" span={2}>{d.description}</Descriptions.Item>
+                    <Descriptions.Item label="Description" span="filled">{d.description}</Descriptions.Item>
                     {['DEPRECATED', 'RETIRED'].includes(d.status) && (
-                      <Descriptions.Item label={d.status === 'RETIRED' ? 'Retired' : 'Deprecated'} span={2}>
+                      <Descriptions.Item label={d.status === 'RETIRED' ? 'Retired' : 'Deprecated'} span="filled">
                         {d.status === 'RETIRED' ? <>Retired {fmtDate(d.retired_at ?? undefined)} · </> : <>Switched off on <b>{d.sunset_date}</b> · </>}
                         {life.replacement ? <>replaced by <Link to={`/designs/${life.replacement.id}`}>{life.replacement.title} v{life.replacement.version}</Link> · </> : 'no replacement · '}
                         {life.activeConsumers} consumer app(s) still active
@@ -156,7 +160,7 @@ export default function DesignDetailPage() {
                       </Descriptions.Item>
                     )}
                     {d.status === 'APPROVED' && (
-                      <Descriptions.Item label="Published to" span={2}>
+                      <Descriptions.Item label="Published to" span="filled">
                         {published.length ? published.map((t) => <Tag key={t} color="green">{TARGET_LABEL[t]}</Tag>) : !pendingPub && <Tag>Not published yet</Tag>}
                         {published.length > 0 && <small> {fmtDate(d.published_at ?? undefined)}</small>}
                         {livePub && <> · developer portal for <AudienceTag audience={livePub.audience} /> (v{livePub.version})</>}
@@ -171,9 +175,11 @@ export default function DesignDetailPage() {
                   <Typography.Title level={5} style={{ marginTop: 16 }}>Resources</Typography.Title>
                   <Table size="small" rowKey="operationId" pagination={false} dataSource={d.resources}
                     columns={[{ title: 'Method', dataIndex: 'verb', render: (v) => <Tag>{v}</Tag> }, { title: 'Path', dataIndex: 'path', render: (p) => <code>{p}</code> },
-                      { title: 'Operation', dataIndex: 'operationId' }, { title: 'Summary', dataIndex: 'summary' }, { title: 'Scopes', dataIndex: 'scopes', render: (s: string[]) => s.join(', ') }]} />
+                      { title: 'Operation', dataIndex: 'operationId' }, { title: 'Summary', dataIndex: 'summary', render: (t) => <span className="cell-title">{t}</span> }, { title: 'Scopes', dataIndex: 'scopes', render: (s: string[]) => s.join(', ') }]} />
                 </Card>
               ) },
+              ...(hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER')
+                ? [{ key: 'journey', label: 'Journey', children: <Card><JourneyView designId={d.id} hideLink={`/designs/${d.id}`} /></Card> }] : []),
               { key: 'spec', label: 'Specification', children: <Card><SwaggerUI spec={d.spec_json} supportedSubmitMethods={[]} /></Card> },
               { key: 'yaml', label: 'YAML', children: <SpecEditor value={d.spec_yaml} readOnly /> },
               { key: 'lint', label: `Governance report (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} /></Card> },
@@ -191,7 +197,7 @@ export default function DesignDetailPage() {
             ]}
           />
         </Col>
-        <Col span={7}>
+        <Col xs={24} xl={7}>
           <Card title="Review history" size="small">
             <List size="small" dataSource={d.reviews} locale={{ emptyText: 'No reviews yet' }}
               renderItem={(r) => <List.Item><List.Item.Meta title={<><StatusTag status={r.decision} /> {r.reviewer_name}</>} description={<>{r.comments}<br /><small>{fmtDate(r.created_at)}</small></>} /></List.Item>} />

@@ -5,7 +5,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL, ShortId } from '../../components/common';
 
 const STEP_LABEL: Record<string, string> = { PRODUCT_OWNER: 'Product owner', SECURITY: 'Security', GOVERNANCE: 'Security or design approver' };
 const CLASS_COLOR: Record<string, string> = { PUBLIC: 'green', INTERNAL: 'blue', CONFIDENTIAL: 'orange', RESTRICTED: 'red' };
@@ -40,30 +40,30 @@ export default function OnboardingDetailPage() {
           {o.status === 'ACTIVE' && o.requester_id === user?.id && <Button type="primary" onClick={() => nav('/my-apps')}>Open sandbox</Button>}
           {o.status === 'FAILED' && hasRole('SECURITY', 'APPROVER') && <Button danger onClick={async () => { await api.onboarding.retry(o.id); qc.invalidateQueries({ queryKey: ['onboarding', id] }); }}>Retry</Button>}
         </>} />
-      <Row gutter={16}>
-        <Col span={16}>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={16}>
           <Card title="Request">
-            <Descriptions bordered size="small" column={2}>
+            <Descriptions bordered size="small" column={DESC_COLUMNS_BESIDE_PANEL}>
               <Descriptions.Item label="Type"><ConsumerTypeTag type={o.consumer_type} /></Descriptions.Item>
               <Descriptions.Item label="Environment">{o.environment}</Descriptions.Item>
               <Descriptions.Item label="Contact">{o.contact.firstName} {o.contact.lastName} – {o.contact.email}</Descriptions.Item>
               <Descriptions.Item label="APIs">{o.requested_products.map((p: string) => <Tag key={p}>{p}</Tag>)}</Descriptions.Item>
-              <Descriptions.Item label="Data classification" span={2}>
+              <Descriptions.Item label="Data classification" span="filled">
                 {o.data_classification ? <Tag color={CLASS_COLOR[o.data_classification]}>{o.data_classification}</Tag> : '–'}
                 {o.dpo_required && <Tag color="red">DPO approval and contract required</Tag>}
               </Descriptions.Item>
-              <Descriptions.Item label="Certificate" span={2}>{o.cert_fingerprint ? <>{o.cert_subject}<br /><code>{o.cert_fingerprint}</code><br />expires {fmtDate(o.cert_not_after)}</> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Certificate" span="filled">{o.cert_fingerprint ? <>{o.cert_subject}<br /><code>{o.cert_fingerprint}</code><br />expires {fmtDate(o.cert_not_after)}</> : '–'}</Descriptions.Item>
               <Descriptions.Item label="Redirect URIs">{o.callback_urls?.join(', ') || '–'}</Descriptions.Item>
               <Descriptions.Item label="Origins">{o.allowed_origins?.join(', ') || '–'}</Descriptions.Item>
-              <Descriptions.Item label="IP ranges" span={2}>{o.ip_allowlist?.join(', ') || '–'}</Descriptions.Item>
-              <Descriptions.Item label="Justification" span={2}>{o.justification}</Descriptions.Item>
-              {o.review_comments && <Descriptions.Item label="Review comments" span={2}>{o.review_comments}</Descriptions.Item>}
+              <Descriptions.Item label="IP ranges" span="filled">{o.ip_allowlist?.join(', ') || '–'}</Descriptions.Item>
+              <Descriptions.Item label="Justification" span="filled">{o.justification}</Descriptions.Item>
+              {o.review_comments && <Descriptions.Item label="Review comments" span="filled">{o.review_comments}</Descriptions.Item>}
             </Descriptions>
           </Card>
           <Card title="Credentials" style={{ marginTop: 16 }}>
             <Table size="small" rowKey="id" pagination={false} dataSource={o.credentials}
-              columns={[{ title: 'App', dataIndex: 'app_name' }, { title: 'Env', dataIndex: 'environment' }, { title: 'Client ID', dataIndex: 'client_id', render: (c) => <code>{c}</code> },
-                { title: 'Products', dataIndex: 'api_products', render: (p: string[]) => p?.join(', ') },
+              columns={[{ title: 'App', dataIndex: 'app_name' }, { title: 'Env', dataIndex: 'environment' }, { title: 'Client ID', dataIndex: 'client_id', render: (c) => <ShortId value={c} copyable /> },
+                { title: 'Products', dataIndex: 'api_products', render: (p: string[]) => p?.map((x) => <div key={x} className="nowrap">{x}</div>) },
                 { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} /> },
                 // incident response (RG07): Security revokes a leaked or misused credential at once
                 ...(hasRole('SECURITY') ? [{ title: '', render: (_: unknown, c: any) => c.status === 'ACTIVE' && (
@@ -74,7 +74,7 @@ export default function OnboardingDetailPage() {
                 ) }] : [])]} />
           </Card>
         </Col>
-        <Col span={8}>
+        <Col xs={24} xl={8}>
           {o.my_step && (
             <Card title={`Your approval: ${STEP_LABEL[o.my_step]}`} style={{ marginBottom: 16 }}>
               {o.my_step === 'PRODUCT_OWNER' && <Alert showIcon type="info" style={{ marginBottom: 12 }} message="Check the purpose, that this is the right API product and that the volume is realistic. For partner or restricted APIs a contract must exist." />}

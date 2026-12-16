@@ -18,6 +18,8 @@ export const api = {
     rules: () => d<{ ruleset: any; rules: any[] }>(http.get('/governance/rules')),
     rulesets: () => d<any[]>(http.get('/governance/rulesets')),
     publish: (name: string, rules: Record<string, { enabled: boolean; severity: string }>) => d(http.post('/governance/rulesets', { name, rules })),
+    /** the active ruleset as a Spectral ruleset (.spectral.yaml) */
+    spectral: () => d<string>(http.get('/governance/spectral', { responseType: 'text' })),
   },
   designs: {
     list: (params: { status?: string; q?: string; mine?: boolean }) => d<DesignSummary[]>(http.get('/designs', { params })),
@@ -79,6 +81,9 @@ export const api = {
     domains: () => d<string[]>(http.get('/catalog/domains')),
     environments: () => d<string[]>(http.get('/catalog/environments')),
     get: (id: string) => d<any>(http.get(`/catalog/${id}`)),
+    versions: (id: string) => d<CatalogVersion[]>(http.get(`/catalog/${id}/versions`)),
+    markdown: (id: string) => d<string>(http.get(`/catalog/${id}/markdown`, { responseType: 'text' })),
+    llmsTxt: () => d<string>(http.get('/catalog/llms.txt', { responseType: 'text' })),
   },
   credentials: {
     mine: () => d<any[]>(http.get('/credentials/mine')),
@@ -111,4 +116,83 @@ export const api = {
     list: () => d<{ items: any[]; unread: number }>(http.get('/notifications')),
     markRead: (id?: string) => d(http.post('/notifications/read', { id })),
   },
+  analytics: {
+    send: (events: PortalEvent[]) => d(http.post('/analytics/events', { events })),
+    summary: (days: number) => d<AnalyticsSummary>(http.get('/analytics/summary', { params: { days } })),
+  },
+  journey: {
+    list: () => d<JourneySummary[]>(http.get('/journey')),
+    get: (designId: string) => d<Journey>(http.get(`/journey/${designId}`)),
+  },
 };
+
+export interface OperationRef { method: string; path: string; summary?: string }
+export interface CatalogVersion {
+  id: string;
+  version: string;
+  published_at: string;
+  lifecycle_status: string | null;
+  current: boolean;
+  previousVersion: string | null;
+  changes: { added: OperationRef[]; removed: OperationRef[]; changed: (OperationRef & { changes: string[]; breaking: boolean })[]; breaking: boolean } | null;
+}
+
+export interface PortalEvent { kind: 'PAGE_VIEW' | 'API_VIEW' | 'SEARCH'; path?: string; ref?: string; meta?: { results?: number } }
+export interface AnalyticsSummary {
+  days: number;
+  totals: { activeUsers: number; pageViews: number; apiViews: number; searches: number };
+  daily: { day: string; users: number; views: number }[];
+  topPages: { path: string; views: number; users: number }[];
+  topApis: { id: string; title: string | null; version: string | null; views: number; users: number }[];
+  topSearches: { term: string; searches: number }[];
+  emptySearches: { term: string; searches: number }[];
+  funnel: { viewedApi: number; openedWizard: number; submitted: number; approved: number; active: number };
+}
+
+// ---------------- API journey (lifecycle tracker) ----------------
+export interface JourneyPerson { id: string; name: string }
+export type JourneyNodeState = 'done' | 'changes' | 'rejected' | 'failed' | 'current' | 'pending';
+export type JourneyTrack = 'design' | 'development' | 'publishing' | 'consumers' | 'lifecycle';
+export interface JourneyNode {
+  id: string;
+  lane: string;
+  laneLabel: string;
+  track: JourneyTrack;
+  state: JourneyNodeState;
+  title: string;
+  detail?: string | null;
+  actor?: JourneyPerson | null;
+  role?: string;
+  at?: string | null;
+  waitingOn?: JourneyPerson[];
+  onReject?: string;
+  from?: string[];
+  link?: string;
+}
+export interface JourneyWaiting {
+  nodeId: string;
+  track: JourneyTrack;
+  title: string;
+  role?: string;
+  people: JourneyPerson[];
+  since: string | null;
+  link?: string;
+  onReject?: string;
+  kind: 'action' | 'rework' | 'failure' | 'automation';
+}
+export type JourneyPhase = 'DESIGN' | 'BUILD' | 'LIVE' | 'REJECTED' | 'DEPRECATED' | 'RETIRED';
+export interface JourneySummary {
+  designId: string;
+  title: string;
+  name: string;
+  version: string;
+  status: string;
+  owner: JourneyPerson;
+  phase: JourneyPhase;
+  headline: string;
+  blocked: boolean;
+  milestones: { key: string; label: string; done: boolean }[];
+  waiting: JourneyWaiting[];
+  updatedAt: string;
+}
+export interface Journey extends JourneySummary { nodes: JourneyNode[] }

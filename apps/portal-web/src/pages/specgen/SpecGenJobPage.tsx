@@ -9,7 +9,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import SpecEditor from '../../components/SpecEditor';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_WIDE } from '../../components/common';
 import type { GenerationResult, LintReport } from '../../types';
 
 function download(fileName: string, text: string) {
@@ -165,7 +165,7 @@ export default function SpecGenJobPage() {
           { key: 'progress', label: 'Progress', children: <Card><ProvisioningTimeline run={job.run} /></Card> },
           {
             key: 'context', label: 'Input', children: (
-              <Descriptions bordered size="small" column={2}>
+              <Descriptions bordered size="small" column={DESC_COLUMNS_WIDE}>
                 {Object.entries(job.input).filter(([k]) => k !== 'idp').map(([k, val]) => <Descriptions.Item key={k} label={k}>{String(val)}</Descriptions.Item>)}
               </Descriptions>
             ),

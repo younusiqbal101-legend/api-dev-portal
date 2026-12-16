@@ -1,0 +1,55 @@
+import { pool, query } from '../db/pool';
+import { logger } from '../common/logger';
+import { sendCertificateReminders } from './credentials/certReminders';
+
+/**
+ * Background jobs (every 6 hours, first run 1 minute after start). A Postgres advisory lock makes sure only one API
+ * instance runs a job at a time; the jobs themselves are idempotent, so a missed or repeated run is harmless.
+ */
+const INTERVAL_MS = 6 * 60 * 60 * 1000;
+const FIRST_RUN_MS = 60 * 1000;
+const LOCK_KEY = 820_301; // arbitrary, unique to this job runner
+
+interface Job {
+  name: string;
+  run: () => Promise<unknown>;
+}
+
+const JOBS: Job[] = [
+  { name: 'certificate-expiry-reminders', run: () => sendCertificateReminders() },
+  { name: 'portal-events-retention', run: () => query(`DELETE FROM portal_events WHERE created_at < now() - interval '180 days'`) },
+];
+
+async function runJobs() {
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1) AS locked', [LOCK_KEY]);
+    if (!rows[0]?.locked) return; // another instance is running them
+    try {
+      for (const job of JOBS) {
+        try {
+          await job.run();
+        } catch (e) {
+          logger.error({ e, job: job.name }, 'scheduled job failed');
+        }
+      }
+    } finally {
+      await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
+    }
+  } finally {
+    client.release();
+  }
+}
+
+let timers: NodeJS.Timeout[] = [];
+
+export function startScheduler() {
+  const tick = () => void runJobs().catch((e) => logger.error(e, 'scheduler run failed'));
+  timers = [setTimeout(tick, FIRST_RUN_MS), setInterval(tick, INTERVAL_MS)];
+  timers.forEach((t) => t.unref());
+}
+
+export function stopScheduler() {
+  timers.forEach((t) => clearTimeout(t));
+  timers = [];
+}

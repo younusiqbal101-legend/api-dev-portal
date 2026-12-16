@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { PageHeader, fmtDate } from '../../components/common';
+import { downloadText } from '../../utils/download';
 
 type RuleState = Record<string, { enabled: boolean; severity: string }>;
 
@@ -30,13 +31,25 @@ export default function RulesetPage() {
     }
   };
 
+  const exportSpectral = async () => {
+    try {
+      downloadText('.spectral.yaml', await api.governance.spectral(), 'text/yaml');
+    } catch (e) {
+      message.error(errorBody(e).message);
+    }
+  };
+
   return (
     <>
-      <PageHeader title="Governance rulesets" subtitle="Changes apply to new uploads and re-submissions" extra={<Button type="primary" onClick={publish}>Publish new version</Button>} />
+      <PageHeader title="Governance rulesets" subtitle="Changes apply to new uploads and re-submissions"
+        extra={<>
+          <Button onClick={exportSpectral} title="The active ruleset as .spectral.yaml – for IDEs, CI pipelines and Apigee API hub">Export for Spectral / API hub</Button>
+          <Button type="primary" onClick={publish}>Publish new version</Button>
+        </>} />
       <Card>
         <Table rowKey="id" loading={isLoading} dataSource={data?.rules} pagination={false} size="small"
           columns={[
-            { title: 'Rule', dataIndex: 'id', width: 110 },
+            { title: 'Rule', dataIndex: 'id', width: 110, render: (id) => <span className="nowrap">{id}</span> },
             { title: 'Category', dataIndex: 'category', width: 120, render: (c) => <Tag>{c}</Tag> },
             { title: 'Description', dataIndex: 'description' },
             { title: 'Enabled', width: 90, render: (_, r) => <Switch size="small" checked={state[r.id]?.enabled} onChange={(v) => setState({ ...state, [r.id]: { ...state[r.id], enabled: v } })} /> },

@@ -68,7 +68,7 @@ export default function OnboardingWizardPage() {
             <Form.Item name="consumerType" label="Consumer type" rules={[{ required: true }]}>
               <Radio.Group>
                 <Row gutter={[12, 12]}>
-                  {TYPES.map((t) => <Col span={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: '#888' }}>{t.desc}</div></Radio></Col>)}
+                  {TYPES.map((t) => <Col span={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: 'var(--muted, #5f6368)' }}>{t.desc}</div></Radio></Col>)}
                 </Row>
               </Radio.Group>
             </Form.Item>

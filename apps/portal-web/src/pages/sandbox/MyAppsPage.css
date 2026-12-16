@@ -1,0 +1,43 @@
+/* Credentials table: compact cells; scrolls sideways inside the card on narrow screens,
+   with the action buttons pinned to the right edge. */
+.creds-table .nowrap,
+.creds-table td {
+  white-space: nowrap;
+}
+.creds-app {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.creds-app-name {
+  font-weight: 500;
+}
+
+/* Sandbox console request line: method · path · auth · Send; wraps on narrow screens. */
+.sandbox-request {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sandbox-method {
+  width: 110px;
+}
+.sandbox-path {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.sandbox-auth {
+  width: 220px;
+}
+@media (max-width: 640px) {
+  .sandbox-auth,
+  .sandbox-request > .ant-btn {
+    flex: 1 1 auto;
+  }
+}
+.creds-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}

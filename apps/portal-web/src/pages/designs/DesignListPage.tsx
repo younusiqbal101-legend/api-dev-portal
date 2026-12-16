@@ -2,7 +2,7 @@ import { Button, Input, Segmented, Space, Table } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
@@ -10,7 +10,8 @@ import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../component
 export default function DesignListPage() {
   const { hasRole } = useAuth();
   const nav = useNavigate();
-  const [status, setStatus] = useState<string>('ALL');
+  const [params] = useSearchParams(); // dashboard tiles link here with ?status=
+  const [status, setStatus] = useState<string>(params.get('status') ?? 'ALL');
   const [q, setQ] = useState<string>();
   const [mine, setMine] = useState(hasRole('DESIGNER') && !hasRole('APPROVER'));
   const { data, isLoading } = useQuery({
@@ -32,10 +33,10 @@ export default function DesignListPage() {
       </Space>
       <Table rowKey="id" loading={isLoading} dataSource={data}
         columns={[
-          { title: 'Title', dataIndex: 'title', render: (t, r) => <Link to={`/designs/${r.id}`}>{t}</Link> },
-          { title: 'API name', dataIndex: 'name' },
-          { title: 'Version', dataIndex: 'version' },
-          { title: 'Domain', dataIndex: 'domain' },
+          { title: 'Title', dataIndex: 'title', render: (t, r) => <Link className="cell-title" to={`/designs/${r.id}`}>{t}</Link> },
+          { title: 'API name', dataIndex: 'name', render: (n) => <span className="nowrap">{n}</span> },
+          { title: 'Version', dataIndex: 'version', responsive: ['xl'] },
+          { title: 'Domain', dataIndex: 'domain', responsive: ['xl'] },
           { title: 'Consumer', dataIndex: 'consumer_type', render: (t) => <ConsumerTypeTag type={t} /> },
           { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} /> },
           { title: 'Owner', dataIndex: 'owner_name' },

@@ -5,6 +5,7 @@ import { requireRole } from '../../middleware/auth';
 import { parseSpec } from './ruleEngine';
 import * as svc from './governance.service';
 import { audit } from '../audit/audit.service';
+import { toSpectralYaml } from './spectralExport';
 
 export const governanceRouter = Router();
 
@@ -20,6 +21,16 @@ governanceRouter.post(
       if (e.report) return res.json(e.report);
       throw e;
     }
+  }),
+);
+
+/** US-209: the active ruleset as a Spectral ruleset for IDEs, CI and Apigee API hub. Anyone signed in may download it. */
+governanceRouter.get(
+  '/spectral',
+  asyncHandler(async (_req, res) => {
+    const rs = await svc.getActiveRuleset();
+    const label = rs ? `${rs.name} v${rs.version}` : 'default rules';
+    res.type('text/yaml; charset=utf-8').set('Content-Disposition', 'attachment; filename=".spectral.yaml"').send(toSpectralYaml(rs?.rules ?? {}, label));
   }),
 );
 

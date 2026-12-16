@@ -18,6 +18,8 @@ import { credentialsRouter } from './modules/credentials/credentials.routes';
 import { changeRequestsRouter } from './modules/credentials/changeRequests.routes';
 import { adminRouter, notificationsRouter } from './modules/admin/admin.routes';
 import { specgenRouter } from './modules/specgen/specgen.routes';
+import { analyticsRouter } from './modules/analytics/analytics.routes';
+import { journeyRouter } from './modules/journey/journey.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
 import './modules/provisioning/onboarding.workflow';
@@ -49,6 +51,8 @@ export function createApp() {
   api.use('/consumer-requests', changeRequestsRouter);
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);
+  api.use('/analytics', analyticsRouter);
+  api.use('/journey', journeyRouter);
   app.use('/api/v1', api);
 
   app.use(notFoundHandler);

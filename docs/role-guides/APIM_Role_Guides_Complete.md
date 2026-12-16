@@ -11,7 +11,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - Publishing to the developer portal (API Catalog) is requested by the designer and approved by a **PUBLISHER**.
 > - Product owners are named on each design (PRODUCT_OWNER role) and approve onboarding, quota requests and deprecation.
 > - Now in the portal **[NOW]**: security review gate on designs, deprecation and retirement, catalog search and environment filter, credential rotation, revocation, app deletion, quota requests and certificate renewal.
-> - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, expiry and rotation reminders.
+> - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
 
@@ -90,6 +90,8 @@ The guides describe two layers:
 | Certificate renewal | SUBMITTED → PROVISIONING → OVERLAP (old and new certificate work) → FINISHING → COMPLETED (or REJECTED; FAILED → Retry) |
 | Release (Jenkins) | `…-branch` run to a non-prod environment; `…-prod` run with approval to production |
 
+**[NOW]** **Discover → API Lifecycle** shows these flows together for each API as one graph: the design trunk, a branch per development request and per consumer, publishing, and rework branches that merge back at the resubmission. The step that is waiting is ringed and names the people who can act, how long it has waited and where a rejection sends the work.
+
 ## Environments and promotion path
 
 **Flow:** dev (auto after G2) → sandbox (consumer trials) → sit (integration **[TARGET]**) → uat (acceptance **[TARGET]**) → perf (performance **[TARGET]**) → preprod (final check **[TARGET]**) → prod (approved release)
@@ -163,13 +165,14 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | apigeelint | Developer, Dev Reviewer, pipelines | Proxy static checks | **[NOW]** |
 | Postman / Newman, smoke scripts `tests/smoke/<proxy>.sh` | Tester, Release | Functional and smoke tests | **[NOW]** (smoke) / **[TARGET]** (suites in pipeline) |
 | Stoplight Prism | Tester, Designer, Consumer | Mock servers from the spec | **[TARGET]** |
-| Spectral, oasdiff | Designer, pipelines | Lint in IDE/CI, breaking-change check | **[TARGET]** |
+| Spectral, oasdiff | Designer, pipelines | Lint in IDE/CI, breaking-change check | **[NOW]** Spectral ruleset download from the portal, breaking changes shown per version in the catalog; **[TARGET]** Spectral and oasdiff as CI gates |
 | k6 or JMeter | Tester | Performance tests | **[TARGET]** |
 | SonarQube, Gitleaks, Trivy/Snyk, OWASP ZAP | Security, pipelines | SAST, secrets, dependencies, DAST | **[TARGET]** |
 | Apigee API hub | All | Catalog and system of record across gateways | **[TARGET]** |
 | Advanced API Security, Cloud Armor | Security, DevOps | Risk scoring, abuse detection, WAF | **[TARGET]** |
 | Cloud Monitoring and Logging, SIEM | DevOps, Security | Dashboards, alerts, security events | **[NOW]** (logging) / **[TARGET]** (SLO dashboards) |
 | ITSM, Jira | All | Change records, incidents, tasks | **[NOW]** |
+| Portal API Lifecycle (journey graph) | All portal staff roles | Where every API is stopped, who has to act next, for how long, and where rejected work goes back to; Journey tab on each design | **[NOW]** |
 
 ## How the strategy areas are covered
 
@@ -300,7 +303,7 @@ Consumers ask for a higher quota from **My Apps → Manage → Request higher qu
 
 ## Operate: measure value
 
-Review monthly in Apigee Analytics (and API hub scorecards **[TARGET]**):
+Review monthly in Apigee Analytics, with the portal's quality grade per API (catalog → Quality tab) **[NOW]** (and API hub scorecards **[TARGET]**):
 
 | KPI | Healthy signal |
 |---|---|
@@ -438,7 +441,9 @@ The panel re-checks about a second after you stop typing:
 
 Common fixes: add `x-api-metadata` (INFO-002); end server URL with `/v1` (SRV-002); rename verb paths to nouns (PATH-003); camelCase `operationId` (OP-001); add missing 401/403/429 (RESP-002); `account_id` → `accountId` (SCHEMA-001).
 
-**Target state** **[TARGET]**: the same ruleset runs as Spectral in VS Code and in CI, and `oasdiff` blocks undeclared breaking changes against the previous version.
+**Now** **[NOW]**: *Guidelines & Rules → Download Spectral ruleset* gives the active rules as `.spectral.yaml` for the Spectral extension in VS Code; the portal check on upload stays the gate.
+
+**Target state** **[TARGET]**: the same ruleset runs as Spectral in CI, and `oasdiff` blocks undeclared breaking changes against the previous version.
 
 ### Step 7 — Save and self-check
 
@@ -874,7 +879,7 @@ You prove that the API does what the contract says, rejects what it should, perf
 
 | Level | Purpose | Tool | Environment | Status |
 |---|---|---|---|---|
-| Mock | Test consumer flows and spec quality before the backend exists | Prism mock from spec; portal sandbox | Local / shared mock | **[TARGET]** Prism, **[NOW]** sandbox |
+| Mock | Test consumer flows and spec quality before the backend exists | Prism mock from spec; portal sandbox; example responses on the catalog API page | Local / shared mock | **[TARGET]** Prism, **[NOW]** sandbox and example responses |
 | Contract | Responses match the OpenAPI schema | Newman with schema checks, or Pact | dev | **[TARGET]** in pipeline |
 | Functional | Each operation behaves as specified | Postman/Newman, apickli | dev, sit | **[NOW]** manual / **[TARGET]** pipeline |
 | Negative | Errors, limits, validation, auth failures | Newman | dev, sit | **[NOW]** |
@@ -1121,7 +1126,7 @@ Renewal needs the platform shared flow `sf-mtls-cert-binding-v1` version that ac
 | WAF events | Continuous | Cloud Armor logs → SIEM **[TARGET]** |
 | Audit log review (approvals, secret reveals, admin actions) | Weekly | Portal Administration → Audit Log **[NOW]** |
 | Access review: apps on Restricted products | Quarterly | Portal / Apigee |
-| Partner certificate expiry | Monthly | Days left shown to the partner in My Apps **[NOW]**; trust config / alerts |
+| Partner certificate expiry | Monthly | Days left shown to the partner in My Apps and reminders at 30/14/7 days and on expiry **[NOW]**; trust config / alerts |
 | Credential rotation and certificate expiry reminders | 60/30/7 days | Portal **[TARGET]** |
 
 **Incident response:** revoke the app's credentials immediately — in the portal open the onboarding request → **Credentials** → **Revoke** **[NOW]** (works on any key, the owner is notified, the action is audited); block the source in Cloud Armor if needed, open the security incident in ITSM, involve the DPO for any personal data exposure (regulatory notification timelines apply).

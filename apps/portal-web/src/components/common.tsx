@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Alert, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import dayjs from 'dayjs';
 import type { LintReport } from '../types';
 
@@ -27,16 +27,33 @@ export const DeprecatedTag = ({ sunset }: { sunset?: string | null }) => (
   <Tag color="orange">Deprecated{sunset ? ` – switched off ${dayjs(sunset).format('DD MMM YYYY')}` : ''}</Tag>
 );
 
-export const fmtDate = (d?: string) => (d ? dayjs(d).format('DD MMM YYYY HH:mm') : '–');
+/** "14 Dec 2026 12:21": the date part never breaks across lines (non-breaking spaces), the time may wrap below it. */
+export const fmtDate = (d?: string) => (d ? dayjs(d).format('DD\u00a0MMM\u00a0YYYY HH:mm') : '–');
+
+/** Columns for <Descriptions>: two columns only where there is room, one column otherwise.
+ *  WIDE for full-width pages, BESIDE_PANEL for content next to a side panel. */
+export const DESC_COLUMNS_WIDE = { xs: 1, sm: 1, md: 1, lg: 1, xl: 2, xxl: 2 } as const;
+export const DESC_COLUMNS_BESIDE_PANEL = { xs: 1, sm: 1, md: 1, lg: 1, xl: 1, xxl: 2 } as const;
+
+/** Long ids (UUIDs, client ids) shortened to "6f2fab50…354f"; full value in the tooltip. */
+export function ShortId({ value, copyable }: { value?: string | null; copyable?: boolean }) {
+  if (!value) return <>–</>;
+  const short = value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
+  return (
+    <Tooltip title={value}>
+      <Typography.Text code className="nowrap" copyable={copyable ? { text: value } : false}>{short}</Typography.Text>
+    </Tooltip>
+  );
+}
 
 export function PageHeader({ title, subtitle, extra }: { title: ReactNode; subtitle?: ReactNode; extra?: ReactNode }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-      <div>
+    <div className="page-header">
+      <div className="page-header-text">
         <Typography.Title level={3} style={{ margin: 0 }}>{title}</Typography.Title>
         {subtitle && <Typography.Text type="secondary">{subtitle}</Typography.Text>}
       </div>
-      <Space>{extra}</Space>
+      {extra && <Space wrap className="page-header-actions">{extra}</Space>}
     </div>
   );
 }

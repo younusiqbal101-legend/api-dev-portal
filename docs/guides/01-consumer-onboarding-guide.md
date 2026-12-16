@@ -60,7 +60,8 @@ Optional for every type: **source IP ranges** (CIDR) if you call from fixed addr
 
 1. Ask the API platform team (portal administrators) for an account with the **CONSUMER** role. Give your name, work email and organisation.
 2. When you have the account, open the portal and sign in with your company single sign-on, or with the email and password you were given.
-3. After login you land on the **Dashboard**. The left menu shows **Discover** (Dashboard, API Catalog, Guidelines & Rules) and **Consumers** (Onboarding, My Apps & Sandbox).
+3. After login you land on the **Dashboard**. The left menu shows **Discover** (Dashboard, API Catalog, Guidelines & Rules) and **Consumers** (Onboarding, My Apps & Sandbox). The **quick actions** on the dashboard take you straight to the catalog, onboarding and your apps.
+4. Tips: the search box at the top (**Ctrl+K** / **⌘K**) finds pages, APIs and your requests by name. To keep a page at the top of the menu, hover over it, click **⋮** and choose **Add to favorites**; click the blue star to remove it again. The bell updates by itself when something happens to your requests.
 
 ---
 
@@ -68,12 +69,16 @@ Optional for every type: **source IP ranges** (CIDR) if you call from fixed addr
 
 1. In the left menu, open **API Catalog**.
 2. Search by **name, domain or capability** – the search also looks in the API's resources and operations, so *"customer address"* or *"order status"* finds the APIs that offer them. Narrow the list with the **Domain** and **Environment** (dev, sandbox, …) filters.
-3. Each card shows the API title, version, consumer type, domain, data classification, and the environments where it is deployed (for example **sandbox** or **dev**).
+3. Each card shows the API title, version, consumer type, domain, data classification, a **quality grade** (A best … E) and the environments where it is deployed (for example **sandbox** or **dev**).
    * An orange tag **"specification only – not deployed yet"** means the API is not available yet, so you cannot request access.
    * An orange tag **"Deprecated – switched off <date>"** means the API is being replaced; do not start new integrations on it.
 4. Click a card to open the API page:
    * **Overview** tab: API facts; **Authentication** (e.g. OAuth 2.0 client credentials with the token URL and scopes, mutual TLS); **Quotas** (requests per app, spike arrest, stricter limits on expensive operations); **Contact** (team, e-mail, product owner); and the **Environments** table with the gateway URL, proxy, product and revision of each deployment.
    * **Specification** tab: interactive documentation of every resource, parameter, schema and example. The server URLs are the real gateway URLs.
+   * **Code samples & try it** tab: pick an operation and a language (curl, JavaScript, Python, Java) and **Copy** a ready-made call, with the authentication the API needs. **Example response** shows what the API returns (from the specification's examples). **Send in the sandbox** opens the sandbox console (section 8.2) with the method, path and body filled in.
+   * **Quality** tab: how the API scores against the design guidelines (security, design, documentation) and the main findings.
+   * **Versions & changes** tab: every published version and what changed, with **breaking** changes marked in red. Check it before you move to a new version.
+   * **Download as Markdown** (top right) saves the whole documentation as one text file, handy for offline reading or for an AI coding assistant.
 5. Write down the **API product** name shown in the environments table. This is what you request access to.
 
 ---
@@ -311,7 +316,7 @@ If a secret has leaked, do steps 1–5 straight away. Security can also revoke a
 4. After approval the API team applies the new limit and you are told when it is live. Until then the current limit applies.
 
 ### 11.4 Renew your client certificate (partners)
-The **Certificate** column shows the days left: orange at 30 days or less, red when expired.
+The **Certificate** column shows the days left: orange at 30 days or less, red when expired. The portal also reminds you by notification and e-mail **30, 14 and 7 days** before expiry and once it has expired.
 1. Create a new key and certificate (section 5.1) **before** the old one expires.
 2. Click **Manage → Renew client certificate** and paste the new certificate (PEM, leaf only, never the private key).
 3. **Security** checks and approves it.

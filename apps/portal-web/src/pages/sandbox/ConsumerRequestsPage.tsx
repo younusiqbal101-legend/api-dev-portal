@@ -5,7 +5,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
 
 const KIND_LABEL: Record<string, string> = { QUOTA: 'Higher quota', CERT_RENEWAL: 'Certificate renewal' };
 const STATUS_HELP: Record<string, string> = {
@@ -68,35 +68,35 @@ export function ConsumerRequestDetailPage() {
           {r.status === 'FAILED' && r.kind === 'CERT_RENEWAL' && hasRole('SECURITY') && <Button danger onClick={() => act(() => api.consumerRequests.retry(r.id), 'Retrying')}>Retry</Button>}
         </>} />
       {STATUS_HELP[r.status] && <Alert showIcon type={r.status === 'OVERLAP' ? 'warning' : 'info'} style={{ marginBottom: 16 }} message={STATUS_HELP[r.status]} />}
-      <Row gutter={16}>
-        <Col span={16}>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={16}>
           <Card title="Request">
-            <Descriptions bordered size="small" column={2}>
+            <Descriptions bordered size="small" column={DESC_COLUMNS_BESIDE_PANEL}>
               <Descriptions.Item label="App">{r.app_name}</Descriptions.Item>
               <Descriptions.Item label="Environment">{r.environment}</Descriptions.Item>
               {r.kind === 'QUOTA' && (
                 <>
                   <Descriptions.Item label="API product">{r.api_product}</Descriptions.Item>
                   <Descriptions.Item label="Requested quota">{r.requested_limit} requests per {r.time_unit}</Descriptions.Item>
-                  <Descriptions.Item label="Expected volume" span={2}>{r.expected_volume}</Descriptions.Item>
-                  <Descriptions.Item label="Justification" span={2}>{r.justification}</Descriptions.Item>
-                  <Descriptions.Item label="Approver" span={2}>{r.approver_name ?? 'Any product owner'}</Descriptions.Item>
+                  <Descriptions.Item label="Expected volume" span="filled">{r.expected_volume}</Descriptions.Item>
+                  <Descriptions.Item label="Justification" span="filled">{r.justification}</Descriptions.Item>
+                  <Descriptions.Item label="Approver" span="filled">{r.approver_name ?? 'Any product owner'}</Descriptions.Item>
                 </>
               )}
               {r.kind === 'CERT_RENEWAL' && (
                 <>
-                  <Descriptions.Item label="New certificate" span={2}>{r.cert_subject}<br /><code>{r.cert_fingerprint}</code><br />expires {fmtDate(r.cert_not_after)}</Descriptions.Item>
-                  <Descriptions.Item label="Replaces" span={2}><code>{r.old_fingerprint}</code></Descriptions.Item>
+                  <Descriptions.Item label="New certificate" span="filled">{r.cert_subject}<br /><code>{r.cert_fingerprint}</code><br />expires {fmtDate(r.cert_not_after)}</Descriptions.Item>
+                  <Descriptions.Item label="Replaces" span="filled"><code>{r.old_fingerprint}</code></Descriptions.Item>
                 </>
               )}
-              {r.decided_by_name && <Descriptions.Item label="Decided by" span={2}>{r.decided_by_name}, {fmtDate(r.decided_at)}{r.comments && <> – {r.comments}</>}</Descriptions.Item>}
+              {r.decided_by_name && <Descriptions.Item label="Decided by" span="filled">{r.decided_by_name}, {fmtDate(r.decided_at)}{r.comments && <> – {r.comments}</>}</Descriptions.Item>}
             </Descriptions>
             {r.kind === 'QUOTA' && r.status === 'APPROVED' && (
               <Alert showIcon type="info" style={{ marginTop: 12 }} message="Approved. The API team applies the new limit (API product / development request); the consumer is told when it is live." />
             )}
           </Card>
         </Col>
-        <Col span={8}>
+        <Col xs={24} xl={8}>
           {r.can_decide && (
             <Card title={r.kind === 'QUOTA' ? 'Your approval: product owner' : 'Your approval: Security'} style={{ marginBottom: 16 }}>
               {r.kind === 'CERT_RENEWAL' && !r.renewal_enabled && (

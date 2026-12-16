@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
-import { PageHeader } from '../../components/common';
+import { PageHeader, DESC_COLUMNS_WIDE } from '../../components/common';
 import type { DocType } from '../../types';
 
 const CONSUMER_TYPES = [
@@ -104,7 +104,7 @@ export default function SpecGenWizardPage() {
               <Radio.Group>
                 <Row gutter={[12, 12]}>
                   {CONSUMER_TYPES.map((t) => (
-                    <Col span={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: '#888' }}>{t.desc}</div></Radio></Col>
+                    <Col span={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: 'var(--muted, #5f6368)' }}>{t.desc}</div></Radio></Col>
                   ))}
                 </Row>
               </Radio.Group>
@@ -159,20 +159,20 @@ export default function SpecGenWizardPage() {
 
         {step === 2 && (
           <>
-            <Descriptions bordered size="small" column={2}>
+            <Descriptions bordered size="small" column={DESC_COLUMNS_WIDE}>
               <Descriptions.Item label="Title">{v.title}</Descriptions.Item>
               <Descriptions.Item label="Domain / version">{v.domain} · {v.version}</Descriptions.Item>
               <Descriptions.Item label="Consumer type"><Tag>{v.consumerType}</Tag></Descriptions.Item>
               <Descriptions.Item label="Classification"><Tag>{v.dataClassification}</Tag></Descriptions.Item>
-              <Descriptions.Item label="Security applied" span={2}>
+              <Descriptions.Item label="Security applied" span="filled">
                 {v.consumerType === 'PARTNER' || v.consumerType === 'EXTERNAL'
                   ? 'mTLS (x-mtls-required) + OAuth 2.0 client credentials, read/write scopes per resource'
                   : v.consumerType === 'BROWSER_APP'
                     ? 'OAuth 2.0 Authorization Code + PKCE, read/write scopes per resource'
                     : v.internalAuth === 'JWT' ? 'Corporate JWT bearer' : v.internalAuth === 'API_KEY' ? 'API key in x-api-key header' : 'OAuth 2.0 client credentials, read/write scopes per resource'}
               </Descriptions.Item>
-              <Descriptions.Item label="Owner / contact" span={2}>{v.ownerTeam} · {v.contactName} &lt;{v.contactEmail}&gt;</Descriptions.Item>
-              <Descriptions.Item label="Documents" span={2}>{files.map((f) => <Tag key={f.file.name}>{f.docType}: {f.file.name}</Tag>)}</Descriptions.Item>
+              <Descriptions.Item label="Owner / contact" span="filled">{v.ownerTeam} · {v.contactName} &lt;{v.contactEmail}&gt;</Descriptions.Item>
+              <Descriptions.Item label="Documents" span="filled">{files.map((f) => <Tag key={f.file.name}>{f.docType}: {f.file.name}</Tag>)}</Descriptions.Item>
             </Descriptions>
             <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
               Applied automatically: naming conventions, /v{v.version?.split('.')[0]} server URL, x-api-metadata, standard error responses and Error schema,
