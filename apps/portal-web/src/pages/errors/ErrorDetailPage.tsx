@@ -1,0 +1,156 @@
+import { useState } from 'react';
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Row, Space, Spin, Table, Tag, Timeline, Typography } from 'antd';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../../api';
+import { errorBody } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { AUTHOR_ROLES, HttpTag, ListTags, MessagesTable, REVIEWER_ROLES } from './errorsCommon';
+
+const ACTION_COLOR: Record<string, string> = { CREATED: 'green', UPDATED: 'blue', SUBMITTED: 'gray', APPROVED: 'green', REJECTED: 'red', DEPRECATED: 'red', DEPLOYED: 'purple' };
+
+export default function ErrorDetailPage() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const { hasRole, user } = useAuth();
+  const [modal, setModal] = useState<'approve' | 'reject' | 'deprecate' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [form] = Form.useForm();
+  const { data: e, isLoading } = useQuery({ queryKey: ['error', id], queryFn: () => api.errors.get(id!) });
+
+  if (isLoading || !e) return <Spin />;
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['error', id] });
+    qc.invalidateQueries({ queryKey: ['errors'] });
+  };
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      message.success(ok);
+      setModal(null);
+      form.resetFields();
+      refresh();
+    } catch (err) {
+      message.error(errorBody(err).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const isAuthor = hasRole(...AUTHOR_ROLES);
+  const isReviewer = hasRole(...REVIEWER_ROLES);
+  const ownChange = e.updated_by === user?.id;
+
+  return (
+    <>
+      <PageHeader
+        title={<><Typography.Text code style={{ fontSize: 20 }}>{e.error_key}</Typography.Text> <HttpTag status={e.http_status} /></>}
+        subtitle={`${e.system_code} · version ${e.version}${e.approved_version ? ` · approved v${e.approved_version}` : ''}`}
+        extra={
+          <Space>
+            <StatusTag status={e.status} />
+            {isAuthor && ['DRAFT', 'REJECTED', 'APPROVED'].includes(e.status) && <Button onClick={() => nav(`/errors/${e.id}/edit`)}>Edit</Button>}
+            {isAuthor && ['DRAFT', 'REJECTED'].includes(e.status) && <Button type="primary" loading={busy} onClick={() => act(() => api.errors.submit(e.id), 'Submitted for review')}>Submit for review</Button>}
+            {isReviewer && e.status === 'SUBMITTED' && (
+              <>
+                <Button danger onClick={() => setModal('reject')}>Request changes</Button>
+                <Button type="primary" disabled={ownChange} title={ownChange ? 'You made this change – another reviewer must approve it' : undefined} onClick={() => setModal('approve')}>Approve</Button>
+              </>
+            )}
+            {isReviewer && e.status !== 'DEPRECATED' && e.error_key !== 'GLOBAL.DEFAULT' && <Button danger type="text" onClick={() => setModal('deprecate')}>Deprecate</Button>}
+          </Space>
+        }
+      />
+      {e.status === 'REJECTED' && e.review_comment && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Changes requested" description={e.review_comment} />}
+      {e.pendingChange && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={`Version ${e.version} is not approved yet – deployments use approved version ${e.approved_version}.`} />}
+      {e.status === 'DEPRECATED' && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deprecated – the next deployment that selects this error removes its key from the KVM." />}
+
+      <Row gutter={16}>
+        <Col span={15}>
+          <Card size="small" title="Messages" style={{ marginBottom: 16 }}>
+            <MessagesTable messages={e.messages} defaultLanguage={e.default_language} />
+          </Card>
+          <Card size="small" title="Details" style={{ marginBottom: 16 }}>
+            <Descriptions size="small" column={2}>
+              <Descriptions.Item label="Error system">{e.system_code}</Descriptions.Item>
+              <Descriptions.Item label="Error code">{e.error_code}</Descriptions.Item>
+              <Descriptions.Item label="Latest APIM task"><Link to={`/errors/tasks/${encodeURIComponent(e.apim_task)}`}>{e.apim_task}</Link></Descriptions.Item>
+              <Descriptions.Item label="Default language">{e.default_language}</Descriptions.Item>
+              <Descriptions.Item label="Proxies"><ListTags values={e.proxies} color="geekblue" /></Descriptions.Item>
+              <Descriptions.Item label="Tags"><ListTags values={e.tags} /></Descriptions.Item>
+              <Descriptions.Item label="Created">{fmtDate(e.created_at)} by {e.created_by_name ?? 'system'}</Descriptions.Item>
+              <Descriptions.Item label="Updated">{fmtDate(e.updated_at)} by {e.updated_by_name ?? '–'}</Descriptions.Item>
+              {e.reviewed_by_name && <Descriptions.Item label="Reviewed by">{e.reviewed_by_name}</Descriptions.Item>}
+              {e.notes && <Descriptions.Item label="Notes" span={2}>{e.notes}</Descriptions.Item>}
+            </Descriptions>
+          </Card>
+          <Card size="small" title="History (tracking)">
+            <Timeline items={(e.history ?? []).map((h) => ({
+              color: ACTION_COLOR[h.action] ?? 'gray',
+              children: (
+                <>
+                  <Space wrap>
+                    <Tag color={ACTION_COLOR[h.action]}>{h.action}</Tag>
+                    <Typography.Text>v{h.version}</Typography.Text>
+                    {h.apim_task && <Link to={`/errors/tasks/${encodeURIComponent(h.apim_task)}`}>{h.apim_task}</Link>}
+                    <Typography.Text type="secondary">{h.actor_name ?? 'system'} · {fmtDate(h.created_at)}</Typography.Text>
+                  </Space>
+                  {h.comment && <div><Typography.Text italic>{h.comment}</Typography.Text></div>}
+                  {h.changes && Object.entries(h.changes as Record<string, { from: unknown; to: unknown }>).map(([f, c]) => (
+                    <div key={f} style={{ fontSize: 12 }}>
+                      <Typography.Text strong>{f}</Typography.Text>: <Typography.Text delete type="secondary">{JSON.stringify(c.from)}</Typography.Text> → {JSON.stringify(c.to)}
+                    </div>
+                  ))}
+                </>
+              ),
+            }))} />
+          </Card>
+        </Col>
+        <Col span={9}>
+          <Card size="small" title="Live in environments" style={{ marginBottom: 16 }} extra={<Link to="/error-deployments">Deploy</Link>}>
+            {e.environments?.length ? (
+              <Table size="small" pagination={false} rowKey="environment" dataSource={e.environments}
+                columns={[
+                  { title: 'Environment', dataIndex: 'environment' },
+                  { title: 'Version', dataIndex: 'version', render: (v: number | null) => (v === null ? <Tag>removed</Tag> : <Tag color={v === e.approved_version ? 'green' : 'orange'}>v{v}</Tag>) },
+                  { title: 'Set', dataIndex: 'set_name', render: (s?: string) => s ?? '–' },
+                  { title: 'Checked', dataIndex: 'verified_at', render: fmtDate },
+                ]} />
+            ) : (
+              <Empty description="Not deployed yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            )}
+          </Card>
+          <Card size="small" title="KVM entry (current version)">
+            <Typography.Text code>{e.kvm.key}</Typography.Text>
+            <pre style={{ fontSize: 11, maxHeight: 360, overflow: 'auto', background: '#fafafa', padding: 8, marginTop: 8 }}>{JSON.stringify(e.kvm.value, null, 2)}</pre>
+          </Card>
+        </Col>
+      </Row>
+
+      <Modal open={!!modal} onCancel={() => setModal(null)} confirmLoading={busy} destroyOnClose
+        title={modal === 'approve' ? `Approve ${e.error_key} v${e.version}` : modal === 'reject' ? `Request changes to ${e.error_key}` : `Deprecate ${e.error_key}`}
+        okText={modal === 'approve' ? 'Approve' : modal === 'reject' ? 'Request changes' : 'Deprecate'}
+        okButtonProps={{ danger: modal !== 'approve' }}
+        onOk={async () => {
+          const v = await form.validateFields();
+          if (modal === 'approve') return act(() => api.errors.approve(e.id, v.comment), 'Approved – the error can now be deployed');
+          if (modal === 'reject') return act(() => api.errors.reject(e.id, v.comment), 'Changes requested');
+          return act(() => api.errors.deprecate(e.id, v.apimTask, v.comment), 'Deprecated');
+        }}>
+        <Form form={form} layout="vertical">
+          {modal === 'deprecate' && (
+            <Form.Item name="apimTask" label="APIM task" rules={[{ required: true }, { pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/, message: 'Task id such as APIM-1234' }]}>
+              <Input placeholder="APIM-1234" />
+            </Form.Item>
+          )}
+          <Form.Item name="comment" label="Comment" rules={modal === 'approve' ? [] : [{ required: true, min: 3 }]}>
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
+  );
+}

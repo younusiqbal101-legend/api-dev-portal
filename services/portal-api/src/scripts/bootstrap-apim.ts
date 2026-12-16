@@ -2,7 +2,7 @@
  * npm run bootstrap:apim [-- --deploy] [--envs dev,sandbox] [--branch portal/bootstrap]
  *
  * One-time setup of the APIM repository and Apigee platform artifacts for live mode:
- *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-logging-v1, README)
+ *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
  *  2. creates the Jenkins jobs for the platform artifacts and the shared truststore job;
  *  3. with --deploy: runs the jobs for every environment (default: dev and sandbox).
@@ -12,7 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, isMock } from '../config';
 import { githubClient } from '../integrations/github/github.client';
-import { jenkinsClient, jobName, PipelineKind } from '../integrations/jenkins/jenkins.client';
+import { jenkinsClient, jobName } from '../integrations/jenkins/jenkins.client';
+import { PLATFORM_ARTIFACTS, PlatformArtifact, platformJobParams } from '../modules/platform/platform.artifacts';
 import type { GeneratedFile } from '../modules/generator/xml';
 
 const args = process.argv.slice(2);
@@ -23,13 +24,11 @@ const option = (name: string, fallback: string) => {
 };
 
 const BRANCH = option('branch', 'portal/bootstrap');
-const ENVS = option('envs', `${config.apigee.devEnv},${config.apigee.sandboxEnv}`).split(',').map((s) => s.trim()).filter(Boolean);
+const ENVS = option('envs', `${config.apigee.devEnv},${config.apigee.sandboxEnv}`).split(',').map((s) => s.trim()).filter((s, i, all) => s && all.indexOf(s) === i);
 
-const ARTIFACTS: { kind: PipelineKind; name: string; path: string }[] = [
-  { kind: 'sharedflow', name: 'sf-mtls-cert-binding-v1', path: 'sharedflows/sf-mtls-cert-binding-v1/sharedflowbundle' },
-  { kind: 'sharedflow', name: 'sf-logging-v1', path: 'sharedflows/sf-logging-v1/sharedflowbundle' },
-  { kind: 'proxy', name: 'oauth-token-v1', path: 'proxies/oauth-token-v1/apiproxy' },
-];
+const ARTIFACTS = PLATFORM_ARTIFACTS;
+const jobParams = (a: PlatformArtifact, branch: string, env: string) =>
+  platformJobParams(a, { branch, env, org: config.apigee.org, serviceAccount: config.apigee.proxyServiceAccount });
 
 function readTree(dir: string, base = dir): GeneratedFile[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -51,7 +50,7 @@ async function main() {
   // the Jenkins jobs read the files from the base branch instead.
   let jobBranch = BRANCH;
   if (commit.filesChanged > 0) {
-    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1). **Merge before the first portal provisioning.**');
+    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1). **Merge before the first portal provisioning.**');
     console.log(`  pull request: ${pr}`);
   } else {
     jobBranch = config.github.baseBranch;
@@ -62,7 +61,7 @@ async function main() {
   const repo = githubClient.cloneUrl;
   for (const a of ARTIFACTS) {
     const job = jobName(a.kind, a.name);
-    const created = await jenkinsClient.upsertJob(a.kind, job, { BRANCH: jobBranch, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: ENVS[0], APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount }, repo);
+    const created = await jenkinsClient.upsertJob(a.kind, job, jobParams(a, jobBranch, ENVS[0]), repo);
     console.log(`  Jenkins job ${job} ${created ? 'created' : 'updated'}`);
   }
   const ts = jobName('truststore', '');
@@ -71,14 +70,14 @@ async function main() {
 
   // 3. deploy
   if (!flag('deploy')) {
-    console.log('\nJobs created. Re-run with --deploy to deploy the platform artifacts to', ENVS.join(', '));
+    console.log('\nJobs created. Re-run with --deploy, or use Admin → Integration Health → Platform artifacts, to deploy the platform artifacts to', ENVS.join(', '));
     return;
   }
   for (const env of ENVS)
     for (const a of ARTIFACTS) {
       const job = jobName(a.kind, a.name);
       process.stdout.write(`  deploying ${a.name} to ${env} … `);
-      const r = await jenkinsClient.runAndWait(job, { BRANCH: jobBranch, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: env, APIGEE_ORG: config.apigee.org, PROXY_SERVICE_ACCOUNT: config.apigee.proxyServiceAccount });
+      const r = await jenkinsClient.runAndWait(job, jobParams(a, jobBranch, env));
       console.log(`${r.result} ${r.url}`);
       if (r.result !== 'SUCCESS') throw new Error(`${job} failed for ${env} – open ${r.url}`);
     }

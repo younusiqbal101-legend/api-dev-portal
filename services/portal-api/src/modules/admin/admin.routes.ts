@@ -8,6 +8,7 @@ import { loadTemplate, TEMPLATE_KEYS, TemplateKey } from '../confluence/confluen
 import { listAudit, audit } from '../audit/audit.service';
 import { notificationsRepo } from '../notifications/notification.service';
 import { integrationHealth } from './health.service';
+import { platformService } from '../platform/platform.service';
 import { notificationStream } from '../notifications/notification.stream';
 
 /** Templates (governance), audit log (admin/security), notifications (everyone). */
@@ -43,6 +44,17 @@ adminRouter.get(
 
 /** Live integration preflight – ADMIN only (results can reveal infrastructure details). */
 adminRouter.get('/integrations/health', requireRole('ADMIN'), asyncHandler(async (_req, res) => res.json(await integrationHealth())));
+
+/** Platform proxy / shared flows: status per non-production environment and deployment through Jenkins – ADMIN only. */
+adminRouter.get('/platform', requireRole('ADMIN'), asyncHandler(async (_req, res) => res.json(await platformService.status())));
+adminRouter.get('/platform/runs', requireRole('ADMIN'), asyncHandler(async (_req, res) => res.json(await platformService.runs())));
+adminRouter.post(
+  '/platform/deploy',
+  requireRole('ADMIN'),
+  validateBody(z.object({ environment: z.string().trim().min(1).max(40), artifacts: z.array(z.string().trim().min(1)).max(20).optional() })),
+  asyncHandler(async (req, res) => res.status(201).json(await platformService.deploy(req.body, req.user!))),
+);
+adminRouter.post('/platform/runs/:id/retry', requireRole('ADMIN'), asyncHandler(async (req, res) => res.json(await platformService.retry(param(req, 'id'), req.user!))));
 
 export const notificationsRouter = Router();
 notificationsRouter.get('/stream', notificationStream);

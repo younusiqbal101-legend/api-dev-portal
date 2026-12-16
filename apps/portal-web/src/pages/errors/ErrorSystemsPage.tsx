@@ -1,0 +1,90 @@
+import { useState } from 'react';
+import { App, Button, Form, Input, Modal, Popconfirm, Space, Switch, Table, Typography } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { api } from '../../api';
+import { errorBody } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { PageHeader, fmtDate } from '../../components/common';
+import type { ErrorSystem } from '../../types';
+import { AUTHOR_ROLES } from './errorsCommon';
+
+/** Error systems (first part of the KVM key). Error definitions pick a system from this list. */
+export default function ErrorSystemsPage() {
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const { hasRole } = useAuth();
+  const canEdit = hasRole(...AUTHOR_ROLES);
+  const [editing, setEditing] = useState<ErrorSystem | 'new' | null>(null);
+  const [form] = Form.useForm();
+  const { data, isLoading } = useQuery({ queryKey: ['error-systems'], queryFn: api.errorSystems.list });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['error-systems'] });
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn();
+      message.success(ok);
+      refresh();
+      return true;
+    } catch (e) {
+      message.error(errorBody(e).message);
+      return false;
+    }
+  };
+
+  const open = (s: ErrorSystem | 'new') => {
+    setEditing(s);
+    form.setFieldsValue(s === 'new' ? { code: '', name: '', description: '', ownerTeam: '' } : { code: s.code, name: s.name, description: s.description, ownerTeam: s.owner_team });
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Error Systems"
+        subtitle="The system part of every error key (SYSTEM.CODE). GLOBAL holds the global default error."
+        extra={canEdit && <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>Add error system</Button>}
+      />
+      <Table<ErrorSystem> rowKey="id" loading={isLoading} dataSource={data}
+        columns={[
+          { title: 'Code', dataIndex: 'code', render: (c: string) => <Typography.Text code>{c}</Typography.Text> },
+          { title: 'Name', dataIndex: 'name' },
+          { title: 'Description', dataIndex: 'description', render: (d?: string) => d ?? '–' },
+          { title: 'Owner team', dataIndex: 'owner_team', render: (d?: string) => d ?? '–' },
+          { title: 'Errors', dataIndex: 'error_count', render: (n: number, r: ErrorSystem) => <Link to={`/errors?systems=${r.code}`}>{n}</Link> },
+          { title: 'Active', dataIndex: 'active', render: (a: boolean, r: ErrorSystem) => (
+            <Switch checked={a} disabled={!canEdit || r.code === 'GLOBAL'} onChange={(v: boolean) => run(() => api.errorSystems.update(r.id, { active: v }), v ? 'Activated' : 'Deactivated')} />
+          ) },
+          { title: 'Created', dataIndex: 'created_at', render: fmtDate },
+          { title: '', render: (_: unknown, r: ErrorSystem) => canEdit && r.code !== 'GLOBAL' && (
+            <Space>
+              <Button size="small" onClick={() => open(r)}>Edit</Button>
+              <Popconfirm title={`Delete ${r.code}?`} description="Only systems without errors can be deleted." onConfirm={() => run(() => api.errorSystems.remove(r.id), 'Deleted')}>
+                <Button size="small" danger disabled={(r.error_count ?? 0) > 0}>Delete</Button>
+              </Popconfirm>
+            </Space>
+          ) },
+        ]} />
+      <Modal open={!!editing} title={editing === 'new' ? 'Add error system' : `Edit ${(editing as ErrorSystem | null)?.code ?? ''}`} destroyOnClose
+        onCancel={() => setEditing(null)}
+        onOk={async () => {
+          const v = await form.validateFields();
+          const ok = editing === 'new'
+            ? await run(() => api.errorSystems.create({ code: v.code.trim().toUpperCase(), name: v.name, description: v.description || undefined, ownerTeam: v.ownerTeam || undefined }), `${v.code.toUpperCase()} added`)
+            : await run(() => api.errorSystems.update((editing as ErrorSystem).id, { name: v.name, description: v.description || undefined, ownerTeam: v.ownerTeam || undefined }), 'Saved');
+          if (ok) setEditing(null);
+        }}>
+        <Form form={form} layout="vertical">
+          <Form.Item name="code" label="Code" normalize={(v: string) => v?.toUpperCase()}
+            rules={[{ required: true }, { pattern: /^[A-Z][A-Z0-9_-]{1,29}$/, message: 'Upper case letters, digits, _ or -, starting with a letter' }]}
+            extra="Cannot be changed later – it is part of every KVM key">
+            <Input disabled={editing !== 'new'} placeholder="PAYMENTS" />
+          </Form.Item>
+          <Form.Item name="name" label="Name" rules={[{ required: true, min: 2 }]}><Input placeholder="Payments platform" /></Form.Item>
+          <Form.Item name="description" label="Description"><Input.TextArea rows={2} /></Form.Item>
+          <Form.Item name="ownerTeam" label="Owner team"><Input /></Form.Item>
+        </Form>
+      </Modal>
+    </>
+  );
+}

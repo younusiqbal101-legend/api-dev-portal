@@ -107,6 +107,26 @@ export interface ProvisioningRun {
   steps: ProvisioningStep[];
 }
 
+// ---------------- Platform artifacts (Admin → Integration Health) ----------------
+export interface PlatformArtifactStatus {
+  kind: 'proxy' | 'sharedflow';
+  name: string;
+  path: string;
+  description: string;
+  job: string;
+  /** descriptor on the APIM repo base branch; ok=null when it could not be checked */
+  inRepo: { ok: boolean | null; error?: string };
+  /** per non-production environment: deployed revisions ([] = not deployed, null = mock mode or error) */
+  deployments: Record<string, { revisions: string[] | null; error?: string }>;
+}
+export interface PlatformStatus {
+  branch: string;
+  environments: string[];
+  mocked: { apigee: boolean; github: boolean; jenkins: boolean };
+  artifacts: PlatformArtifactStatus[];
+}
+export type PlatformRun = ProvisioningRun & { created_at: string; finished_at?: string | null; requested_by_name?: string | null };
+
 export interface DevRequest {
   id: string;
   status: string;
@@ -152,3 +172,91 @@ export interface GenerationJob {
 }
 
 export type PublishTarget = 'DEV_PORTAL' | 'CONFLUENCE';
+
+// ---------------- Error framework ----------------
+export type ErrorStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'DEPRECATED';
+export type ErrorMessages = Record<string, { reason: string; message: string }>;
+
+export interface ErrorSystem {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  owner_team?: string | null;
+  active: boolean;
+  error_count?: number;
+  created_at: string;
+}
+
+export interface ErrorDefinition {
+  id: string;
+  system_code: string;
+  error_code: string;
+  error_key: string;
+  http_status: number;
+  default_language: string;
+  messages: ErrorMessages;
+  proxies: string[];
+  tags: string[];
+  apim_task: string;
+  notes?: string | null;
+  status: ErrorStatus;
+  version: number;
+  approved_version: number | null;
+  review_comment?: string | null;
+  created_by_name?: string;
+  updated_by_name?: string;
+  reviewed_by_name?: string;
+  updated_by?: string | null;
+  created_at: string;
+  updated_at: string;
+  kvm: { key: string; value: Record<string, unknown> };
+  deployable: boolean;
+  pendingChange: boolean;
+  history?: { id: string; action: string; version: number; apim_task?: string; changes?: Record<string, { from: unknown; to: unknown }>; comment?: string; actor_name?: string; created_at: string }[];
+  environments?: { environment: string; version: number | null; set_name?: string; verified_at: string }[];
+}
+
+export interface ErrorFacets { proxies: string[]; tags: string[]; tasks: string[]; languages: string[]; environments: string[] }
+
+export interface ErrorSelection {
+  proxies?: string[];
+  tasks?: string[];
+  tags?: string[];
+  systems?: string[];
+  keys?: string[];
+  q?: string;
+  includeDefaults?: boolean;
+}
+
+export interface ErrorSetPreview {
+  setName: string;
+  entries: { key: string; version: number; httpStatus: number; status: string; pendingChange: boolean; isDefault: boolean }[];
+  removals: string[];
+  skipped: { key: string; status: string; reason: string }[];
+  jobs: { portal: string; production: string; anyBranch: string };
+}
+
+export interface ErrorDeployment {
+  id: string;
+  set_name: string;
+  selection: ErrorSelection;
+  environment: string;
+  entries?: { key: string; version: number }[];
+  entryCount?: number;
+  removalCount?: number;
+  removals: string[];
+  status: string;
+  branch?: string | null;
+  commit_sha?: string | null;
+  pr_url?: string | null;
+  job_name?: string | null;
+  build_url?: string | null;
+  manual_job?: string | null;
+  error?: string | null;
+  comment?: string | null;
+  requested_by_name?: string;
+  created_at: string;
+  finished_at?: string | null;
+  run?: ProvisioningRun | null;
+}

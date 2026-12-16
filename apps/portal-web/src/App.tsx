@@ -34,6 +34,16 @@ const SpecGenWizardPage = lazy(() => import('./pages/specgen/SpecGenWizardPage')
 const SpecGenJobPage = lazy(() => import('./pages/specgen/SpecGenJobPage'));
 const AnalyticsPage = lazy(() => import('./pages/admin/AnalyticsPage'));
 const LifecyclePage = lazy(() => import('./pages/lifecycle/LifecyclePage'));
+const ErrorCataloguePage = lazy(() => import('./pages/errors/ErrorCataloguePage'));
+const ErrorEditorPage = lazy(() => import('./pages/errors/ErrorEditorPage'));
+const ErrorDetailPage = lazy(() => import('./pages/errors/ErrorDetailPage'));
+const ErrorSystemsPage = lazy(() => import('./pages/errors/ErrorSystemsPage'));
+const ErrorTasksPage = lazy(() => import('./pages/errors/ErrorTasksPage').then((m) => ({ default: m.ErrorTasksPage })));
+const ErrorTaskDetailPage = lazy(() => import('./pages/errors/ErrorTasksPage').then((m) => ({ default: m.ErrorTaskDetailPage })));
+const ErrorDeploymentsPage = lazy(() => import('./pages/errors/ErrorDeploymentsPage'));
+const ErrorDeploymentDetailPage = lazy(() => import('./pages/errors/ErrorDeploymentsPage').then((m) => ({ default: m.ErrorDeploymentDetailPage })));
+const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] as const;
+const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
 const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
 
 const PageLoading = () => <div style={{ display: 'grid', placeItems: 'center', padding: 64 }}><Spin /></div>;
@@ -78,6 +88,15 @@ export default function App() {
         <Route path="consumer-requests" element={<ConsumerRequestsPage />} />
         <Route path="consumer-requests/:id" element={<ConsumerRequestDetailPage />} />
 
+        <Route path="errors" element={<RequireRole roles={[...ERR_VIEW]}><ErrorCataloguePage /></RequireRole>} />
+        <Route path="errors/new" element={<RequireRole roles={[...ERR_EDIT]}><ErrorEditorPage /></RequireRole>} />
+        <Route path="errors/tasks" element={<RequireRole roles={[...ERR_VIEW]}><ErrorTasksPage /></RequireRole>} />
+        <Route path="errors/tasks/:task" element={<RequireRole roles={[...ERR_VIEW]}><ErrorTaskDetailPage /></RequireRole>} />
+        <Route path="errors/:id" element={<RequireRole roles={[...ERR_VIEW]}><ErrorDetailPage /></RequireRole>} />
+        <Route path="errors/:id/edit" element={<RequireRole roles={[...ERR_EDIT]}><ErrorEditorPage /></RequireRole>} />
+        <Route path="error-systems" element={<RequireRole roles={[...ERR_VIEW]}><ErrorSystemsPage /></RequireRole>} />
+        <Route path="error-deployments" element={<RequireRole roles={[...ERR_VIEW]}><ErrorDeploymentsPage /></RequireRole>} />
+        <Route path="error-deployments/:id" element={<RequireRole roles={[...ERR_VIEW]}><ErrorDeploymentDetailPage /></RequireRole>} />
         <Route path="admin/rulesets" element={<RequireRole roles={['APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
         <Route path="admin/templates" element={<RequireRole roles={['APPROVER']}><TemplatesPage /></RequireRole>} />
         <Route path="admin/users" element={<RequireRole roles={['ADMIN']}><UsersPage /></RequireRole>} />

@@ -154,11 +154,19 @@ With Apigee, GitHub and Jenkins green in preflight:
 cd services/portal-api
 npm run bootstrap:apim              # commit templates/apim-repo to branch portal/bootstrap, open PR, create Jenkins jobs
 # review and MERGE the pull request into develop
-npm run bootstrap:apim -- --deploy  # deploy oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1 to dev and sandbox
+npm run bootstrap:apim -- --deploy  # deploy oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1 to dev and sandbox
 npm run preflight                   # Apigee check should now be OK (no missing platform artifacts)
 ```
 
 Options: `--envs dev,sandbox` and `--branch <branch>`. Re-running is safe.
+
+**Deploying from the portal instead.** After the bootstrap PR is merged, an admin can deploy the platform artifacts from
+**Admin → Integration Health → Platform artifacts**. The card shows, for each artifact, whether it is on the APIM repo base
+branch and which revision is deployed in each non-production environment (`APIGEE_NONPROD_ENVS`). Select artifacts
+(or *Select not deployed*), pick the environment and click **Deploy selected**. The portal runs the same Jenkins jobs as
+`--deploy`, from the base branch, one step per artifact (shared flows first), then checks the deployment in Apigee. A
+failed run can be retried and resumes at the failed artifact. Committing new template files still needs
+`npm run bootstrap:apim` + PR merge, and production is still deployed in Jenkins only.
 
 **Certificate renewal (consumer self-service).** Partners renew their client certificate with an overlap: for a while the app accepts the old and the new certificate. This needs the version of `sf-mtls-cert-binding-v1` that accepts a list of fingerprints. If you bootstrapped before it existed, run `npm run bootstrap:apim` again, merge the PR and run `npm run bootstrap:apim -- --deploy` (dev and sandbox), then set `APIGEE_CERT_BINDING_MULTI=true` in `.env` and restart the API. Until then Security can only reject renewal requests.
 

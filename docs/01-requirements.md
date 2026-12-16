@@ -29,6 +29,7 @@ manually maintained Confluence pages, manually created Jenkins jobs) with govern
 | S10 | Sandbox testing for newly onboarded consumers |
 | S11 | Governance administration: rulesets, templates, users/roles, audit log, notifications |
 | S12 | **YAML generator (designer only)**: designer uploads BRD, user stories, solution design and target design documents; the portal derives OpenAPI 3 YAML – one per integration point / proxy – applying design guidelines and the security model of the selected consumer type |
+| S13 | **Error framework**: shared flow `sf-error-handler-v1` returning a standard, localised error from an environment KVM (`error-catalog`, key `SYSTEM.CODE`); error systems and error catalogue managed in the portal (designers/developers author, reviewers approve), tracked per APIM task and deployed per proxy / task / tag / system / keys through Jenkins (non-prod by the portal, production by a manual job) |
 
 ### 2.2 Out of scope (v1)
 * Promotion beyond **dev / sandbox** (test, pre-prod, prod) – the generated PR and pipelines are the hook; promotion workflow is backlog Epic E12.
@@ -203,7 +204,25 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 | FR-GEN-10 | Designer can edit, re-check, preview (Swagger UI) and download each YAML, and **create a design draft** from it, which enters the normal design governance workflow (FR-DES). | M |
 | FR-GEN-11 | Generation runs as a resumable background job with step progress, notification on completion and retry on failure. | M |
 
-### 6.11 Administration, notifications, audit (FR-ADM / FR-NOT / FR-AUD)
+### 6.11 Error framework (FR-ERR) – see guide 10
+| ID | Requirement | P |
+|---|---|---|
+| FR-ERR-01 | Shared flow `sf-error-handler-v1` takes `errfw.input.*` (system, code, httpStatus, message, reason, language, override, details, raise) and returns `{code, system, message, reason, correlationId, details?}` with the error's HTTP status. | M |
+| FR-ERR-02 | Lookup order in the environment KVM `error-catalog`: `SYSTEM.CODE` → `SYSTEM.DEFAULT` → `GLOBAL.DEFAULT` → built-in 500. A missing or unreadable KVM never breaks error handling. | M |
+| FR-ERR-03 | `override=true` replaces code, status, message and reason of a *default* error with the input values; a catalogue entry is never overridden. | M |
+| FR-ERR-04 | Language: input language → `Accept-Language` → base language → the error's default language → `en` → first available. | M |
+| FR-ERR-05 | Error systems (first part of the key) are managed on their own page; `GLOBAL` is built in and cannot be deleted or deactivated. | M |
+| FR-ERR-06 | Designers and developers create and edit errors: system, code, HTTP status (400–599), messages per language (reason + message), default language, proxies, tags, notes and the APIM task of every change. | M |
+| FR-ERR-07 | `SYSTEM.CODE` is unique (enforced by the database); the editor shows key availability, similar errors and reasons already used in the system. | M |
+| FR-ERR-08 | Review workflow DRAFT → SUBMITTED → APPROVED / REJECTED; reviewers cannot approve their own change; editing an approved error creates a new version while the approved version stays deployable. | M |
+| FR-ERR-09 | Reviewers deprecate errors (except `GLOBAL.DEFAULT`); the next deployment that selects a deprecated error removes its key from the KVM. | M |
+| FR-ERR-10 | Catalogue search by text and by system, code, status, HTTP status, proxy, APIM task, tag and language, in any combination. | M |
+| FR-ERR-11 | Every change is kept in a history with its APIM task; Task Tracking lists per task which errors it introduced and which it modified or deprecated, with field-level changes. | M |
+| FR-ERR-12 | Deployments select errors by proxy / task / tag / system / keys / text (+ defaults), freeze the approved versions, commit `errors/sets/<set>.json` to the APIM repo and use Jenkins jobs named after the set (`apigee-errors-<set>`, `-prod`, `-branch`). | M |
+| FR-ERR-13 | Non-production deployments are run by the portal and verified by reading the KVM back; production deployments are committed and wait for a manual `-prod` job run from the default branch. | M |
+| FR-ERR-14 | "Check what is live" reads an environment's KVM and reports errors in sync, outdated, approved but not deployed, and unknown to the portal. | S |
+
+### 6.12 Administration, notifications, audit (FR-ADM / FR-NOT / FR-AUD)
 | ID | Requirement | P |
 |---|---|---|
 | FR-ADM-01 | Users & roles management (create, edit roles, deactivate). | M |
@@ -235,6 +254,8 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 | Dev request | ASSIGNED → IN_PROGRESS → SUBMITTED → (CHANGES_REQUESTED → SUBMITTED)* → APPROVED → PROVISIONING → (DEPLOYED_DEV \| FAILED → PROVISIONING) |
 | Onboarding | SUBMITTED → (APPROVED → PROVISIONING → ACTIVE \| FAILED) \| REJECTED |
 | Provisioning step | PENDING → RUNNING → (SUCCEEDED \| SKIPPED \| FAILED) |
+| Error definition | DRAFT → SUBMITTED → (APPROVED \| REJECTED); REJECTED → DRAFT (edit); APPROVED → DRAFT (edit, version + 1; approved version stays deployable); any → DEPRECATED |
+| Error deployment | PENDING → RUNNING → (SUCCEEDED \| AWAITING_MANUAL (production) \| FAILED → RUNNING (retry)) |
 
 ## 9. RACI
 
@@ -251,7 +272,7 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 
 ## 10. Assumptions & constraints
 * Apigee X organisation with `dev` and `sandbox` environments; northbound via Google Cloud HTTPS LB; mTLS terminated at LB (ServerTlsPolicy + Certificate Manager TrustConfig), LB forwards `X-Client-Cert-Present` / `X-Client-Cert-Hash` headers.
-* A platform OAuth token proxy (`/oauth/v1/token`) and platform shared flows (`sf-mtls-cert-binding-v1`, `sf-logging-v1`) are deployed per environment.
+* A platform OAuth token proxy (`/oauth/v1/token`) and platform shared flows (`sf-mtls-cert-binding-v1`, `sf-logging-v1`, `sf-error-handler-v1`) are deployed per environment.
 * GitHub (cloud or Enterprise) hosts two repos: portal code, and APIM artifacts. Bitbucket can be supported via the same integration interface.
 * Jenkins agents labelled `apigee` have gcloud, jq, zip, curl, node; credentials `apigee-deployer-sa`, `apigee-network-sa`, `github-apim`.
 * Confluence Cloud or Data Center with a dedicated space and a technical user.

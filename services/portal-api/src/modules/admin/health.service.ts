@@ -12,6 +12,7 @@ import { jenkinsClient } from '../../integrations/jenkins/jenkins.client';
 import { confluenceClient } from '../../integrations/confluence/confluence.client';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { verifyMail } from '../notifications/notification.service';
+import { PLATFORM } from '../platform/platform.artifacts';
 
 export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'MOCK';
 
@@ -23,8 +24,8 @@ export interface CheckResult {
   durationMs: number;
 }
 
-/** Platform artifacts every generated proxy relies on (deployed by `npm run bootstrap:apim`). */
-export const PLATFORM = { proxies: ['oauth-token-v1'], sharedFlows: ['sf-mtls-cert-binding-v1', 'sf-logging-v1'] };
+/** Platform artifacts every generated proxy relies on (list in modules/platform/platform.artifacts.ts). */
+export { PLATFORM };
 
 function describeError(e: any): string {
   const status = e?.response?.status ?? e?.status;
@@ -58,7 +59,7 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       const h = await apigeeClient.health(PLATFORM, envs);
       const hints: string[] = [];
       if (h.missingEnvs.length) hints.push(`Environments not found in org ${h.org}: ${h.missingEnvs.join(', ')} – fix APIGEE_DEV_ENV / APIGEE_SANDBOX_ENV`);
-      if (h.missingPlatform.length) hints.push(`Platform artifacts not deployed: ${h.missingPlatform.join('; ')} – run "npm run bootstrap:apim -- --deploy"`);
+      if (h.missingPlatform.length) hints.push(`Platform artifacts not deployed: ${h.missingPlatform.join('; ')} – deploy them below under Platform artifacts (or run "npm run bootstrap:apim -- --deploy")`);
       return {
         status: h.missingEnvs.length ? 'FAIL' : h.missingPlatform.length ? 'WARN' : 'OK',
         message: `org ${h.org} (${h.runtimeType}) as ${h.identity}; environments: ${h.environments.join(', ')}`,

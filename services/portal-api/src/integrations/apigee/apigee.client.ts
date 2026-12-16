@@ -196,6 +196,25 @@ class ApigeeClient {
     return data.apiProduct ?? [];
   }
 
+  // ---------------- KVM (error catalogue verification) ----------------
+  /** All entries of an environment KVM, or null in mock mode (unknown). Missing KVM -> []. */
+  async listKvmEntries(env: string, map: string): Promise<{ name: string; value: string }[] | null> {
+    if (isMock('apigee')) return null;
+    const out: { name: string; value: string }[] = [];
+    let pageToken: string | undefined;
+    try {
+      do {
+        const { data } = await this.http.get(`/environments/${env}/keyvaluemaps/${encodeURIComponent(map)}/entries`, { params: { pageSize: 100, pageToken } });
+        out.push(...(data.keyValueEntries ?? []));
+        pageToken = data.nextPageToken || undefined;
+      } while (pageToken);
+    } catch (e) {
+      if (isStatus(e, 404)) return [];
+      throw e;
+    }
+    return out;
+  }
+
   // ---------------- Deployments ----------------
   /** Shared flows from the list that have no deployment in the environment (the proxy would fail to deploy). */
   async undeployedSharedFlows(sharedFlows: string[], env: string): Promise<string[]> {
@@ -206,6 +225,19 @@ class ApigeeClient {
       if (!dep.data.deployments?.length) missing.push(sf);
     }
     return missing;
+  }
+
+  /** Deployed revisions of a proxy / shared flow in an environment ([] = not deployed), or null in mock mode. */
+  async deployedRevisions(kind: 'proxy' | 'sharedflow', name: string, env: string): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const collection = kind === 'proxy' ? 'apis' : 'sharedflows';
+    try {
+      const { data } = await this.http.get(`/environments/${env}/${collection}/${encodeURIComponent(name)}/deployments`);
+      return ((data.deployments ?? []) as { revision?: string }[]).map((d) => String(d.revision ?? '?'));
+    } catch (e) {
+      if (isStatus(e, 404)) return [];
+      throw e;
+    }
   }
 
   async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {
