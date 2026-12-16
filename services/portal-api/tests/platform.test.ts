@@ -1,0 +1,30 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { descriptorPath, PLATFORM, PLATFORM_ARTIFACTS, platformJobParams, selectPlatformArtifacts } from '../src/modules/platform/platform.artifacts';
+
+const APIM_REPO = path.join(__dirname, '../../../templates/apim-repo');
+
+describe('platform artifacts', () => {
+  it('every artifact exists in templates/apim-repo (what bootstrap commits)', () => {
+    for (const a of PLATFORM_ARTIFACTS) expect(fs.existsSync(path.join(APIM_REPO, descriptorPath(a))), descriptorPath(a)).toBe(true);
+  });
+
+  it('includes the error handler shared flow and keeps the health-check shape', () => {
+    expect(PLATFORM.sharedFlows).toContain('sf-error-handler-v1');
+    expect(PLATFORM.proxies).toEqual(['oauth-token-v1']);
+  });
+
+  it('selects in deploy order (shared flows before the proxy) and rejects unknown names', () => {
+    expect(selectPlatformArtifacts(undefined).map((a) => a.name)).toEqual(PLATFORM_ARTIFACTS.map((a) => a.name));
+    expect(selectPlatformArtifacts(['oauth-token-v1', 'sf-error-handler-v1']).map((a) => a.name)).toEqual(['sf-error-handler-v1', 'oauth-token-v1']);
+    expect(() => selectPlatformArtifacts(['sf-nope'])).toThrow(/sf-nope/);
+  });
+
+  it('builds the Jenkins job parameters', () => {
+    const sf = PLATFORM_ARTIFACTS.find((a) => a.name === 'sf-error-handler-v1')!;
+    expect(platformJobParams(sf, { branch: 'develop', env: 'eval', org: 'my-org', serviceAccount: '' })).toEqual({
+      BRANCH: 'develop', ARTIFACT_NAME: 'sf-error-handler-v1', ARTIFACT_PATH: 'sharedflows/sf-error-handler-v1/sharedflowbundle', APIGEE_ENV: 'eval', APIGEE_ORG: 'my-org', PROXY_SERVICE_ACCOUNT: '',
+    });
+  });
+});

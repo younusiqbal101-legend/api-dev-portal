@@ -1,5 +1,8 @@
 import { http } from './client';
-import type { Design, DesignSummary, DevRequest, GenerationJob, GenerationResult, LintReport, ProvisioningRun, User } from '../types';
+import type {
+  Design, DesignSummary, DevRequest, ErrorDefinition, ErrorDeployment, ErrorFacets, ErrorSelection, ErrorSetPreview, ErrorSystem, GenerationJob,
+  GenerationResult, LintReport, PlatformRun, PlatformStatus, ProvisioningRun, User,
+} from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
 
@@ -111,6 +114,10 @@ export const api = {
       d<{ mode: string; mocked: string[] | 'all'; checks: { name: string; status: 'OK' | 'WARN' | 'FAIL' | 'MOCK'; message: string; hints: string[]; durationMs: number }[] }>(
         http.get('/admin/integrations/health', { timeout: 120000 }),
       ),
+    platform: () => d<PlatformStatus>(http.get('/admin/platform', { timeout: 120000 })),
+    platformRuns: () => d<PlatformRun[]>(http.get('/admin/platform/runs')),
+    deployPlatform: (environment: string, artifacts: string[]) => d<PlatformRun>(http.post('/admin/platform/deploy', { environment, artifacts })),
+    retryPlatformRun: (id: string) => d<PlatformRun>(http.post(`/admin/platform/runs/${id}/retry`)),
   },
   notifications: {
     list: () => d<{ items: any[]; unread: number }>(http.get('/notifications')),
@@ -123,6 +130,35 @@ export const api = {
   journey: {
     list: () => d<JourneySummary[]>(http.get('/journey')),
     get: (designId: string) => d<Journey>(http.get(`/journey/${designId}`)),
+  },
+  errorSystems: {
+    list: () => d<ErrorSystem[]>(http.get('/error-systems')),
+    create: (b: { code: string; name: string; description?: string; ownerTeam?: string }) => d<ErrorSystem>(http.post('/error-systems', b)),
+    update: (id: string, b: { name?: string; description?: string; ownerTeam?: string; active?: boolean }) => d<ErrorSystem>(http.put(`/error-systems/${id}`, b)),
+    remove: (id: string) => d(http.delete(`/error-systems/${id}`)),
+  },
+  errors: {
+    search: (params: Record<string, string | number | undefined>) => d<{ total: number; items: ErrorDefinition[] }>(http.get('/errors', { params })),
+    facets: () => d<ErrorFacets>(http.get('/errors/facets')),
+    check: (params: { systemCode?: string; errorCode?: string; text?: string; reasons?: string; excludeId?: string }) => d<any>(http.get('/errors/check', { params })),
+    get: (id: string) => d<ErrorDefinition>(http.get(`/errors/${id}`)),
+    create: (b: any) => d<ErrorDefinition>(http.post('/errors', b)),
+    update: (id: string, b: any) => d<ErrorDefinition>(http.put(`/errors/${id}`, b)),
+    submit: (id: string) => d<ErrorDefinition>(http.post(`/errors/${id}/submit`)),
+    approve: (id: string, comment?: string) => d<ErrorDefinition>(http.post(`/errors/${id}/approve`, { comment })),
+    reject: (id: string, comment: string) => d<ErrorDefinition>(http.post(`/errors/${id}/reject`, { comment })),
+    deprecate: (id: string, apimTask: string, comment: string) => d<ErrorDefinition>(http.post(`/errors/${id}/deprecate`, { apimTask, comment })),
+    tasks: (q?: string) => d<any[]>(http.get('/errors/tasks', { params: { q } })),
+    task: (task: string) => d<any>(http.get(`/errors/tasks/${encodeURIComponent(task)}`)),
+  },
+  errorDeployments: {
+    environments: () => d<{ nonProduction: string[]; production: string; kvm: string }>(http.get('/error-deployments/environments')),
+    list: (params: { environment?: string; status?: string; setName?: string } = {}) => d<ErrorDeployment[]>(http.get('/error-deployments', { params })),
+    preview: (sel: ErrorSelection) => d<ErrorSetPreview>(http.post('/error-deployments/preview', sel)),
+    create: (b: { selection: ErrorSelection; environment: string; setName?: string; comment?: string }) => d<ErrorDeployment>(http.post('/error-deployments', b)),
+    get: (id: string) => d<ErrorDeployment>(http.get(`/error-deployments/${id}`)),
+    retry: (id: string) => d<ErrorDeployment>(http.post(`/error-deployments/${id}/retry`)),
+    verify: (env: string) => d<any>(http.post(`/error-deployments/verify/${encodeURIComponent(env)}`)),
   },
 };
 

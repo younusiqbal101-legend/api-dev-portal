@@ -1,0 +1,43 @@
+/**
+ * Platform artifacts: the proxy and shared flows every generated proxy relies on. They live in templates/apim-repo,
+ * are committed to the APIM repo by `npm run bootstrap:apim` and are deployed once per environment, either by
+ * `npm run bootstrap:apim -- --deploy` or from Admin → Integration Health → Platform artifacts.
+ */
+export interface PlatformArtifact {
+  kind: 'proxy' | 'sharedflow';
+  name: string;
+  /** bundle folder in the APIM repo (ARTIFACT_PATH of the Jenkins job) */
+  path: string;
+  description: string;
+}
+
+export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
+  { kind: 'sharedflow', name: 'sf-mtls-cert-binding-v1', path: 'sharedflows/sf-mtls-cert-binding-v1/sharedflowbundle', description: 'Binds the partner client certificate to the app (mTLS)' },
+  { kind: 'sharedflow', name: 'sf-logging-v1', path: 'sharedflows/sf-logging-v1/sharedflowbundle', description: 'Structured logging to Cloud Logging' },
+  { kind: 'sharedflow', name: 'sf-error-handler-v1', path: 'sharedflows/sf-error-handler-v1/sharedflowbundle', description: 'Error framework: standard, localised errors from the error-catalog KVM' },
+  { kind: 'proxy', name: 'oauth-token-v1', path: 'proxies/oauth-token-v1/apiproxy', description: 'OAuth 2.0 token endpoint (/oauth/v1/token)' },
+];
+
+/** Same shape as before for the health checks: names per kind. */
+export const PLATFORM = {
+  proxies: PLATFORM_ARTIFACTS.filter((a) => a.kind === 'proxy').map((a) => a.name),
+  sharedFlows: PLATFORM_ARTIFACTS.filter((a) => a.kind === 'sharedflow').map((a) => a.name),
+};
+
+export const platformArtifact = (name: string) => PLATFORM_ARTIFACTS.find((a) => a.name === name);
+
+/** The bundle descriptor (e.g. sharedflowbundle/sf-logging-v1.xml): present in the repo = artifact committed. */
+export const descriptorPath = (a: PlatformArtifact) => `${a.path}/${a.name}.xml`;
+
+/** Parameters of the artifact's Jenkins job (ci/Jenkinsfile.proxy / ci/Jenkinsfile.sharedflow). */
+export function platformJobParams(a: PlatformArtifact, opts: { branch: string; env: string; org: string; serviceAccount: string }) {
+  return { BRANCH: opts.branch, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: opts.env, APIGEE_ORG: opts.org, PROXY_SERVICE_ACCOUNT: opts.serviceAccount };
+}
+
+/** Validates a deployment request; returns the artifacts in their deploy order (shared flows before the proxy). */
+export function selectPlatformArtifacts(names: string[] | undefined): PlatformArtifact[] {
+  if (!names?.length) return [...PLATFORM_ARTIFACTS];
+  const unknown = names.filter((n) => !platformArtifact(n));
+  if (unknown.length) throw new Error(`Unknown platform artifact(s): ${unknown.join(', ')}`);
+  return PLATFORM_ARTIFACTS.filter((a) => names.includes(a.name));
+}

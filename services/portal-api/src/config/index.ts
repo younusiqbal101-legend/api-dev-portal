@@ -31,6 +31,9 @@ const EnvSchema = z.object({
   /** Non-production environments the manual branch pipeline may deploy to (comma-separated).
    *  Default: APIGEE_DEV_ENV,APIGEE_SANDBOX_ENV. Production is never allowed here. */
   APIGEE_NONPROD_ENVS: z.string().default(''),
+  /** Production Apigee env / org – only used to VERIFY what is live (deployments to prod run in Jenkins). Optional. */
+  APIGEE_PROD_ENV: z.string().default(''),
+  APIGEE_PROD_ORG: z.string().default(''),
 
   GITHUB_API_URL: z.string().default('https://api.github.com'),
   GITHUB_TOKEN: z.string().default(''),
@@ -51,6 +54,8 @@ const EnvSchema = z.object({
   APIGEE_CERT_BINDING_MULTI: z.enum(['true', 'false']).default('false'),
   /** Branch selection in the manual branch job: dropdown (Git Parameter plugin), text, or auto-detect. */
   JENKINS_BRANCH_PICKER: z.enum(['auto', 'dropdown', 'text']).default('auto'),
+  /** Environment KVM holding the error catalogue. Must match mapIdentifier in sf-error-handler-v1. */
+  ERROR_KVM_NAME: z.string().regex(/^[a-z0-9][a-z0-9-]{1,60}$/).default('error-catalog'),
 
   CONFLUENCE_BASE_URL: z.string().default(''),
   CONFLUENCE_USER: z.string().default(''),
@@ -81,6 +86,7 @@ const nonProdEnvs = (env.APIGEE_NONPROD_ENVS || `${env.APIGEE_DEV_ENV},${env.API
   .map((s) => s.trim())
   .filter((s, i, all) => s && all.indexOf(s) === i);
 const prodLike = nonProdEnvs.filter((e) => PROD_NAMES.includes(e.toLowerCase()));
+if (env.APIGEE_PROD_ENV && nonProdEnvs.includes(env.APIGEE_PROD_ENV)) prodLike.push(env.APIGEE_PROD_ENV);
 if (prodLike.length) throw new Error(`APIGEE_NONPROD_ENVS must not contain production environments: ${prodLike.join(', ')}`);
 
 export const config = {
@@ -104,6 +110,9 @@ export const config = {
     nonProdEnvs,
     /** repo folder holding production target server / KVM files (targetservers/prod, kvms/prod) */
     prodConfigFolder: 'prod',
+    errorKvm: env.ERROR_KVM_NAME,
+    prodEnv: env.APIGEE_PROD_ENV,
+    prodOrg: env.APIGEE_PROD_ORG,
     certBindingMulti: env.APIGEE_CERT_BINDING_MULTI === 'true',
   },
   github: {

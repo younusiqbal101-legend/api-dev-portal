@@ -3,6 +3,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
 import { PageHeader } from '../../components/common';
+import PlatformArtifactsCard from './PlatformArtifactsCard';
 
 const COLOR: Record<string, string> = { OK: 'success', WARN: 'warning', FAIL: 'error', MOCK: 'default' };
 
@@ -33,6 +34,7 @@ export default function IntegrationHealthPage() {
             { title: 'ms', dataIndex: 'durationMs', width: 70 },
           ]} />
       </Card>
+      <PlatformArtifactsCard />
     </>
   );
 }

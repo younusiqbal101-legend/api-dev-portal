@@ -2,7 +2,7 @@ import { Breadcrumb, Dropdown, Tag, Tooltip } from 'antd';
 import {
   AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Code, Files, FileText, GitBranch, History,
   LayoutDashboard, Library, LogOut, Menu, Moon, MoreVertical, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Sun, Upload, UserPlus,
-  Users, X, type LucideIcon,
+  Users, X, Network, Rocket, ListChecks, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -34,6 +34,12 @@ const NAV: NavGroup[] = [
   ] },
   { label: 'Development governance', items: [
     { key: '/dev-requests', label: 'Development Requests', icon: Code, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER'] },
+  ] },
+  { label: 'Error framework', items: [
+    { key: '/errors', label: 'Error Catalogue', icon: TriangleAlert, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
+    { key: '/error-deployments', label: 'Error Deployments', icon: Rocket, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
+    { key: '/errors/tasks', label: 'Task Tracking', icon: ListChecks, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
+    { key: '/error-systems', label: 'Error Systems', icon: Network, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
   ] },
   { label: 'Consumers', items: [
     { key: '/onboarding', label: 'Onboarding', icon: UserPlus },
@@ -118,8 +124,13 @@ export default function AppLayout() {
   const recentItems = recent.map((k) => byKey.get(k)).filter((i): i is NavItem => !!i);
 
   const segments = loc.pathname.split('/').filter(Boolean);
-  const baseDepth = loc.pathname.startsWith('/admin') ? 2 : 1;
-  const selected = '/' + segments.slice(0, baseDepth).join('/');
+  // most specific menu entry matching the current path (e.g. /errors/tasks/X -> Task Tracking, /errors/123 -> Error Catalogue)
+  const navKeys = NAV.flatMap((g) => g.items.map((i) => i.key));
+  const matchedKey = navKeys
+    .filter((k) => k !== '/' && (loc.pathname === k || loc.pathname.startsWith(k + '/')))
+    .sort((a, b) => b.length - a.length)[0];
+  const baseDepth = matchedKey ? matchedKey.split('/').filter(Boolean).length : loc.pathname.startsWith('/admin') ? 2 : 1;
+  const selected = matchedKey ?? '/' + segments.slice(0, baseDepth).join('/');
 
   // Page views (analytics) and the "recent pages" list.
   useEffect(() => {

@@ -24,6 +24,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E12 | Promotion & lifecycle (next release) | test/prod promotion, deprecation, versioning | 40 |
 | E13 | Hardening & operations | SSO, queue workers, monitoring, DR, pen test | 34 |
 | E14 | YAML generator from requirement documents | Designer uploads BRD / stories / solution & target design → governed OpenAPI per integration point | 47 |
+| E18 | Error framework | Shared flow `sf-error-handler-v1` + error catalogue (systems, review, task tracking) + KVM deployments per proxy / task / tag / system | 55 |
 
 ## User stories
 
@@ -219,6 +220,26 @@ Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides
 | US-1709 | As a team member I want to see where every API is in its lifecycle, who has to act next and where rejected work goes | API Lifecycle page + Journey tab: graph like a git commit graph (trunk, branches per development request / consumer, rework branches merging back), waiting-on people and age, "Waiting on me" / "Blocked" filters, live refresh | S | 5 | ✅ |
 | US-1708 | As a consumer I want to ask questions of the docs | Claude answers from published specs only, with links | C | 5 | ⬜ |
 
+### E18 – Error framework
+Guide: [`docs/guides/10-error-framework.md`](guides/10-error-framework.md).
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-1801 | As an API developer I want one shared flow that returns a standard, localised error | `sf-error-handler-v1`: `errfw.input.*`; lookup SYSTEM.CODE → SYSTEM.DEFAULT → GLOBAL.DEFAULT → built-in 500; override only for defaults; language input → Accept-Language → default → en; FaultRule and raise modes; tested in `errorHandlerSharedFlow.test.ts` | M | 8 | ✅ |
+| US-1802 | As the platform team I want error sets deployed into the environment KVM by Jenkins | `ci/Jenkinsfile.errors`; `apigee-deploy.sh` kind `errors` upserts entries and deletes only the `remove` keys; release-prod/-branch accept `errors` | M | 5 | ✅ |
+| US-1803 | As a designer or developer I want to manage error systems | add / edit / deactivate / delete (only without errors); GLOBAL built in | M | 2 | ✅ |
+| US-1804 | As a designer or developer I want to create and edit errors | system from list, code, HTTP status, messages per language, default language, proxies, tags, notes, APIM task; KVM preview with 8 KB limit | M | 5 | ✅ |
+| US-1805 | As a catalogue owner I want no duplicate errors | unique SYSTEM.CODE (DB); live key availability, similar-error and same-reason hints | M | 3 | ✅ |
+| US-1806 | As a reviewer I want to approve or request changes to errors | DRAFT → SUBMITTED → APPROVED / REJECTED; no self-approval; editing an approved error creates a new version, approved version stays deployable | M | 5 | ✅ |
+| US-1807 | As a reviewer I want to deprecate an error | APIM task + comment; GLOBAL.DEFAULT protected; next deployment removes the key | M | 2 | ✅ |
+| US-1808 | As any role I want to search the error catalogue | text + system, code, status, HTTP status, proxy, task, tag, language in any combination; paged | M | 3 | ✅ |
+| US-1809 | As a team lead I want to see what each APIM task introduced or modified | history with field-level diff per change; Task Tracking page per task | M | 5 | ✅ |
+| US-1810 | As a developer I want to select errors to deploy and preview them | proxy / task / tag / system / keys / text + defaults; approved versions only; skipped and removed lists; set name derived from the selection | M | 5 | ✅ |
+| US-1811 | As a developer I want the portal to deploy errors to non-production and verify them | commit `errors/sets/<set>.json` + PR, jobs `apigee-errors-<set>`, run, read KVM back, live state per error; retry on failure | M | 5 | ✅ |
+| US-1812 | As a release manager I want production error deployments to run only by hand | portal commits and creates `apigee-errors-<set>-prod`, status AWAITING_MANUAL; job runs from the default branch with approval | M | 3 | ✅ |
+| US-1813 | As a reviewer I want to check what is live in an environment | in sync / outdated / not deployed / unknown keys; needs `apigee.keyvaluemapentries.list` for the portal SA | S | 3 | ✅ |
+| US-1814 | As every role I want a guide to the error framework | Guide 10: shared-flow usage, KVM format, portal pages, deployment, setup checklist | M | 1 | ✅ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -232,7 +253,8 @@ Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides
 | S7 | E8, E10 | Catalog + sandbox |
 | S8 | E9, E11 | Onboarding + governance admin (**Release 1.0**) |
 | S9 | E14 | YAML generator from documents (**Release 1.1**) |
-| S10+ | E12, E13 | Promotion, SSO hardening, operations |
+| S10 | E18 (US-1801…1814) | Error framework: shared flow, catalogue, deployments |
+| S11+ | E12, E13 | Promotion, SSO hardening, operations |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

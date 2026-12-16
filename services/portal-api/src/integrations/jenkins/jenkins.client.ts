@@ -9,7 +9,7 @@ import { config, isMock } from '../../config';
 import { logger } from '../../common/logger';
 import { esc } from '../../modules/generator/xml';
 
-export type PipelineKind = 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'truststore';
+export type PipelineKind = 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'truststore' | 'errors';
 
 export interface BuildResult {
   job: string;

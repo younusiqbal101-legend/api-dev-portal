@@ -47,6 +47,28 @@ class GitHubClient {
     }
   }
 
+  /** True when the file exists on the branch / ref (always true in mock mode). */
+  async fileExists(path: string, ref: string): Promise<boolean> {
+    if (isMock('github')) return true;
+    return this.exists(path, ref);
+  }
+
+  /**
+   * Merges the base branch into a portal branch, so a pipeline run from that branch sees the latest ci/ files
+   * (a branch created before a bootstrap PR was merged would otherwise never get them).
+   */
+  async updateFromBase(branch: string): Promise<'up-to-date' | 'merged'> {
+    if (isMock('github')) return 'up-to-date';
+    const base = config.github.baseBranch;
+    try {
+      const r = await this.octokit.repos.merge({ ...this.repo, base: branch, head: base, commit_message: `Merge ${base} into ${branch}` });
+      return (r.status as number) === 204 ? 'up-to-date' : 'merged';
+    } catch (e: any) {
+      if (e.status === 409) throw new Error(`Branch ${branch} conflicts with ${base}; resolve the conflict in its pull request, then retry`);
+      throw e;
+    }
+  }
+
   async health() {
     const { data: repo } = await this.octokit.repos.get(this.repo);
     let baseBranch = true;
@@ -57,7 +79,7 @@ class GitHubClient {
       baseBranch = false;
     }
     const pipelines: string[] = [];
-    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'truststore', 'release-prod', 'release-branch']) {
+    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'truststore', 'errors', 'release-prod', 'release-branch']) {
       try {
         if (baseBranch) await this.octokit.repos.getContent({ ...this.repo, path: `ci/Jenkinsfile.${kind}`, ref: config.github.baseBranch });
         else pipelines.push(kind);
