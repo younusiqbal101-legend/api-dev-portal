@@ -20,7 +20,8 @@ function DeployedTag({ d }: { d?: { revisions: string[] | null; error?: string }
 
 /**
  * ADMIN: platform proxy / shared flows (oauth-token-v1, sf-…) – what is on the APIM repo base branch and deployed per
- * non-production environment, and deployment through their Jenkins jobs. Production is deployed in Jenkins only.
+ * non-production environment, and deployment through their Jenkins jobs. Production is deployed in Jenkins only, with
+ * the artifact's manual …-prod job (default branch, approval step); …-branch deploys any branch to a non-prod env.
  */
 export default function PlatformArtifactsCard() {
   const qc = useQueryClient();
@@ -97,7 +98,17 @@ export default function PlatformArtifactsCard() {
           { title: `In repo (${status.data?.branch ?? '…'})`, width: 140, render: (_: unknown, a) =>
             a.inRepo.ok === null ? <Tooltip title={a.inRepo.error}><Tag color="orange">unknown</Tag></Tooltip> : a.inRepo.ok ? <Tag color="green">yes</Tag> : <Tag color="red">missing</Tag> },
           ...envs.map((e) => ({ title: e, width: 120, render: (_: unknown, a: PlatformArtifactStatus) => <DeployedTag d={a.deployments[e]} /> })),
-          { title: 'Jenkins job', dataIndex: 'job', render: (j: string) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{j}</Typography.Text> },
+          { title: 'Jenkins jobs', dataIndex: 'job', render: (j: string, a) => (
+            <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+              <div><Typography.Text type="secondary">{j}</Typography.Text></div>
+              {a.releaseJobs && (
+                <>
+                  <div><Tooltip title="Manual: latest commit of the default branch to production, after approval"><Tag color="purple" style={{ fontSize: 11 }}>prod</Tag></Tooltip><Typography.Text type="secondary">{a.releaseJobs.prod}</Typography.Text></div>
+                  <div><Tooltip title="Manual: any branch to a non-production environment"><Tag style={{ fontSize: 11 }}>branch</Tag></Tooltip><Typography.Text type="secondary">{a.releaseJobs.branch}</Typography.Text></div>
+                </>
+              )}
+            </div>
+          ) },
         ]} />
       <Space wrap style={{ marginTop: 12 }}>
         <Typography.Text>Deploy to</Typography.Text>
@@ -111,7 +122,7 @@ export default function PlatformArtifactsCard() {
             {runningForEnv ? `Deployment to ${env} running…` : `Deploy selected (${selected.length})`}
           </Button>
         </Popconfirm>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Non-production only – production is deployed in Jenkins.</Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Non-production only – production is deployed by running the artifact's …-prod job in Jenkins.</Typography.Text>
       </Space>
 
       <Typography.Title level={5} style={{ marginTop: 24 }}>Recent deployments</Typography.Title>

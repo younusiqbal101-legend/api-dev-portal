@@ -2,7 +2,8 @@
  * PLATFORM_DEPLOYMENT run (Admin → Integration Health → Platform artifacts): deploys the selected platform proxy /
  * shared flows to ONE non-production environment through their Jenkins jobs, from the APIM repo's base branch.
  * One step per artifact (shared flows first); unselected artifacts are skipped. A failed run resumes at the failed
- * artifact. Same jobs and parameters as `npm run bootstrap:apim -- --deploy`. Production is never deployed from here.
+ * artifact. Same jobs and parameters as `npm run bootstrap:apim -- --deploy`. Production is never deployed from here:
+ * each step also creates / refreshes the artifact's manual …-prod and …-branch release jobs, which only a person runs.
  */
 import { config } from '../../config';
 import { registerWorkflow, StepContext } from './engine';
@@ -35,11 +36,18 @@ registerWorkflow({
       const job = jobName(a.kind, a.name);
       const params = platformJobParams(a, { branch, env: environment, org: config.apigee.org, serviceAccount: config.apigee.proxyServiceAccount });
       await jenkinsClient.upsertJob(a.kind, job, params, githubClient.cloneUrl); // idempotent: creates the job if bootstrap never did
+      const releaseJobs = config.jenkins.manualPipelines
+        ? await jenkinsClient.upsertReleaseJobs(a.kind, a.name, githubClient.cloneUrl, await githubClient.defaultBranch())
+        : [];
       const r = await jenkinsClient.runAndWait(job, params);
       if (r.result !== 'SUCCESS') throw new Error(`Jenkins ${job} #${r.number} finished with ${r.result} (${r.url})`);
       const revisions = await apigeeClient.deployedRevisions(a.kind, a.name, environment);
       if (revisions && !revisions.length) throw new Error(`${job} #${r.number} succeeded, but Apigee reports no deployment of ${a.name} in ${environment}`);
-      return { [`${a.name} build`]: r.url, [`${a.name} revision`]: revisions ? revisions.join(', ') : 'mock' };
+      return {
+        [`${a.name} build`]: r.url,
+        [`${a.name} revision`]: revisions ? revisions.join(', ') : 'mock',
+        ...(releaseJobs.length ? { [`${a.name} release jobs`]: releaseJobs.map((x) => x.job).join(', ') } : {}),
+      };
     },
   })),
   onSuccess: async (ctx) => {

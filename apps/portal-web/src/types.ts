@@ -114,6 +114,8 @@ export interface PlatformArtifactStatus {
   path: string;
   description: string;
   job: string;
+  /** manual release jobs (…-prod: default branch → production; …-branch: any branch → non-prod); null when switched off */
+  releaseJobs: { prod: string; branch: string } | null;
   /** descriptor on the APIM repo base branch; ok=null when it could not be checked */
   inRepo: { ok: boolean | null; error?: string };
   /** per non-production environment: deployed revisions ([] = not deployed, null = mock mode or error) */

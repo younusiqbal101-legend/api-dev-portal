@@ -238,5 +238,7 @@ The pipeline writes and updates only the entries in the set and deletes only the
 | `npm run bootstrap:apim` again. Merge the PR: it adds `sf-error-handler-v1`, `ci/Jenkinsfile.errors` and the `errors` support in `ci/scripts/apigee-deploy.sh`. | portal server, GitHub |
 | Deploy `sf-error-handler-v1` to each non-production environment: **Admin → Integration Health → Platform artifacts** (or `npm run bootstrap:apim -- --deploy`) | portal (admin) |
 | Deploy the set `all` once per environment, so `GLOBAL.DEFAULT` exists everywhere | Error Deployments |
+| Production: run `apigee-sharedflow-sf-error-handler-v1-prod`, then `apigee-errors-all-prod` (both manual, default branch, approval step; Guide 09) | Jenkins |
+| Test a changed `sf-error-handler-v1` from a feature branch: `apigee-sharedflow-sf-error-handler-v1-branch` with `BRANCH=<branch>`, `TARGET_ENV=<non-prod env>` | Jenkins |
 | `ERROR_KVM_NAME` (default `error-catalog`), optional `APIGEE_PROD_ENV` / `APIGEE_PROD_ORG` for production verification | portal `.env` |
 | The Jenkins deployer service account already has `roles/apigee.environmentAdmin`, which covers KVM entries. For **Check what is live**, `portal-api` needs `apigee.keyvaluemapentries.list` (add `roles/apigee.environmentAdmin` or a custom role with that permission). | GCP |

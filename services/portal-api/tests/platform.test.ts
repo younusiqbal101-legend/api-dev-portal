@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { descriptorPath, PLATFORM, PLATFORM_ARTIFACTS, platformJobParams, selectPlatformArtifacts } from '../src/modules/platform/platform.artifacts';
+import { descriptorPath, PLATFORM, PLATFORM_ARTIFACTS, platformJobParams, platformReleaseJobs, selectPlatformArtifacts } from '../src/modules/platform/platform.artifacts';
 
 const APIM_REPO = path.join(__dirname, '../../../templates/apim-repo');
 
@@ -25,6 +25,29 @@ describe('platform artifacts', () => {
     const sf = PLATFORM_ARTIFACTS.find((a) => a.name === 'sf-error-handler-v1')!;
     expect(platformJobParams(sf, { branch: 'develop', env: 'eval', org: 'my-org', serviceAccount: '' })).toEqual({
       BRANCH: 'develop', ARTIFACT_NAME: 'sf-error-handler-v1', ARTIFACT_PATH: 'sharedflows/sf-error-handler-v1/sharedflowbundle', APIGEE_ENV: 'eval', APIGEE_ORG: 'my-org', PROXY_SERVICE_ACCOUNT: '',
+    });
+  });
+
+  it('names the manual release jobs so ci/Jenkinsfile.release-* can parse them, with bundles where apigee-deploy.sh looks', () => {
+    // the job-name pattern exactly as the Jenkinsfile's parseJobName() uses it
+    const parse = (file: string) => {
+      const src = fs.readFileSync(path.join(APIM_REPO, 'ci', file), 'utf8');
+      const groovy = src.match(/name =~ \/(.+)\/\s*$/m)?.[1];
+      expect(groovy, `parseJobName pattern in ${file}`).toBeTruthy();
+      return new RegExp(groovy!);
+    };
+    const prod = parse('Jenkinsfile.release-prod');
+    const branch = parse('Jenkinsfile.release-branch');
+    for (const a of PLATFORM_ARTIFACTS) {
+      const jobs = platformReleaseJobs(a);
+      expect(jobs.prod.match(prod)?.slice(1)).toEqual([a.kind, a.name]);
+      expect(jobs.branch.match(branch)?.slice(1)).toEqual([a.kind, a.name]);
+      // apigee-deploy.sh: proxies/<name>/apiproxy and sharedflows/<name>/sharedflowbundle
+      expect(a.path).toBe(a.kind === 'proxy' ? `proxies/${a.name}/apiproxy` : `sharedflows/${a.name}/sharedflowbundle`);
+    }
+    expect(platformReleaseJobs(PLATFORM_ARTIFACTS.find((a) => a.name === 'sf-error-handler-v1')!)).toEqual({
+      prod: 'apigee-sharedflow-sf-error-handler-v1-prod',
+      branch: 'apigee-sharedflow-sf-error-handler-v1-branch',
     });
   });
 });
