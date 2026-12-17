@@ -1,9 +1,11 @@
 import { Alert, Button, ConfigProvider, Form, Input, Modal, Typography, theme } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../api/client';
 import { FONT_FAMILY } from '../theme/ThemeMode';
+import { BRAND } from '../brand/brand';
+import { BrandMark } from '../brand/BrandMark';
 import './LoginPage.css';
 
 const LOGIN_BLUE = '#2f7ff6';
@@ -11,13 +13,17 @@ const LOGIN_BLUE = '#2f7ff6';
 export default function LoginPage() {
   const { login } = useAuth();
   const nav = useNavigate();
-  const loc = useLocation() as { state?: { from?: string } };
+  const loc = useLocation() as { state?: { from?: string; switchAccount?: boolean } };
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [form] = Form.useForm<{ email: string; password: string }>();
   // Show the eye (show/hide) toggle only once something has been typed in the password field.
   const password = Form.useWatch('password', form);
+
+  useEffect(() => {
+    document.title = `Sign in · ${BRAND.short}`;
+  }, []);
 
   const onFinish = async (v: { email: string; password: string }) => {
     setLoading(true);
@@ -44,7 +50,11 @@ export default function LoginPage() {
         </div>
         <div className="login-card">
           <section className="login-welcome">
-            <h1>Welcome to the API Developer Portal</h1>
+            <div className="login-brand">
+              <span className="login-brand-badge"><BrandMark title={`${BRAND.company} logo`} /></span>
+              <span className="login-brand-name">{BRAND.company}</span>
+            </div>
+            <h1>Welcome to the {BRAND.product}</h1>
             <div className="login-rule" />
             <p>
               Design, security and development governance for Apigee X: from API design and review through
@@ -59,7 +69,7 @@ export default function LoginPage() {
             <h2>Sign in</h2>
             <div className="login-rule" />
             {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 20 }} />}
-            <Form form={form} onFinish={onFinish} initialValues={{ email: 'designer@example.com' }} requiredMark={false}>
+            <Form form={form} onFinish={onFinish} initialValues={{ email: loc.state?.switchAccount ? '' : 'designer@example.com' }} requiredMark={false}>
               <Form.Item name="email" rules={[{ required: true, type: 'email', message: 'Enter a valid email' }]}>
                 <Input
                   variant="underlined"
@@ -89,11 +99,13 @@ export default function LoginPage() {
           <span className="login-ring" aria-hidden />
         </div>
 
+        <footer className="login-footer">© {new Date().getFullYear()} {BRAND.company}</footer>
+
         <Modal
           open={aboutOpen}
           onCancel={() => setAboutOpen(false)}
           footer={null}
-          title="About the API Developer Portal"
+          title={`About the ${BRAND.company} ${BRAND.product}`}
         >
           <Typography.Paragraph>
             One place to take an API on Apigee X from design to consumers, with governance at each step:

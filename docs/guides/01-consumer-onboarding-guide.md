@@ -61,7 +61,7 @@ Optional for every type: **source IP ranges** (CIDR) if you call from fixed addr
 1. Ask the API platform team (portal administrators) for an account with the **CONSUMER** role. Give your name, work email and organisation.
 2. When you have the account, open the portal and sign in with your company single sign-on, or with the email and password you were given.
 3. After login you land on the **Dashboard**. The left menu shows **Discover** (Dashboard, API Catalog, Guidelines & Rules) and **Consumers** (Onboarding, My Apps & Sandbox). The **quick actions** on the dashboard take you straight to the catalog, onboarding and your apps.
-4. Tips: the search box at the top (**Ctrl+K** / **⌘K**) finds pages, APIs and your requests by name. To keep a page at the top of the menu, hover over it, click **⋮** and choose **Add to favorites**; click the blue star to remove it again. The bell updates by itself when something happens to your requests.
+4. Tips: the search box at the top (**/**, or **Ctrl+K** / **⌘K**) finds pages, APIs and your requests by name; press **?** for all keyboard shortcuts. Choose light, dark or your device's colours under **⋮ Settings and utilities → Appearance**. To keep a page at the top of the menu, hover over it, click **⋮** and choose **Add to favorites**; click the blue star to remove it again. The bell updates by itself when something happens to your requests.
 
 ---
 

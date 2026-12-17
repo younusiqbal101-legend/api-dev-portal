@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, AutoComplete, Button, Card, Col, Form, Input, List, Row, Select, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, App, AutoComplete, Button, Card, Col, Form, Input, List, Row, Select, Space, Tag, Typography } from 'antd';
+import { ListSkeleton } from '../../components/feedback';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { PageHeader, StatusTag } from '../../components/common';
-import { HTTP_STATUSES, LANGUAGES } from './errorsCommon';
+import { ErrorKey, HTTP_STATUSES, LANGUAGES } from './errorsCommon';
 
 interface FormValues {
   systemCode: string;
@@ -109,14 +110,14 @@ export default function ErrorEditorPage() {
     }
   };
 
-  if (editing && existing.isLoading) return <Spin />;
+  if (editing && existing.isLoading) return <ListSkeleton rows={5} />;
   const locked = existing.data && ['SUBMITTED', 'DEPRECATED'].includes(existing.data.status);
   const activeSystems = (systems.data ?? []).filter((s) => s.active);
 
   return (
     <>
       <PageHeader
-        title={editing ? <>Edit error <Typography.Text code>{existing.data?.error_key}</Typography.Text></> : 'New error'}
+        title={editing ? <Space size={10} wrap>Edit error <ErrorKey value={existing.data?.error_key} size="large" /></Space> : 'New error'}
         subtitle="Every change belongs to an APIM task, which is how the portal tracks what each task introduced or modified."
         extra={existing.data && <StatusTag status={existing.data.status} />}
       />
@@ -127,7 +128,7 @@ export default function ErrorEditorPage() {
       )}
       {serverErrors.length > 0 && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={serverErrors[0]} description={serverErrors.slice(1).map((s) => <div key={s}>{s}</div>)} />}
       <Row gutter={16}>
-        <Col span={15}>
+        <Col xs={24} xl={15}>
           <Form form={form} layout="vertical" disabled={!!locked}
             initialValues={{ defaultLanguage: 'en', httpStatus: 400, messages: [{ lang: 'en', reason: '', message: '' }], proxies: [], tags: [] }}>
             <Card size="small" title="Key" style={{ marginBottom: 16 }}>
@@ -148,7 +149,7 @@ export default function ErrorEditorPage() {
                 <Col span={6}>
                   <Form.Item label="KVM key">
                     <Space direction="vertical" size={0}>
-                      <Typography.Text code>{key || '–'}</Typography.Text>
+                      {key ? <ErrorKey value={key} /> : <Typography.Text type="secondary">Pick a system and a code</Typography.Text>}
                       {!editing && check.keyExists && <Typography.Text type="danger">Already exists</Typography.Text>}
                       {!editing && key && check.key === key && !check.keyExists && <Typography.Text type="success">Available</Typography.Text>}
                     </Space>
@@ -227,14 +228,14 @@ export default function ErrorEditorPage() {
               <Form.Item name="notes" label="Notes (when is this error raised?)"><Input.TextArea rows={2} maxLength={1000} showCount /></Form.Item>
             </Card>
           </Form>
-          <Space>
+          <Space wrap style={{ marginBottom: 16 }}>
             <Button onClick={() => nav(-1)}>Cancel</Button>
             <Button loading={saving} disabled={!!locked || (!editing && check.keyExists) || bytes > MAX_BYTES} onClick={() => save(false)}>Save draft</Button>
             <Button type="primary" loading={saving} disabled={!!locked || (!editing && check.keyExists) || bytes > MAX_BYTES} onClick={() => save(true)}>Save & submit for review</Button>
           </Space>
         </Col>
 
-        <Col span={9}>
+        <Col xs={24} xl={9}>
           <Card size="small" title="Possible duplicates" style={{ marginBottom: 16 }}>
             {check.sameReason?.length > 0 && (
               <Alert type="warning" showIcon style={{ marginBottom: 8 }}
@@ -245,7 +246,7 @@ export default function ErrorEditorPage() {
                 renderItem={(s: any) => (
                   <List.Item>
                     <List.Item.Meta
-                      title={<><Link to={`/errors/${s.id}`}><Typography.Text code>{s.key}</Typography.Text></Link> <Tag>{s.httpStatus}</Tag> <StatusTag status={s.status} /></>}
+                      title={<Space size={6} wrap><Link to={`/errors/${s.id}`}><ErrorKey value={s.key} /></Link><Tag>{s.httpStatus}</Tag><StatusTag status={s.status} /></Space>}
                       description={<>{s.message} <Typography.Text type="secondary">({s.score}/{s.terms} words match)</Typography.Text></>} />
                   </List.Item>
                 )} />
@@ -256,8 +257,8 @@ export default function ErrorEditorPage() {
           <Card size="small" title="KVM entry preview">
             {kvmPreview ? (
               <>
-                <Typography.Text type="secondary">Key</Typography.Text> <Typography.Text code>{key}</Typography.Text>
-                <pre style={{ fontSize: 11, maxHeight: 320, overflow: 'auto', background: '#fafafa', padding: 8, marginTop: 8 }}>{JSON.stringify(kvmPreview, null, 2)}</pre>
+                <Typography.Text type="secondary">Key</Typography.Text> <ErrorKey value={key} />
+                <pre className="err-code-block">{JSON.stringify(kvmPreview, null, 2)}</pre>
                 <Typography.Text type={bytes > MAX_BYTES ? 'danger' : 'secondary'}>{bytes} / {MAX_BYTES} bytes</Typography.Text>
               </>
             ) : (

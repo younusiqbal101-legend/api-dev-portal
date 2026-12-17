@@ -19,8 +19,15 @@
 
   --header-h: 52px;
   --gap: 8px;
-  --side-w: 256px;
+  --side-w: 267px; /* room for the product name "API Developer Portal" in the menu's product row */
   --rail-w: 64px;
+  /* Menu and top bar ink: soft grey as in the Google Cloud console (not near-black), grey state layers on hover */
+  --nav-ink: #444746;
+  --nav-sub: #5f6368;
+  --nav-icon: #444746;
+  --nav-hover: rgb(68 71 70 / 0.08);
+  --nav-press: rgb(68 71 70 / 0.12);
+  --console-menu-bg: #f0f4f9;
 
   position: fixed;
   inset: 0;
@@ -49,6 +56,12 @@
   --search-bg: #1a2540;
   --search-border: #2e3d63;
   --search-ink: #e2e8f0;
+  --nav-ink: #c4c7c5;
+  --nav-sub: #9aa3b5;
+  --nav-icon: #c4c7c5;
+  --nav-hover: rgb(226 232 240 / 0.08);
+  --nav-press: rgb(226 232 240 / 0.14);
+  --console-menu-bg: #1c2846;
 }
 
 .shell button {
@@ -87,33 +100,33 @@
   gap: 12px;
   flex: none; /* the search shrinks instead, so it never covers the portal name */
 }
-/* Round 40px icon buttons with a grey hover circle; 24px glyphs */
+/* Round 36px icon buttons with a grey hover circle; 20px glyphs (the avatar is 32px, below) */
 .shell .icon-button,
 .shell .avatar {
   position: relative;
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   padding: 0;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--muted);
+  color: var(--nav-icon);
   transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
 }
 .shell .icon-button svg {
-  width: 24px;
-  height: 24px;
-  stroke-width: 1.8;
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
 }
 .shell .icon-button:hover {
-  background: #e8eaed;
-  color: var(--ink);
+  background: var(--nav-hover);
+  color: var(--nav-ink);
 }
-.shell.dark-mode .icon-button:hover {
-  background: #2a3550;
+.shell .icon-button:active {
+  background: var(--nav-press);
 }
 .shell .icon-button:active,
 .shell .avatar:active {
@@ -130,18 +143,37 @@
 .sidebar-toggle {
   margin-left: 12px;
 }
+/* Brand lockup: Tech Marvaly mark + name, then the product name (as the console shows its product after the logo) */
 .shell .brand {
-  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 6px 4px 4px;
   border: 0;
+  border-radius: 8px;
   background: none;
-  color: var(--ink);
+  color: var(--nav-ink);
   font-size: 18px;
   font-weight: 500;
   white-space: nowrap;
+  cursor: pointer;
 }
-.shell .brand em {
-  color: var(--muted);
-  font-style: normal;
+.shell .brand:hover {
+  background: var(--nav-hover);
+}
+.shell .brand-name {
+  /* As the "Google Cloud" name in the console: 22px, medium weight, soft grey ink */
+  color: var(--nav-ink);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 28px;
+}
+@media (max-width: 360px) {
+  .shell .brand-name {
+    display: none;
+  }
 }
 
 /* Page search, centred, about the width of the console search */
@@ -203,297 +235,426 @@
 .search-toggle {
   display: none !important;
 }
+/* Search panel: "Recently visited" and results, as in the console's search drop-down */
 .search-results {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
   right: 0;
   z-index: 30;
-  max-height: min(70vh, 520px);
+  max-height: min(72vh, 560px);
   overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--menu-line);
+  padding: 8px 0 10px;
   border-radius: 12px;
-  background: var(--menu-bg);
-  box-shadow: 0 12px 28px #17345c26;
+  background: var(--console-menu-bg);
+  box-shadow: 0 2px 6px 2px rgb(0 0 0 / 0.15), 0 1px 2px rgb(0 0 0 / 0.3);
   animation: shell-menu-in 0.16s ease-out;
 }
 .search-results h3 {
-  margin: 8px 12px 4px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 20px 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
 }
 .search-results ul {
-  margin: 0;
+  margin: 0 12px;
   padding: 0;
+  overflow: hidden;
   list-style: none;
+  border-radius: 10px;
+  background: var(--panel);
+}
+.search-results li + li {
+  border-top: 1px solid var(--menu-line);
 }
 .search-results button {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 8px 12px;
+  gap: 16px;
+  min-height: 48px;
+  padding: 8px 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--nav-ink);
   font-size: 14px;
   text-align: left;
 }
-.search-results button svg {
-  width: 18px;
-  height: 18px;
+.search-results button > svg {
+  width: 22px;
+  height: 22px;
   flex: none;
-  color: var(--muted);
+  color: var(--nav-icon);
+}
+.search-results .hit-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .search-results .hit-label {
   min-width: 0;
   overflow: hidden;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .search-results small {
-  margin-left: auto;
-  padding-left: 12px;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--nav-sub);
+  font-size: 12.5px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .search-results button:hover,
 .search-results button:focus-visible {
-  background: var(--hover);
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  background: var(--nav-hover);
+  outline: none;
+}
+.search-results button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .search-empty {
   margin: 0;
-  padding: 12px;
-  color: var(--muted);
+  padding: 12px 20px;
+  color: var(--nav-sub);
   font-size: 13px;
 }
+.search-submit {
+  flex: none;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin-right: -8px;
+  padding: 4px 10px !important;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--search-ink);
+  font-size: 14px !important;
+}
+.search-submit:hover {
+  background: var(--nav-hover);
+}
+.search-submit svg {
+  width: 20px;
+  height: 20px;
+}
 
-/* Right-hand actions and their drop-down menus */
+/* Right-hand actions and their panels */
 .top-right {
   position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.notification-button i {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--frame);
-  border-radius: 50%;
-  background: #d93025;
+.shell .icon-button.is-open {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* Unread notifications: the count in a green ring takes the bell's place, as in the console */
+.notif-count {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border: 2px solid #188038;
+  border-radius: 999px;
+  color: #188038;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background-color: white;
+}
+.shell.dark-mode .notif-count {
+  border-color: #81c995;
+  color: #81c995;
+  background: transparent;
 }
 .shell .avatar {
-  background: #dbeafe;
-  color: #174ea6;
-  font-size: 13px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  margin: 0 2px 0 4px;
+  background: linear-gradient(135deg, #4fc3f7 0%, #1a73e8 100%);
+  color: #fff;
+  font-size: 12px;
   font-weight: 600;
 }
-.shell .avatar:hover {
-  background: #cfe0fb;
-}
-.shell.dark-mode .avatar {
-  background: #1e2a4a;
-  color: #c7d2fe;
+.shell .avatar:hover,
+.shell .avatar[aria-expanded="true"] {
+  box-shadow: 0 0 0 4px var(--nav-press);
 }
 .top-menu {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 8px);
   right: 0;
   z-index: 30;
-  width: 340px;
+  width: 360px;
+  max-width: calc(100vw - 16px);
   overflow: hidden;
-  border: 1px solid var(--menu-line);
   border-radius: 12px;
-  background: var(--menu-bg);
-  color: var(--ink);
-  box-shadow: 0 12px 28px #17345c26;
+  background: var(--console-menu-bg);
+  color: var(--nav-ink);
+  box-shadow: 0 2px 6px 2px rgb(0 0 0 / 0.15), 0 1px 2px rgb(0 0 0 / 0.3);
   animation: shell-menu-in 0.16s ease-out;
 }
-.top-menu-heading {
+
+/* Notifications */
+.notifications-menu {
+  width: 420px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 15px 16px 11px;
-  font-size: 14px;
+  flex-direction: column;
+  max-height: min(78vh, 640px);
 }
-.top-menu-heading span,
-.shell .text-button {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
+.top-menu-heading {
+  position: relative;
+  padding: 22px 20px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  text-align: center;
+}
+.top-menu-heading h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 400;
+}
+.top-menu-heading .text-button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
 }
 .shell .text-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 24px;
-  padding: 2px 6px;
+  min-height: 28px;
+  padding: 2px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
 }
 .shell .text-button:hover {
-  background: var(--hover);
+  background: var(--nav-hover);
 }
 .shell .text-button svg {
   width: 16px;
   height: 16px;
 }
+.notification-list {
+  overflow-y: auto;
+}
 .top-menu-empty {
   margin: 0;
-  padding: 14px 16px;
-  border-top: 1px solid var(--menu-line);
-  color: var(--muted);
-  font-size: 13px;
+  padding: 28px 24px;
+  color: var(--nav-sub);
+  font-size: 14px;
+  text-align: center;
 }
-.notification-item,
-.profile-menu-item,
-.view-all-notifications {
+.notification-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 14px;
   width: 100%;
-  display: block;
+  padding: 13px 20px;
   border: 0;
   border-top: 1px solid var(--menu-line);
-  border-radius: 0;
   background: transparent;
   color: inherit;
   text-align: left;
 }
-.notification-item {
-  position: relative;
-  padding: 12px 16px 12px 28px;
+.notification-list .notification-item:first-child {
+  border-top: 0;
 }
-.notification-item.is-unread::before {
-  content: '';
-  position: absolute;
-  top: 18px;
-  left: 12px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
+.notification-item:hover,
+.notification-item:focus-visible {
+  background: var(--nav-hover);
+  outline: none;
 }
-.notification-item b,
-.notification-item span,
-.notification-item small {
-  display: block;
+.notification-item > svg {
+  grid-row: span 2;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
 }
+.notification-item .is-ok { color: #188038; }
+.notification-item .is-bad { color: #d93025; }
+.notification-item .is-info { color: var(--accent); }
+.shell.dark-mode .notification-item .is-ok { color: #81c995; }
+.shell.dark-mode .notification-item .is-bad { color: #f28b82; }
 .notification-item b {
-  font-size: 13px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.notification-item.is-unread b {
   font-weight: 600;
-  line-height: 1.35;
+}
+.notification-item small {
+  grid-row: 1;
+  grid-column: 3;
+  padding-top: 2px;
+  color: var(--nav-sub);
+  font-size: 12px;
+  white-space: nowrap;
 }
 .notification-item span {
-  margin-top: 3px;
+  grid-column: 2 / 4;
   overflow: hidden;
-  color: var(--ink-soft);
-  font-size: 12px;
+  color: var(--nav-sub);
+  font-size: 13px;
   line-height: 1.4;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.notification-item small {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 11px;
-}
-.notification-item:hover,
-.profile-menu-item:hover {
-  background: var(--hover);
-}
 .view-all-notifications {
-  padding: 12px 16px;
+  width: 100%;
+  padding: 13px 16px;
+  border: 0;
+  border-top: 1px solid var(--menu-line);
+  background: transparent;
   color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
 }
+.view-all-notifications:hover {
+  background: var(--nav-hover);
+}
+
+/* Account */
 .profile-menu {
-  width: 290px;
+  width: 380px;
 }
 .profile-summary {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 17px 16px;
+  gap: 20px;
+  padding: 24px 24px 20px;
+}
+.profile-summary > div {
+  min-width: 0;
 }
 .profile-summary strong,
 .profile-summary small {
   display: block;
 }
 .profile-summary strong {
-  font-size: 14px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 500;
 }
 .profile-summary small {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 12px;
-  word-break: break-all;
+  margin-top: 2px;
+  color: var(--nav-sub);
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .profile-avatar-large {
   display: grid;
   flex: none;
-  width: 42px;
-  height: 42px;
+  width: 88px;
+  height: 88px;
   place-items: center;
   border-radius: 50%;
-  background: #dbeafe;
-  color: #174ea6;
-  font-size: 14px;
-  font-weight: 700;
-}
-.shell.dark-mode .profile-avatar-large {
-  background: #1e2a4a;
-  color: #c7d2fe;
-}
-.profile-section-label {
-  padding: 4px 16px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  background: linear-gradient(135deg, #4fc3f7 0%, #1a73e8 100%);
+  color: #fff;
+  font-size: 32px;
+  font-weight: 500;
 }
 .profile-roles {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 0;
-  padding: 6px 16px 14px;
+  gap: 4px;
+  margin-top: 10px;
 }
-.profile-note {
+.profile-roles .ant-tag {
   margin: 0;
-  padding: 10px 16px;
-  border-top: 1px solid var(--menu-line);
-  color: var(--muted);
-  font-size: 12px;
 }
-.profile-menu-item {
+.profile-team {
+  margin-top: 6px;
+  color: var(--nav-sub);
+  font-size: 12.5px;
+}
+.menu-group {
+  padding: 6px 0;
+  border-top: 1px solid var(--menu-line);
+}
+.menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 24px;
+  border: 0;
+  background: transparent;
+  color: var(--nav-ink);
+  font-size: 15px;
+  text-align: left;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--nav-hover);
+  outline: none;
+}
+.menu-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.menu-item > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--nav-icon);
+}
+.menu-item .menu-item-text {
+  display: flex;
+  flex-direction: column;
+}
+.menu-item small {
+  color: var(--nav-sub);
   font-size: 13px;
 }
-.profile-menu-item svg {
-  width: 18px;
-  height: 18px;
+.profile-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--menu-line);
+  background: color-mix(in srgb, var(--console-menu-bg) 80%, var(--nav-ink) 6%);
 }
-.profile-menu-item.sign-out {
-  color: #b3261e;
+.shell .pill-button {
+  min-height: 40px;
+  padding: 0 20px;
+  border: 1px solid var(--search-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nav-ink);
+  font-size: 15px;
 }
-.shell.dark-mode .profile-menu-item.sign-out {
-  color: #f2b8b5;
+.shell .pill-button:hover {
+  background: var(--nav-hover);
+}
+
+/* Settings and utilities */
+.utilities-menu {
+  width: 320px;
+  padding: 6px 0;
+}
+.utilities-menu .menu-group:first-child {
+  border-top: 0;
 }
 
 /* ---------------- Side menu ---------------- */
@@ -506,13 +667,24 @@
   width: var(--side-w);
   display: flex;
   flex-direction: column;
+  padding: 4px 0 0;
+  overflow: hidden;
+  background: var(--frame);
+  color: var(--nav-ink);
+  transition: transform 0.22s ease, width 0.2s ease, visibility 0.22s;
+}
+/* The menu under the product row scrolls on its own, so its scrollbar starts below that row.
+   The right side is the scrollbar's own gutter, kept even when nothing scrolls so the menu never shifts. */
+.sidebar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   gap: 1px;
-  padding: 4px 12px 16px;
+  padding: 0 4px 16px 12px;
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--frame);
-  color: var(--ink-soft);
-  transition: transform 0.22s ease, width 0.2s ease, visibility 0.22s;
+  scrollbar-gutter: stable;
 }
 .nav-section {
   margin: 14px 10px 6px;
@@ -541,7 +713,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--ink);
+  color: var(--nav-ink);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.3;
@@ -549,8 +721,10 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 .shell .nav:hover {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--nav-hover);
+}
+.shell .nav:active {
+  background: var(--nav-press);
 }
 .shell .nav.active {
   background: var(--accent-soft);
@@ -561,7 +735,7 @@
   width: 20px;
   height: 20px;
   flex: 0 0 20px;
-  color: var(--ink-soft);
+  color: var(--nav-icon);
 }
 .shell .nav.active .nav-icon {
   color: var(--accent);
@@ -587,7 +761,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--nav-icon);
   cursor: pointer;
   transition: background-color 0.15s ease, opacity 0.15s ease;
 }
@@ -608,8 +782,8 @@
 .nav-fav-edit:hover,
 .fav-star:hover,
 .fav-action:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--nav-press);
+  color: var(--nav-ink);
 }
 .nav-more:focus-visible,
 .nav-fav-edit:focus-visible,
@@ -661,12 +835,13 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--ink);
+  color: var(--nav-ink);
   text-align: left;
   transition: background-color 0.15s ease;
 }
-.shell .fav:hover {
-  background: var(--hover);
+.shell .fav:hover,
+.fav-row:hover .fav {
+  background: var(--nav-hover);
 }
 .shell .fav.active {
   background: var(--accent-soft);
@@ -680,7 +855,7 @@
   font-weight: 500;
 }
 .fav-sub {
-  color: var(--muted);
+  color: var(--nav-sub);
   font-size: 12px;
   line-height: 1.3;
 }
@@ -720,39 +895,89 @@
   padding-right: 84px;
 }
 
-/* Slim scrollbars without arrow buttons */
-.sidebar::-webkit-scrollbar,
-.shell-main::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Scrollbars, as in the Google Cloud console: the page panel and the side menu each scroll on their own.
+   At rest a slim rounded thumb with no arrow buttons; pointing at the bar shows its track with a fine
+   dividing line and a wider, darker thumb. The page panel's bar starts below its rounded corners. */
+.shell {
+  --sb-thumb: rgb(60 64 67 / 0.28);
+  --sb-thumb-hover: rgb(60 64 67 / 0.45);
+  --sb-thumb-active: rgb(60 64 67 / 0.6);
+  --sb-track-hover: rgb(60 64 67 / 0.06);
+  --sb-line: rgb(60 64 67 / 0.14);
 }
-.sidebar::-webkit-scrollbar-button,
-.shell-main::-webkit-scrollbar-button {
+.shell.dark-mode {
+  --sb-thumb: rgb(226 232 240 / 0.22);
+  --sb-thumb-hover: rgb(226 232 240 / 0.38);
+  --sb-thumb-active: rgb(226 232 240 / 0.52);
+  --sb-track-hover: rgb(226 232 240 / 0.05);
+  --sb-line: rgb(226 232 240 / 0.12);
+}
+.shell ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.shell ::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
 }
-.sidebar::-webkit-scrollbar-thumb,
-.shell-main::-webkit-scrollbar-thumb {
-  border-radius: 8px;
-  background: #c4c9d1;
-}
-.shell.dark-mode .sidebar::-webkit-scrollbar-thumb,
-.shell.dark-mode .shell-main::-webkit-scrollbar-thumb {
-  background: #3b4a68;
-}
-.sidebar::-webkit-scrollbar-track,
-.shell-main::-webkit-scrollbar-track {
+.shell ::-webkit-scrollbar-corner {
   background: transparent;
+}
+.shell ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.shell ::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: var(--sb-thumb) padding-box;
+}
+/* Pointing at the bar: the track and its line appear, the thumb widens and darkens */
+.shell ::-webkit-scrollbar-track:hover {
+  background: var(--sb-track-hover);
+  box-shadow: inset 1px 0 0 var(--sb-line);
+}
+.shell ::-webkit-scrollbar-track:horizontal:hover {
+  box-shadow: inset 0 1px 0 var(--sb-line);
+}
+.shell ::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background-color: var(--sb-thumb-hover);
+}
+.shell ::-webkit-scrollbar-thumb:active {
+  border-width: 2px;
+  background-color: var(--sb-thumb-active);
+}
+/* The page panel: keep the bar clear of the rounded top corners */
+.shell-main::-webkit-scrollbar-track {
+  margin-top: 14px;
+}
+/* Ant Design gives tables their own scrollbar colours, which turns the styles above off in Chrome */
+@supports selector(::-webkit-scrollbar) {
+  .shell .ant-table-wrapper .ant-table-content,
+  .shell .ant-table-wrapper .ant-table-body {
+    scrollbar-color: auto;
+  }
+}
+/* Browsers without ::-webkit-scrollbar (Firefox) get thin bars in the same colours */
+@supports not selector(::-webkit-scrollbar) {
+  .shell .sidebar-scroll,
+  .shell .shell-main {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) transparent;
+  }
 }
 
 /* Collapsed rail: icons only (labels stay for screen readers and show as tooltips) */
 .sidebar.collapsed {
   width: var(--rail-w);
-  padding: 4px 4px 16px;
+}
+.sidebar.collapsed .sidebar-scroll {
+  padding: 0 4px 16px;
   scrollbar-width: none;
 }
-.sidebar.collapsed::-webkit-scrollbar {
+.sidebar.collapsed .sidebar-scroll::-webkit-scrollbar {
   display: none;
   width: 0;
 }
@@ -844,8 +1069,7 @@
   /* The side menu becomes a drawer over the page, closed by default */
   .sidebar,
   .sidebar.collapsed {
-    width: 260px;
-    padding: 4px 12px 16px;
+    width: min(288px, 86vw);
     z-index: 15;
     box-shadow: 0 12px 28px #0b1a2e66;
     transition: transform 0.22s ease, visibility 0.22s;
@@ -881,9 +1105,6 @@
 }
 
 @media (max-width: 640px) {
-  .shell .brand em {
-    display: none;
-  }
   .header-search {
     position: static;
     flex: 0 0 auto;
@@ -927,5 +1148,311 @@
   .shell *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+@media (max-width: 640px) {
+  .shell .brand {
+    gap: 8px;
+  }
+  .shell .brand-name {
+    font-size: 18px;
+  }
+}
+
+/* Tooltips in the style of the Cloud console: navy, square-ish, no arrow */
+.gc-tooltip .ant-tooltip-inner {
+  min-height: 0;
+  padding: 5px 9px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.gc-tooltip .gc-tip-sub {
+  display: block;
+  color: rgb(255 255 255 / 0.78);
+  font-size: 12px;
+}
+/* The favorite star stays blue on hover (only the grey circle appears), as in the console */
+.shell .fav-star:hover {
+  color: var(--accent);
+}
+
+/* Menu groups fold open and closed with a chevron (remembered), as in the console */
+.shell .nav-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: calc(100% + 0px);
+  margin: 10px 0 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+.shell .nav-section-toggle:hover {
+  background: var(--nav-hover);
+}
+.shell .nav-section-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.nav-section-toggle svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--nav-icon);
+}
+/* The open page has a bar on the menu's left edge */
+.shell .nav {
+  position: relative;
+}
+.shell .sidebar:not(.collapsed) .nav.active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  width: 4px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+
+/* Loading skeleton (ShellSkeleton) */
+.shell-skeleton .shell-header {
+  gap: 16px;
+}
+.sk {
+  display: block;
+  flex: none;
+  background: var(--nav-press);
+  animation: sk-pulse 1.4s ease-in-out infinite;
+}
+.sk-circle {
+  width: 36px;
+  height: 36px;
+  margin: 0 4px;
+  border-radius: 50%;
+}
+.shell-skeleton .header-left .sk-circle {
+  margin-left: 14px;
+}
+.sk-pill {
+  height: 34px;
+  border-radius: 999px;
+}
+.sk-search {
+  flex: 0 1 692px;
+  height: 36px;
+  margin: 0 auto;
+  border-radius: 12px;
+}
+.sk-line {
+  height: 14px;
+  margin: 13px 10px;
+  border-radius: 7px;
+}
+.sk-gap {
+  height: 18px;
+}
+.shell-skeleton .sidebar {
+  padding: 4px 4px 16px 12px;
+}
+.shell-skeleton .shell-main {
+  display: grid;
+  place-items: center;
+}
+.sk-spinner {
+  width: 44px;
+  height: 44px;
+  border: 4px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sk-spin 0.9s linear infinite;
+}
+@keyframes sk-pulse {
+  50% { opacity: 0.55; }
+}
+@keyframes sk-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk { animation: none; }
+  .sk-spinner { animation-duration: 2.5s; }
+}
+@media (max-width: 640px) {
+  .sk-search,
+  .shell-skeleton .header-left .sk-pill {
+    display: none;
+  }
+}
+
+/* ---------------- Product row at the top of the side menu ("Apigee" in the console) ---------------- */
+.shell {
+  --product-ink: #1f3760;
+  --product-toggle-ink: #545f72; /* lighter than the menu icons, as the console's toggle */
+}
+.shell.dark-mode {
+  --product-ink: #d3e3fd;
+  --product-toggle-ink: #9aa3b5;
+}
+.product-head {
+  flex: none; /* the side menu is a scrolling flex column: never squeeze this row */
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 44px;
+  margin: -4px 16px 0 12px; /* sits close under the top bar; lines up with the menu below, clear of its scrollbar */
+  padding: 0 0 0 2px;
+}
+/* Only a small gap between the product row and the first heading below it */
+.shell .sidebar-scroll > .nav-favorites:first-child .nav-fav-head {
+  margin-top: 0;
+}
+.shell .sidebar-scroll > .nav-section-toggle:first-child {
+  margin-top: 4px;
+}
+.shell .product-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 2px 6px 6px;
+  border-radius: 8px;
+  color: var(--product-ink);
+  text-decoration: none;
+}
+.shell .product-link:hover {
+  background: var(--nav-hover);
+  color: var(--product-ink);
+}
+.shell .product-link:focus-visible,
+.shell .product-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.product-mark {
+  flex: none;
+}
+.product-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell .product-toggle {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: -4px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--product-toggle-ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.shell .product-toggle svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.6;
+}
+/* At rest the panel icon; on hover or focus the "close" arrow on a grey circle, as in the console */
+.product-toggle .pt-active {
+  display: none;
+}
+.shell .product-toggle:hover,
+.shell .product-toggle:focus-visible {
+  background: var(--nav-hover);
+}
+.product-toggle:hover .pt-rest,
+.product-toggle:focus-visible .pt-rest {
+  display: none;
+}
+.product-toggle:hover .pt-active,
+.product-toggle:focus-visible .pt-active {
+  display: block;
+}
+.shell .product-toggle:active {
+  background: var(--nav-press);
+}
+/* Icon rail: only the product mark shows. Hovering it (or tabbing to the toggle) swaps it for the "open" toggle on a
+   grey circle in the same place, as the console does with "Toggle Apigee navigation menu". */
+.sidebar.collapsed .product-head {
+  position: relative;
+  justify-content: center;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+}
+.sidebar.collapsed .product-toggle {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  background: var(--nav-hover);
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 0.12s ease, background-color 0.15s ease;
+}
+.sidebar.collapsed .product-toggle:hover {
+  background: var(--nav-press);
+}
+.sidebar.collapsed .product-head:hover .product-toggle,
+.sidebar.collapsed .product-toggle:focus-visible {
+  opacity: 1;
+}
+.sidebar.collapsed .product-head:hover .product-link,
+.sidebar.collapsed .product-head:has(.product-toggle:focus-visible) .product-link {
+  opacity: 0;
+}
+.sidebar.collapsed .product-link {
+  flex: none;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+.sidebar.collapsed .product-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+@media (max-width: 900px) {
+  .sidebar.collapsed .product-head {
+    flex-direction: row;
+    min-height: 44px;
+  }
+  .sidebar.collapsed .product-toggle {
+    position: static;
+    width: 28px;
+    height: 28px;
+    background: transparent;
+    opacity: 1;
+    transform: none;
+  }
+  .sidebar.collapsed .product-link {
+    opacity: 1;
+  }
+  .sidebar.collapsed .product-link {
+    flex: 1;
+    justify-content: flex-start;
+    width: auto;
+    padding: 6px;
   }
 }

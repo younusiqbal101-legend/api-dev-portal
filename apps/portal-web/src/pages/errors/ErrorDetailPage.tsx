@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Row, Space, Spin, Table, Tag, Timeline, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Row, Space, Table, Tag, Timeline, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
-import { PageHeader, StatusTag, fmtDate } from '../../components/common';
-import { AUTHOR_ROLES, HttpTag, ListTags, MessagesTable, REVIEWER_ROLES } from './errorsCommon';
+import { DESC_COLUMNS_BESIDE_PANEL, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { ListSkeleton } from '../../components/feedback';
+import { AUTHOR_ROLES, ErrorKey, HttpTag, ListTags, MessagesTable, REVIEWER_ROLES } from './errorsCommon';
 
 const ACTION_COLOR: Record<string, string> = { CREATED: 'green', UPDATED: 'blue', SUBMITTED: 'gray', APPROVED: 'green', REJECTED: 'red', DEPRECATED: 'red', DEPLOYED: 'purple' };
 
@@ -21,7 +22,7 @@ export default function ErrorDetailPage() {
   const [form] = Form.useForm();
   const { data: e, isLoading } = useQuery({ queryKey: ['error', id], queryFn: () => api.errors.get(id!) });
 
-  if (isLoading || !e) return <Spin />;
+  if (isLoading || !e) return <ListSkeleton rows={5} />;
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['error', id] });
     qc.invalidateQueries({ queryKey: ['errors'] });
@@ -47,10 +48,10 @@ export default function ErrorDetailPage() {
   return (
     <>
       <PageHeader
-        title={<><Typography.Text code style={{ fontSize: 20 }}>{e.error_key}</Typography.Text> <HttpTag status={e.http_status} /></>}
+        title={<Space size={10} wrap><ErrorKey value={e.error_key} size="large" /><HttpTag status={e.http_status} /></Space>}
         subtitle={`${e.system_code} · version ${e.version}${e.approved_version ? ` · approved v${e.approved_version}` : ''}`}
         extra={
-          <Space>
+          <Space wrap>
             <StatusTag status={e.status} />
             {isAuthor && ['DRAFT', 'REJECTED', 'APPROVED'].includes(e.status) && <Button onClick={() => nav(`/errors/${e.id}/edit`)}>Edit</Button>}
             {isAuthor && ['DRAFT', 'REJECTED'].includes(e.status) && <Button type="primary" loading={busy} onClick={() => act(() => api.errors.submit(e.id), 'Submitted for review')}>Submit for review</Button>}
@@ -69,25 +70,25 @@ export default function ErrorDetailPage() {
       {e.status === 'DEPRECATED' && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deprecated – the next deployment that selects this error removes its key from the KVM." />}
 
       <Row gutter={16}>
-        <Col span={15}>
+        <Col xs={24} xl={15}>
           <Card size="small" title="Messages" style={{ marginBottom: 16 }}>
             <MessagesTable messages={e.messages} defaultLanguage={e.default_language} />
           </Card>
           <Card size="small" title="Details" style={{ marginBottom: 16 }}>
-            <Descriptions size="small" column={2}>
+            <Descriptions size="small" column={DESC_COLUMNS_BESIDE_PANEL}>
               <Descriptions.Item label="Error system">{e.system_code}</Descriptions.Item>
-              <Descriptions.Item label="Error code">{e.error_code}</Descriptions.Item>
-              <Descriptions.Item label="Latest APIM task"><Link to={`/errors/tasks/${encodeURIComponent(e.apim_task)}`}>{e.apim_task}</Link></Descriptions.Item>
+              <Descriptions.Item label="Error code"><ErrorKey value={e.error_code} /></Descriptions.Item>
+              <Descriptions.Item label="Latest APIM task"><Link className="nowrap" to={`/errors/tasks/${encodeURIComponent(e.apim_task)}`}>{e.apim_task}</Link></Descriptions.Item>
               <Descriptions.Item label="Default language">{e.default_language}</Descriptions.Item>
               <Descriptions.Item label="Proxies"><ListTags values={e.proxies} color="geekblue" /></Descriptions.Item>
               <Descriptions.Item label="Tags"><ListTags values={e.tags} /></Descriptions.Item>
-              <Descriptions.Item label="Created">{fmtDate(e.created_at)} by {e.created_by_name ?? 'system'}</Descriptions.Item>
-              <Descriptions.Item label="Updated">{fmtDate(e.updated_at)} by {e.updated_by_name ?? '–'}</Descriptions.Item>
+              <Descriptions.Item label="Created"><span><span className="nowrap">{fmtDate(e.created_at)}</span> by {e.created_by_name ?? 'system'}</span></Descriptions.Item>
+              <Descriptions.Item label="Updated"><span><span className="nowrap">{fmtDate(e.updated_at)}</span> by {e.updated_by_name ?? '–'}</span></Descriptions.Item>
               {e.reviewed_by_name && <Descriptions.Item label="Reviewed by">{e.reviewed_by_name}</Descriptions.Item>}
-              {e.notes && <Descriptions.Item label="Notes" span={2}>{e.notes}</Descriptions.Item>}
+              {e.notes && <Descriptions.Item label="Notes" span="filled">{e.notes}</Descriptions.Item>}
             </Descriptions>
           </Card>
-          <Card size="small" title="History (tracking)">
+          <Card size="small" title="History" extra={<span className="err-card-hint">Every change with its APIM task</span>} style={{ marginBottom: 16 }}>
             <Timeline items={(e.history ?? []).map((h) => ({
               color: ACTION_COLOR[h.action] ?? 'gray',
               children: (
@@ -109,7 +110,7 @@ export default function ErrorDetailPage() {
             }))} />
           </Card>
         </Col>
-        <Col span={9}>
+        <Col xs={24} xl={9}>
           <Card size="small" title="Live in environments" style={{ marginBottom: 16 }} extra={<Link to="/error-deployments">Deploy</Link>}>
             {e.environments?.length ? (
               <Table size="small" pagination={false} rowKey="environment" dataSource={e.environments}
@@ -117,15 +118,15 @@ export default function ErrorDetailPage() {
                   { title: 'Environment', dataIndex: 'environment' },
                   { title: 'Version', dataIndex: 'version', render: (v: number | null) => (v === null ? <Tag>removed</Tag> : <Tag color={v === e.approved_version ? 'green' : 'orange'}>v{v}</Tag>) },
                   { title: 'Set', dataIndex: 'set_name', render: (s?: string) => s ?? '–' },
-                  { title: 'Checked', dataIndex: 'verified_at', render: fmtDate },
+                  { title: 'Checked', dataIndex: 'verified_at', render: (d: string) => <span className="nowrap">{fmtDate(d)}</span> },
                 ]} />
             ) : (
               <Empty description="Not deployed yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             )}
           </Card>
-          <Card size="small" title="KVM entry (current version)">
-            <Typography.Text code>{e.kvm.key}</Typography.Text>
-            <pre style={{ fontSize: 11, maxHeight: 360, overflow: 'auto', background: '#fafafa', padding: 8, marginTop: 8 }}>{JSON.stringify(e.kvm.value, null, 2)}</pre>
+          <Card size="small" title="KVM entry" extra={<span className="err-card-hint">current version</span>}>
+            <ErrorKey value={e.kvm.key} />
+            <pre className="err-code-block">{JSON.stringify(e.kvm.value, null, 2)}</pre>
           </Card>
         </Col>
       </Row>

@@ -18,11 +18,11 @@ test('header search finds pages and jumps on Enter', async ({ page }) => {
 });
 
 test('side menu: collapses to an icon rail, remembers it, and pages can be added to favorites', async ({ page }) => {
-  await page.getByRole('button', { name: 'Toggle navigation' }).click();
+  await page.getByRole('button', { name: 'Navigation menu', exact: true }).click();
   await expect(page.locator('.sidebar')).toHaveClass(/collapsed/);
   await page.reload();
   await expect(page.locator('.sidebar')).toHaveClass(/collapsed/);
-  await page.getByRole('button', { name: 'Toggle navigation' }).click();
+  await page.getByRole('button', { name: 'Navigation menu', exact: true }).click();
 
   const favorites = page.getByRole('region', { name: 'Favorites' });
   const row = page.locator('.nav-row', { hasText: 'Audit Log' });
@@ -39,13 +39,36 @@ test('side menu: collapses to an icon rail, remembers it, and pages can be added
   await expect(favorites.locator('.fav-row')).toHaveCount(0);
 });
 
-test('dark mode applies everywhere and survives a reload', async ({ page }) => {
-  await page.getByRole('button', { name: 'Use dark theme' }).click();
+test('appearance: the dark theme applies everywhere and survives a reload', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings and utilities' }).click();
+  await page.getByRole('button', { name: 'Appearance' }).click();
+  await page.getByRole('radio', { name: 'Dark' }).check();
+  await expect(page.locator('.snackbar')).toHaveText('Color theme preference saved');
   await expect(page.locator('.shell')).toHaveClass(/dark-mode/);
+  await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('.shell')).toHaveClass(/dark-mode/);
-  await page.getByRole('button', { name: 'Use light theme' }).click();
+  await page.getByRole('button', { name: 'Settings and utilities' }).click();
+  await page.getByRole('button', { name: 'Appearance' }).click();
+  await page.getByRole('radio', { name: 'Light' }).check();
   await expect(page.locator('.shell')).not.toHaveClass(/dark-mode/);
+});
+
+test('keyboard shortcuts: ? lists them, / searches, G then N opens notifications', async ({ page }) => {
+  await page.locator('main').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('?');
+  const shortcuts = page.getByRole('dialog', { name: 'Configure keyboard shortcuts' });
+  await expect(shortcuts).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shortcuts).toBeHidden();
+  await page.keyboard.press('g');
+  await page.keyboard.press('n');
+  const panel = page.getByRole('region', { name: 'Notifications' });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox', { name: /Search pages/ })).toBeFocused();
 });
 
 test('notifications and profile menus open from the top bar', async ({ page }) => {

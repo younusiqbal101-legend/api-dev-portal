@@ -218,6 +218,7 @@ Guides: [`docs/role-guides/`](role-guides/README.md). Still open from the guides
 | US-1706 | As a consumer or AI assistant I want docs in Markdown | `/catalog/:id/markdown`, `/catalog/llms.txt` (role-filtered) | C | 2 | ✅ |
 | US-1707 | As a user I want an accessible, fast portal | skip link, focus rings, 24px targets, empty states, skeletons, per-page code splitting, dark-mode audit | S | 3 | ✅ |
 | US-1709 | As a team member I want to see where every API is in its lifecycle, who has to act next and where rejected work goes | API Lifecycle page + Journey tab: graph like a git commit graph (trunk, branches per development request / consumer, rework branches merging back), waiting-on people and age, "Waiting on me" / "Blocked" filters, live refresh | S | 5 | ✅ |
+| US-1710 | As a user I want the portal to carry our brand and behave like the Cloud console I already know | Tech Marvaly logo/name (header, login, favicons, tab titles, mails); softer nav colours, hover states and name tooltips; account tooltip + panel (switch account); notifications count ring + panel; ⋮ Settings and utilities; Appearance (light / dark / same as device); configurable keyboard shortcuts (`?`, `/`, G then N …); Recently visited search; foldable menu groups; loading skeleton | S | 3 | ✅ |
 | US-1708 | As a consumer I want to ask questions of the docs | Claude answers from published specs only, with links | C | 5 | ⬜ |
 
 ### E18 – Error framework
