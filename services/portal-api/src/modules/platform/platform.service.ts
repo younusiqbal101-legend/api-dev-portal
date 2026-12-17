@@ -12,7 +12,7 @@ import { createRun, getRun, startRun } from '../provisioning/engine';
 import { githubClient } from '../../integrations/github/github.client';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { jobName } from '../../integrations/jenkins/jenkins.client';
-import { descriptorPath, PLATFORM_ARTIFACTS, selectPlatformArtifacts } from './platform.artifacts';
+import { descriptorPath, PLATFORM_ARTIFACTS, platformReleaseJobs, selectPlatformArtifacts } from './platform.artifacts';
 import type { PlatformDeploymentVars } from '../provisioning/platformDeployment.workflow';
 
 const KIND = 'PLATFORM_DEPLOYMENT';
@@ -37,7 +37,7 @@ export const platformService = {
             );
           }),
         );
-        return { ...a, job: jobName(a.kind, a.name), inRepo, deployments };
+        return { ...a, job: jobName(a.kind, a.name), releaseJobs: config.jenkins.manualPipelines ? platformReleaseJobs(a) : null, inRepo, deployments };
       }),
     );
     return { branch, environments, mocked: { apigee: isMock('apigee'), github: isMock('github'), jenkins: isMock('jenkins') }, artifacts };

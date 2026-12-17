@@ -9,7 +9,12 @@ Next to it, every artifact gets **two manual Jenkins jobs**. They are never star
 | `apigee-<kind>-<name>-prod` | **Default branch only** (`main`, or whatever the repository's default is) | Production (`APIGEE_PROD_ENV`) | Fails if the checkout is not the default branch or not its latest commit; approval step before deploying |
 | `apigee-<kind>-<name>-branch` | **Any branch**, chosen when the build starts | **Any non-production** environment | Production is always refused |
 
-`<kind>` is `proxy`, `sharedflow`, `targetserver` or `kvm`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
+`<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm` or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
+
+The same two jobs exist for:
+
+* **Platform artifacts** (`oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1`, `sf-error-handler-v1`): created by `npm run bootstrap:apim` and refreshed by every platform deployment from **Admin → Integration Health → Platform artifacts**. The card lists them per artifact. Example: `apigee-sharedflow-sf-error-handler-v1-prod`.
+* **Error sets** (Guide 10): created by each error deployment. Example: `apigee-errors-all-prod`.
 
 ---
 
@@ -99,6 +104,13 @@ When a later request adds keys to an existing KVM, the portal does not touch the
 1. Push your branch.
 2. Run `…-branch` with `BRANCH=<your branch>` and `TARGET_ENV=sandbox`.
 
+**First production release of the platform** (once, before the first API)
+
+1. Make sure `APIGEE_PROD_ENV` is set in Jenkins.
+2. Run the shared flows: `apigee-sharedflow-sf-logging-v1-prod`, `apigee-sharedflow-sf-mtls-cert-binding-v1-prod`, `apigee-sharedflow-sf-error-handler-v1-prod`.
+3. Run `apigee-proxy-oauth-token-v1-prod`.
+4. Run `apigee-errors-all-prod`, so the error catalogue (at least `GLOBAL.DEFAULT`) exists in production.
+
 **First production release of a new API**
 
 1. Fill in `targetservers/prod/…` and `kvms/prod/…` (create the Secret Manager secrets for prod first) and merge everything into the default branch.
@@ -121,7 +133,7 @@ When a later request adds keys to an existing KVM, the portal does not touch the
 | Git Parameter plugin (optional, for the branch dropdown) | Jenkins |
 | `APIGEE_PROD_ENV` and the other production properties, once known | Jenkins global properties |
 | `APIGEE_NONPROD_ENVS`, `JENKINS_MANUAL_PIPELINES=true`, `JENKINS_BRANCH_PICKER=auto` | portal `.env` |
-| Jobs are created or refreshed at the next provisioning of each proxy | portal |
+| API jobs are created or refreshed at the next provisioning of each proxy; platform artifact jobs by `npm run bootstrap:apim` or a platform deployment; error set jobs by an error deployment | portal |
 
 The **Admin → Integration health** page shows:
 * whether the new Jenkinsfiles exist in the repository,

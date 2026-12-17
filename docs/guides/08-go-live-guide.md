@@ -168,6 +168,12 @@ branch and which revision is deployed in each non-production environment (`APIGE
 failed run can be retried and resumes at the failed artifact. Committing new template files still needs
 `npm run bootstrap:apim` + PR merge, and production is still deployed in Jenkins only.
 
+**Production and branch releases of the platform artifacts.** Bootstrap also creates, for each platform artifact, the
+manual jobs `apigee-<kind>-<name>-prod` (latest default-branch commit to production, with approval) and
+`apigee-<kind>-<name>-branch` (any branch to a non-production environment). The portal never runs them. If you
+bootstrapped before these jobs existed, run `npm run bootstrap:apim` once more: with no template changes it opens no PR
+and only creates the jobs. The order of the first production release is in Guide 09, section 6.
+
 **Certificate renewal (consumer self-service).** Partners renew their client certificate with an overlap: for a while the app accepts the old and the new certificate. This needs the version of `sf-mtls-cert-binding-v1` that accepts a list of fingerprints. If you bootstrapped before it existed, run `npm run bootstrap:apim` again, merge the PR and run `npm run bootstrap:apim -- --deploy` (dev and sandbox), then set `APIGEE_CERT_BINDING_MULTI=true` in `.env` and restart the API. Until then Security can only reject renewal requests.
 
 **Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.

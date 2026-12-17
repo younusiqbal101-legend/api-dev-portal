@@ -4,7 +4,8 @@
  * One-time setup of the APIM repository and Apigee platform artifacts for live mode:
  *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
- *  2. creates the Jenkins jobs for the platform artifacts and the shared truststore job;
+ *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
+ *     and the shared truststore job;
  *  3. with --deploy: runs the jobs for every environment (default: dev and sandbox).
  * Safe to re-run: commits are no-ops when nothing changed, jobs are updated in place.
  */
@@ -59,10 +60,15 @@ async function main() {
 
   // 2. Jenkins jobs
   const repo = githubClient.cloneUrl;
+  // manual release jobs (Guide 09) build from the repository's default branch; they are never run by the portal
+  const defaultBranch = config.jenkins.manualPipelines ? await githubClient.defaultBranch() : '';
   for (const a of ARTIFACTS) {
     const job = jobName(a.kind, a.name);
     const created = await jenkinsClient.upsertJob(a.kind, job, jobParams(a, jobBranch, ENVS[0]), repo);
     console.log(`  Jenkins job ${job} ${created ? 'created' : 'updated'}`);
+    if (config.jenkins.manualPipelines)
+      for (const r of await jenkinsClient.upsertReleaseJobs(a.kind, a.name, repo, defaultBranch))
+        console.log(`  Jenkins job ${r.job} ${r.created ? 'created' : 'updated'} (manual release, never run by the portal)`);
   }
   const ts = jobName('truststore', '');
   await jenkinsClient.upsertJob('truststore', ts, { BRANCH: config.github.baseBranch, APIGEE_ENV: ENVS[0], CERT_PATH: '' }, repo);

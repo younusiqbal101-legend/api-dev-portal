@@ -3,6 +3,8 @@
  * are committed to the APIM repo by `npm run bootstrap:apim` and are deployed once per environment, either by
  * `npm run bootstrap:apim -- --deploy` or from Admin → Integration Health → Platform artifacts.
  */
+import { releaseJobName } from '../../integrations/jenkins/jenkins.client';
+
 export interface PlatformArtifact {
   kind: 'proxy' | 'sharedflow';
   name: string;
@@ -32,6 +34,15 @@ export const descriptorPath = (a: PlatformArtifact) => `${a.path}/${a.name}.xml`
 /** Parameters of the artifact's Jenkins job (ci/Jenkinsfile.proxy / ci/Jenkinsfile.sharedflow). */
 export function platformJobParams(a: PlatformArtifact, opts: { branch: string; env: string; org: string; serviceAccount: string }) {
   return { BRANCH: opts.branch, ARTIFACT_NAME: a.name, ARTIFACT_PATH: a.path, APIGEE_ENV: opts.env, APIGEE_ORG: opts.org, PROXY_SERVICE_ACCOUNT: opts.serviceAccount };
+}
+
+/**
+ * Manual release jobs of an artifact (Guide 09): …-prod deploys the latest default-branch commit to production after
+ * approval, …-branch deploys any branch to a non-production environment. Created by bootstrap and by platform
+ * deployments, never run by the portal. The bundle paths match ci/scripts/apigee-deploy.sh.
+ */
+export function platformReleaseJobs(a: PlatformArtifact) {
+  return { prod: releaseJobName(a.kind, a.name, 'prod'), branch: releaseJobName(a.kind, a.name, 'branch') };
 }
 
 /** Validates a deployment request; returns the artifacts in their deploy order (shared flows before the proxy). */

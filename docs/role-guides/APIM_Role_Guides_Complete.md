@@ -1168,7 +1168,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Source control | `apigee-apim` repository, branch protection, CODEOWNERS, bot access |
 | CI/CD | Jenkins folder `apigee`, shared scripts, agents, credentials, per-artifact jobs |
 | Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
-| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1` and future shared flows |
+| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1`, `sf-error-handler-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |
 | Observability | Pipeline health, provisioning failures, platform dashboards and alerts |
@@ -1239,6 +1239,7 @@ Before any first production release:
 3. `APIGEE_PROD_APPROVERS` set to the release approver group.
 4. Production secrets created in Secret Manager; teams reference them in `kvms/prod/` files.
 5. Production hostnames, certificates, mTLS trust config and Cloud Armor policy **[TARGET]** in place.
+6. Platform artifacts released to production with their `…-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `apigee-errors-all-prod`, before the first API release **[NOW]**.
 
 ## Pipelines: current and target
 
