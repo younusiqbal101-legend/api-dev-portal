@@ -52,6 +52,8 @@ export const ErrorDefinitionInput = z
     httpStatus: z.coerce.number().int().min(400).max(599),
     defaultLanguage: Lang.default('en'),
     messages: z.record(Lang, Message).refine((m) => Object.keys(m).length > 0, 'At least one language is required'),
+    returnActualCode: z.boolean().default(false),
+    returnActualMessage: z.boolean().default(false),
     proxies: z.array(kebab).max(50).default([]),
     tags: z.array(kebab).max(20).default([]),
     apimTask: ApimTask,
@@ -68,6 +70,9 @@ export const ErrorDefinitionUpdate = z
     httpStatus: z.coerce.number().int().min(400).max(599),
     defaultLanguage: Lang,
     messages: z.record(Lang, Message).refine((m) => Object.keys(m).length > 0, 'At least one language is required'),
+    /** omitted = keep the current value */
+    returnActualCode: z.boolean().optional(),
+    returnActualMessage: z.boolean().optional(),
     proxies: z.array(kebab).max(50),
     tags: z.array(kebab).max(20),
     apimTask: ApimTask,

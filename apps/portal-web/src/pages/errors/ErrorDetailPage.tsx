@@ -80,6 +80,12 @@ export default function ErrorDetailPage() {
               <Descriptions.Item label="Error code"><ErrorKey value={e.error_code} /></Descriptions.Item>
               <Descriptions.Item label="Latest APIM task"><Link className="nowrap" to={`/errors/tasks/${encodeURIComponent(e.apim_task)}`}>{e.apim_task}</Link></Descriptions.Item>
               <Descriptions.Item label="Default language">{e.default_language}</Descriptions.Item>
+              <Descriptions.Item label="Return actual error code">
+                {e.return_actual_code ? <Tag color="blue">Yes – code passed by the proxy</Tag> : <Tag>No – catalogue code</Tag>}
+              </Descriptions.Item>
+              <Descriptions.Item label="Return actual error description">
+                {e.return_actual_message ? <Tag color="blue">Yes – description passed by the proxy</Tag> : <Tag>No – catalogue message</Tag>}
+              </Descriptions.Item>
               <Descriptions.Item label="Proxies"><ListTags values={e.proxies} color="geekblue" /></Descriptions.Item>
               <Descriptions.Item label="Tags"><ListTags values={e.tags} /></Descriptions.Item>
               <Descriptions.Item label="Created"><span><span className="nowrap">{fmtDate(e.created_at)}</span> by {e.created_by_name ?? 'system'}</span></Descriptions.Item>

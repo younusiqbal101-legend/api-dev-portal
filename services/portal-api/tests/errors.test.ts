@@ -21,7 +21,9 @@ describe('error catalogue helpers', () => {
 
   it('produces the KVM value the shared flow expects', () => {
     const v = JSON.parse(kvmValue({ system_code: 'P', error_code: 'E1', http_status: 404, default_language: 'en', messages: { en: { reason: 'R', message: 'm' } }, version: 2 }));
-    expect(v).toEqual({ errorSystem: 'P', errorCode: 'E1', httpStatusCode: 404, defaultLanguage: 'en', messages: { en: { reason: 'R', message: 'm' } }, version: 2 });
+    expect(v).toEqual({ errorSystem: 'P', errorCode: 'E1', httpStatusCode: 404, defaultLanguage: 'en', messages: { en: { reason: 'R', message: 'm' } }, returnActualCode: false, returnActualMessage: false, version: 2 });
+    const passThrough = JSON.parse(kvmValue({ system_code: 'P', error_code: 'E1', http_status: 502, default_language: 'en', messages: { en: { reason: 'R', message: 'm' } }, return_actual_code: true, return_actual_message: true, version: 1 }));
+    expect([passThrough.returnActualCode, passThrough.returnActualMessage]).toEqual([true, true]);
     expect(kvmValueBytes({ system_code: 'P', error_code: 'E1', http_status: 404, default_language: 'en', messages: { hi: { reason: 'R', message: 'भुगतान' } }, version: 1 })).toBeGreaterThan(90);
   });
 

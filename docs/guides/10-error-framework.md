@@ -23,9 +23,9 @@ Set the inputs with FlowCallout `<Parameters>`. All inputs use the `errfw.` pref
 | Variable | Required | Meaning |
 |---|---|---|
 | `errfw.input.system` | yes | Error system, e.g. `PAYMENTS` |
-| `errfw.input.code` | yes | Error code, e.g. `E1001` |
+| `errfw.input.code` | yes | Error code, e.g. `E1001`, or the backend's own error code |
 | `errfw.input.httpStatus` | no | HTTP status to use when overriding the default |
-| `errfw.input.message` | no | Error description to use when overriding |
+| `errfw.input.message` | no | Error description, e.g. the backend's description. Used when overriding, or returned as is when the error has *Return actual error description* on |
 | `errfw.input.reason` | no | Error reason to use when overriding |
 | `errfw.input.language` | no | `en`, `hi`, … If empty, the first language of the `Accept-Language` header is used |
 | `errfw.input.override` | no | `true`: when the code is **not** in the catalogue, the input values replace the default error's values |
@@ -39,6 +39,27 @@ Set the inputs with FlowCallout `<Parameters>`. All inputs use the `errfw.` pref
 3. If the KVM is missing or unreadable, a built-in `500 INTERNAL_ERROR` is returned. Error handling itself never fails.
 
 **Language selection:** the input language, then its base language (`hi-IN` → `hi`), then the error's default language, then `en`, then the first available language.
+
+**Returning the backend's code and description.** Two settings per error (Error editor → *Backend error details for the API consumer*), stored in the KVM value as `returnActualCode` / `returnActualMessage`:
+
+| Setting | Effect on the response |
+|---|---|
+| *Return actual error code* | `code` is `errfw.input.code` exactly as passed (not upper-cased), instead of the catalogue code |
+| *Return actual error description* | `message` is `errfw.input.message` (max. 1000 characters), instead of the catalogue message. If no description was passed, the catalogue message is used |
+
+HTTP status, `reason` and `system` always come from the catalogue. The settings belong to the error that was resolved, so they also work on `SYSTEM.DEFAULT` and `GLOBAL.DEFAULT` (e.g. `CORE.DEFAULT` with *Return actual error code* on returns every unknown core-banking code as passed). They never apply to the built-in 500. Entries deployed before these settings existed behave as if both were off.
+
+```xml
+<!-- backend failed: map it to CORE.BACKEND_FAILURE (502), show the consumer the backend's code and text -->
+<FlowCallout name="FC-ErrorBackend">
+  <SharedFlowBundle>sf-error-handler-v1</SharedFlowBundle>
+  <Parameters>
+    <Parameter name="errfw.input.system">CORE</Parameter>
+    <Parameter name="errfw.input.code" ref="backend.error.code"/>
+    <Parameter name="errfw.input.message" ref="backend.error.description"/>
+  </Parameters>
+</FlowCallout>
+```
 
 KVM entries are cached for 5 minutes (`ExpiryTimeInSecs`), so a newly deployed catalogue is live within 5 minutes.
 
@@ -58,6 +79,7 @@ X-Correlation-ID: 3f6c…
 |---|---|
 | `errfw.result.source` | `CATALOG`, `SYSTEM_DEFAULT`, `GLOBAL_DEFAULT` or `BUILT_IN` |
 | `errfw.result.overridden` | `true` / `false` |
+| `errfw.result.actualCode` / `errfw.result.actualMessage` | `true` when the passed code / description was returned |
 | `errfw.result.code` | The returned error code |
 | `errfw.result.language` | The language used |
 | `errfw.result.version` | The catalogue version of the entry |
@@ -128,7 +150,7 @@ X-Correlation-ID: 3f6c…
 {"errorSystem":"PAYMENTS","errorCode":"E1001","httpStatusCode":404,"defaultLanguage":"en",
  "messages":{"en":{"reason":"PAYMENT_NOT_FOUND","message":"The payment does not exist."},
              "hi":{"reason":"PAYMENT_NOT_FOUND","message":"भुगतान मौजूद नहीं है।"}},
- "version":3}
+ "returnActualCode":false,"returnActualMessage":false,"version":3}
 ```
 
 ---
@@ -141,7 +163,7 @@ All pages are under the menu group **Error framework**.
 |---|---|---|
 | **Error Systems** | Designer, developer (view: reviewers, security) | Add, edit, deactivate or delete error systems such as `PAYMENTS`. The system is picked from this list in the editor, never typed in. `GLOBAL` is built in. |
 | **Error Catalogue** | All of the above | Search by text (description, reason, key, notes) and by system, code, status, HTTP status, proxy, APIM task, tag and language, in any combination |
-| **New / Edit error** | Designer, developer | System, code, HTTP status, messages per language (reason + message), default language, proxies (several), tags, APIM task, notes |
+| **New / Edit error** | Designer, developer | System, code, HTTP status, messages per language (reason + message), default language, return actual error code / description, proxies (several), tags, APIM task, notes |
 | **Error detail** | All | Messages, KVM entry, which version is live in each environment, full history. Reviewer actions: approve, request changes, deprecate. |
 | **Task Tracking** | All | Per APIM task: which errors it **introduced** and which it **modified or deprecated**, with field-level changes |
 | **Error Deployments** | Designer, developer deploy; reviewers view | Select errors, preview, choose the environment, deploy, follow progress; check what is live in an environment |
