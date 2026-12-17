@@ -2,14 +2,19 @@ import { ConfigProvider, theme } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-/** Light / dark theme for the signed-in portal (the header's moon/sun button). Remembered per browser. */
+/** Colour theme of the signed-in portal, as in the Cloud console: Light, Dark or Same as device (follows the operating
+ *  system and changes with it). Chosen under Settings and utilities → Appearance; remembered per browser. */
+export type ThemeChoice = 'light' | 'dark' | 'system';
 interface ThemeModeCtx {
   dark: boolean;
+  mode: ThemeChoice;
+  setMode: (m: ThemeChoice) => void;
   toggle: () => void;
 }
 
 const STORAGE_KEY = 'portal.theme';
-const Ctx = createContext<ThemeModeCtx>({ dark: false, toggle: () => undefined });
+const Ctx = createContext<ThemeModeCtx>({ dark: false, mode: 'system', setMode: () => undefined, toggle: () => undefined });
+const darkQuery = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null);
 
 /** Inter is bundled with the app (@fontsource-variable/inter), so the portal looks the same on every machine. */
 export const FONT_FAMILY = '"Inter Variable", Inter, "Segoe UI", Roboto, Arial, sans-serif';
@@ -51,27 +56,40 @@ const DARK: ThemeConfig = {
   },
 };
 
-function initialDark(): boolean {
+function initialMode(): ThemeChoice {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'dark';
+    const v = localStorage.getItem(STORAGE_KEY);
+    return v === 'dark' || v === 'light' ? v : 'system';
   } catch {
-    return false;
+    return 'system';
   }
 }
 
 export function ThemeModeProvider({ children }: { children: ReactNode }) {
-  const [dark, setDark] = useState(initialDark);
-  const toggle = useCallback(() => setDark((d) => !d), []);
+  const [mode, setModeState] = useState<ThemeChoice>(initialMode);
+  const [systemDark, setSystemDark] = useState(() => !!darkQuery()?.matches);
 
+  // Same as device: follow the operating system, also when it changes while the portal is open.
   useEffect(() => {
+    const q = darkQuery();
+    if (!q) return;
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    q.addEventListener('change', onChange);
+    return () => q.removeEventListener('change', onChange);
+  }, []);
+
+  const setMode = useCallback((m: ThemeChoice) => {
+    setModeState(m);
     try {
-      localStorage.setItem(STORAGE_KEY, dark ? 'dark' : 'light');
+      localStorage.setItem(STORAGE_KEY, m);
     } catch {
       /* storage unavailable: the choice just isn't remembered */
     }
-  }, [dark]);
+  }, []);
+  const dark = mode === 'dark' || (mode === 'system' && systemDark);
+  const toggle = useCallback(() => setMode(dark ? 'light' : 'dark'), [dark, setMode]);
 
-  const value = useMemo(() => ({ dark, toggle }), [dark, toggle]);
+  const value = useMemo(() => ({ dark, mode, setMode, toggle }), [dark, mode, setMode, toggle]);
   return (
     <Ctx.Provider value={value}>
       <ConfigProvider theme={dark ? DARK : LIGHT}>{children}</ConfigProvider>

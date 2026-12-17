@@ -430,13 +430,25 @@ The app is wrapped in providers, from the outside in:
 
 ### 8.5 `src/layout/AppLayout.tsx`
 * A Google Cloud console–style shell (same design as the aamp control center), styled in `AppLayout.css`: a light-blue frame holds the top bar and the side menu, and each page sits in a white rounded panel that scrolls on its own.
-* The side menu is built from the `NAV` config (lucide icons). Items carry optional `roles` and are hidden when the user lacks them. The ☰ button switches between the full menu and an icon-only rail (remembered in `localStorage`); at 900 px and below it is a drawer over the page.
+* The side menu is built from the `NAV` config (lucide icons). Items carry optional `roles` and are hidden when the user lacks them. The menu starts with a product row, as the console shows "Apigee" above its menu: the product mark (`src/brand/ProductMark.tsx`) and "API Developer Portal" (links to the dashboard), then a panel button with the tooltip "Toggle API Developer Portal navigation menu". That button and the ☰ in the top bar switch between the full menu (288 px) and an icon-only rail (remembered in `localStorage`); at 900 px and below the menu is a drawer over the page.
 * Menu items work like the Google Cloud console: hovering shows a **⋮** (More options) button with **Add to favorites**. Favorites are listed under **Portal favorites** at the top (page name, its section below, a blue star to remove it; the pencil reorders and removes). The last visited pages appear as **recent** pages in the search box. Both lists are kept in `localStorage` (favorites under `portal.pinnedPages`).
-* The top bar search (Ctrl/Cmd+K) finds pages the user can open and, from 2 characters, APIs, designs, development requests and onboarding requests by name (results grouped by type, Enter opens the first). Searches are sent to usage analytics.
+* Menu groups (Discover, Design governance, …) fold and unfold from their heading (tooltip "Collapse …" / "Expand …"; kept under `portal.foldedNavGroups`). The current page has a blue bar on its left edge.
+* The top bar search (**/** or Ctrl/Cmd+K) finds pages the user can open and, from 2 characters, APIs, designs, development requests and onboarding requests by name (results grouped by type, Enter or the **Search** button opens the first). With an empty box it shows **Recently visited** pages and favorites. Searches are sent to usage analytics.
+* The right side of the top bar follows the Cloud console. Icon buttons have navy name tooltips that include their shortcut.
+  * **Notifications (G then N)**: the unread count shows in a green ring. The panel lists the latest five with a green, red or blue icon (done, problem, information; `notificationTone()`), the time as "2 hours ago", **Mark all read** and **View all notifications**.
+  * **⋮ Settings and utilities (G then M)**: Appearance, Keyboard shortcuts, Guidelines & rules, Notification history, Integration health (admins) and About this portal.
+  * **Account (G then A)**: the tooltip shows "Account: name (email)". The panel shows a large avatar, roles and team, shortcuts to the same settings, and **Switch account** (signs out and opens the login page with an empty e-mail) and **Sign out**.
+* Dialogs and messages, in `src/layout/` with styles in `ConsoleDialogs.css`:
+  * `AppearanceDialog.tsx` offers Light, Dark or **Same as device** (the default; follows the operating system's setting live).
+  * `ShortcutsDialog.tsx` turns single shortcuts on and off (kept under `portal.shortcutsOff`).
+  * `Snackbar.tsx` shows the bottom message "… preference saved".
+* Keyboard shortcuts are defined once in `src/layout/shortcuts.ts` (`SHORTCUTS` and `useKeyboardShortcuts`). The keys are `?` `.` `/` `u`, plus `g` followed by `h` `c` `l` `n` `m` `a`. They are ignored while typing in a field, in the YAML editor and inside dialogs. Add one there and give it a handler in `AppLayout.tsx`.
+* Browser tab titles read "Page – Section – Tech Marvaly API Portal" ("Details – …" on detail pages).
+* While the session is checked on load, `ShellSkeleton.tsx` shows a grey outline of the shell with a spinner instead of a blank page.
 * The notification bell is updated live by `useNotificationStream.ts` (an SSE stream read with `fetch`, so the token goes in a header; reconnects with back-off; a 2-minute poll is the fallback). The drop-down shows the latest five and has **Mark all read**.
 * Accessibility: a "Skip to main content" link, `main#main-content`, visible focus rings, and breadcrumbs on detail pages.
 * `src/analytics/track.ts` records page views (ids replaced with `:id`), API views and searches, and sends them in batches every 5 s or when the tab is hidden.
-* The theme lives in `src/theme/ThemeMode.tsx`: it switches Ant Design's light/dark tokens for every page and remembers the choice. The login page always stays light.
+* The theme lives in `src/theme/ThemeMode.tsx`: mode `light`, `dark` or `system` (default; follows `prefers-color-scheme`), stored under `portal.theme`. It switches Ant Design's light/dark tokens for every page; the loading screen in `index.html` reads the same setting. The login page always stays light.
 
 ### 8.6 `src/components/`
 | Component | Purpose |
@@ -447,6 +459,7 @@ The app is wrapped in providers, from the outside in:
 | `feedback.tsx` | `EmptyState` (icon, text, action), and loading skeletons `ListSkeleton`, `CardGridSkeleton`, `StatSkeleton` |
 | `journey/JourneyGraph.tsx` | The journey as an SVG lane graph like the VS Code Source Control graph: a column per lane (free columns are reused), straight lines within a lane, fork and merge curves for `from`; filled dot = done, ringed = waiting now, dashed = upcoming, red × = rejected or failed, amber ! = changes asked. Rows grow with their text, so the graph is drawn from measured row positions (`ResizeObserver`). Lane colours are validated colour-blind-safe slots with light and dark variants; every row also names its lane |
 | `journey/JourneyView.tsx` | Loads `/journey/:designId` and shows the milestones, the **Waiting now** cards (who, for how long, where a rejection goes; "You" when it is waiting on you), a legend and the graph, with a "Show upcoming steps" switch. Refreshed every 60 s and whenever a live notification arrives |
+| `../brand/` (`brand.ts`, `BrandMark.tsx`, `brand.css`) | Company and product names (`BRAND`: Tech Marvaly, API Developer Portal) and the Tech Marvaly logo mark as an inline SVG. The letters use `currentColor` (black in light mode, white in dark mode); the arcs and waves keep the brand blue and red, one step lighter in dark mode. Used in the header (24 px mark + "Tech Marvaly" in 18 px medium grey; the name hides below 360 px; the product name sits in the side menu's product row), on the login page (white badge on the blue panel, © footer) and in browser tab titles ("API Lifecycle – Discover – Tech Marvaly API Portal"). Static icons are in `public/`: `favicon.svg` (follows the system light/dark setting), `favicon-32.png`, `apple-touch-icon.png` and `logo.svg` (fixed colours, used by the loading screen in `index.html`) |
 
 ### 8.7 `src/types.ts`
 TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintReport`, `Design`, `DesignSummary`, `DevRequest`, `ProvisioningRun`, `ProvisioningStep`, `ApiResource`.
@@ -518,7 +531,7 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | **@vitejs/plugin-react** ^4.3 | React and JSX support with Fast Refresh for Vite |
 | **typescript** ^5.7 | Type checking (`npm run build` runs `tsc --noEmit` before `vite build`) |
 | **@types/react**, **@types/react-dom**, **@types/swagger-ui-react** | Type definitions |
-| **@playwright/test** | Browser tests in `e2e/` (`npm run e2e`): login, shell (search, menu, pins, dark mode, notifications, skip link), catalog API page, phone layout. `e2e/global-setup.ts` signs in once through the API, because the login endpoint allows only 20 attempts per 15 minutes. Point it at any stack with `E2E_BASE_URL`. |
+| **@playwright/test** | Browser tests in `e2e/` (`npm run e2e`): login, shell (search, menu, pins, appearance/dark mode, keyboard shortcuts, notifications, skip link), catalog API page, phone layout. `e2e/global-setup.ts` signs in once through the API, because the login endpoint allows only 20 attempts per 15 minutes. Point it at any stack with `E2E_BASE_URL`. |
 
 ### 10.3 Serving in production
 `apps/portal-web/Dockerfile` builds with Node and serves `dist/` with **nginx-unprivileged**. `nginx.conf`:
@@ -597,6 +610,7 @@ cd apps/portal-web && npm install && npm run dev   # :5173, /api proxied to :400
 | Add a field to the developer form | `devRequest.schema.ts` (field plus refinement) → use it in `generator/flowPlan.ts`, `policies.ts` or `configGenerator.ts` → add the input in `DevRequestFormPage.tsx` → optionally show it in a Confluence template and in `DevRequestDetailPage.tsx` |
 | Add a new Apigee policy to generated proxies | `flowPlan.ts` (position and purpose) → `policies.ts` (XML function) → the `switch` in `proxyGenerator.ts#policyFiles` → the generator test checks that every step has a file |
 | Add a provisioning step | Add a `StepDef` to `devRequest.workflow.ts` or `onboarding.workflow.ts`. Make it idempotent and return the values later steps need. The UI timeline shows it automatically. |
+| Change the logo or the company name | Names: `src/brand/brand.ts` (and the e-mail subject in `notification.service.ts`, the llms.txt heading in `catalog/markdown.ts`). Logo: the paths in `src/brand/BrandMark.tsx`, `public/favicon.svg` and `public/logo.svg` (same paths), then regenerate `public/favicon-32.png` and `public/apple-touch-icon.png` from the SVG. The supplied original is `docs/brand/tech-marvaly-logo-original.jpg` |
 | Support Bitbucket | Create `integrations/bitbucket/bitbucket.client.ts` with `commitFiles`, `ensurePullRequest` and `cloneUrl`, then switch on a config flag in the workflows |
 | Connect corporate SSO | In `middleware/auth.ts`, verify the IdP token (JWKS) and map IdP groups to roles; replace the login form with an OIDC redirect |
 | Add a page | Create `pages/<area>/XPage.tsx` → add a route in `App.tsx` (wrap in `RequireRole` if needed) → add a menu item in `AppLayout.tsx` `NAV` → add API functions in `api/index.ts` |

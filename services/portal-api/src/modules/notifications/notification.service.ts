@@ -38,7 +38,7 @@ export async function notify(userId: string, title: string, body: string, link?:
   await query('INSERT INTO notifications(user_id, title, body, link) VALUES ($1,$2,$3,$4)', [userId, title, body, link ?? null]);
   await signalUser(userId);
   const u = await queryOne<{ email: string }>('SELECT email FROM users WHERE id=$1', [userId]);
-  if (u) await sendMail(u.email, `[API Portal] ${title}`, `${body}\n\n${link ? config.portalBaseUrl + link : ''}`);
+  if (u) await sendMail(u.email, `[Tech Marvaly API Portal] ${title}`, `${body}\n\n${link ? config.portalBaseUrl + link : ''}`);
 }
 
 /** Notify every active user holding the role (e.g. all design-governance approvers). */

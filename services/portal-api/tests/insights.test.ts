@@ -124,7 +124,7 @@ describe('AI-ready documentation', () => {
 
   it('llms.txt lists the APIs with links to their Markdown', () => {
     const txt = catalogToLlmsTxt([{ id: 'abc', title: 'Payments', version: '2.0.0', description: 'Take\npayments' }], 'https://portal.example.com');
-    expect(txt.startsWith('# API Developer Portal')).toBe(true);
+    expect(txt.startsWith('# Tech Marvaly API Developer Portal')).toBe(true);
     expect(txt).toContain('- [Payments v2.0.0](https://portal.example.com/api/v1/catalog/abc/markdown): Take payments');
   });
 });

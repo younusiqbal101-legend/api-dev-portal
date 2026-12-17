@@ -1,10 +1,10 @@
-import { Breadcrumb, Dropdown, Tag, Tooltip } from 'antd';
+import { Breadcrumb, Dropdown, Modal, Tag, Tooltip, type TooltipProps } from 'antd';
 import {
-  AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Code, Files, FileText, GitBranch, History,
-  LayoutDashboard, Library, LogOut, Menu, Moon, MoreVertical, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Sun, Upload, UserPlus,
+  AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle, Info, Keyboard, Palette, Code, Files, FileText, GitBranch, History,
+  LayoutDashboard, Library, Menu, MoreVertical, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Upload, UserPlus,
   Users, X, Network, Rocket, ListChecks, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
-import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
@@ -14,6 +14,14 @@ import { ListSkeleton } from '../components/feedback';
 import { useThemeMode } from '../theme/ThemeMode';
 import { track } from '../analytics/track';
 import { useNotificationStream } from './useNotificationStream';
+import { BRAND } from '../brand/brand';
+import { BrandMark } from '../brand/BrandMark';
+import { ProductMark } from '../brand/ProductMark';
+import { ago } from '../components/journey/journeyFormat';
+import AppearanceDialog from './AppearanceDialog';
+import ShortcutsDialog from './ShortcutsDialog';
+import Snackbar from './Snackbar';
+import { hint, readDisabledShortcuts, useKeyboardShortcuts, writeDisabledShortcuts, type ShortcutId } from './shortcuts';
 import type { Role } from '../types';
 import './AppLayout.css';
 
@@ -60,6 +68,26 @@ const COLLAPSED_KEY = 'portal.sidebarCollapsed';
 const PINS_KEY = 'portal.pinnedPages'; // favorites (kept under the old key so earlier pins carry over)
 const TOOLTIP_COLOR = '#1f3a7a';
 const RECENT_KEY = 'portal.recentPages';
+const FOLDED_KEY = 'portal.foldedNavGroups';
+
+/** Icon colour of a notification from its title: done (green), problem (red) or information (blue). "Error" alone is not a
+ *  problem: the error framework sends titles such as "Errors deployed to eval"; its failures say "failed". */
+const notificationTone = (title: string): 'ok' | 'bad' | 'info' =>
+  /reject|fail|revok|expir|denied|changes requested/i.test(title) ? 'bad'
+    : /approv|live|deploy|publish|active|success|complete|issued|cleared|merged/i.test(title) ? 'ok' : 'info';
+
+/** Name tooltip for icon buttons, as in the Cloud console: navy, no arrow, after a short delay. `off` hides it (e.g. while its
+ *  menu is open). Extra props and the ref are passed on, so it also works as the trigger child of a Dropdown. */
+type TipProps = { title: ReactNode; children: ReactElement; placement?: TooltipProps['placement']; off?: boolean } & Omit<HTMLAttributes<HTMLElement>, 'title'>;
+const Tip = forwardRef<unknown, TipProps>(function Tip({ title, children, placement = 'bottom', off, ...rest }, ref) {
+  return (
+    <Tooltip {...rest} ref={ref as never} title={title} color={TOOLTIP_COLOR} placement={placement} arrow={false} mouseEnterDelay={0.3}
+      rootClassName="gc-tooltip" open={off ? false : undefined}>
+      {children}
+    </Tooltip>
+  );
+});
+
 const isSmallScreen = () => window.matchMedia('(max-width: 900px)').matches;
 
 function readList(key: string): string[] {
@@ -85,7 +113,7 @@ interface SearchHit { key: string; label: string; hint?: string; to: string; ico
 
 export default function AppLayout() {
   const { user, logout, hasRole } = useAuth();
-  const { dark, toggle: toggleDark } = useThemeMode();
+  const { dark } = useThemeMode();
   const nav = useNavigate();
   const loc = useLocation();
   const qc = useQueryClient();
@@ -105,7 +133,20 @@ export default function AppLayout() {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const [menu, setMenu] = useState<'notifications' | 'profile' | null>(null);
+  const [menu, setMenu] = useState<'notifications' | 'utilities' | 'profile' | null>(null);
+  const toggleMenu = (m: 'notifications' | 'utilities' | 'profile') => setMenu((cur) => (cur === m ? null : m));
+  const [dialog, setDialog] = useState<'appearance' | 'shortcuts' | 'about' | null>(null);
+  const openDialog = (d: 'appearance' | 'shortcuts' | 'about') => { setMenu(null); setDialog(d); };
+  const [snack, setSnack] = useState<string | null>(null);
+  const closeSnack = useCallback(() => setSnack(null), []);
+  const [shortcutsOff, setShortcutsOff] = useState<ShortcutId[]>(readDisabledShortcuts);
+  const k = (id: ShortcutId) => hint(id, shortcutsOff);
+  const [foldedGroups, setFoldedGroups] = useState<string[]>(() => readList(FOLDED_KEY));
+  const toggleGroup = (label: string) => setFoldedGroups((f) => {
+    const next = f.includes(label) ? f.filter((x) => x !== label) : [...f, label];
+    writeList(FOLDED_KEY, next);
+    return next;
+  });
   const [pins, setPins] = useState<string[]>(() => readList(PINS_KEY));
   const [recent, setRecent] = useState<string[]>(() => readList(RECENT_KEY));
   const searchInput = useRef<HTMLInputElement>(null);
@@ -208,7 +249,8 @@ export default function AppLayout() {
     closeSearch();
   };
 
-  // Ctrl/Cmd+K focuses the search; Escape or a click outside closes the header menus.
+  // Ctrl/Cmd+K focuses the search; Escape or a click outside closes the header menus (Escape also closes the console dialogs,
+  // even when focus never moved into them, e.g. after opening one with a shortcut).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -216,7 +258,7 @@ export default function AppLayout() {
         setSearchOpen(true);
         setTimeout(() => searchInput.current?.focus(), 0);
       }
-      if (e.key === 'Escape') setMenu(null);
+      if (e.key === 'Escape') { setMenu(null); setDialog(null); }
     };
     const onClick = (e: MouseEvent) => {
       if (topRight.current && !topRight.current.contains(e.target as Node)) setMenu(null);
@@ -246,6 +288,30 @@ export default function AppLayout() {
 
   // Breadcrumbs on detail pages: section › Details › Edit
   const section = byKey.get(selected);
+
+  // Browser tab title as in the console: page – menu group – product ("API Lifecycle – Discover – Tech Marvaly API Portal").
+  const sectionLabel = section?.label;
+  const sectionGroup = section ? groupOf.get(section.key) : undefined;
+  const isDetail = segments.length > baseDepth;
+  useEffect(() => {
+    document.title = sectionLabel
+      ? [isDetail ? 'Details' : null, sectionLabel, sectionGroup, BRAND.short].filter(Boolean).join(' – ')
+      : `${BRAND.company} ${BRAND.product}`;
+  }, [sectionLabel, sectionGroup, isDetail]);
+
+  // Keyboard shortcuts (Settings and utilities → Keyboard shortcuts).
+  useKeyboardShortcuts({
+    help: () => openDialog('shortcuts'),
+    nav: toggleSidebar,
+    search: () => { setSearchOpen(true); setTimeout(() => searchInput.current?.focus(), 0); },
+    up: () => go(isDetail ? '/' + segments.slice(0, segments.length - 1).join('/') : '/'),
+    home: () => go('/'),
+    catalog: () => go('/catalog'),
+    lifecycle: () => { if (byKey.has('/lifecycle')) go('/lifecycle'); },
+    notifications: () => toggleMenu('notifications'),
+    utilities: () => toggleMenu('utilities'),
+    account: () => toggleMenu('profile'),
+  }, shortcutsOff);
   const crumbs = segments.length > baseDepth && section
     ? [
         { title: <Link to={section.key}>{section.label}</Link> },
@@ -262,23 +328,24 @@ export default function AppLayout() {
     const fav = pins.includes(i.key);
     return (
       <div className={`nav-row ${moreOpen === i.key ? 'menu-open' : ''}`} key={i.key}>
-        <button type="button" className={`nav ${selected === i.key ? 'active' : ''}`}
-          title={collapsed ? i.label : undefined} aria-current={selected === i.key ? 'page' : undefined} onClick={() => go(i.key)}>
-          <i.icon className="nav-icon" strokeWidth={1.8} aria-hidden />
-          <span className="nav-label">{i.label}</span>
-        </button>
+        <Tip title={collapsed ? i.label : undefined} placement="right">
+          <button type="button" className={`nav ${selected === i.key ? 'active' : ''}`}
+            aria-current={selected === i.key ? 'page' : undefined} onClick={() => go(i.key)}>
+            <i.icon className="nav-icon" strokeWidth={1.8} aria-hidden />
+            <span className="nav-label">{i.label}</span>
+          </button>
+        </Tip>
         <Dropdown trigger={['click']} placement="bottomLeft" open={moreOpen === i.key}
           onOpenChange={(o) => setMoreOpen(o ? i.key : null)}
           menu={{
             items: [{ key: 'fav', icon: <Star size={18} aria-hidden fill={fav ? 'currentColor' : 'none'} />, label: fav ? 'Remove from favorites' : 'Add to favorites' }],
             onClick: () => { togglePin(i.key); setMoreOpen(null); },
           }}>
-          <Tooltip title="More options" color={TOOLTIP_COLOR} placement="bottom" mouseEnterDelay={0.3}
-            open={moreOpen === i.key ? false : undefined}>
+          <Tip title="More options" off={moreOpen === i.key}>
             <button type="button" className="nav-more" aria-label={`More options for ${i.label}`} aria-haspopup="menu">
               <MoreVertical aria-hidden />
             </button>
-          </Tooltip>
+          </Tip>
         </Dropdown>
       </div>
     );
@@ -290,12 +357,12 @@ export default function AppLayout() {
     <section className="nav-favorites" aria-label="Favorites">
       <div className="nav-fav-head">
         <span className="nav-fav-title">Portal favorites</span>
-        <Tooltip title={editFavs ? 'Done' : 'Edit favorites'} color={TOOLTIP_COLOR} placement="bottom" mouseEnterDelay={0.3}>
+        <Tip title={editFavs ? 'Done' : 'Edit favorites'}>
           <button type="button" className="nav-fav-edit" onClick={() => setEditFavs((e) => !e)}
             aria-label={editFavs ? 'Done editing favorites' : 'Edit favorites'} aria-pressed={editFavs}>
             {editFavs ? <Check aria-hidden /> : <Pencil aria-hidden />}
           </button>
-        </Tooltip>
+        </Tip>
       </div>
       {pinnedItems.map((i, idx) => (
         <div className="fav-row" key={i.key}>
@@ -306,36 +373,42 @@ export default function AppLayout() {
           </button>
           {editFavs ? (
             <span className="fav-actions">
-              <button type="button" className="fav-action" disabled={idx === 0} onClick={() => moveFav(i.key, -1)} aria-label={`Move ${i.label} up`}><ChevronUp aria-hidden /></button>
-              <button type="button" className="fav-action" disabled={idx === pinnedItems.length - 1} onClick={() => moveFav(i.key, 1)} aria-label={`Move ${i.label} down`}><ChevronDown aria-hidden /></button>
-              <button type="button" className="fav-action" onClick={() => togglePin(i.key)} aria-label={`Remove ${i.label} from favorites`}><X aria-hidden /></button>
+              <Tip title="Move up" off={idx === 0}><button type="button" className="fav-action" disabled={idx === 0} onClick={() => moveFav(i.key, -1)} aria-label={`Move ${i.label} up`}><ChevronUp aria-hidden /></button></Tip>
+              <Tip title="Move down" off={idx === pinnedItems.length - 1}><button type="button" className="fav-action" disabled={idx === pinnedItems.length - 1} onClick={() => moveFav(i.key, 1)} aria-label={`Move ${i.label} down`}><ChevronDown aria-hidden /></button></Tip>
+              <Tip title="Remove"><button type="button" className="fav-action" onClick={() => togglePin(i.key)} aria-label={`Remove ${i.label} from favorites`}><X aria-hidden /></button></Tip>
             </span>
           ) : (
-            <Tooltip title="Remove from favorites" color={TOOLTIP_COLOR} placement="bottom" mouseEnterDelay={0.3}>
+            <Tip title="Unfavorite" placement="left">
               <button type="button" className="fav-star" onClick={() => togglePin(i.key)} aria-label={`Remove ${i.label} from favorites`}>
                 <Star aria-hidden fill="currentColor" />
               </button>
-            </Tooltip>
+            </Tip>
           )}
         </div>
       ))}
     </section>
   );
 
-  const showRecent = searchFocused && !searching && recentItems.length > 0;
+  const showStart = searchFocused && !searching && (recentItems.length > 0 || pinnedItems.length > 0);
 
   return (
     <div className={`shell ${dark ? 'dark-mode' : ''}`}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="shell-header">
         <div className="header-left">
-          <button type="button" className="icon-button sidebar-toggle" onClick={toggleSidebar}
-            aria-label="Toggle navigation" title="Toggle navigation" aria-expanded={!collapsed}>
-            <Menu aria-hidden />
-          </button>
-          <button type="button" className="brand" onClick={() => go('/')} title="Dashboard">
-            API <em>Developer Portal</em>
-          </button>
+          <Tip title={`Navigation menu${k('nav')}`}>
+            <button type="button" className="icon-button sidebar-toggle" onClick={toggleSidebar}
+              aria-label="Navigation menu" aria-expanded={!collapsed}>
+              <Menu aria-hidden />
+            </button>
+          </Tip>
+          <Tip title={`${BRAND.company} ${BRAND.product}: dashboard`}>
+            <button type="button" className="brand" onClick={() => go('/')}
+              aria-label={`${BRAND.company} ${BRAND.product}: go to the dashboard`}>
+              <BrandMark size={24} />
+              <span className="brand-name">{BRAND.company}</span>
+            </button>
+          </Tip>
         </div>
 
         <div
@@ -347,33 +420,58 @@ export default function AppLayout() {
           }}
           onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }}
         >
-          <button type="button" className="icon-button search-toggle" aria-label={searchOpen ? 'Close search' : 'Open search'}
-            aria-expanded={searchOpen}
-            onClick={() => { setSearchOpen((o) => !o); setTimeout(() => searchInput.current?.focus(), 0); }}>
-            <Search aria-hidden />
-          </button>
-          <label className="search-field">
-            <span className="sr-only">Search pages, APIs, designs and requests</span>
-            <Search aria-hidden />
+          <Tip title={searchOpen ? 'Close search' : `Search${k('search')}`}>
+            <button type="button" className="icon-button search-toggle" aria-label={searchOpen ? 'Close search' : 'Open search'}
+              aria-expanded={searchOpen}
+              onClick={() => { setSearchOpen((o) => !o); setTimeout(() => searchInput.current?.focus(), 0); }}>
+              <Search aria-hidden />
+            </button>
+          </Tip>
+          <div className="search-field" onClick={() => searchInput.current?.focus()}>
             <input
               ref={searchInput}
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && firstHit) openHit(firstHit.to); }}
-              placeholder="Search pages, APIs, designs, requests (Ctrl+K)"
+              placeholder={`Search${k('search')} for pages, APIs, designs and requests`}
+              aria-label="Search pages, APIs, designs and requests"
               autoComplete="off"
               aria-controls="header-search-results"
             />
-          </label>
-          {(searching || showRecent) && (
+            <button type="button" className="search-submit" onMouseDown={(e) => e.preventDefault()}
+              onClick={() => (firstHit ? openHit(firstHit.to) : searchInput.current?.focus())}>
+              <Search aria-hidden /> Search
+            </button>
+          </div>
+          {(searching || showStart) && (
             <div className="search-results" id="header-search-results">
-              {showRecent && (
+              {showStart && recentItems.length > 0 && (
                 <section>
-                  <h3>Recent pages</h3>
+                  <h3>Recently visited</h3>
                   <ul>
                     {recentItems.map((i) => (
-                      <li key={i.key}><button type="button" onClick={() => openHit(i.key)}><Clock aria-hidden />{i.label}</button></li>
+                      <li key={i.key}>
+                        <button type="button" onClick={() => openHit(i.key)}>
+                          <History aria-hidden />
+                          <span className="hit-text"><span className="hit-label">{i.label}</span><small>{groupOf.get(i.key)}</small></span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {showStart && pinnedItems.length > 0 && (
+                <section>
+                  <h3>Your favorites</h3>
+                  <ul>
+                    {pinnedItems.map((i) => (
+                      <li key={i.key}>
+                        <button type="button" onClick={() => openHit(i.key)}>
+                          <Star aria-hidden />
+                          <span className="hit-text"><span className="hit-label">{i.label}</span><small>{groupOf.get(i.key)}</small></span>
+                        </button>
+                      </li>
                     ))}
                   </ul>
                 </section>
@@ -385,7 +483,8 @@ export default function AppLayout() {
                     {g.hits.map((h) => (
                       <li key={h.key}>
                         <button type="button" onClick={() => openHit(h.to)}>
-                          <h.icon aria-hidden /><span className="hit-label">{h.label}</span>{h.hint && <small>{h.hint}</small>}
+                          <h.icon aria-hidden />
+                          <span className="hit-text"><span className="hit-label">{h.label}</span>{h.hint && <small>{h.hint}</small>}</span>
                         </button>
                       </li>
                     ))}
@@ -400,78 +499,148 @@ export default function AppLayout() {
         </div>
 
         <div className="top-right" ref={topRight}>
-          <button type="button" className="icon-button" onClick={toggleDark}
-            aria-label={dark ? 'Use light theme' : 'Use dark theme'} title={dark ? 'Use light theme' : 'Use dark theme'}>
-            {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
-          </button>
-          <button type="button" className="icon-button notification-button"
-            onClick={() => setMenu((m) => (m === 'notifications' ? null : 'notifications'))}
-            aria-label={`Notifications${notif?.unread ? ` (${notif.unread} unread)` : ''}`}
-            aria-expanded={menu === 'notifications'} title="Notifications">
-            <Bell aria-hidden />
-            {!!notif?.unread && <i aria-hidden />}
-          </button>
-          <button type="button" className="avatar" onClick={() => setMenu((m) => (m === 'profile' ? null : 'profile'))}
-            aria-label="Open profile" aria-expanded={menu === 'profile'} title={user?.name}>
-            {initials(user?.name)}
-          </button>
+          <Tip title={`Notifications${k('notifications')}`} off={menu === 'notifications'}>
+            <button type="button" className={`icon-button notification-button ${menu === 'notifications' ? 'is-open' : ''}`}
+              onClick={() => toggleMenu('notifications')}
+              aria-label={`Notifications${notif?.unread ? ` (${notif.unread} unread)` : ''}`}
+              aria-expanded={menu === 'notifications'}>
+              {notif?.unread ? <span className="notif-count" aria-hidden>{notif.unread > 99 ? '99+' : notif.unread}</span> : <Bell aria-hidden />}
+            </button>
+          </Tip>
+          <Tip title={`Settings and utilities${k('utilities')}`} off={menu === 'utilities'}>
+            <button type="button" className={`icon-button ${menu === 'utilities' ? 'is-open' : ''}`} onClick={() => toggleMenu('utilities')}
+              aria-label="Settings and utilities" aria-haspopup="menu" aria-expanded={menu === 'utilities'}>
+              <MoreVertical aria-hidden />
+            </button>
+          </Tip>
+          <Tip placement="bottomRight" off={menu === 'profile'} title={<>Account: {user?.name}<span className="gc-tip-sub">({user?.email})</span></>}>
+            <button type="button" className="avatar" onClick={() => toggleMenu('profile')}
+              aria-label="Open profile" aria-expanded={menu === 'profile'}>
+              {initials(user?.name)}
+            </button>
+          </Tip>
 
           {menu === 'notifications' && (
             <section className="top-menu notifications-menu" aria-label="Notifications">
               <div className="top-menu-heading">
-                <strong>Notifications</strong>
-                {notif?.unread ? (
-                  <button type="button" className="text-button" onClick={markAllRead}><CheckCheck aria-hidden /> Mark all read</button>
-                ) : <span>All read</span>}
+                <h2>Notifications</h2>
+                {!!notif?.unread && (
+                  <Tip title="Mark all as read">
+                    <button type="button" className="text-button" onClick={markAllRead}><CheckCheck aria-hidden /> Mark all read</button>
+                  </Tip>
+                )}
               </div>
-              {recentNotifications.length === 0 && (
-                <p className="top-menu-empty">You're all caught up. Updates about your designs, requests and apps appear here.</p>
-              )}
-              {recentNotifications.map((n) => (
-                <button key={n.id} type="button" className={`notification-item ${n.read ? '' : 'is-unread'}`}
-                  onClick={() => openNotification(n)}>
-                  <b>{n.title}</b>
-                  {n.body && <span>{n.body}</span>}
-                  <small>{fmtDate(n.created_at)}</small>
-                </button>
-              ))}
+              <div className="notification-list">
+                {recentNotifications.length === 0 && (
+                  <p className="top-menu-empty">You're all caught up. Updates about your designs, requests and apps appear here.</p>
+                )}
+                {recentNotifications.map((n) => {
+                  const tone = notificationTone(n.title);
+                  const Icon = tone === 'ok' ? CheckCircle2 : tone === 'bad' ? AlertCircle : Info;
+                  return (
+                    <button key={n.id} type="button" className={`notification-item ${n.read ? '' : 'is-unread'}`} onClick={() => openNotification(n)}>
+                      <Icon className={`is-${tone}`} aria-hidden />
+                      <b>{n.title}</b>
+                      <small title={fmtDate(n.created_at)}>{ago(n.created_at)}</small>
+                      {n.body && <span>{n.body}</span>}
+                    </button>
+                  );
+                })}
+              </div>
               <button type="button" className="view-all-notifications" onClick={() => { setMenu(null); go('/notifications'); }}>
                 View all notifications
               </button>
             </section>
           )}
 
+          {menu === 'utilities' && (
+            <section className="top-menu utilities-menu" aria-label="Settings and utilities">
+              <div className="menu-group">
+                <button type="button" className="menu-item" onClick={() => openDialog('appearance')}><Palette aria-hidden /> Appearance</button>
+                <button type="button" className="menu-item" onClick={() => openDialog('shortcuts')}><Keyboard aria-hidden /> Keyboard shortcuts</button>
+              </div>
+              <div className="menu-group">
+                <button type="button" className="menu-item" onClick={() => { setMenu(null); go('/guidelines'); }}><BookOpen aria-hidden /> Guidelines &amp; rules</button>
+                <button type="button" className="menu-item" onClick={() => { setMenu(null); go('/notifications'); }}><Bell aria-hidden /> Notification history</button>
+                {hasRole('ADMIN') && (
+                  <button type="button" className="menu-item" onClick={() => { setMenu(null); go('/admin/integrations'); }}><Server aria-hidden /> Integration health</button>
+                )}
+              </div>
+              <div className="menu-group">
+                <button type="button" className="menu-item" onClick={() => openDialog('about')}>
+                  <Info aria-hidden />
+                  <span className="menu-item-text">About this portal<small>{BRAND.company} {BRAND.product}</small></span>
+                </button>
+              </div>
+            </section>
+          )}
+
           {menu === 'profile' && (
             <section className="top-menu profile-menu" aria-label="Account menu">
               <div className="profile-summary">
-                <span className="profile-avatar-large">{initials(user?.name)}</span>
+                <span className="profile-avatar-large" aria-hidden>{initials(user?.name)}</span>
                 <div>
                   <strong>{user?.name}</strong>
                   <small>{user?.email}</small>
+                  <div className="profile-roles" aria-label="Roles">
+                    {user?.roles.map((r) => <Tag key={r} bordered={false} color="blue">{r.replace(/_/g, ' ')}</Tag>)}
+                  </div>
+                  {user?.team && <div className="profile-team">Team: {user.team}</div>}
                 </div>
               </div>
-              <div className="profile-section-label">Roles</div>
-              <div className="profile-roles">
-                {user?.roles.map((r) => <Tag key={r} bordered={false} color="blue">{r}</Tag>)}
+              <div className="menu-group">
+                <button type="button" className="menu-item" onClick={() => { setMenu(null); go('/notifications'); }}><Bell aria-hidden /> Notification history</button>
+                <button type="button" className="menu-item" onClick={() => openDialog('appearance')}><Palette aria-hidden /> Appearance</button>
+                <button type="button" className="menu-item" onClick={() => openDialog('shortcuts')}><Keyboard aria-hidden /> Keyboard shortcuts</button>
               </div>
-              {user?.team && <p className="profile-note">Team: {user.team}</p>}
-              <button type="button" className="profile-menu-item sign-out" onClick={() => { logout(); nav('/login'); }}>
-                <LogOut aria-hidden /> Sign out
-              </button>
+              <div className="profile-footer">
+                <button type="button" className="pill-button" onClick={() => { logout(); nav('/login', { state: { switchAccount: true } }); }}>Switch account</button>
+                <button type="button" className="pill-button" onClick={() => { logout(); nav('/login'); }}>Sign out</button>
+              </div>
             </section>
           )}
         </div>
       </header>
 
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Main navigation">
+        {/* Product row, as the console shows "Apigee" above its menu: product mark + name (to the dashboard) and the toggle */}
+        <div className="product-head">
+          {/* In the icon rail the toggle lies over the mark and takes its place on hover, as in the console */}
+          <Link to="/" className="product-link" onClick={closeDrawerOnSmallScreen} aria-label={`${BRAND.product}: dashboard`}>
+            <ProductMark size={26} />
+            <span className="product-name">{BRAND.product}</span>
+          </Link>
+          <Tip title={`Toggle ${BRAND.product} navigation menu`} placement={collapsed ? 'right' : 'bottom'}>
+            <button type="button" className="product-toggle" onClick={toggleSidebar}
+              aria-label={`Toggle ${BRAND.product} navigation menu`} aria-expanded={!collapsed}>
+              {collapsed ? <PanelLeftOpen aria-hidden /> : (
+                <>
+                  <PanelLeft aria-hidden className="pt-rest" />
+                  <PanelLeftClose aria-hidden className="pt-active" />
+                </>
+              )}
+            </button>
+          </Tip>
+        </div>
+        {/* Only the menu below scrolls: the product row stays put above it, as "Apigee" does in the console */}
+        <div className="sidebar-scroll">
         {favorites}
-        {groups.map((g, gi) => (
-          <Fragment key={g.label}>
-            {gi > 0 && <hr />}
-            <div className="nav-section">{g.label}</div>
-            {g.items.map((i) => navButton(i))}
-          </Fragment>
-        ))}
+        {groups.map((g, gi) => {
+          const folded = !collapsed && foldedGroups.includes(g.label);
+          return (
+            <Fragment key={g.label}>
+              {gi > 0 && <hr />}
+              <Tip title={`${folded ? 'Expand' : 'Collapse'} ${g.label}`} placement="right">
+                <button type="button" className="nav-section nav-section-toggle" aria-expanded={!folded} onClick={() => toggleGroup(g.label)}>
+                  {g.label}
+                  {folded ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+                </button>
+              </Tip>
+              {!folded && g.items.map((i) => navButton(i))}
+            </Fragment>
+          );
+        })}
+        </div>
       </aside>
 
       {/* Phone/tablet: tapping outside the open drawer closes it. */}
@@ -483,6 +652,21 @@ export default function AppLayout() {
           <Outlet />
         </Suspense>
       </main>
+
+      <AppearanceDialog open={dialog === 'appearance'} onClose={() => setDialog(null)} onSaved={setSnack} />
+      <ShortcutsDialog open={dialog === 'shortcuts'} disabled={shortcutsOff} onClose={() => setDialog(null)}
+        onSave={(off) => { setShortcutsOff(off); writeDisabledShortcuts(off); setDialog(null); setSnack('Keyboard shortcut preferences saved'); }} />
+      <Modal open={dialog === 'about'} onCancel={() => setDialog(null)} footer={null} title={`About the ${BRAND.company} ${BRAND.product}`}>
+        <p>One place to take an API on Apigee X from design to consumers, with governance at each step:</p>
+        <ol style={{ paddingLeft: 20, lineHeight: 1.8 }}>
+          <li>Designers upload or generate an OpenAPI spec; the governance check runs as they type.</li>
+          <li>Approvers and Security review the design; Confluence pages are generated.</li>
+          <li>Developers configure the proxy; after review the portal provisions Apigee, GitHub and Jenkins.</li>
+          <li>Publishers list the API in the catalog, where consumers request access and try it in the sandbox.</li>
+        </ol>
+        {byKey.has('/lifecycle') && <p>Follow any API from draft to consumers on the <Link to="/lifecycle" onClick={() => setDialog(null)}>API Lifecycle</Link> page (staff roles).</p>}
+      </Modal>
+      <Snackbar message={snack} onClose={closeSnack} />
     </div>
   );
 }

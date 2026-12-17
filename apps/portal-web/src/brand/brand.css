@@ -1,0 +1,15 @@
+/* Tech Marvaly logo colours; lighter steps on dark backgrounds keep the thin waves visible. */
+.brand-mark {
+  flex: none;
+  display: block;
+}
+.brand-mark-blue {
+  fill: var(--brand-blue, #0a8dc1);
+}
+.brand-mark-red {
+  fill: var(--brand-red, #a01e16);
+}
+.dark-mode .brand-mark {
+  --brand-blue: #1fa6dc;
+  --brand-red: #e5534b;
+}

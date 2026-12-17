@@ -85,7 +85,7 @@ export function apiToMarkdown(api: MarkdownApi, portalUrl: string): string {
 
 export function catalogToLlmsTxt(apis: { id: string; title: string; version: string; description?: string }[], portalUrl: string): string {
   const out = [
-    '# API Developer Portal',
+    '# Tech Marvaly API Developer Portal',
     '',
     '> Governed APIs published on Apigee X. Each API below links to a Markdown description generated from its OpenAPI',
     '> specification (base URLs, authentication, operations, examples). Requests need a portal sign-in.',

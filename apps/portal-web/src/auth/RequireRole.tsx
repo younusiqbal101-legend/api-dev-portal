@@ -1,13 +1,14 @@
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Result, Spin } from 'antd';
+import { Result } from 'antd';
 import { useAuth } from './AuthContext';
+import ShellSkeleton from '../layout/ShellSkeleton';
 import type { Role } from '../types';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const loc = useLocation();
-  if (loading) return <Spin fullscreen />;
+  if (loading) return <ShellSkeleton />;
   if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
   return <>{children}</>;
 }

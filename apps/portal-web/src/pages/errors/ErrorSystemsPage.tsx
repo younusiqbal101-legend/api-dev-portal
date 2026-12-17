@@ -8,7 +8,7 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, fmtDate } from '../../components/common';
 import type { ErrorSystem } from '../../types';
-import { AUTHOR_ROLES } from './errorsCommon';
+import { AUTHOR_ROLES, ErrorKey } from './errorsCommon';
 
 /** Error systems (first part of the KVM key). Error definitions pick a system from this list. */
 export default function ErrorSystemsPage() {
@@ -45,19 +45,19 @@ export default function ErrorSystemsPage() {
         subtitle="The system part of every error key (SYSTEM.CODE). GLOBAL holds the global default error."
         extra={canEdit && <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>Add error system</Button>}
       />
-      <Table<ErrorSystem> rowKey="id" loading={isLoading} dataSource={data}
+      <Table<ErrorSystem> rowKey="id" loading={isLoading} dataSource={data} pagination={{ hideOnSinglePage: true, pageSize: 25 }}
         columns={[
-          { title: 'Code', dataIndex: 'code', render: (c: string) => <Typography.Text code>{c}</Typography.Text> },
-          { title: 'Name', dataIndex: 'name' },
-          { title: 'Description', dataIndex: 'description', render: (d?: string) => d ?? '–' },
-          { title: 'Owner team', dataIndex: 'owner_team', render: (d?: string) => d ?? '–' },
-          { title: 'Errors', dataIndex: 'error_count', render: (n: number, r: ErrorSystem) => <Link to={`/errors?systems=${r.code}`}>{n}</Link> },
+          { title: 'Code', dataIndex: 'code', render: (c: string) => <span className="nowrap"><ErrorKey value={c} /></span> },
+          { title: 'Name', dataIndex: 'name', render: (n: string) => <span className="cell-title">{n}</span> },
+          { title: 'Description', dataIndex: 'description', render: (d?: string) => d ?? <Typography.Text type="secondary">–</Typography.Text> },
+          { title: 'Owner team', dataIndex: 'owner_team', render: (d?: string) => d ?? <Typography.Text type="secondary">–</Typography.Text> },
+          { title: 'Errors', dataIndex: 'error_count', align: 'center', render: (n: number, r: ErrorSystem) => <Link to={`/errors?systems=${r.code}`}>{n}</Link> },
           { title: 'Active', dataIndex: 'active', render: (a: boolean, r: ErrorSystem) => (
             <Switch checked={a} disabled={!canEdit || r.code === 'GLOBAL'} onChange={(v: boolean) => run(() => api.errorSystems.update(r.id, { active: v }), v ? 'Activated' : 'Deactivated')} />
           ) },
-          { title: 'Created', dataIndex: 'created_at', render: fmtDate },
-          { title: '', render: (_: unknown, r: ErrorSystem) => canEdit && r.code !== 'GLOBAL' && (
-            <Space>
+          { title: 'Created', dataIndex: 'created_at', render: (d: string) => <span className="nowrap">{fmtDate(d)}</span> },
+          { title: '', align: 'right', render: (_: unknown, r: ErrorSystem) => canEdit && r.code !== 'GLOBAL' && (
+            <Space size={6}>
               <Button size="small" onClick={() => open(r)}>Edit</Button>
               <Popconfirm title={`Delete ${r.code}?`} description="Only systems without errors can be deleted." onConfirm={() => run(() => api.errorSystems.remove(r.id), 'Deleted')}>
                 <Button size="small" danger disabled={(r.error_count ?? 0) > 0}>Delete</Button>
