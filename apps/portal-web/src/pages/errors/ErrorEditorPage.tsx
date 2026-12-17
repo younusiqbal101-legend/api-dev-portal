@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, AutoComplete, Button, Card, Col, Form, Input, List, Row, Select, Space, Tag, Typography } from 'antd';
+import { Alert, App, AutoComplete, Button, Card, Col, Divider, Form, Input, List, Row, Select, Space, Switch, Tag, Typography } from 'antd';
 import { ListSkeleton } from '../../components/feedback';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +15,8 @@ interface FormValues {
   httpStatus: number;
   defaultLanguage: string;
   messages: { lang: string; reason: string; message: string }[];
+  returnActualCode: boolean;
+  returnActualMessage: boolean;
   proxies: string[];
   tags: string[];
   apimTask: string;
@@ -45,6 +47,7 @@ export default function ErrorEditorPage() {
     form.setFieldsValue({
       systemCode: e.system_code, errorCode: e.error_code, httpStatus: e.http_status, defaultLanguage: e.default_language,
       messages: Object.entries(e.messages as Record<string, { reason: string; message: string }>).map(([lang, m]) => ({ lang, ...m })), proxies: e.proxies, tags: e.tags,
+      returnActualCode: !!e.return_actual_code, returnActualMessage: !!e.return_actual_message,
       apimTask: '', notes: e.notes ?? undefined,
     });
   }, [existing.data]);
@@ -54,6 +57,8 @@ export default function ErrorEditorPage() {
   const messages = Form.useWatch('messages', form) as FormValues['messages'] | undefined;
   const httpStatus = Form.useWatch('httpStatus', form);
   const defaultLanguage = Form.useWatch('defaultLanguage', form);
+  const returnActualCode = !!Form.useWatch('returnActualCode', form);
+  const returnActualMessage = !!Form.useWatch('returnActualMessage', form);
   const text = (messages ?? []).map((m) => m?.message ?? '').join(' ').trim();
   const reasons = (messages ?? []).map((m) => (m?.reason ?? '').trim().toUpperCase()).filter(Boolean);
 
@@ -74,6 +79,8 @@ export default function ErrorEditorPage() {
     ? {
         errorSystem: String(systemCode).toUpperCase(), errorCode: String(errorCode).trim().toUpperCase(), httpStatusCode: httpStatus, defaultLanguage,
         messages: Object.fromEntries((messages ?? []).filter((m) => m?.lang).map((m) => [m.lang, { reason: (m.reason ?? '').toUpperCase(), message: m.message ?? '' }])),
+        returnActualCode,
+        returnActualMessage,
         version: existing.data ? (existing.data.approved_version === existing.data.version ? existing.data.version + 1 : existing.data.version) : 1,
       }
     : null;
@@ -86,6 +93,8 @@ export default function ErrorEditorPage() {
       httpStatus: v.httpStatus,
       defaultLanguage: v.defaultLanguage,
       messages: Object.fromEntries(v.messages.map((m) => [m.lang, { reason: m.reason.trim().toUpperCase(), message: m.message.trim() }])),
+      returnActualCode: !!v.returnActualCode,
+      returnActualMessage: !!v.returnActualMessage,
       proxies: v.proxies ?? [],
       tags: v.tags ?? [],
       apimTask: v.apimTask.trim(),
@@ -130,7 +139,7 @@ export default function ErrorEditorPage() {
       <Row gutter={16}>
         <Col xs={24} xl={15}>
           <Form form={form} layout="vertical" disabled={!!locked}
-            initialValues={{ defaultLanguage: 'en', httpStatus: 400, messages: [{ lang: 'en', reason: '', message: '' }], proxies: [], tags: [] }}>
+            initialValues={{ defaultLanguage: 'en', httpStatus: 400, messages: [{ lang: 'en', reason: '', message: '' }], returnActualCode: false, returnActualMessage: false, proxies: [], tags: [] }}>
             <Card size="small" title="Key" style={{ marginBottom: 16 }}>
               <Row gutter={12}>
                 <Col span={10}>
@@ -204,6 +213,26 @@ export default function ErrorEditorPage() {
                   </>
                 )}
               </Form.List>
+
+              <Divider orientation="left" orientationMargin={0} plain style={{ marginTop: 20 }}>Backend error details for the API consumer</Divider>
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item name="returnActualCode" label="Return actual error code" valuePropName="checked"
+                    extra="On: the response's code is the error code the proxy passed to the shared flow (e.g. the backend's code), not the catalogue code.">
+                    <Switch checkedChildren="Yes" unCheckedChildren="No" />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="returnActualMessage" label="Return actual error description" valuePropName="checked"
+                    extra="On: the response's message is the description the proxy passed (e.g. the backend's text) instead of the messages above. Without one, the messages above are used.">
+                    <Switch checkedChildren="Yes" unCheckedChildren="No" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              {returnActualMessage && (
+                <Alert type="warning" showIcon
+                  message="Backend descriptions are returned to API consumers as they are (up to 1000 characters). Only enable this when the backend's text is safe to show – no internal hosts, stack traces or personal data." />
+              )}
             </Card>
 
             <Card size="small" title="Traceability" style={{ marginBottom: 16 }}>

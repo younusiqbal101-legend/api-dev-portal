@@ -198,6 +198,9 @@ export interface ErrorDefinition {
   http_status: number;
   default_language: string;
   messages: ErrorMessages;
+  /** shared flow returns the code / description passed to it (e.g. the backend's) instead of the catalogue's */
+  return_actual_code: boolean;
+  return_actual_message: boolean;
   proxies: string[];
   tags: string[];
   apim_task: string;

@@ -23,12 +23,14 @@ const AUTHORS = ['DESIGNER', 'DEVELOPER'] as const;
 const REVIEWERS = ['REVIEWER', 'APPROVER'] as const;
 const link = (id: string) => `/errors/${id}`;
 
-export const snapshotOf = (e: Pick<ErrorRow, 'system_code' | 'error_code' | 'http_status' | 'default_language' | 'messages' | 'version'>): ErrorSnapshot => ({
+export const snapshotOf = (e: Pick<ErrorRow, 'system_code' | 'error_code' | 'http_status' | 'default_language' | 'messages' | 'return_actual_code' | 'return_actual_message' | 'version'>): ErrorSnapshot => ({
   system_code: e.system_code,
   error_code: e.error_code,
   http_status: e.http_status,
   default_language: e.default_language,
   messages: e.messages,
+  return_actual_code: e.return_actual_code === true,
+  return_actual_message: e.return_actual_message === true,
   version: e.version,
 });
 
@@ -153,14 +155,14 @@ export const errorsService = {
     const key = errorKey(system.code, input.errorCode);
     const existing = await errorsRepo.getByKey(key);
     if (existing) throw new AppError(409, 'DUPLICATE_ERROR_KEY', `${key} already exists (status ${existing.status})`, { id: existing.id, key });
-    const snap: ErrorSnapshot = { system_code: system.code, error_code: input.errorCode, http_status: input.httpStatus, default_language: input.defaultLanguage, messages: input.messages, version: 1 };
+    const snap: ErrorSnapshot = { system_code: system.code, error_code: input.errorCode, http_status: input.httpStatus, default_language: input.defaultLanguage, messages: input.messages, return_actual_code: input.returnActualCode, return_actual_message: input.returnActualMessage, version: 1 };
     assertKvmSize(snap);
     try {
       const row = await withTx(async (db) => {
         const r = await errorsRepo.insert(db, {
           system_id: system.id, system_code: system.code, error_code: input.errorCode, error_key: key, http_status: input.httpStatus,
           default_language: input.defaultLanguage, messages: input.messages, proxies: input.proxies, tags: input.tags, apim_task: input.apimTask,
-          notes: input.notes ?? null, created_by: user.id,
+          notes: input.notes ?? null, created_by: user.id, return_actual_code: input.returnActualCode, return_actual_message: input.returnActualMessage,
           search_text: searchText({ error_key: key, messages: input.messages, notes: input.notes, tags: input.tags, proxies: input.proxies, apim_task: input.apimTask }),
         });
         await errorsRepo.addHistory(db, { errorId: r.id, key, version: 1, action: 'CREATED', apimTask: input.apimTask, snapshot: { ...snap, proxies: input.proxies, tags: input.tags }, actorId: user.id });
@@ -179,17 +181,23 @@ export const errorsService = {
     if (!e) throw NotFound('Error definition');
     if (e.status === 'SUBMITTED') throw InvalidState('The error is waiting for review – ask the reviewer to reject it before changing it');
     if (e.status === 'DEPRECATED') throw InvalidState('Deprecated errors cannot be changed – create a new error code');
-    const before = { http_status: e.http_status, default_language: e.default_language, messages: e.messages, proxies: e.proxies, tags: e.tags, notes: e.notes };
-    const after = { http_status: input.httpStatus, default_language: input.defaultLanguage, messages: input.messages, proxies: input.proxies, tags: input.tags, notes: input.notes ?? null };
+    const returnActualCode = input.returnActualCode ?? e.return_actual_code;
+    const returnActualMessage = input.returnActualMessage ?? e.return_actual_message;
+    const before = { http_status: e.http_status, default_language: e.default_language, messages: e.messages, return_actual_code: e.return_actual_code, return_actual_message: e.return_actual_message, proxies: e.proxies, tags: e.tags, notes: e.notes };
+    const after = { http_status: input.httpStatus, default_language: input.defaultLanguage, messages: input.messages, return_actual_code: returnActualCode, return_actual_message: returnActualMessage, proxies: input.proxies, tags: input.tags, notes: input.notes ?? null };
     const changes = diff(before, after, Object.keys(after));
     if (!Object.keys(changes).length && e.apim_task === input.apimTask) return this.get(id);
     // editing approved content starts a new version; edits of an unapproved draft stay on the same version
     const version = e.approved_version === e.version ? e.version + 1 : e.version;
-    const snap: ErrorSnapshot = { ...snapshotOf(e), http_status: input.httpStatus, default_language: input.defaultLanguage, messages: input.messages, version };
+    const snap: ErrorSnapshot = {
+      ...snapshotOf(e), http_status: input.httpStatus, default_language: input.defaultLanguage, messages: input.messages,
+      return_actual_code: returnActualCode, return_actual_message: returnActualMessage, version,
+    };
     assertKvmSize(snap);
     await withTx(async (db) => {
       await errorsRepo.update(db, id, {
         http_status: input.httpStatus, default_language: input.defaultLanguage, messages: input.messages, proxies: input.proxies, tags: input.tags,
+        return_actual_code: returnActualCode, return_actual_message: returnActualMessage,
         notes: input.notes ?? null, apim_task: input.apimTask, version, status: 'DRAFT', updated_by: user.id, review_comment: null,
         search_text: searchText({ error_key: e.error_key, messages: input.messages, notes: input.notes, tags: input.tags, proxies: input.proxies, apim_task: input.apimTask }),
       });

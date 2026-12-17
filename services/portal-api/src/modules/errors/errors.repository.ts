@@ -23,6 +23,8 @@ export interface ErrorRow {
   http_status: number;
   default_language: string;
   messages: Messages;
+  return_actual_code: boolean;
+  return_actual_message: boolean;
   proxies: string[];
   tags: string[];
   apim_task: string;
@@ -147,9 +149,10 @@ export const errorsRepo = {
     db
       .query(
         `INSERT INTO error_definitions(system_id, system_code, error_code, error_key, http_status, default_language, messages, proxies, tags,
+                                       return_actual_code, return_actual_message,
                                        apim_task, notes, search_text, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13) RETURNING *`,
-        [r.system_id, r.system_code, r.error_code, r.error_key, r.http_status, r.default_language, r.messages, r.proxies, r.tags, r.apim_task, r.notes, r.search_text, r.created_by],
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$14,$15,$10,$11,$12,$13,$13) RETURNING *`,
+        [r.system_id, r.system_code, r.error_code, r.error_key, r.http_status, r.default_language, r.messages, r.proxies, r.tags, r.apim_task, r.notes, r.search_text, r.created_by, r.return_actual_code, r.return_actual_message],
       )
       .then((x: any) => x.rows[0] as ErrorRow),
 

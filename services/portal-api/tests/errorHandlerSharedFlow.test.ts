@@ -23,8 +23,8 @@ function runSharedFlow(kvm: Record<string, string>, vars: Record<string, string>
   return { status: Number(v['errfw.response.status']), body: JSON.parse(v['errfw.response.body']), vars: v };
 }
 
-const entry = (system: string, code: string, status: number, messages: Record<string, { reason: string; message: string }>) =>
-  kvmValue({ system_code: system, error_code: code, http_status: status, default_language: 'en', messages, version: 1 });
+const entry = (system: string, code: string, status: number, messages: Record<string, { reason: string; message: string }>, flags: { code?: boolean; message?: boolean } = {}) =>
+  kvmValue({ system_code: system, error_code: code, http_status: status, default_language: 'en', messages, return_actual_code: flags.code, return_actual_message: flags.message, version: 1 });
 
 const KVM: Record<string, string> = {
   'PAYMENTS.E1001': entry('PAYMENTS', 'E1001', 404, {
@@ -90,5 +90,57 @@ describe('sf-error-handler-v1', () => {
     expect(r.status).toBe(502); // 200 is not an error status -> default status kept
     expect(r.vars['errfw.result.warning']).toBeTruthy();
     expect(r.body.details).toEqual([{ field: 'amount', issue: 'must be positive' }]);
+  });
+
+  describe('return actual error code / description (per error in the catalogue)', () => {
+    const DEP: Record<string, string> = {
+      ...KVM,
+      // catalogue error raised for any failure of the core-banking backend: show the backend's own code and text
+      'CORE.BACKEND_FAILURE': entry('CORE', 'BACKEND_FAILURE', 502, { en: { reason: 'DEPENDENCY_FAILED', message: 'A dependent system failed.' } }, { code: true, message: true }),
+      // system default that passes the backend code through but keeps the catalogue description
+      'CORE.DEFAULT': entry('CORE', 'DEFAULT', 503, { en: { reason: 'CORE_UNAVAILABLE', message: 'Core banking is unavailable.' } }, { code: true }),
+    };
+
+    it('returns the passed code and description, keeping status, reason and system from the catalogue', () => {
+      const r = runSharedFlow(DEP, { 'errfw.input.system': 'CORE', 'errfw.input.code': 'BACKEND_FAILURE', 'errfw.input.message': 'ORA-12541: TNS no listener' });
+      expect(r.status).toBe(502);
+      expect(r.body).toMatchObject({ code: 'BACKEND_FAILURE', system: 'CORE', reason: 'DEPENDENCY_FAILED', message: 'ORA-12541: TNS no listener' });
+      expect(r.vars['errfw.result.source']).toBe('CATALOG');
+      expect([r.vars['errfw.result.actualCode'], r.vars['errfw.result.actualMessage']]).toEqual(['true', 'true']);
+    });
+
+    it('returns the code exactly as passed (backend codes are not upper-cased)', () => {
+      const r = runSharedFlow(DEP, { 'errfw.input.system': 'CORE', 'errfw.input.code': 'cbs-err.4711' });
+      expect(r.vars['errfw.result.source']).toBe('SYSTEM_DEFAULT');
+      expect(r.status).toBe(503);
+      expect(r.body.code).toBe('cbs-err.4711');
+      expect(r.body.message).toBe('Core banking is unavailable.'); // returnActualMessage is off for CORE.DEFAULT
+      expect(r.vars['errfw.result.actualMessage']).toBe('false');
+    });
+
+    it('keeps the catalogue description when no description was passed', () => {
+      const r = runSharedFlow(DEP, { 'errfw.input.system': 'CORE', 'errfw.input.code': 'BACKEND_FAILURE' });
+      expect(r.body.message).toBe('A dependent system failed.');
+      expect(r.vars['errfw.result.actualMessage']).toBe('false');
+    });
+
+    it('limits a passed description to 1000 characters', () => {
+      const r = runSharedFlow(DEP, { 'errfw.input.system': 'CORE', 'errfw.input.code': 'BACKEND_FAILURE', 'errfw.input.message': 'x'.repeat(5000) });
+      expect(r.body.message).toHaveLength(1000);
+    });
+
+    it('does nothing when the flags are off or missing (entries deployed before the flags existed)', () => {
+      const legacy = JSON.stringify({ ...JSON.parse(KVM['PAYMENTS.E1001']), returnActualCode: undefined, returnActualMessage: undefined });
+      const r = runSharedFlow({ ...KVM, 'PAYMENTS.E1001': legacy }, { 'errfw.input.system': 'payments', 'errfw.input.code': 'e1001', 'errfw.input.message': 'backend text' });
+      expect(r.body.code).toBe('E1001');
+      expect(r.body.message).toBe('The payment does not exist.');
+    });
+
+    it('never applies to the built-in error', () => {
+      const r = runSharedFlow({}, { 'errfw.input.system': 'CORE', 'errfw.input.code': 'X1', 'errfw.input.message': 'backend text' });
+      expect(r.vars['errfw.result.source']).toBe('BUILT_IN');
+      expect(r.body.code).toBe('INTERNAL_ERROR');
+      expect(r.body.message).not.toBe('backend text');
+    });
   });
 });

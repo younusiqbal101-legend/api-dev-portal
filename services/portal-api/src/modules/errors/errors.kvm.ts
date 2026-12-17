@@ -18,6 +18,9 @@ export interface ErrorSnapshot {
   http_status: number;
   default_language: string;
   messages: Messages;
+  /** return the error code / description passed to the shared flow instead of the catalogue's (absent = false) */
+  return_actual_code?: boolean;
+  return_actual_message?: boolean;
   version: number;
 }
 
@@ -36,6 +39,8 @@ export function kvmObject(s: ErrorSnapshot) {
     httpStatusCode: s.http_status,
     defaultLanguage: s.default_language,
     messages: s.messages,
+    returnActualCode: s.return_actual_code === true,
+    returnActualMessage: s.return_actual_message === true,
     version: s.version,
   };
 }
