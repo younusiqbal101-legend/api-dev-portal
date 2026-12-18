@@ -72,6 +72,10 @@ export const DevRequestConfig = z
     traffic: z.object({
       spikeArrest: z.string().regex(/^\d+(ps|pm)$/, 'e.g. 30ps or 600pm').default('30ps'),
       quota: z.object({ limit: z.number().int().positive(), interval: z.number().int().positive().default(1), timeUnit: z.enum(['minute', 'hour', 'day', 'month']) }),
+      /** F4: tier of the API product (Traffic & consumption → Tiers); the form copies its quota into "quota" */
+      tier: z.string().regex(/^[A-Z][A-Z0-9_]{1,29}$/).optional(),
+      /** F4: product-level spike arrest default per consumer (product attribute traffic.spike, usually the tier's) */
+      productSpike: z.string().regex(/^[1-9]\d{0,6}(ps|pm)$/, 'e.g. 50ps or 600pm').optional(),
     }),
 
     cors: z.object({
@@ -89,6 +93,8 @@ export const DevRequestConfig = z
         auth: z.boolean().default(false),
         quota: z.boolean().default(false),
         cors: z.boolean().default(false),
+        /** F4: sf-traffic-policy-v1 enforces product / proxy / resource limits per consumer (traffic-limits KVM) */
+        traffic: z.boolean().default(false),
       })
       .default({}),
 
@@ -181,6 +187,13 @@ export const DevRequestConfig = z
       // SF-CORS looks up the calling app via developer.app.name, set by API key and OAuth checks (policy or SF-AUTH)
       if (!['API_KEY', 'OAUTH2_CC'].includes(c.security.authType))
         ctx.addIssue({ code: 'custom', path: ['frameworks', 'cors'], message: 'The CORS framework (SF-CORS) needs API key or OAuth client credentials authentication' });
+    }
+    if (c.frameworks.traffic) {
+      const fail = (message: string) => ctx.addIssue({ code: 'custom', path: ['frameworks', 'traffic'], message });
+      // counters are per consumer credential: client_id and apiproduct.name are set by API key and OAuth checks
+      if (!['API_KEY', 'OAUTH2_CC'].includes(c.security.authType)) fail('The traffic framework (sf-traffic-policy-v1) needs API key or OAuth client credentials authentication');
+      if (c.frameworks.quota) fail('Use either the traffic framework or the quota framework (SF-FW-Quota), not both');
+      if (c.frameworks.spikeArrest) fail('The traffic framework includes backend protection; switch off the spike arrest framework (SF-FW-Spike-Arrest)');
     }
     for (const [i, k] of c.kvms.entries())
       for (const e of k.entries) {

@@ -6,7 +6,7 @@
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { DEFAULT_CORS_HEADERS, DEFAULT_CORS_METHODS } from '../devrequests/devRequest.schema';
 import type { ConsumerType } from '../../types/domain';
-import { FRAMEWORKS } from './frameworks';
+import { FRAMEWORKS, TRAFFIC_SHARED_FLOW } from './frameworks';
 
 export interface PlannedStep {
   policy: string; // policy name in the bundle (or FC-<sharedflow>)
@@ -17,6 +17,8 @@ export interface PlannedStep {
 
 export interface FlowPlan {
   proxyPreFlowRequest: PlannedStep[];
+  /** steps at the start of EVERY conditional (operation) flow – F4 traffic framework */
+  operationFlowRequest: PlannedStep[];
   proxyPreFlowResponse: PlannedStep[];
   proxyPostFlowResponse: PlannedStep[];
   targetPreFlowRequest: PlannedStep[];
@@ -51,7 +53,8 @@ export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequ
 type PlanInput = Pick<DevRequestConfig, 'security' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target'> & Partial<Pick<DevRequestConfig, 'frameworks'>>;
 
 export function buildFlowPlan(c: PlanInput): FlowPlan {
-  const fw = c.frameworks ?? { spikeArrest: false, auth: false, quota: false, cors: false };
+  const fw = c.frameworks ?? { spikeArrest: false, auth: false, quota: false, cors: false, traffic: false };
+  const traffic = !!fw.traffic;
   const corsFw = c.cors.enabled && fw.cors;
   const framework = (k: keyof typeof FRAMEWORKS, purpose: string, condition?: string): PlannedStep => ({
     policy: fc(FRAMEWORKS[k].sharedFlow),
@@ -66,7 +69,8 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   if (c.ipAllowlist.enabled) req.push({ policy: 'AC-IP-Allowlist', type: 'AccessControl', purpose: 'Allow only whitelisted client IP ranges' });
   if (c.security.mtlsRequired)
     req.push({ policy: 'RF-mTLS-Required', type: 'RaiseFault', purpose: 'Reject requests where the load balancer did not verify a client certificate', condition: 'request.header.X-Client-Cert-Present != "true"' });
-  req.push(fw.spikeArrest ? framework('spikeArrest', 'protect backend from traffic spikes') : { policy: 'SA-SpikeArrest', type: 'SpikeArrest', purpose: 'Protect backend from traffic spikes' });
+  // F4: backend protection and every consumer limit run in sf-traffic-policy-v1 (operation flows), not in the PreFlow
+  if (!traffic) req.push(fw.spikeArrest ? framework('spikeArrest', 'protect backend from traffic spikes') : { policy: 'SA-SpikeArrest', type: 'SpikeArrest', purpose: 'Protect backend from traffic spikes' });
 
   if (fw.auth) req.push(framework('auth', `verify the ${c.security.authType === 'API_KEY' ? 'API key (apikey header)' : 'OAuth access token'} and the allowed method/path`));
   else switch (c.security.authType) {
@@ -85,7 +89,7 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   }
   // SF-CORS builds its KVM key from developer.app.name (set by the API key / OAuth check), so it runs after authentication
   if (corsFw) req.push(framework('cors', 'add CORS headers for the calling app'));
-  req.push(fw.quota ? framework('quota', 'enforce the API quota') : { policy: 'Q-Quota', type: 'Quota', purpose: 'Enforce per-app quota from product / proxy configuration' });
+  if (!traffic) req.push(fw.quota ? framework('quota', 'enforce the API quota') : { policy: 'Q-Quota', type: 'Quota', purpose: 'Enforce per-app quota from product / proxy configuration' });
   req.push({
     policy: 'RF-PayloadTooLarge',
     type: 'RaiseFault',
@@ -113,7 +117,20 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   for (const sf of c.sharedFlows.targetPostFlow) targetResp.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
 
   const postResp: PlannedStep[] = [{ policy: 'AM-SecurityHeaders', type: 'AssignMessage', purpose: 'Add standard security response headers, remove server headers' }];
+  if (traffic)
+    postResp.push({ policy: 'AM-TrafficRateLimitHeaders', type: 'AssignMessage', purpose: 'X-RateLimit-Limit / -Remaining / -Reset from the most restrictive quota (F4)', condition: TRAFFIC_HEADERS_CONDITION });
+  const opReq: PlannedStep[] = traffic
+    ? [{
+        policy: 'FC-Traffic-<operationId>',
+        type: 'FlowCallout',
+        purpose: `Framework ${TRAFFIC_SHARED_FLOW}: backend protection, then the consumer's product / proxy / resource spike arrest and quota (settings in KVM traffic-limits; 429 / 403 via the error framework)`,
+      }]
+    : [];
   for (const sf of c.sharedFlows.postFlow) postResp.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
 
-  return { proxyPreFlowRequest: req, proxyPreFlowResponse: [], proxyPostFlowResponse: postResp, targetPreFlowRequest: targetReq, targetPostFlowResponse: targetResp };
+  return { proxyPreFlowRequest: req, operationFlowRequest: opReq, proxyPreFlowResponse: [], proxyPostFlowResponse: postResp, targetPreFlowRequest: targetReq, targetPostFlowResponse: targetResp };
 }
+
+/** The rate-limit headers are added only when sf-traffic-policy-v1 enforced a quota for this call. */
+export const TRAFFIC_HEADERS_CONDITION = 'traffic.headers.limit != null';
+export const TRAFFIC_RETRY_CONDITION = 'traffic.headers.retryAfter != null';

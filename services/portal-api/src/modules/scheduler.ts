@@ -1,6 +1,7 @@
 import { pool, query } from '../db/pool';
 import { logger } from '../common/logger';
 import { sendCertificateReminders } from './credentials/certReminders';
+import { trafficService } from './traffic/traffic.service';
 
 /**
  * Background jobs (every 6 hours, first run 1 minute after start). A Postgres advisory lock makes sure only one API
@@ -17,6 +18,7 @@ interface Job {
 
 const JOBS: Job[] = [
   { name: 'certificate-expiry-reminders', run: () => sendCertificateReminders() },
+  { name: 'traffic-limit-expiry-notices', run: () => trafficService.expiryNotices() },
   { name: 'portal-events-retention', run: () => query(`DELETE FROM portal_events WHERE created_at < now() - interval '180 days'`) },
 ];
 

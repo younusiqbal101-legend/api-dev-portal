@@ -169,6 +169,46 @@ ${scopes.length ? `  <Scope>${esc(scopes.join(' '))}</Scope>\n` : ''}</OAuthV2>`
   <SharedFlowBundle>${esc(sharedFlow)}</SharedFlowBundle>
 </FlowCallout>`),
 
+  /**
+   * F4: calls sf-traffic-policy-v1 for one operation. No limit numbers here – they come from the API product and the
+   * traffic-limits KVM; backendSpike is only the fallback when the proxy's KVM entry X.<proxy> is not deployed yet.
+   */
+  trafficCallout: (name: string, operationId: string, backendSpike: string) =>
+    wrap(`
+<FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>sf-traffic-policy-v1</SharedFlowBundle>
+  <Parameters>
+    <Parameter name="traffic.input.operation">${esc(operationId)}</Parameter>
+    <Parameter name="traffic.input.backendSpike">${esc(backendSpike)}</Parameter>
+  </Parameters>
+</FlowCallout>`),
+
+  /** F4: rate-limit headers from the most restrictive quota enforced by sf-traffic-policy-v1. */
+  trafficRateLimitHeaders: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-TrafficRateLimitHeaders">
+  <Set>
+    <Headers>
+      <Header name="X-RateLimit-Limit">{traffic.headers.limit}</Header>
+      <Header name="X-RateLimit-Remaining">{traffic.headers.remaining}</Header>
+      <Header name="X-RateLimit-Reset">{traffic.headers.reset}</Header>
+    </Headers>
+  </Set>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+  <AssignTo createNew="false" transport="http" type="response"/>
+</AssignMessage>`),
+
+  /** F4: Retry-After (seconds) on 429 responses of sf-traffic-policy-v1. */
+  trafficRetryAfter: () =>
+    wrap(`
+<AssignMessage continueOnError="false" enabled="true" name="AM-TrafficRetryAfter">
+  <Set>
+    <Headers><Header name="Retry-After">{traffic.headers.retryAfter}</Header></Headers>
+  </Set>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+  <AssignTo createNew="false" transport="http" type="response"/>
+</AssignMessage>`),
+
   kvmGetBackendCreds: (kvm: string, apiKey: boolean) =>
     wrap(`
 <KeyValueMapOperations continueOnError="false" enabled="true" name="KVM-GetBackendCreds" mapIdentifier="${esc(kvm)}">

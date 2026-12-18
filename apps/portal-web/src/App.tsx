@@ -42,6 +42,19 @@ const ErrorTasksPage = lazy(() => import('./pages/errors/ErrorTasksPage').then((
 const ErrorTaskDetailPage = lazy(() => import('./pages/errors/ErrorTasksPage').then((m) => ({ default: m.ErrorTaskDetailPage })));
 const ErrorDeploymentsPage = lazy(() => import('./pages/errors/ErrorDeploymentsPage'));
 const ErrorDeploymentDetailPage = lazy(() => import('./pages/errors/ErrorDeploymentsPage').then((m) => ({ default: m.ErrorDeploymentDetailPage })));
+const TrafficTiersPage = lazy(() => import('./pages/traffic/TrafficTiersPage'));
+const ProxyLimitsListPage = lazy(() => import('./pages/traffic/ProxyLimitsPage'));
+const ProxyLimitsDetailPage = lazy(() => import('./pages/traffic/ProxyLimitsPage').then((m) => ({ default: m.ProxyLimitsDetailPage })));
+const ConsumerLimitsPage = lazy(() => import('./pages/traffic/ConsumerLimitsPage'));
+const TrafficTaskPage = lazy(() => import('./pages/traffic/ConsumerLimitsPage').then((m) => ({ default: m.TrafficTaskPage })));
+const ConsumerLimitEditorPage = lazy(() => import('./pages/traffic/ConsumerLimitEditorPage'));
+const ConsumerLimitDetailPage = lazy(() => import('./pages/traffic/ConsumerLimitDetailPage'));
+const TrafficDeploymentsPage = lazy(() => import('./pages/traffic/TrafficDeploymentsPage'));
+const TrafficDeploymentDetailPage = lazy(() => import('./pages/traffic/TrafficDeploymentsPage').then((m) => ({ default: m.TrafficDeploymentDetailPage })));
+const MyLimitsPage = lazy(() => import('./pages/traffic/MyLimitsPage'));
+/** F4 traffic framework roles (mirror services/portal-api/src/modules/traffic/traffic.service.ts) */
+const TRF_STAFF = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] as const;
+const TRF_LIMIT_EDIT = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'SECURITY'] as const;
 const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] as const;
 const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
 const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
@@ -97,6 +110,17 @@ export default function App() {
         <Route path="error-systems" element={<RequireRole roles={[...ERR_VIEW]}><ErrorSystemsPage /></RequireRole>} />
         <Route path="error-deployments" element={<RequireRole roles={[...ERR_VIEW]}><ErrorDeploymentsPage /></RequireRole>} />
         <Route path="error-deployments/:id" element={<RequireRole roles={[...ERR_VIEW]}><ErrorDeploymentDetailPage /></RequireRole>} />
+        <Route path="traffic/tiers" element={<TrafficTiersPage />} />
+        <Route path="traffic/proxies" element={<RequireRole roles={[...TRF_STAFF]}><ProxyLimitsListPage /></RequireRole>} />
+        <Route path="traffic/proxies/:proxy" element={<RequireRole roles={[...TRF_STAFF]}><ProxyLimitsDetailPage /></RequireRole>} />
+        <Route path="traffic/consumers" element={<RequireRole roles={[...TRF_STAFF]}><ConsumerLimitsPage /></RequireRole>} />
+        <Route path="traffic/consumers/new" element={<RequireRole roles={[...TRF_LIMIT_EDIT]}><ConsumerLimitEditorPage /></RequireRole>} />
+        <Route path="traffic/consumers/:id" element={<ConsumerLimitDetailPage />} />
+        <Route path="traffic/consumers/:id/edit" element={<RequireRole roles={[...TRF_LIMIT_EDIT]}><ConsumerLimitEditorPage /></RequireRole>} />
+        <Route path="traffic/tasks/:task" element={<RequireRole roles={[...TRF_STAFF]}><TrafficTaskPage /></RequireRole>} />
+        <Route path="traffic/deployments" element={<RequireRole roles={[...TRF_STAFF]}><TrafficDeploymentsPage /></RequireRole>} />
+        <Route path="traffic/deployments/:id" element={<RequireRole roles={[...TRF_STAFF]}><TrafficDeploymentDetailPage /></RequireRole>} />
+        <Route path="traffic/my-limits" element={<MyLimitsPage />} />
         <Route path="admin/rulesets" element={<RequireRole roles={['APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
         <Route path="admin/templates" element={<RequireRole roles={['APPROVER']}><TemplatesPage /></RequireRole>} />
         <Route path="admin/users" element={<RequireRole roles={['ADMIN']}><UsersPage /></RequireRole>} />

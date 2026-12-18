@@ -10,13 +10,14 @@
 | Guide | Role | Portal manual |
 |---|---|---|
 | RG00 | Everyone: lifecycle, portal roles, RACI | [06 End-to-end walkthrough](../guides/06-end-to-end-walkthrough.md) |
-| RG01 | API product owner | [03 Reviewer guide](../guides/03-api-design-reviewer-guide.md) (deprecation), [01 Consumer guide](../guides/01-consumer-onboarding-guide.md) (approvals) |
+| RG01 | API product owner | [03 Reviewer guide](../guides/03-api-design-reviewer-guide.md) (deprecation), [01 Consumer guide](../guides/01-consumer-onboarding-guide.md) (approvals), [12 Traffic framework](../guides/12-traffic-framework-user-guide.md) (tiers, consumer limits) |
 | RG02 | API designer (DESIGNER) | [02 Designer guide](../guides/02-api-designer-guide.md), [07 YAML generation](../guides/07-designer-yaml-generation-guide.md), [09 Publishing](../guides/09-api-publishing-guide.md) |
 | RG03 | Design reviewer (APPROVER) | [03 Design reviewer guide](../guides/03-api-design-reviewer-guide.md) |
-| RG04 | Developer (DEVELOPER) | [04 Developer guide](../guides/04-api-developer-guide.md) |
+| RG04 | Developer (DEVELOPER) | [04 Developer guide](../guides/04-api-developer-guide.md), [12 Traffic framework](../guides/12-traffic-framework-user-guide.md) |
 | RG05 | Development reviewer (REVIEWER) | [05 Development reviewer guide](../guides/05-api-dev-reviewer-guide.md) |
 | RG06 | Tester | – |
-| RG07 | Security (SECURITY) | [06 Security guidelines](../06-security-guidelines.md) |
-| RG08 | DevOps / platform | [08 Go-live guide](../guides/08-go-live-guide.md) |
+| RG07 | Security (SECURITY) | [06 Security guidelines](../06-security-guidelines.md), [12 Traffic framework](../guides/12-traffic-framework-user-guide.md) (emergency suspension) |
+| RG08 | DevOps / platform | [08 Go-live guide](../guides/08-go-live-guide.md), [11 Traffic framework](../guides/11-traffic-framework.md) |
 | RG09 | Release manager | [Manual release pipelines](../guides/09-manual-release-pipelines.md) |
-| RG10 | Consumers and onboarding approvers (CONSUMER) | [01 Consumer onboarding guide](../guides/01-consumer-onboarding-guide.md) |
+| RG10 | Consumers and onboarding approvers (CONSUMER) | [01 Consumer onboarding guide](../guides/01-consumer-onboarding-guide.md), [12 Traffic framework](../guides/12-traffic-framework-user-guide.md) (My Limits) |
+| – | Architect (ARCHITECT, F4) | [12 Traffic framework, section 2](../guides/12-traffic-framework-user-guide.md#2-architect-architect), [11 Traffic framework](../guides/11-traffic-framework.md) |

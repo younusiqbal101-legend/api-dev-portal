@@ -1,7 +1,8 @@
 /**
  * Consumer change requests (role guide RG10 step 8):
- *   QUOTA         – higher quota with justification and expected volume; the API's product owner approves; the API team
- *                   then applies the new limit (product / development request) – the portal does not change proxies.
+ *   QUOTA         – higher quota with justification and expected volume (optionally temporary, with an end date); the
+ *                   API's product owner approves. Approval creates an approved product-level consumer limit (F4 traffic
+ *                   framework); the API team deploys the set consumer-<app>, so no proxy or product changes.
  *   CERT_RENEWAL  – new partner client certificate; Security approves; automation trusts old + new (overlap); the consumer
  *                   finishes the renewal after switching, which removes the old certificate.
  */
@@ -16,6 +17,7 @@ import { notify, notifyRole } from '../notifications/notification.service';
 import { inspectClientCert } from '../onboarding/certificate';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
 import { currentCertificate, getCredential } from './credentials.service';
+import { trafficService } from '../traffic/traffic.service';
 import { canDecideQuota, canDecideRenewal } from './selfservice.rules';
 
 export const QuotaInput = z.object({
@@ -25,6 +27,13 @@ export const QuotaInput = z.object({
   timeUnit: z.enum(['minute', 'hour', 'day', 'month']),
   expectedVolume: z.string().trim().min(3).max(500),
   justification: z.string().trim().min(10).max(2000),
+  /** temporary uplift (F4): the limit ends on this date, at most 90 days ahead */
+  validTo: z
+    .string()
+    .trim()
+    .refine((v) => !Number.isNaN(Date.parse(v)), 'Date such as 2027-03-31')
+    .refine((v) => Date.parse(v) > Date.now() && Date.parse(v) - Date.now() <= 90 * 86_400_000, 'The end date must be within the next 90 days')
+    .optional(),
 });
 export const RenewalInput = z.object({ credentialId: z.string().uuid(), certPem: z.string().min(1) });
 
@@ -60,10 +69,10 @@ export const changeRequestsService = {
     const design = await designOfProduct(input.apiProduct);
     const row = await queryOne(
       `INSERT INTO consumer_change_requests(kind, credential_id, app_name, environment, requester_id, api_product, requested_limit, time_unit,
-         expected_volume, justification, approver_user_id)
-       VALUES ('QUOTA',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, status`,
+         expected_volume, justification, approver_user_id, valid_to)
+       VALUES ('QUOTA',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, status`,
       [c.id, c.app_name, c.environment, user.id, input.apiProduct, input.requestedLimit, input.timeUnit, input.expectedVolume, input.justification,
-       design?.product_owner_id ?? null],
+       design?.product_owner_id ?? null, input.validTo ?? null],
     );
     await audit(user.id, 'QUOTA_REQUESTED', 'change_request', row!.id, { app: c.app_name, product: input.apiProduct, limit: input.requestedLimit, timeUnit: input.timeUnit });
     const title = `Approve quota: ${c.app_name}`;
@@ -148,11 +157,20 @@ export const changeRequestsService = {
     if (decision === 'REJECTED') {
       await notify(r.requester_id, `${r.kind === 'QUOTA' ? 'Quota request' : 'Certificate renewal'} rejected: ${r.app_name}`, comments!, `/consumer-requests/${id}`);
     } else if (r.kind === 'QUOTA') {
-      const limit = `${r.requested_limit} requests per ${r.time_unit}`;
-      await notify(r.requester_id, `Quota approved: ${r.app_name}`, `${limit} on ${r.api_product} was approved. The API team applies the new limit; you are told when it is live.`, `/consumer-requests/${id}`);
+      const limit = `${r.requested_limit} requests per ${r.time_unit}${r.valid_to ? ` until ${new Date(r.valid_to).toISOString().slice(0, 10)}` : ''}`;
+      // F4: the approval becomes an approved consumer limit (product level); the API team deploys it
+      const limitId = await trafficService.fromQuotaRequest(r, user).catch(() => null);
+      await notify(r.requester_id, `Quota approved: ${r.app_name}`, `${limit} on ${r.api_product} was approved. It is live once the API team deploys it; see My Limits.`, `/consumer-requests/${id}`);
       const d = await designOfProduct(r.api_product);
       for (const u of new Set([d?.owner_id, d?.assignee_id].filter((x): x is string => !!x)))
-        await notify(u, `Apply approved quota: ${r.api_product}`, `${user.name} approved ${limit} for app ${r.app_name}. Update the API product / development request quota.`, `/consumer-requests/${id}`);
+        await notify(
+          u,
+          `Deploy approved quota: ${r.app_name}`,
+          limitId
+            ? `${user.name} approved ${limit} for app ${r.app_name}. It is an approved consumer limit now: deploy the set consumer-${r.app_name} (Traffic & consumption → Traffic Deployments).`
+            : `${user.name} approved ${limit} for app ${r.app_name}, but the consumer limit could not be created automatically. Create it under Traffic & consumption → Consumer Limits.`,
+          limitId ? `/traffic/consumers/${limitId}` : `/consumer-requests/${id}`,
+        );
     } else {
       const runId = await createRun('CERT_RENEWAL', id);
       startRun(runId);

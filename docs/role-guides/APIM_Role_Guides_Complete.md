@@ -11,6 +11,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - Publishing to the developer portal (API Catalog) is requested by the designer and approved by a **PUBLISHER**.
 > - Product owners are named on each design (PRODUCT_OWNER role) and approve onboarding, quota requests and deprecation.
 > - Now in the portal **[NOW]**: security review gate on designs, deprecation and retirement, catalog search and environment filter, credential rotation, revocation, app deletion, quota requests and certificate renewal.
+> - **Traffic & consumption framework (F4) [NOW]**: tiers (product owner), proxy and operation defaults with ceilings (developer, new **ARCHITECT** role), consumer limits that raise, lower or suspend one app (approved by the API's product owner, plus an architect above a ceiling), temporary limits (max 90 days, reminders), emergency suspension by Security, deployment of limit sets through Jenkins, **My Limits** for consumers. Approved quota requests become consumer limits. Manuals: [Guide 11](../guides/11-traffic-framework.md), [Guide 12](../guides/12-traffic-framework-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -86,7 +87,10 @@ The guides describe two layers:
 | Development request | ASSIGNED → IN_PROGRESS → SUBMITTED → PROVISIONING → DEPLOYED_DEV (or CHANGES_REQUESTED; FAILED → Retry) |
 | Consumer onboarding | SUBMITTED (one approval step per required approver) → PROVISIONING → ACTIVE (or REJECTED; FAILED → Retry) |
 | Consumer credential | ACTIVE → REVOKED (one key) or DELETED (app deleted) |
-| Quota request | SUBMITTED → APPROVED (API team applies the limit) or REJECTED |
+| Quota request | SUBMITTED → APPROVED (becomes an approved consumer limit; the API team deploys it) or REJECTED |
+| Proxy limits (F4) | DRAFT → SUBMITTED → APPROVED by an architect (or REJECTED → DRAFT); a change to an approved version is version n+1 |
+| Consumer limit (F4) | DRAFT → SUBMITTED → product owner approves (→ architect approves when above a ceiling) → APPROVED → ENDED; REJECTED goes back to the author. Emergency suspension by Security is APPROVED at once |
+| Traffic deployment (F4) | PENDING → RUNNING → SUCCEEDED (non-production) or AWAITING MANUAL (production `…-prod` job); FAILED → Retry |
 | Certificate renewal | SUBMITTED → PROVISIONING → OVERLAP (old and new certificate work) → FINISHING → COMPLETED (or REJECTED; FAILED → Retry) |
 | Release (Jenkins) | `…-branch` run to a non-prod environment; `…-prod` run with approval to production |
 
@@ -130,8 +134,14 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Preprod and production release (G4) | C | I | I | C | I | C | C | R | A | I |
 | Publish and catalog (G5) | A | C | I | C | I | I | I | R | I | I |
 | Consumer onboarding approval | A (Confidential, Restricted, partner) | I | I | I | I | I | A (Partner/Restricted; Security or design approver for the rest) | R (automation) | I | R |
+| Tiers (F4) | A/R | I | I | C | I | I | I | I | I | I |
+| Proxy defaults and ceilings (F4) | C | C (heavy operations) | I | R (defaults) | C | C | I | C | I | I |
+| Consumer limits and quota requests (F4) | A | I | I | R | I | C | C | R (deploy) | I | R (request) |
+| Emergency suspension (F4) | I | I | I | I | I | I | A/R | R (deploy) | I | I |
 | Monitoring and incidents | C | I | I | C | I | I | C | A/R | C | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
+
+For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
 
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
@@ -139,12 +149,13 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 
 | Portal role | Who | Main actions in the portal |
 |---|---|---|
-| CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), sandbox |
+| CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), My Limits, sandbox |
 | DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal) |
 | APPROVER | API Design Reviewer (Design Authority) | Design review (G1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
-| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, audit log |
-| PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs |
-| DEVELOPER | API Developer | Development form, provisioning |
+| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log |
+| PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4) |
+| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4) |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
@@ -230,7 +241,7 @@ You are accountable for the API as a **product**: why it exists, who uses it, th
 | Product definition, plans and SLAs | Go-live readiness from the business side | Release dates and communication |
 | KPIs and value reporting | Retirement | Incidents affecting consumers |
 
-**Portal access (role PRODUCT_OWNER) [NOW]:** catalog; designs where you are the named product owner (the designer picks you, the design reviewer can change it); development requests (read); onboarding approvals and quota requests for your APIs; deprecate, remind consumers and retire your APIs. Analytics are in Apigee. **Other tools:** Jira, ITSM, Confluence, Apigee Analytics dashboards **[NOW]**; API hub **[TARGET]**.
+**Portal access (role PRODUCT_OWNER) [NOW]:** catalog; designs where you are the named product owner (the designer picks you, the design reviewer can change it); development requests (read); onboarding approvals and quota requests for your APIs; deprecate, remind consumers and retire your APIs; tiers and consumer-limit approvals (Traffic & consumption, F4). Analytics are in Apigee. **Other tools:** Jira, ITSM, Confluence, Apigee Analytics dashboards **[NOW]**; API hub **[TARGET]**.
 
 ## Step by step: plan a new API (stage 1)
 
@@ -265,7 +276,7 @@ For RESTRICTED data (personal data, CPNI, payment data, national ID) get the **D
 |---|---|
 | Product name | `{apiName}-v{major}-product` (portal default) |
 | Operations included | Which operations each consumer group needs |
-| Plans | Sandbox, Standard, Premium, Internal — quota and rate per plan |
+| Plans / tiers | Product-level quota and spike rate per tier. **[NOW]** keep them in **Traffic & consumption → Tiers** (seeded BRONZE, SILVER, GOLD, INTERNAL); the developer picks one per API product |
 | Access approval | Always reviewed by a person in the portal: you (Confidential, Restricted, partner), Security (partner, Restricted), otherwise Security or a design approver. Nothing is approved automatically |
 | SLA | Availability and support hours from the tier |
 
@@ -279,7 +290,7 @@ Create the design task in Jira with the brief, classification, consumer type, ti
 |---|---|
 | Design draft ready | Check resource names reflect the business language; data exposure is the minimum needed |
 | Design review (G1) | Attend for new APIs and major versions; confirm consumers and value |
-| Development | Confirm quotas and spike arrest with the developer and backend owner |
+| Development | Confirm the tier with the developer; the architect sets ceilings from backend capacity (F4) |
 | Testing | Join UAT; confirm acceptance criteria with the tester |
 | Release (G4) | Confirm business readiness, communication and support model |
 | Publish (G5) | Check the catalog entry, documentation and plans before consumers see them |
@@ -297,9 +308,20 @@ You receive onboarding requests for your products in the portal work queue (RG10
 
 Consumers ask for a higher quota from **My Apps → Manage → Request higher quota** with the limit, the expected volume and a justification. You get *"Approve quota: <app>"* in your work queue (**Consumers → Quota & Certificate Requests**).
 
-1. Check the volume against the contract, the plan and the backend capacity (ask the developer and backend owner when in doubt).
+1. Check the volume against the contract, the tier and the backend capacity (ask the developer and the architect when in doubt). A request can be **temporary** (*Needed until*, at most 90 days).
 2. Approve, or reject with a reason.
-3. After approval the design owner and the developer are told to apply the limit (API product or development request). The portal does not change the proxy by itself.
+3. **[NOW]** For APIs that use the traffic framework, approval creates an **approved product-level consumer limit** for the app. The API team deploys the set `consumer-<app>`; then the limit is live. For older APIs without the framework, the team changes the product or the development request as before.
+
+### Approving consumer limits [NOW]
+
+The API team (or you) can raise, lower or suspend the limit of one app at product, proxy or operation level (**Traffic & consumption → Consumer Limits**). You get *"Approve consumer limit: <app>"* for the APIs where you are the named product owner.
+
+1. Read the limit, validity, reason and APIM task, and the warnings (above a ceiling → an architect approves after you; *can never be reached* → a higher-level limit is lower).
+2. Approve or reject. You never approve your own change; when you raised it yourself, another product owner approves.
+3. Seven days before a temporary limit ends you are reminded: renew it (new end date) or let it end.
+4. When Security suspended an app during an incident you are informed; end the suspension when the incident is closed.
+
+Step by step: [Guide 12, section 1](../guides/12-traffic-framework-user-guide.md#1-api-product-owner-product_owner).
 
 ## Operate: measure value
 
@@ -653,7 +675,7 @@ Click **Open development form**. It is pre-filled from the YAML. Complete each t
 | General | Keep proxy name `{apiName}-v{major}` and base path `/{api-name}/v{major}`; add a short description | Consumer type is locked from the design |
 | Resources | Disable operations not to expose yet; set quota overrides for expensive operations; write mediation notes | Cannot add operations not in the approved spec |
 | Security | Choose authentication; scopes; IP allowlist; CORS origins | EXTERNAL/PARTNER: OAuth client credentials + mTLS (locked); BROWSER_APP: auth code + PKCE and explicit CORS origins (no `*`); JWT options need issuer, audience, JWKS URI |
-| Traffic & protection | Spike arrest (`30ps`/`600pm`); quota per app; keep JSON threat protection and OAS validation on; max payload | Size to backend capacity and consumer contract |
+| Traffic & protection | Spike arrest (`30ps`/`600pm`); quota per app; keep JSON threat protection and OAS validation on; max payload. **[NOW]** Choose **Framework (sf-traffic-policy-v1)** for per-consumer limits (F4) and pick the **tier** | Size to backend capacity and consumer contract. The traffic framework needs API key or OAuth client credentials |
 | Target & KVM | Target server (create or reuse), host, port, base path, TLS on, timeouts, backend authentication; KVMs and entries | Secret entries marked **secret** in an **encrypted** KVM |
 | Shared flows | Attach platform shared flows (for example `sf-logging-v1` in Proxy PostFlow); request new ones with purpose | New shared flows are built by the platform team |
 | Consumers | Add apps that need dev credentials; partner certificate fingerprints | Partner: SHA-256 fingerprint from `openssl x509 -noout -fingerprint -sha256 -in client.crt` |
@@ -666,6 +688,16 @@ Use **Save draft** any time. Click **Validate** until you see *"All checks passe
 After the development reviewer approves (G2), the **Provisioning** tab shows 14 automated steps: validate → create developers/AppGroups → create apps → generate artifacts → commit to `portal/<proxy>` → create Jenkins jobs → deploy target server → KVMs → shared flows → proxy to **dev** → create product → grant apps → update Confluence (only when the design was published to Confluence; otherwise skipped) → record deployment and open a PR to `develop`.
 
 If a step fails, read the error on the failing step, fix the cause (often permissions, agent or configuration) with DevOps, then **Retry provisioning** — completed steps are not repeated.
+
+## Traffic limits (F4) **[NOW]**
+
+With the traffic framework the generated proxy calls `sf-traffic-policy-v1` in every operation flow; limits live in the portal, not in the proxy.
+
+1. After G2 you get *"Complete the traffic limits of <proxy>"*: open **Traffic & consumption → Proxy Limits → <proxy>**, set the backend protection rate, proxy default and operation defaults (every `x-traffic-class: heavy` operation needs a quota default), then **Submit for approval**. An architect approves and sets the ceilings.
+2. Deploy approved limits from **Traffic Deployments** (set `proxy-<proxy>`, `consumer-<app>` …) to each non-production environment; prepare production for the release manager.
+3. Raise, lower or suspend one consumer's limit under **Consumer Limits** when agreed; the product owner approves.
+
+Step by step: [Guide 12, section 5](../guides/12-traffic-framework-user-guide.md#5-api-developer-developer).
 
 ## Step by step: work on the branch
 
@@ -734,7 +766,7 @@ curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" \
 
 - [ ] Backend details, timeouts and auth confirmed with the backend team
 - [ ] Security matches the consumer type; scopes correct; CORS explicit
-- [ ] Quotas and spike arrest agreed
+- [ ] Quotas and spike arrest agreed (traffic framework: tier chosen, proxy limits submitted after G2, heavy operations have defaults)
 - [ ] Secret entries are secret, in an encrypted KVM
 - [ ] Only approved shared flows; custom logic outside generated files
 - [ ] **Validate** green; apigeelint zero errors
@@ -776,7 +808,7 @@ You run **gate G2 — Build verified**. Your approval in the portal starts autom
 | General | Proxy name and base path follow `{apiName}-v{major}` | Custom names that break conventions |
 | Resources | Only approved operations; disabled ones justified; quota overrides sensible | Expensive search without a stricter quota |
 | Security | Auth matches consumer type; scopes match the spec; mTLS for external/partner; CORS explicit | API key for a partner; `*` origins; missing JWT issuer/audience |
-| Traffic | Spike arrest and quota agreed with backend and product owner | Quotas far above backend capacity |
+| Traffic | Spike arrest and quota agreed with backend and product owner; traffic framework (F4) and tier where per-consumer limits are needed | Quotas far above backend capacity; partner API with heavy operations but no traffic framework |
 | Protection | JSON threat protection and OAS validation on; sensible payload limit | Validation switched off without reason |
 | Target | Host/port/base path correct; TLS on; timeouts set; backend auth suitable | Public host for an internal backend; TLS off |
 | KVMs | Encrypted where any entry is secret; entries named clearly | Secrets in a plain KVM |
@@ -934,7 +966,8 @@ Minimum cases per operation:
 | Invalid body / parameter | 400 with standard error body |
 | Unknown path | 404 |
 | Oversized payload | 413 |
-| Quota/spike exceeded | 429 |
+| Quota/spike exceeded | 429 with `Retry-After`; traffic framework: error code `QUOTA_PRODUCT` / `QUOTA_PROXY` / `QUOTA_RESOURCE` / `SPIKE` and `X-RateLimit-*` headers on every response |
+| Suspended consumer (traffic framework) | 403 `SUSPENDED` |
 | Backend timeout or 5xx (mocked) | 502/503/504 with standard error, no backend details |
 | Partner without client certificate (mTLS) | Rejected at the load balancer |
 
@@ -1129,6 +1162,8 @@ Renewal needs the platform shared flow `sf-mtls-cert-binding-v1` version that ac
 | Partner certificate expiry | Monthly | Days left shown to the partner in My Apps and reminders at 30/14/7 days and on expiry **[NOW]**; trust config / alerts |
 | Credential rotation and certificate expiry reminders | 60/30/7 days | Portal **[TARGET]** |
 
+**Suspend a consumer [NOW]:** **Traffic & consumption → Consumer Limits → Emergency suspension** (app, level, incident id). It is approved at once and the product owner is informed; deploy `consumer-<app>` straight away (403 `TRAFFIC.SUSPENDED` within 5 minutes). End it when the incident is closed. A suspension keeps the keys and is reversible; for compromised credentials revoke them (below). [Guide 12, section 7](../guides/12-traffic-framework-user-guide.md#7-security-security).
+
 **Incident response:** revoke the app's credentials immediately — in the portal open the onboarding request → **Credentials** → **Revoke** **[NOW]** (works on any key, the owner is notified, the action is audited); block the source in Cloud Armor if needed, open the security incident in ITSM, involve the DPO for any personal data exposure (regulatory notification timelines apply).
 
 ## Exceptions
@@ -1168,7 +1203,8 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Source control | `apigee-apim` repository, branch protection, CODEOWNERS, bot access |
 | CI/CD | Jenkins folder `apigee`, shared scripts, agents, credentials, per-artifact jobs |
 | Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
-| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1`, `sf-error-handler-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
+| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4) and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
+| Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |
 | Observability | Pipeline health, provisioning failures, platform dashboards and alerts |
@@ -1239,7 +1275,7 @@ Before any first production release:
 3. `APIGEE_PROD_APPROVERS` set to the release approver group.
 4. Production secrets created in Secret Manager; teams reference them in `kvms/prod/` files.
 5. Production hostnames, certificates, mTLS trust config and Cloud Armor policy **[TARGET]** in place.
-6. Platform artifacts released to production with their `…-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `apigee-errors-all-prod`, before the first API release **[NOW]**.
+6. Platform artifacts released to production with their `…-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `apigee-errors-all-prod`, before the first API release **[NOW]**. With the traffic framework: `sf-traffic-policy-v1` after `sf-error-handler-v1`, then the traffic sets with `apigee-traffic-<set>-prod` (merge the portal's PR first) **[NOW]**.
 
 ## Pipelines: current and target
 
@@ -1492,7 +1528,7 @@ curl --cert client.crt --key client.key -H "Authorization: Bearer $TOKEN" \
 | Task | How |
 |---|---|
 | Monitor usage and errors | App usage dashboard **[TARGET]**; contact product owner for reports **[NOW]** |
-| Higher quota | **My Apps → Manage → Request higher quota** with justification and expected volume; the product owner decides, the API team applies it **[NOW]** |
+| Higher quota | **My Apps → Manage → Request higher quota** with justification and expected volume, optionally **Needed until** (temporary, max 90 days); the product owner decides, the API team deploys it **[NOW]**. **Consumers → My Limits** shows the limits that apply to each app and API **[NOW]** |
 | Rotate secrets | **My Apps → Manage → Rotate secret** creates a new credential on the same app; deploy it, then **Revoke** the old one (overlap avoids downtime) **[NOW]**; rotate at least every 12 months (partners) |
 | Renew certificates | **My Apps → Manage → Renew client certificate** at least 30 days before expiry (days left are shown); Security approves; both are trusted during the overlap; switch, then **Finish renewal** **[NOW]** |
 | Changes and deprecations | Watch portal notifications; migrate before the sunset date (6 months' notice for partner/public, 3 months internal) |
@@ -1511,7 +1547,8 @@ Delete apps you no longer use (**My Apps → Manage → Delete app** **[NOW]**);
 | 403 | Missing scope or no access to product | Request the right product/scope |
 | 404 | Wrong path or version | Check the base path `/…/v1` and environment host |
 | 413 | Payload too large | Reduce size or paginate |
-| 429 | Quota or spike limit | Back off per `Retry-After`; request a higher quota (My Apps → Manage) |
+| 429 | Quota or spike limit (the body names the level: `QUOTA_PRODUCT`, `QUOTA_PROXY`, `QUOTA_RESOURCE`, `SPIKE`) | Back off per `Retry-After`; check My Limits; request a higher quota (My Apps → Manage) |
+| 403 `SUSPENDED` | Your app is suspended for this API | Contact the API team |
 | 5xx with correlation ID | Platform or backend issue | Raise a ticket with the correlation ID |
 
 ## Consumer checklist

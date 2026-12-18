@@ -110,5 +110,15 @@ export function generateCorsAppKvm(c: Pick<DevRequestConfig, 'proxyName' | 'fram
 /** Header the consumer sends the API key in: SF-AUTH reads `apikey`, the portal policy reads `x-api-key`. */
 export const apiKeyHeader = (c: Pick<DevRequestConfig, 'frameworks'>) => (c.frameworks?.auth ? 'apikey' : 'x-api-key');
 
+/** F4 traffic framework: shared flow called in every conditional flow, and the error handler it raises 429 / 403 with. */
+export const TRAFFIC_SHARED_FLOW = 'sf-traffic-policy-v1';
+export const ERROR_SHARED_FLOW = 'sf-error-handler-v1';
+export const usesTraffic = (c: Pick<DevRequestConfig, 'frameworks'>) => !!c.frameworks?.traffic;
+/** FlowCallout policy of one operation: passes traffic.input.operation = <operationId> (F4.4 step 1). */
+export const trafficCalloutName = (operationId: string) => `FC-Traffic-${operationId}`;
+
 /** Shared flows the generated proxy will call because of the chosen frameworks. */
-export const frameworkSharedFlows = (c: Pick<DevRequestConfig, 'frameworks' | 'cors'>) => selectedFrameworks(c).map((k) => FRAMEWORKS[k].sharedFlow);
+export const frameworkSharedFlows = (c: Pick<DevRequestConfig, 'frameworks' | 'cors'>) => [
+  ...selectedFrameworks(c).map((k) => FRAMEWORKS[k].sharedFlow),
+  ...(usesTraffic(c) ? [ERROR_SHARED_FLOW, TRAFFIC_SHARED_FLOW] : []),
+];
