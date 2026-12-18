@@ -2,7 +2,7 @@ import { Breadcrumb, Dropdown, Modal, Tag, Tooltip, type TooltipProps } from 'an
 import {
   AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle, Info, Keyboard, Palette, Code, Files, FileText, GitBranch, History,
   LayoutDashboard, Library, Menu, MoreVertical, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Upload, UserPlus,
-  Users, X, Network, Rocket, ListChecks, TriangleAlert, type LucideIcon,
+  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, type LucideIcon,
 } from 'lucide-react';
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -49,10 +49,17 @@ const NAV: NavGroup[] = [
     { key: '/errors/tasks', label: 'Task Tracking', icon: ListChecks, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
     { key: '/error-systems', label: 'Error Systems', icon: Network, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
   ] },
+  { label: 'Traffic & consumption', items: [
+    { key: '/traffic/consumers', label: 'Consumer Limits', icon: Gauge, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] },
+    { key: '/traffic/proxies', label: 'Proxy Limits', icon: SlidersHorizontal, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] },
+    { key: '/traffic/deployments', label: 'Traffic Deployments', icon: CloudUpload, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] },
+    { key: '/traffic/tiers', label: 'Tiers', icon: Layers },
+  ] },
   { label: 'Consumers', items: [
     { key: '/onboarding', label: 'Onboarding', icon: UserPlus },
     { key: '/my-apps', label: 'My Apps & Sandbox', icon: AppWindow },
     { key: '/consumer-requests', label: 'Quota & Certificate Requests', icon: ArrowLeftRight },
+    { key: '/traffic/my-limits', label: 'My Limits', icon: Gauge, roles: ['CONSUMER'] },
   ] },
   { label: 'Administration', items: [
     { key: '/admin/rulesets', label: 'Governance Rulesets', icon: ShieldCheck, roles: ['APPROVER', 'SECURITY'] },

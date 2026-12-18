@@ -2,6 +2,8 @@ import { http } from './client';
 import type {
   Design, DesignSummary, DevRequest, ErrorDefinition, ErrorDeployment, ErrorFacets, ErrorSelection, ErrorSetPreview, ErrorSystem, GenerationJob,
   GenerationResult, LintReport, PlatformRun, PlatformStatus, ProvisioningRun, User,
+  AppEffectiveLimits, ConsumerLimit, ProxyLimitsDetail, ProxyLimitsDoc, TrafficApp, TrafficDeployment, TrafficProxySummary, TrafficSelection,
+  TrafficSetPreview, TrafficTier,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -99,7 +101,7 @@ export const api = {
   consumerRequests: {
     list: () => d<any[]>(http.get('/consumer-requests')),
     get: (id: string) => d<any>(http.get(`/consumer-requests/${id}`)),
-    createQuota: (body: { credentialId: string; apiProduct: string; requestedLimit: number; timeUnit: string; expectedVolume: string; justification: string }) =>
+    createQuota: (body: { credentialId: string; apiProduct: string; requestedLimit: number; timeUnit: string; expectedVolume: string; justification: string; validTo?: string }) =>
       d<{ id: string; status: string }>(http.post('/consumer-requests/quota', body)),
     createRenewal: (body: { credentialId: string; certPem: string }) => d<{ id: string; status: string }>(http.post('/consumer-requests/certificate', body)),
     review: (id: string, decision: string, comments?: string) => d<any>(http.post(`/consumer-requests/${id}/review`, { decision, comments })),
@@ -159,6 +161,40 @@ export const api = {
     get: (id: string) => d<ErrorDeployment>(http.get(`/error-deployments/${id}`)),
     retry: (id: string) => d<ErrorDeployment>(http.post(`/error-deployments/${id}/retry`)),
     verify: (env: string) => d<any>(http.post(`/error-deployments/verify/${encodeURIComponent(env)}`)),
+  },
+  /** F4 Traffic & Consumption framework */
+  traffic: {
+    tiers: (all = false) => d<TrafficTier[]>(http.get('/traffic/tiers', { params: { all } })),
+    createTier: (b: any) => d<TrafficTier>(http.post('/traffic/tiers', b)),
+    updateTier: (id: string, b: any) => d<TrafficTier>(http.put(`/traffic/tiers/${id}`, b)),
+    apps: () => d<TrafficApp[]>(http.get('/traffic/apps')),
+    myLimits: () => d<AppEffectiveLimits[]>(http.get('/traffic/my-limits')),
+    effective: (app: string) => d<AppEffectiveLimits>(http.get(`/traffic/apps/${encodeURIComponent(app)}/effective`)),
+    limits: (params: Record<string, string | boolean | undefined>) => d<ConsumerLimit[]>(http.get('/traffic/limits', { params })),
+    limit: (id: string) => d<ConsumerLimit>(http.get(`/traffic/limits/${id}`)),
+    previewLimit: (b: any, excludeId?: string) =>
+      d<{ invalid?: any; aboveCeiling: string[]; warnings: string[]; windowProblems: string[]; approvals: string[] }>(http.post('/traffic/limits/preview', b, { params: { excludeId } })),
+    createLimit: (b: any) => d<ConsumerLimit>(http.post('/traffic/limits', b)),
+    updateLimit: (id: string, b: any) => d<ConsumerLimit>(http.put(`/traffic/limits/${id}`, b)),
+    submitLimit: (id: string) => d<ConsumerLimit>(http.post(`/traffic/limits/${id}/submit`)),
+    approveLimit: (id: string, comment?: string) => d<ConsumerLimit>(http.post(`/traffic/limits/${id}/approve`, { comment })),
+    rejectLimit: (id: string, comment: string) => d<ConsumerLimit>(http.post(`/traffic/limits/${id}/reject`, { comment })),
+    endLimit: (id: string, apimTask: string, comment: string) => d<ConsumerLimit>(http.post(`/traffic/limits/${id}/end`, { apimTask, comment })),
+    suspend: (b: any) => d<ConsumerLimit>(http.post('/traffic/suspensions', b)),
+    proxies: () => d<TrafficProxySummary[]>(http.get('/traffic/proxies')),
+    proxy: (proxy: string) => d<ProxyLimitsDetail>(http.get(`/traffic/proxies/${encodeURIComponent(proxy)}`)),
+    saveProxy: (proxy: string, b: { limits: ProxyLimitsDoc; apimTask: string; notes?: string }) => d<ProxyLimitsDetail>(http.put(`/traffic/proxies/${encodeURIComponent(proxy)}`, b)),
+    submitProxy: (proxy: string) => d<ProxyLimitsDetail>(http.post(`/traffic/proxies/${encodeURIComponent(proxy)}/submit`)),
+    approveProxy: (proxy: string, comment?: string) => d<ProxyLimitsDetail>(http.post(`/traffic/proxies/${encodeURIComponent(proxy)}/approve`, { comment })),
+    rejectProxy: (proxy: string, comment: string) => d<ProxyLimitsDetail>(http.post(`/traffic/proxies/${encodeURIComponent(proxy)}/reject`, { comment })),
+    task: (task: string) => d<{ task: string; changes: any[] }>(http.get(`/traffic/tasks/${encodeURIComponent(task)}`)),
+    environments: () => d<{ nonProduction: string[]; production: string; kvm: string }>(http.get('/traffic/deployments/environments')),
+    deployments: (params: { environment?: string; status?: string; setName?: string } = {}) => d<TrafficDeployment[]>(http.get('/traffic/deployments', { params })),
+    previewSet: (sel: TrafficSelection) => d<TrafficSetPreview>(http.post('/traffic/deployments/preview', sel)),
+    deploy: (b: { selection: TrafficSelection; environment: string; setName?: string; comment?: string }) => d<TrafficDeployment>(http.post('/traffic/deployments', b)),
+    deployment: (id: string) => d<TrafficDeployment>(http.get(`/traffic/deployments/${id}`)),
+    retryDeployment: (id: string) => d<TrafficDeployment>(http.post(`/traffic/deployments/${id}/retry`)),
+    verify: (env: string) => d<any>(http.post(`/traffic/deployments/verify/${encodeURIComponent(env)}`)),
   },
 };
 

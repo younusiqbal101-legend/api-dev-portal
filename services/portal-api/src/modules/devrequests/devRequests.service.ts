@@ -13,6 +13,7 @@ import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { frameworkSharedFlows } from '../generator/frameworks';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
 import { notify, notifyRole } from '../notifications/notification.service';
+import { trafficService } from '../traffic/traffic.service';
 import { audit } from '../audit/audit.service';
 
 const EDITABLE: DevRequestStatus[] = ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'];
@@ -138,6 +139,8 @@ export const devRequestsService = {
     await devRequestsRepo.setStatus(id, 'PROVISIONING');
     startRun(runId);
     await notify(r.assignee_id, `Approved: ${r.config?.proxyName}`, 'Your request was approved. Automated provisioning has started.', `/dev-requests/${id}`);
+    // F4: APIs using the traffic framework get draft proxy limits to complete (best effort, never blocks provisioning)
+    await trafficService.seedFromDevRequest(id, user.id).catch(() => null);
     return { ...(await mustGet(id)), runId };
   },
 

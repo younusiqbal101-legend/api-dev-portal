@@ -1,5 +1,5 @@
-export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER';
-export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER'];
+export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER' | 'ARCHITECT';
+export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT'];
 export type ConsumerType = 'INTERNAL' | 'EXTERNAL' | 'PARTNER' | 'BROWSER_APP';
 
 export interface User {
@@ -249,6 +249,161 @@ export interface ErrorDeployment {
   environment: string;
   entries?: { key: string; version: number }[];
   entryCount?: number;
+  removalCount?: number;
+  removals: string[];
+  status: string;
+  branch?: string | null;
+  commit_sha?: string | null;
+  pr_url?: string | null;
+  job_name?: string | null;
+  build_url?: string | null;
+  manual_job?: string | null;
+  error?: string | null;
+  comment?: string | null;
+  requested_by_name?: string;
+  created_at: string;
+  finished_at?: string | null;
+  run?: ProvisioningRun | null;
+}
+
+// ---------------- Traffic & consumption framework (F4) ----------------
+export type TimeUnit = 'minute' | 'hour' | 'day' | 'month';
+export type TrafficLevel = 'PRODUCT' | 'PROXY' | 'RESOURCE';
+export type LimitSource = 'CONSUMER' | 'PRODUCT' | 'DEFAULT' | 'NONE';
+export interface TrafficQuota { limit: number; interval: number; unit: TimeUnit }
+export interface TrafficLimitSpec { quota?: TrafficQuota; spike?: string }
+export interface ProxyLimitsDoc {
+  backend?: { spike?: string };
+  proxy?: { default?: TrafficLimitSpec; ceiling?: TrafficLimitSpec };
+  resources?: Record<string, { default?: TrafficLimitSpec; ceiling?: TrafficLimitSpec; heavy?: boolean }>;
+}
+export interface TrafficTier {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  quota_limit: number;
+  quota_interval: number;
+  quota_unit: TimeUnit;
+  spike: string | null;
+  max_payload_kb: number | null;
+  support_level: string | null;
+  price: string | null;
+  sort_order: number;
+  active: boolean;
+}
+export interface TrafficOperation { operationId: string; verb: string; path: string; heavy: boolean }
+export interface TrafficProxySummary {
+  proxyName: string;
+  title: string | null;
+  product: string | null;
+  productQuota: TrafficQuota | null;
+  tier: string | null;
+  trafficFramework: boolean;
+  operations: TrafficOperation[];
+  heavyWithoutDefault: string[];
+  limits: { id: string; status: string; version: number; approvedVersion: number | null; apimTask: string; updatedAt: string; updatedBy: string | null } | null;
+}
+export interface TrafficHistoryRow { id: string; version: number | null; action: string; apim_task: string | null; changes: any; comment: string | null; actor_name: string | null; created_at: string }
+export interface TrafficEnvState { entry_key: string; environment: string; version: string; set_name: string | null; verified_at: string }
+export interface ProxyLimitsDetail {
+  proxyName: string;
+  info: (Omit<TrafficProxySummary, 'proxyName' | 'limits' | 'heavyWithoutDefault'> & { proxy: string; productSpike: string | null; designId: string }) | null;
+  limits: {
+    id: string; limits: ProxyLimitsDoc; apim_task: string; notes: string | null; status: string; version: number; approved_version: number | null;
+    review_comment: string | null; updated_by: string | null; updated_by_name: string | null; reviewed_by_name: string | null; pendingChange: boolean;
+    kvm: { key: string; value: unknown } | null;
+  } | null;
+  checks: { errors: string[]; warnings: string[] };
+  history: TrafficHistoryRow[];
+  environments: TrafficEnvState[];
+  consumers: { id: string; app_name: string; level: TrafficLevel; operation_id: string | null; quota: TrafficQuota | null; spike: string | null; status: string; valid_to: string | null }[];
+}
+export interface ConsumerLimit {
+  id: string;
+  app_name: string;
+  consumer_name: string;
+  developer_email: string | null;
+  app_group: string | null;
+  level: TrafficLevel;
+  product_name: string | null;
+  proxy_name: string | null;
+  operation_id: string | null;
+  target_key: string;
+  quota: TrafficQuota | null;
+  spike: string | null;
+  temporary: boolean;
+  valid_from: string | null;
+  valid_to: string | null;
+  reason: string;
+  apim_task: string;
+  source: 'PORTAL' | 'CONSUMER_REQUEST' | 'EMERGENCY';
+  status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'ENDED';
+  version: number;
+  approved_version: number | null;
+  approved_snapshot: { quota?: TrafficQuota; spike?: string; validFrom?: string | null; validTo?: string | null; version: number } | null;
+  above_ceiling: string[];
+  warnings: string[];
+  review_comment: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
+  updated_by_name: string | null;
+  approver_name: string | null;
+  po_approved_by_name: string | null;
+  po_approved_at: string | null;
+  arch_approved_by_name: string | null;
+  arch_approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  suspended: boolean;
+  needsArchitect: boolean;
+  awaiting: 'PRODUCT_OWNER' | 'ARCHITECT' | null;
+  pendingChange: boolean;
+  deployable: boolean;
+  expired: boolean;
+  canDecide: boolean;
+  // detail only
+  history?: TrafficHistoryRow[];
+  environments?: TrafficEnvState[];
+  kvm?: { keys: string[]; value: unknown } | null;
+  canEnd?: boolean;
+}
+export interface TrafficApp {
+  app: string;
+  consumerName: string;
+  owner: { kind: 'DEVELOPER' | 'APP_GROUP'; id: string } | null;
+  products: string[];
+  activeKeys: number;
+  proxies: { proxy: string; product: string; operations: TrafficOperation[] }[];
+}
+export interface EffectiveLevel { quota: TrafficQuota | null; quotaSource: LimitSource; spike: string | null; spikeSource: LimitSource; counterKey: string }
+export interface AppEffectiveLimits {
+  app: string;
+  consumerName: string;
+  products: string[];
+  rows: { product: string; proxy: string; operation: string | null; verb?: string; path?: string; levels: Record<TrafficLevel, EffectiveLevel>; suspended: TrafficLevel | null }[];
+  limits: { id: string; level: TrafficLevel; target_key: string; quota: TrafficQuota | null; spike: string | null; status: string; valid_to: string | null; temporary: boolean }[];
+}
+export interface TrafficSelection { apps?: string[]; proxies?: string[]; products?: string[]; tasks?: string[] }
+export interface TrafficSetPreview {
+  setName: string;
+  entries: { key: string; version: string }[];
+  lookups: { app: string; owner: { kind: string; id: string }; version: string }[];
+  removals: string[];
+  skipped: { key: string; reason: string }[];
+  apps: { app: string; overrides: number; keys: number }[];
+  proxies: string[];
+  jobs: { portal: string; production: string; anyBranch: string };
+}
+export interface TrafficDeployment {
+  id: string;
+  set_name: string;
+  selection: TrafficSelection;
+  environment: string;
+  entries?: { key: string; version: string }[];
+  lookups?: { app: string; version: string }[];
+  entryCount?: number;
+  appCount?: number;
   removalCount?: number;
   removals: string[];
   status: string;

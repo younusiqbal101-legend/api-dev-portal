@@ -154,7 +154,7 @@ With Apigee, GitHub and Jenkins green in preflight:
 cd services/portal-api
 npm run bootstrap:apim              # commit templates/apim-repo to branch portal/bootstrap, open PR, create Jenkins jobs
 # review and MERGE the pull request into develop
-npm run bootstrap:apim -- --deploy  # deploy oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1 to dev and sandbox
+npm run bootstrap:apim -- --deploy  # deploy oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, sf-traffic-policy-v1 to dev and sandbox
 npm run preflight                   # Apigee check should now be OK (no missing platform artifacts)
 ```
 
@@ -175,6 +175,8 @@ bootstrapped before these jobs existed, run `npm run bootstrap:apim` once more: 
 and only creates the jobs. The order of the first production release is in Guide 09, section 6.
 
 **Certificate renewal (consumer self-service).** Partners renew their client certificate with an overlap: for a while the app accepts the old and the new certificate. This needs the version of `sf-mtls-cert-binding-v1` that accepts a list of fingerprints. If you bootstrapped before it existed, run `npm run bootstrap:apim` again, merge the PR and run `npm run bootstrap:apim -- --deploy` (dev and sandbox), then set `APIGEE_CERT_BINDING_MULTI=true` in `.env` and restart the API. Until then Security can only reject renewal requests.
+
+**Traffic & consumption framework (F4).** Bootstrapped before it existed? Run `npm run bootstrap:apim` again and merge the PR (it adds `sf-traffic-policy-v1`, `ci/Jenkinsfile.traffic` and `traffic` support in the release scripts), deploy `sf-traffic-policy-v1` after `sf-error-handler-v1`, deploy the `TRAFFIC` error set, and assign the **ARCHITECT** role. Full checklist, including the IAM needed for app lookups: Guide 11, section 7.
 
 **Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.
 

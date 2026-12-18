@@ -12,6 +12,7 @@ import { hasRole } from '../../middleware/auth';
 import type { AuthUser } from '../../types/domain';
 import { audit } from '../audit/audit.service';
 import { notify } from '../notifications/notification.service';
+import { trafficDeploymentsService } from '../traffic/trafficDeployments.service';
 import { CredentialRow, canManageCredential, canRotate, generateKeyPair, ownerOf, revokeCheck } from './selfservice.rules';
 
 export async function getCredential(id: string, user: AuthUser) {
@@ -91,6 +92,7 @@ export const credentialsService = {
        c.api_products, c.id],
     );
     await audit(user.id, 'CREDENTIAL_ROTATED', 'credential', row!.id, { app: c.app_name, previous: c.id });
+    await trafficDeploymentsService.onCredentialChange(c, user); // F4: C.<client_id> follows the keys
     return row;
   },
 
@@ -102,6 +104,7 @@ export const credentialsService = {
     await apigeeClient.deleteAppKey(apigeeOwner(c), c.app_name, c.client_id);
     await query(`UPDATE consumer_credentials SET status='REVOKED', revoked_at=now(), revoked_by=$2 WHERE id=$1`, [id, user.id]);
     await audit(user.id, 'CREDENTIAL_REVOKED', 'credential', id, { app: c.app_name });
+    await trafficDeploymentsService.onCredentialChange(c, user);
     if (c.owner_user_id && c.owner_user_id !== user.id)
       await notify(c.owner_user_id, `Credential revoked: ${c.app_name}`, `${user.name} revoked client ID ${c.client_id}. Contact Security if you did not expect this.`, '/my-apps');
     return { id, status: 'REVOKED' };
@@ -117,6 +120,7 @@ export const credentialsService = {
       [[c.id, ...keys.map((k) => k.id)], user.id],
     );
     await audit(user.id, 'APP_DELETED', 'credential', id, { app: c.app_name, environment: c.environment, keys: keys.length });
+    await trafficDeploymentsService.onCredentialChange(c, user);
     if (c.owner_user_id && c.owner_user_id !== user.id)
       await notify(c.owner_user_id, `App deleted: ${c.app_name}`, `${user.name} deleted the app and all its credentials.`, '/my-apps');
     return { app: c.app_name, deletedKeys: keys.filter((k) => k.status === 'ACTIVE').length };

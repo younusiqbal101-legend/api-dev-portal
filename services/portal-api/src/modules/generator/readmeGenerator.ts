@@ -1,6 +1,6 @@
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { buildFlowPlan } from './flowPlan';
-import { apiKeyHeader, FRAMEWORKS, selectedFrameworks } from './frameworks';
+import { apiKeyHeader, FRAMEWORKS, selectedFrameworks, usesTraffic } from './frameworks';
 import type { GeneratedFile } from './xml';
 
 export function generateReadme(c: DevRequestConfig, meta: { title: string; version: string; designUrl: string; devHost: string; branch: string }): GeneratedFile {
@@ -49,7 +49,21 @@ ${c.resources.filter((r) => r.enabled).map((r) => `| ${r.verb} | \`${r.path}\` |
 | Policy | Type | Purpose |
 |---|---|---|
 ${plan.proxyPreFlowRequest.map(row).join('\n')}
+${
+  usesTraffic(c)
+    ? `
+## Traffic limits (F4 – sf-traffic-policy-v1)
 
+Every operation flow starts with \`FC-Traffic-<operationId>\`. The shared flow applies, per consumer credential:
+backend protection (\`X.${c.proxyName}\` → backend.spike, fallback \`${c.traffic.spikeArrest}\`), then spike arrest and quota at
+**product** (tier${c.traffic.tier ? ` ${c.traffic.tier}` : ''}: ${c.traffic.quota.limit} / ${c.traffic.quota.interval} ${c.traffic.quota.timeUnit}), **proxy** and **resource** level.
+Defaults, ceilings and consumer overrides are managed in the portal (Traffic & consumption) and deployed to the \`traffic-limits\` KVM:
+\`X.${c.proxyName}\` (defaults + ceilings) and \`C.<client_id>\` (overrides of one consumer). No limit numbers live in this bundle.
+429 \`TRAFFIC.QUOTA_*\` / \`TRAFFIC.SPIKE\` and 403 \`TRAFFIC.SUSPENDED\` come from the error framework, with
+\`X-RateLimit-Limit/-Remaining/-Reset\` and \`Retry-After\` headers.
+`
+    : ''
+}
 ${
   fws.length
     ? `## Frameworks (platform shared flows)
