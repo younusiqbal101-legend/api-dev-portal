@@ -13,6 +13,17 @@ import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { descriptorPath, PLATFORM_ARTIFACTS, platformJobParams } from '../platform/platform.artifacts';
+import { DATA_COLLECTORS } from '../observability/observability.standard';
+
+/** F5: DataCapture refers to org data collectors; deploying sf-analytics-dimensions-v1 before they exist fails in Apigee. */
+async function precheck(name: string) {
+  if (name !== 'sf-analytics-dimensions-v1') return;
+  const live = await apigeeClient.dataCollectors().catch(() => null); // no permission / mock: let the deployment decide
+  if (!live) return;
+  const missing = DATA_COLLECTORS.map((d) => d.name).filter((n) => !live.includes(n));
+  if (missing.length)
+    throw new Error(`Data collectors ${missing.join(', ')} do not exist yet. Run an observability deployment first (Observability → Deployments; flow hook mode LEAVE is fine), then retry.`);
+}
 
 export interface PlatformDeploymentVars {
   environment: string;
@@ -33,6 +44,7 @@ registerWorkflow({
       const { environment, branch } = vars(ctx);
       if (!(await githubClient.fileExists(descriptorPath(a), branch)))
         throw new Error(`${a.path} is not on branch ${branch} of the APIM repo. Run "npm run bootstrap:apim", merge its pull request, then retry.`);
+      await precheck(a.name);
       const job = jobName(a.kind, a.name);
       const params = platformJobParams(a, { branch, env: environment, org: config.apigee.org, serviceAccount: config.apigee.proxyServiceAccount });
       await jenkinsClient.upsertJob(a.kind, job, params, githubClient.cloneUrl); // idempotent: creates the job if bootstrap never did

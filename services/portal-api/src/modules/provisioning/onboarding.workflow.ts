@@ -85,7 +85,8 @@ registerWorkflow({
       title: 'Create app and credentials',
       run: async (ctx) => {
         const { r } = await load(ctx);
-        const attributes: Record<string, string> = { consumerType: r.consumer_type, onboardingId: r.id };
+        // tenant: F5 analytics dimension / log field (consumer organisation)
+        const attributes: Record<string, string> = { tenant: r.org_name, consumerType: r.consumer_type, onboardingId: r.id };
         if (r.cert_fingerprint) attributes.certFingerprint = r.cert_fingerprint;
         if (r.allowed_origins?.length) attributes.allowedOrigins = r.allowed_origins.join(',');
         if (r.ip_allowlist?.length) attributes.ipAllowlist = r.ip_allowlist.join(',');

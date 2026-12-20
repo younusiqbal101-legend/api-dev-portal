@@ -132,8 +132,10 @@ Rules:
 | Security | negative tests: no token, wrong scope, wrong cert, oversized payload, invalid JSON, SQLi strings | per release |
 
 ## 11. Logging & monitoring
-* Use `sf-logging-v1` (MessageLogging to Cloud Logging) in PostFlow; log correlation id, proxy, client_id, status, latency – **never** payloads with personal data, tokens or keys.
-* Alerting on 5xx rate, latency P95, quota violations per app; Apigee Analytics custom dimensions for consumer and API product.
+* Framework F5 (Guides 13 and 14): the **flow hooks** apply trace context (`sf-trace-context-v1`), analytics dimensions (`sf-analytics-dimensions-v1`) and logging (`sf-logging-v1`) to every proxy. Do **not** add `MessageLogging`, `DataCapture` or an `FC-sf-logging-v1` step to a proxy; ask the architect for a new field or dimension.
+* The log entry follows the log standard `apim-log v1` (allow list): correlation id, trace id, API, revision, environment, operation, path template, status, app, product, tier, tenant, error code / system / source, latencies, salted client-IP hash – **never** payloads, query strings, raw paths, tokens, API keys / client ids or raw IPs.
+* Backends read `X-Correlation-ID` and `traceparent`, log the correlation id and pass both on.
+* Dashboards and alerts are code (`observability/` in the APIM repo): 5xx ratio, p95 latency per proxy; AUTH failures and 429s per environment. Every error code that pages people has a runbook link in the error catalogue.
 
 ---
 

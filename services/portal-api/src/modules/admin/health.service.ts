@@ -13,6 +13,7 @@ import { confluenceClient } from '../../integrations/confluence/confluence.clien
 import { secretService } from '../../integrations/secrets/secret.service';
 import { verifyMail } from '../notifications/notification.service';
 import { PLATFORM } from '../platform/platform.artifacts';
+import { DATA_COLLECTORS, FLOW_HOOKS } from '../observability/observability.standard';
 
 export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'MOCK';
 
@@ -47,7 +48,8 @@ async function run(name: string, integration: IntegrationName | null, fn: () => 
 }
 
 export async function integrationHealth(): Promise<{ mode: string; mocked: string[] | 'all'; checks: CheckResult[] }> {
-  const envs = [config.apigee.devEnv, config.apigee.sandboxEnv];
+  // dev and sandbox can be the same environment (e.g. both eval): check each one once
+  const envs = [...new Set([config.apigee.devEnv, config.apigee.sandboxEnv])];
   const checks = await Promise.all([
     run('Database (PostgreSQL)', null, async () => {
       const { rows } = await pool.query(`SELECT pg_encoding_to_char(encoding) AS enc, version() AS v FROM pg_database WHERE datname=current_database()`);
@@ -69,6 +71,28 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       ...authHint(e?.response?.status, 'Grant the portal service account roles/apigee.developerAdmin and roles/apigee.apiAdminV2 on the Apigee project'),
       'Check GOOGLE_APPLICATION_CREDENTIALS (or Workload Identity) and APIGEE_ORG (= GCP project id)',
     ]),
+
+    // F5: never FAILs – observability problems do not stop the portal, they are reported as warnings to fix
+    run('Observability (F5)', 'apigee', async () => {
+      const hints: string[] = [];
+      if (!config.apigee.proxyServiceAccount) hints.push('APIGEE_PROXY_SERVICE_ACCOUNT is empty: sf-logging-v1 cannot write to Cloud Logging (the runtime SA needs roles/logging.logWriter)');
+      const collectors = await apigeeClient.dataCollectors().catch((e) => {
+        hints.push(`Cannot list data collectors (${describeError(e)}) – grant the portal SA read access to Apigee analytics (apigee.datacollectors.list)`);
+        return null;
+      });
+      const missing = collectors ? DATA_COLLECTORS.map((d) => d.name).filter((n) => !collectors.includes(n)) : [];
+      if (missing.length) hints.push(`Data collectors missing: ${missing.join(', ')} – run an observability deployment (Observability → Deployments)`);
+      for (const env of envs) {
+        const hooks = await apigeeClient.flowHooks(env).catch((e) => {
+          hints.push(`${env}: cannot read flow hooks (${describeError(e)}) – grant the portal SA apigee.flowhooks.getSharedFlow (e.g. roles/apigee.readOnlyAdmin)`);
+          return null;
+        });
+        if (!hooks) continue;
+        for (const [hook, sf] of Object.entries(FLOW_HOOKS))
+          if (hooks[hook]?.sharedFlow !== sf) hints.push(`${env}: ${hook} is "${hooks[hook]?.sharedFlow || 'empty'}", expected ${sf} – set flow hook mode ATTACH and deploy (Observability)`);
+      }
+      return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to complete` : `flow hooks attached in ${envs.join(', ')}; ${DATA_COLLECTORS.length} data collectors present`, hints };
+    }, () => ['See docs/guides/13-observability-framework.md, section 8 (setup checklist)']),
 
     run('Secret Manager', 'secrets', async () => {
       const h = await secretService.health();

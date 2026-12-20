@@ -134,7 +134,8 @@ For spike arrest, quota, authentication and CORS the form has an **Implemented b
 > Secret values are moved to Google Secret Manager when you submit. They are never stored in the portal database, in git or in Jenkins logs; the KVM file in git holds only a reference.
 
 ### 3.6 Tab: Shared flows
-* Pick existing platform shared flows for **Proxy PreFlow**, **Proxy PostFlow**, **Target PreFlow** and **Target PostFlow**, e.g. `sf-logging-v1` in PostFlow. You can also type a name.
+* Pick existing platform shared flows for **Proxy PreFlow**, **Proxy PostFlow**, **Target PreFlow** and **Target PostFlow**. You can also type a name.
+* Logging, trace context and analytics dimensions are **not** picked here: the F5 flow hooks apply them to every proxy (Guide 14, section 3).
 * **Request new shared flows**: name (`sf-<purpose>-v1`) and purpose. The portal scaffolds the bundle and creates its own pipeline; the platform team implements the logic.
 
 ### 3.7 Tab: Consumers

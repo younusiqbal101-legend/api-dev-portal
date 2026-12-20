@@ -4,7 +4,8 @@
  */
 import YAML from 'yaml';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
-import { buildFlowPlan, PlannedStep, PREFLIGHT_ONLY, TRAFFIC_HEADERS_CONDITION, TRAFFIC_RETRY_CONDITION } from './flowPlan';
+import { buildFlowPlan, OBS_FAULT_CONDITION, OBS_FAULT_STEP, opMarkerName, PlannedStep, PREFLIGHT_ONLY, TRAFFIC_HEADERS_CONDITION, TRAFFIC_RETRY_CONDITION } from './flowPlan';
+import { POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
 import { trafficCalloutName, usesTraffic } from './frameworks';
 import { policies } from './policies';
 import { esc, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml';
@@ -65,6 +66,9 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
   } else
     for (const r of c.resources.filter((x) => x.enabled && x.quotaOverride))
       out[`Q-${r.operationId}`] = policies.quota(`Q-${r.operationId}`, r.quotaOverride!, quotaIdentifier(c));
+  // F5: operation marker per operation flow + the fault-path call of the post-proxy chain
+  for (const r of c.resources.filter((x) => x.enabled)) out[opMarkerName(r.operationId)] = policies.operationMarker(opMarkerName(r.operationId), r.operationId, r.path);
+  out[OBS_FAULT_STEP] = policies.observabilityFaultCallout(OBS_FAULT_STEP, POST_PROXY_HOOK_FLOW);
   out['RF-NotFound'] = policies.notFound();
   out['AM-Error-Default'] = policies.errorDefault();
   out['AM-Error-Backend'] = policies.errorBackend();
@@ -81,8 +85,9 @@ function withPreflightGuard(list: PlannedStep[], corsEnabled: boolean): PlannedS
 }
 
 function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride: boolean) {
-  if (usesTraffic(c)) return `        ${step(trafficCalloutName(operationId), c.cors.enabled ? 'request.verb != "OPTIONS"' : undefined)}\n`;
-  return quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '';
+  const marker = `        <Step><Name>${esc(opMarkerName(operationId))}</Name></Step>\n`;
+  if (usesTraffic(c)) return `${marker}        ${step(trafficCalloutName(operationId), c.cors.enabled ? 'request.verb != "OPTIONS"' : undefined)}\n`;
+  return marker + (quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '');
 }
 
 /**
@@ -90,14 +95,16 @@ function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride:
  * body is skipped when the error framework produced the response, and the rate-limit headers are added.
  */
 function defaultFaultSteps(c: DevRequestConfig) {
+  // F5: last step, so the log sees the final status and the error framework's result
+  const obs = `    ${step(OBS_FAULT_STEP, OBS_FAULT_CONDITION)}\n`;
   if (!usesTraffic(c)) return `    <Step><Name>AM-Error-Default</Name></Step>
     <Step><Name>AM-SecurityHeaders</Name></Step>
-`;
+${obs}`;
   return `    ${step('AM-Error-Default', 'errfw.result.source = null')}
     ${step('AM-TrafficRateLimitHeaders', TRAFFIC_HEADERS_CONDITION)}
     ${step('AM-TrafficRetryAfter', TRAFFIC_RETRY_CONDITION)}
     <Step><Name>AM-SecurityHeaders</Name></Step>
-`;
+${obs}`;
 }
 
 function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>) {

@@ -12,6 +12,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - Product owners are named on each design (PRODUCT_OWNER role) and approve onboarding, quota requests and deprecation.
 > - Now in the portal **[NOW]**: security review gate on designs, deprecation and retirement, catalog search and environment filter, credential rotation, revocation, app deletion, quota requests and certificate renewal.
 > - **Traffic & consumption framework (F4) [NOW]**: tiers (product owner), proxy and operation defaults with ceilings (developer, new **ARCHITECT** role), consumer limits that raise, lower or suspend one app (approved by the API's product owner, plus an architect above a ceiling), temporary limits (max 90 days, reminders), emergency suspension by Security, deployment of limit sets through Jenkins, **My Limits** for consumers. Approved quota requests become consumer limits. Manuals: [Guide 11](../guides/11-traffic-framework.md), [Guide 12](../guides/12-traffic-framework-user-guide.md).
+> - **Observability & logging framework (F5) [NOW]**: flow hooks apply trace context (`X-Correlation-ID`, W3C `traceparent`), analytics dimensions and one structured log entry per call (log standard `apim-log v1`, no keys, tokens, payloads or raw IPs) to every proxy; dashboards and alerts as code per API; new **OPS** role with **Observability** (What is live, Settings, Deployments, Log standard, Find a call); runbook links per error code. Manuals: [Guide 13](../guides/13-observability-framework.md), [Guide 14](../guides/14-observability-framework-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -139,9 +140,13 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Consumer limits and quota requests (F4) | A | I | I | R | I | C | C | R (deploy) | I | R (request) |
 | Emergency suspension (F4) | I | I | I | I | I | I | A/R | R (deploy) | I | I |
 | Monitoring and incidents | C | I | I | C | I | I | C | A/R | C | I |
+| Log standard, F5 shared flows and flow hooks (F5) | I | I | I | C | I | I | C | R (deploy) | I | I |
+| Dashboards, alerts, runbooks (F5) | I | I | I | R (own API, runbooks) | C | I | C (security alerts) | R (OPS) | I | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
+
+For F5 the **architect** is accountable for the log standard, the F5 shared flows and the flow-hook configuration; **operations / SRE** (portal role OPS, part of the DevOps column) run dashboards, alerts, alert routing and retention; the **DPO / data governance** approves the logged fields and retention outside the portal ([Guide 14](../guides/14-observability-framework-user-guide.md)).
 
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
@@ -154,13 +159,14 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | APPROVER | API Design Reviewer (Design Authority) | Design review (G1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
 | SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log |
 | PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4) |
-| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4) |
-| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5) |
+| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5) |
+| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5) |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
 
-Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them.
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5).
 
 ## Tool map
 
@@ -334,6 +340,8 @@ Review monthly in Apigee Analytics, with the portal's quality grade per API (cat
 | SLO attainment | At or above tier target |
 | Onboarding time | Within targets |
 | Business KPI from the brief | Trending to target |
+
+Per consumer and operation **[NOW]** (F5): Apigee Analytics custom reports with the dimensions `dc_apim_tenant`, `dc_apim_consumer`, `dc_apim_tier`, `dc_apim_operation` and `dc_apim_error_code` (e.g. *which error codes did partner X get yesterday*); the API's dashboard via the catalogue → **Monitoring (F5)**. [Guide 14, section 7](../guides/14-observability-framework-user-guide.md#7-api-product-owner-product_owner).
 
 Flag apps with no traffic for 180 days for review; they are revoked after notice (manual review in Apigee Analytics today; automatic flag in the portal **[TARGET]**).
 
@@ -524,6 +532,7 @@ Register the API in API hub with owner, domain, classification and lifecycle sta
 - [ ] Sensitive fields identified; minimum data returned; no personal data in URLs
 - [ ] Synthetic, realistic examples for every request and response
 - [ ] `x-backend` filled in if known
+- [ ] `X-Correlation-ID` documented as optional request header and as response header (F5)
 - [ ] Product owner chosen on the design
 - [ ] Confluence preview reviewed; mock shared with first consumers
 - [ ] Governance panel green or justified warnings only
@@ -699,6 +708,18 @@ With the traffic framework the generated proxy calls `sf-traffic-policy-v1` in e
 
 Step by step: [Guide 12, section 5](../guides/12-traffic-framework-user-guide.md#5-api-developer-developer).
 
+## Observability (F5) **[NOW]**
+
+You write no logging code: the flow hooks add trace context, analytics dimensions and the standard log entry to every proxy.
+
+1. The generator adds `AM-Op-<operationId>` to each operation flow and `FC-sf-hook-postproxy-v1` to the `DefaultFaultRule`, plus your API's dashboard and alerts (`observability/monitoring/proxies/<proxy>/`). Do not pick `sf-logging-v1` as a shared flow and do not add MessageLogging or DataCapture.
+2. Your backend reads `X-Correlation-ID` and `traceparent`, logs the correlation id and passes both on.
+3. After deployment: catalogue → API → **Monitoring (F5)** (dashboard, logs, failed calls); **Observability → Find a call** for one call.
+4. Add **runbook** links to your API's error codes (Error Catalogue → error → Runbook).
+5. APIs built before F5: regenerate them so failed calls and the operation are logged.
+
+Step by step: [Guide 14, section 3](../guides/14-observability-framework-user-guide.md#3-api-developer-developer).
+
 ## Step by step: work on the branch
 
 1. Clone and check out the branch:
@@ -724,7 +745,7 @@ Step by step: [Guide 12, section 5](../guides/12-traffic-framework-user-guide.md
 | Security | Never skip platform authentication; validate JWT `iss`, `aud`, `exp`; strip incoming auth headers before the backend; target URLs only from target servers |
 | Secrets | Only via encrypted KVMs backed by Secret Manager; never in code, properties or logs |
 | Errors | Standard error schema with correlation ID; no backend stack traces or hostnames |
-| Logging | Platform logging shared flow only; no payload logging for Confidential/Restricted data |
+| Logging | Only through the F5 flow hooks (log standard `apim-log v1`); no MessageLogging / DataCapture in proxies; never payloads, tokens, keys or raw paths; correlation id passed to the backend |
 | Resilience | Explicit connect/IO timeouts (typical 5000/30000 ms or backend SLA); retries only for idempotent calls |
 | JavaScript | Minimal, time-limited, unit-tested (≥ 80% coverage) |
 
@@ -879,6 +900,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Target, TLS, timeouts and backend auth verified
 - [ ] Secrets only as references; KVMs encrypted
 - [ ] Consumers and product correct
+- [ ] Observability (F5): `AM-Op-<op>` in every operation flow, `FC-sf-hook-postproxy-v1` last in the `DefaultFaultRule`, no hand-made logging, dashboard and alerts in the commit
 - [ ] Provisioning reached DEPLOYED_DEV
 - [ ] PR: lint and tests green, standards met, release files ready
 
@@ -979,6 +1001,7 @@ Add schema assertions for every 2xx and error response (contract check).
 2. Get dev credentials from the developer or **My Apps & Sandbox**; for partner APIs use the test client certificate.
 3. Run the collection: `newman run tests/functional/<proxy>.postman_collection.json -e env/dev.json`.
 4. Log defects in Jira with request, response, correlation ID and expected result.
+5. Observability (F5) **[NOW]**: the response has `X-Correlation-ID` (your value back when valid); **Observability → Find a call** finds the call; a failed call has exactly one log entry with its error code; no keys, tokens, query strings or personal data in the entry. Full list: [Guide 14, section 9](../guides/14-observability-framework-user-guide.md#9-tester).
 
 ## Step 5 — End-to-end testing (SIT/UAT)
 
@@ -1158,6 +1181,9 @@ Renewal needs the platform shared flow `sf-mtls-cert-binding-v1` version that ac
 | Abuse detection incidents (bots, credential stuffing, unusual access) | Continuous | AAS alerts → SIEM/SOC **[TARGET]** |
 | WAF events | Continuous | Cloud Armor logs → SIEM **[TARGET]** |
 | Audit log review (approvals, secret reveals, admin actions) | Weekly | Portal Administration → Audit Log **[NOW]** |
+| Authentication / authorisation failures per environment | Continuous | F5 platform alert (`AUTH.*` errors) → Logs Explorer filter `jsonPayload.errorSystem="AUTH"`, grouped by `app` / `clientIpHash` **[NOW]** |
+| Log content: nothing secret or personal in API logs | Per change of the log standard | **Observability → Log standard**; consulted by the architect **[NOW]** |
+| SIEM export of security events | Continuous | Log sink on `apigee-api-transactions` **[TARGET]** |
 | Access review: apps on Restricted products | Quarterly | Portal / Apigee |
 | Partner certificate expiry | Monthly | Days left shown to the partner in My Apps and reminders at 30/14/7 days and on expiry **[NOW]**; trust config / alerts |
 | Credential rotation and certificate expiry reminders | 60/30/7 days | Portal **[TARGET]** |
@@ -1203,11 +1229,11 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Source control | `apigee-apim` repository, branch protection, CODEOWNERS, bot access |
 | CI/CD | Jenkins folder `apigee`, shared scripts, agents, credentials, per-artifact jobs |
 | Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
-| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4) and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
+| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
 | Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |
-| Observability | Pipeline health, provisioning failures, platform dashboards and alerts |
+| Observability | Pipeline health, provisioning failures; F5 (with OPS): flow hooks, data collectors, IP-hash salt, trace config, dashboards and alerts as code through `apigee-observability-platform` (+ `-prod`), IAM for Monitoring / Logging ([Guide 13, section 8](../guides/13-observability-framework.md#8-setup-checklist-go-live)) **[NOW]** |
 | Infrastructure as code | Terraform for the platform **[TARGET]** |
 
 ## The delivery platform at a glance
@@ -1230,7 +1256,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 3. Deploy platform artifacts to the new environment: `npm run bootstrap:apim -- --deploy --envs <env>`.
 4. Add the environment to `APIGEE_NONPROD_ENVS` (non-prod) so the `…-branch` job offers it.
 5. Configure debug data masking for classified fields **[TARGET]**.
-6. Add the environment to monitoring dashboards and alerts.
+6. Observability (F5): OPS saves the environment's settings and deploys them (**Observability → Settings / Deployments**); this attaches the flow hooks and creates the dashboards and alerts **[NOW]**.
 7. Run `npm run preflight` / **Administration → Integration Health** — all green.
 
 ## Step by step: onboard a tenant (department) **[TARGET]**
@@ -1275,7 +1301,7 @@ Before any first production release:
 3. `APIGEE_PROD_APPROVERS` set to the release approver group.
 4. Production secrets created in Secret Manager; teams reference them in `kvms/prod/` files.
 5. Production hostnames, certificates, mTLS trust config and Cloud Armor policy **[TARGET]** in place.
-6. Platform artifacts released to production with their `…-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `apigee-errors-all-prod`, before the first API release **[NOW]**. With the traffic framework: `sf-traffic-policy-v1` after `sf-error-handler-v1`, then the traffic sets with `apigee-traffic-<set>-prod` (merge the portal's PR first) **[NOW]**.
+6. Platform artifacts released to production with their `…-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `apigee-errors-all-prod`, before the first API release **[NOW]**. F5: OPS prepares the production observability deployment, you merge its PR and run `apigee-observability-platform-prod` (data collectors before `sf-analytics-dimensions-v1`; again after the hook wrappers to attach the hooks) **[NOW]**. With the traffic framework: `sf-traffic-policy-v1` after `sf-error-handler-v1`, then the traffic sets with `apigee-traffic-<set>-prod` (merge the portal's PR first) **[NOW]**.
 
 ## Pipelines: current and target
 
@@ -1299,7 +1325,7 @@ Plan the target items as a backlog in this order: PR checks (lint, unit, secrets
 | Failed provisioning runs and failed jobs | Alert on every failure; triage same day |
 | Jenkins agents, plugins, credentials | Patch monthly; rotate credentials per policy |
 | Certificate expiry (LB, keystores, partner trust) | Alerts at 60/30/7 days |
-| Platform dashboards (traffic, errors, latency, quota) | Continuous; weekly review |
+| Platform dashboards (traffic, errors, latency, quota) | Continuous; weekly review. Per-API dashboards `APIM – <proxy>` and alerts come from F5 (OPS) **[NOW]** |
 | Portal database backups and restore test | Daily backups; quarterly restore test |
 | Capacity vs entitlements | Monthly |
 
@@ -1389,7 +1415,7 @@ Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent
 3. **Approval step**: check artifact, org, environment and commit hash against the change record; an approver from `APIGEE_PROD_APPROVERS` approves (30-minute timeout).
 4. Run order for a new API: **target server → KVMs → shared flows → proxy**. For KVMs leave **PRUNE_ENTRIES** off unless deleting keys is intended (the approval step warns when on).
 5. The job deploys and runs `tests/smoke/<proxy>.sh <env>`.
-6. Verify for 15 minutes: error rate, latency, 401/403 spikes, backend errors in Apigee Analytics and Cloud Monitoring.
+6. Verify for 15 minutes: error rate, latency, 401/403 spikes, backend errors on the API's dashboard `APIM – <proxy>` (F5) and in Apigee Analytics; quote correlation ids from **Observability → Find a call** in the release record when something fails.
 
 ### After the window
 
@@ -1514,7 +1540,7 @@ curl --cert client.crt --key client.key -H "Authorization: Bearer $TOKEN" \
 
 **Internal with API key:** send `x-api-key: <client id>` in a header (never in the URL).
 
-**Good-citizen rules:** cache tokens until expiry; respect `429` and `Retry-After`; send a correlation ID (`X-Request-Id`); ignore unknown response fields (tolerant reader); handle the standard error body.
+**Good-citizen rules:** cache tokens until expiry; respect `429` and `Retry-After`; send a correlation ID (`X-Correlation-ID`, 1–64 characters: letters, digits, `.` `_` `:` `-`; you get it back on every response, otherwise the gateway creates one); ignore unknown response fields (tolerant reader); handle the standard error body.
 
 ## Step 7 — Test in sandbox, then go live
 
@@ -1532,7 +1558,7 @@ curl --cert client.crt --key client.key -H "Authorization: Bearer $TOKEN" \
 | Rotate secrets | **My Apps → Manage → Rotate secret** creates a new credential on the same app; deploy it, then **Revoke** the old one (overlap avoids downtime) **[NOW]**; rotate at least every 12 months (partners) |
 | Renew certificates | **My Apps → Manage → Renew client certificate** at least 30 days before expiry (days left are shown); Security approves; both are trusted during the overlap; switch, then **Finish renewal** **[NOW]** |
 | Changes and deprecations | Watch portal notifications; migrate before the sunset date (6 months' notice for partner/public, 3 months internal) |
-| Incidents | Raise a ticket with the correlation ID, time, endpoint and response |
+| Incidents | Raise a ticket with the `X-Correlation-ID` **returned in the response**, time, endpoint and response |
 
 ## Step 9 — Offboard
 

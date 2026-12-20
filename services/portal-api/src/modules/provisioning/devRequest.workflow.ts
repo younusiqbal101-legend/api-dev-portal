@@ -17,6 +17,7 @@ import { githubClient } from '../../integrations/github/github.client';
 import { prunePrefixesForProxy } from '../../integrations/github/prune';
 import { jenkinsClient, jobName, PipelineKind, ReleaseKind, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { secretService } from '../../integrations/secrets/secret.service';
+import { OBS_JOB, observabilityJobParams } from '../observability/observability.service';
 import { confluenceService } from '../confluence/confluence.service';
 import { summarizeSpec } from '../designs/specParser';
 import { notify } from '../notifications/notification.service';
@@ -83,7 +84,8 @@ registerWorkflow({
           const owner = (ctx.vars.owners as any[]).find((o) => o.appName === c.appName);
           const cred = await apigeeClient.ensureApp(
             { kind: c.kind, id: owner.id },
-            { name: c.appName, callbackUrl: c.callbackUrl, attributes: { ...c.attributes, consumerType: cfg.consumerType, ...(c.certFingerprint ? { certFingerprint: c.certFingerprint } : {}) } },
+            // tenant: F5 analytics dimension / log field (consumer organisation)
+            { name: c.appName, callbackUrl: c.callbackUrl, attributes: { tenant: c.consumerName, ...c.attributes, consumerType: cfg.consumerType, ...(c.certFingerprint ? { certFingerprint: c.certFingerprint } : {}) } },
           );
           const secretRef = await secretService.put(`apigee-${ENV()}-${c.appName}-secret`, cred.consumerSecret, { app: c.appName, env: ENV() });
           await query(
@@ -106,7 +108,7 @@ registerWorkflow({
           config: cfg,
           specJson: design.spec_json,
           env: ENV(),
-          meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch },
+          meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch, portalUrl: config.portalBaseUrl },
           placeholderFolders: releaseFolders(),
         });
         return { artifactCount: files.length, artifacts: files.map((f) => f.path) };
@@ -121,7 +123,7 @@ registerWorkflow({
           config: cfg,
           specJson: design.spec_json,
           env: ENV(),
-          meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch },
+          meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch, portalUrl: config.portalBaseUrl },
           placeholderFolders: releaseFolders(),
         });
         // the proxy bundle is regenerated completely: remove policy files that are no longer generated
@@ -153,6 +155,8 @@ registerWorkflow({
           if (!(await jenkinsClient.jobExists(jobName('kvm', f.kvm)))) await upsert('kvm', f.kvm, f.path);
         for (const s of cfg.sharedFlows.newSharedFlows) await upsert('sharedflow', s.name, `sharedflows/${s.name}/sharedflowbundle`);
         await upsert('proxy', cfg.proxyName, `proxies/${cfg.proxyName}/apiproxy`);
+        // F5: one observability job for the whole platform; this API's run applies only its dashboard and alerts
+        jobs.push({ job: OBS_JOB, created: await jenkinsClient.upsertJob('observability', OBS_JOB, observabilityJobParams(branch, ENV(), `proxy:${cfg.proxyName}`), repo) });
 
         // manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod).
         // Created / refreshed here, but NEVER triggered by the portal.
@@ -215,6 +219,23 @@ registerWorkflow({
         const r = await runPipeline('proxy', cfg.proxyName, branch, `proxies/${cfg.proxyName}/apiproxy`);
         const dep = await apigeeClient.getProxyDeployment(cfg.proxyName, ENV());
         return { proxyBuild: r.url, proxyRevision: dep.revision ?? 'unknown' };
+      },
+    },
+    {
+      key: 'OBSERVABILITY_MONITORING',
+      title: 'Create / update the API dashboard and alerts (F5)',
+      // never blocks the delivery of the API: a missing IAM role or Jenkinsfile only produces a warning to fix later
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        try {
+          if (!(await githubClient.fileExists('ci/Jenkinsfile.observability', branch)))
+            return { monitoringWarning: 'ci/Jenkinsfile.observability is not on the branch yet (run npm run bootstrap:apim and merge). Dashboard and alerts are applied at the next observability deployment.' };
+          const r = await jenkinsClient.runAndWait(OBS_JOB, observabilityJobParams(branch, ENV(), `proxy:${cfg.proxyName}`));
+          if (r.result !== 'SUCCESS') return { monitoringWarning: `${OBS_JOB} #${r.number} finished with ${r.result} (${r.url}). Dashboard and alerts are applied at the next observability deployment.` };
+          return { monitoringBuild: r.url };
+        } catch (e: any) {
+          return { monitoringWarning: `Dashboard and alerts not applied: ${e?.message ?? e}` };
+        }
       },
     },
     {

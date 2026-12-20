@@ -52,10 +52,14 @@ const ConsumerLimitDetailPage = lazy(() => import('./pages/traffic/ConsumerLimit
 const TrafficDeploymentsPage = lazy(() => import('./pages/traffic/TrafficDeploymentsPage'));
 const TrafficDeploymentDetailPage = lazy(() => import('./pages/traffic/TrafficDeploymentsPage').then((m) => ({ default: m.TrafficDeploymentDetailPage })));
 const MyLimitsPage = lazy(() => import('./pages/traffic/MyLimitsPage'));
+const ObservabilityPage = lazy(() => import('./pages/observability/ObservabilityPage'));
+const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityDeploymentDetailPage })));
 /** F4 traffic framework roles (mirror services/portal-api/src/modules/traffic/traffic.service.ts) */
 const TRF_STAFF = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] as const;
 const TRF_LIMIT_EDIT = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'SECURITY'] as const;
-const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] as const;
+const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'OPS', 'ARCHITECT'] as const;
+/** F5: everybody on the API team reads; OPS / ARCHITECT change settings and deploy (checked on the page and the API) */
+const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] as const;
 const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
 const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
 
@@ -121,6 +125,8 @@ export default function App() {
         <Route path="traffic/deployments" element={<RequireRole roles={[...TRF_STAFF]}><TrafficDeploymentsPage /></RequireRole>} />
         <Route path="traffic/deployments/:id" element={<RequireRole roles={[...TRF_STAFF]}><TrafficDeploymentDetailPage /></RequireRole>} />
         <Route path="traffic/my-limits" element={<MyLimitsPage />} />
+        <Route path="observability" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityPage /></RequireRole>} />
+        <Route path="observability/deployments/:id" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityDeploymentDetailPage /></RequireRole>} />
         <Route path="admin/rulesets" element={<RequireRole roles={['APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
         <Route path="admin/templates" element={<RequireRole roles={['APPROVER']}><TemplatesPage /></RequireRole>} />
         <Route path="admin/users" element={<RequireRole roles={['ADMIN']}><UsersPage /></RequireRole>} />

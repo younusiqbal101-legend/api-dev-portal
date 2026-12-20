@@ -169,6 +169,28 @@ ${scopes.length ? `  <Scope>${esc(scopes.join(' '))}</Scope>\n` : ''}</OAuthV2>`
   <SharedFlowBundle>${esc(sharedFlow)}</SharedFlowBundle>
 </FlowCallout>`),
 
+  /** F5: marks the operation for the structured log / analytics. <Value> is literal (no template), so {param} stays as written. */
+  operationMarker: (name: string, operationId: string, pathTemplate: string) =>
+    wrap(`
+<AssignMessage continueOnError="true" enabled="true" name="${esc(name)}">
+  <AssignVariable>
+    <Name>obs.input.operation</Name>
+    <Value>${esc(operationId)}</Value>
+  </AssignVariable>
+  <AssignVariable>
+    <Name>obs.input.pathTemplate</Name>
+    <Value>${esc(pathTemplate)}</Value>
+  </AssignVariable>
+  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</AssignMessage>`),
+
+  /** F5: post-proxy observability chain on the fault path. continueOnError: logging never changes the error response. */
+  observabilityFaultCallout: (name: string, sharedFlow: string) =>
+    wrap(`
+<FlowCallout continueOnError="true" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>${esc(sharedFlow)}</SharedFlowBundle>
+</FlowCallout>`),
+
   /**
    * F4: calls sf-traffic-policy-v1 for one operation. No limit numbers here – they come from the API product and the
    * traffic-limits KVM; backendSpike is only the fallback when the proxy's KVM entry X.<proxy> is not deployed yet.

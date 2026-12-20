@@ -7,6 +7,7 @@ import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { DEFAULT_CORS_HEADERS, DEFAULT_CORS_METHODS } from '../devrequests/devRequest.schema';
 import type { ConsumerType } from '../../types/domain';
 import { FRAMEWORKS, TRAFFIC_SHARED_FLOW } from './frameworks';
+import { FLOW_HOOKS, POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
 
 export interface PlannedStep {
   policy: string; // policy name in the bundle (or FC-<sharedflow>)
@@ -17,8 +18,13 @@ export interface PlannedStep {
 
 export interface FlowPlan {
   proxyPreFlowRequest: PlannedStep[];
-  /** steps at the start of EVERY conditional (operation) flow – F4 traffic framework */
+  /** steps at the start of EVERY conditional (operation) flow – F5 operation marker, F4 traffic framework */
   operationFlowRequest: PlannedStep[];
+  /** F5: platform shared flows run by the environment flow hooks (not part of the bundle; documentation only) */
+  platformPreProxy: PlannedStep[];
+  platformPostProxy: PlannedStep[];
+  /** steps of the ProxyEndpoint DefaultFaultRule that the plan owns (F5 fault-path logging) */
+  faultPath: PlannedStep[];
   proxyPreFlowResponse: PlannedStep[];
   proxyPostFlowResponse: PlannedStep[];
   targetPreFlowRequest: PlannedStep[];
@@ -26,6 +32,18 @@ export interface FlowPlan {
 }
 
 export const fc = (sf: string) => `FC-${sf}`;
+
+/** F5: AssignMessage at the start of each operation flow: obs.input.operation / obs.input.pathTemplate for logs and analytics. */
+export const opMarkerName = (operationId: string) => `AM-Op-${operationId}`;
+/** F5: the generated DefaultFaultRule logs failed calls (flow hooks do not run on the fault path); obs.logged prevents double logging. */
+export const OBS_FAULT_STEP = fc(POST_PROXY_HOOK_FLOW);
+export const OBS_FAULT_CONDITION = 'obs.logged != "true"';
+/**
+ * F5 shared flows that run from the flow hooks in every proxy. Selecting them by hand in the development form would only
+ * duplicate the hook (sf-logging-v1 was the documented PostFlow choice before F5), so the plan drops them.
+ */
+export const HOOK_PROVIDED_FLOWS = ['sf-logging-v1', 'sf-trace-context-v1', 'sf-analytics-dimensions-v1', ...Object.values(FLOW_HOOKS)];
+const notHookProvided = (sf: string) => !HOOK_PROVIDED_FLOWS.includes(sf);
 
 /** Condition of the step that answers CORS preflight requests (exempt from the generator's preflight guard). */
 export const PREFLIGHT_ONLY = 'request.verb = "OPTIONS"';
@@ -99,7 +117,7 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   if (c.threatProtection.json)
     req.push({ policy: 'JTP-JSONThreatProtection', type: 'JSONThreatProtection', purpose: 'Limit JSON depth, sizes and counts', condition: 'request.header.Content-Type ~~ "application/json.*"' });
   if (c.threatProtection.oasValidation) req.push({ policy: 'OAS-ValidateRequest', type: 'OASValidation', purpose: 'Validate request against the approved OpenAPI spec' });
-  for (const sf of c.sharedFlows.preFlow) req.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
+  for (const sf of c.sharedFlows.preFlow.filter(notHookProvided)) req.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
   req.push({ policy: 'AM-RemoveAuthHeaders', type: 'AssignMessage', purpose: 'Strip consumer credentials before forwarding to the backend' });
 
   const targetReq: PlannedStep[] = [];
@@ -119,16 +137,34 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   const postResp: PlannedStep[] = [{ policy: 'AM-SecurityHeaders', type: 'AssignMessage', purpose: 'Add standard security response headers, remove server headers' }];
   if (traffic)
     postResp.push({ policy: 'AM-TrafficRateLimitHeaders', type: 'AssignMessage', purpose: 'X-RateLimit-Limit / -Remaining / -Reset from the most restrictive quota (F4)', condition: TRAFFIC_HEADERS_CONDITION });
-  const opReq: PlannedStep[] = traffic
-    ? [{
+  const opReq: PlannedStep[] = [
+    { policy: opMarkerName('<operationId>'), type: 'AssignMessage', purpose: 'F5: mark the operation (obs.input.operation, obs.input.pathTemplate) for the structured log and analytics' },
+  ];
+  if (traffic)
+    opReq.push({
         policy: 'FC-Traffic-<operationId>',
         type: 'FlowCallout',
         purpose: `Framework ${TRAFFIC_SHARED_FLOW}: backend protection, then the consumer's product / proxy / resource spike arrest and quota (settings in KVM traffic-limits; 429 / 403 via the error framework)`,
-      }]
-    : [];
-  for (const sf of c.sharedFlows.postFlow) postResp.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
+      });
+  for (const sf of c.sharedFlows.postFlow.filter(notHookProvided)) postResp.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
 
-  return { proxyPreFlowRequest: req, operationFlowRequest: opReq, proxyPreFlowResponse: [], proxyPostFlowResponse: postResp, targetPreFlowRequest: targetReq, targetPostFlowResponse: targetResp };
+  return {
+    proxyPreFlowRequest: req,
+    operationFlowRequest: opReq,
+    proxyPreFlowResponse: [],
+    proxyPostFlowResponse: postResp,
+    targetPreFlowRequest: targetReq,
+    targetPostFlowResponse: targetResp,
+    platformPreProxy: [
+      { policy: FLOW_HOOKS.PreProxyFlowHook, type: 'Flow hook (PreProxyFlowHook)', purpose: 'F5 platform: sf-trace-context-v1 accepts or creates traceparent and X-Correlation-ID and sends both to the backend' },
+    ],
+    platformPostProxy: [
+      { policy: FLOW_HOOKS.PostProxyFlowHook, type: 'Flow hook (PostProxyFlowHook)', purpose: 'F5 platform: X-Correlation-ID response header, analytics dimensions (sf-analytics-dimensions-v1), one structured log entry (sf-logging-v1)' },
+    ],
+    faultPath: [
+      { policy: OBS_FAULT_STEP, type: 'FlowCallout', purpose: 'F5: log and capture failed calls too (flow hooks do not run on the fault path)', condition: OBS_FAULT_CONDITION },
+    ],
+  };
 }
 
 /** The rate-limit headers are added only when sf-traffic-policy-v1 enforced a quota for this call. */

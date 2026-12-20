@@ -16,7 +16,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
 - `templates/confluence` – Handlebars page templates · `templates/apim-repo` – Jenkinsfiles + platform proxy/shared flows (bootstrap)
 - `templates/samples` – reference spec, blank design template, sample requirement documents + expected generated YAML
 - `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` portal manuals per role, code walkthrough, **08-go-live-guide.md**
-  · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals) and `12-traffic-framework-user-guide.md` (F4 per role)
+  · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals), `12-traffic-framework-user-guide.md` (F4 per role),
+    `13-observability-framework.md` (F5 internals) and `14-observability-framework-user-guide.md` (F5 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -41,6 +42,9 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
 - Provisioning steps (`modules/provisioning/*.workflow.ts`) must be idempotent (GET → 404 → create) – runs are resumable.
 - Traffic framework (F4): limits live in the `traffic-limits` KVM (`modules/traffic`), never as literals in proxies; only approved
   snapshots are deployed; `traffic.limits.ts` `resolveEffective()` must stay in step with `sf-traffic-policy-v1`'s `traffic-resolve.js` (tested).
+- Observability (F5): flow hooks apply trace context, dimensions and logging to every proxy – never generate MessageLogging /
+  DataCapture in proxies. `LOG_SCHEMA` / `DATA_COLLECTORS` (`modules/observability/observability.standard.ts`) must stay in step with
+  `obs-build-log.js` / `DC-ObsDimensions.xml`, and the two `obs-collect.js` copies must be identical (tested). Every F5 policy continueOnError.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

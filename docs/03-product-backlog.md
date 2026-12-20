@@ -26,6 +26,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E14 | YAML generator from requirement documents | Designer uploads BRD / stories / solution & target design → governed OpenAPI per integration point | 47 |
 | E18 | Error framework | Shared flow `sf-error-handler-v1` + error catalogue (systems, review, task tracking) + KVM deployments per proxy / task / tag / system | 55 |
 | E19 | Traffic & consumption framework (F4) | Shared flow `sf-traffic-policy-v1` + tiers, proxy defaults with ceilings, consumer limits (raise / lower / suspend, temporary), approvals per role, KVM deployments, My Limits | 68 |
+| E20 | Observability & logging framework (F5) | Flow hooks with `sf-trace-context-v1`, extended `sf-logging-v1` (log standard), `sf-analytics-dimensions-v1`; dashboards and alerts as code per proxy; OPS role, settings, deployments, Find a call, runbooks | 66 |
 
 ## User stories
 
@@ -264,6 +265,24 @@ Guides: [`docs/guides/11-traffic-framework.md`](guides/11-traffic-framework.md) 
 | US-1915 | As a product owner I want usage dashboards per consumer and level (F4.8 KPIs) | 429 / 403 rates, top consumers, limits close to exhaustion, from logging (F5) or Apigee Analytics | S | 8 | ⬜ |
 | US-1916 | As a product owner I want monetization (rate plans, billing) | Apigee monetization, linked to tiers | C | 13 | ⬜ |
 
+### E20 – Observability & logging framework (F5)
+Guides: [`docs/guides/13-observability-framework.md`](guides/13-observability-framework.md) (how it works), [`docs/guides/14-observability-framework-user-guide.md`](guides/14-observability-framework-user-guide.md) (per role).
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-2001 | As an architect I want one correlation id and trace context on every call | `sf-trace-context-v1` in the pre-proxy flow hook: valid W3C `traceparent` continued with a new span id, invalid / missing → new trace; `X-Correlation-ID` reused when valid, otherwise replaced; both sent to the backend; correlation id returned on every response; tested | M | 5 | ✅ |
+| US-2002 | As an architect I want one structured log entry per call in a fixed format | `sf-logging-v1` extended (same name): log standard `apim-log v1` (allow list, 27 fields, schema version), no keys / tokens / raw paths / query strings / raw IPs, salted IP hash from Secret Manager via encrypted KVM, logged once per call (hook, proxy or fault rule) | M | 8 | ✅ |
+| US-2003 | As a product owner I want analytics dimensions for tenant, tier, consumer, operation and error code | `sf-analytics-dimensions-v1` (DataCapture, 10 `dc_apim_*` collectors incl. error code / system / source and F4 level / source); collectors created before deployment; app attribute `tenant` on new apps | M | 5 | ✅ |
+| US-2004 | As the platform team I want F5 applied to every proxy without code in proxies | flow-hook wrappers `sf-hook-preproxy-v1` / `sf-hook-postproxy-v1`; generator adds `AM-Op-<op>` and the fault-path callout; hook-provided flows not attached per proxy; pre-deploy check | M | 5 | ✅ |
+| US-2005 | As OPS I want dashboards and alerts as code for every proxy | `observability/monitoring/proxies/<proxy>/` dashboard (golden signals + error codes) and alerts (5xx ratio, p95); platform alerts (AUTH, 429); log metric `apim_error_calls`; applied by the development request and by observability deployments; idempotent | M | 8 | ✅ |
+| US-2006 | As OPS I want to manage observability settings and deployments per environment | OPS role; settings (hooks ATTACH / DETACH / LEAVE, trace sampling ≤ 20 % in prod, salt reference, project, channels, thresholds) with optimistic locking; deployment = commit + PR + `apigee-observability-platform` + read-back; production via `-prod`; What is live | M | 8 | ✅ |
+| US-2007 | As OPS I want to find one call by correlation or trace id | Find a call → Logs Explorer and Cloud Trace links + query; ids validated; the portal reads no logs; Monitoring links on the API page | M | 3 | ✅ |
+| US-2008 | As OPS I want a runbook link per error code | Error Catalogue → Runbook (http/https), history, audit; alert texts point to it | S | 2 | ✅ |
+| US-2009 | As every role I want guides to the observability framework | Guide 13 (changes, runtime, log standard, pipeline, setup, IAM) and Guide 14 (step by step per role); role guides updated | M | 1 | ✅ |
+| US-2010 | As OPS I want SLOs with burn-rate alerts | SLO per proxy as code; burn-rate alerts | S | 8 | ⬜ |
+| US-2011 | As OPS / SEC I want an error-code analytics page in the portal | error codes per API / consumer / period from the log metric or Analytics; % resolved to a catalogue code (F5 KPI) | S | 8 | ⬜ |
+| US-2012 | As Security I want security events exported to the SIEM | log sink on `apigee-api-transactions` (AUTH errors, abuse), managed as code | S | 5 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -279,7 +298,8 @@ Guides: [`docs/guides/11-traffic-framework.md`](guides/11-traffic-framework.md) 
 | S9 | E14 | YAML generator from documents (**Release 1.1**) |
 | S10 | E18 (US-1801…1814) | Error framework: shared flow, catalogue, deployments |
 | S11 | E19 (US-1901…1914) | Traffic & consumption framework (F4): shared flow, tiers, limits, approvals, deployments |
-| S12+ | E12, E13, US-1915/1916 | Promotion, SSO hardening, operations, traffic dashboards |
+| S12 | E20 (US-2001…2009) | Observability & logging framework (F5): flow hooks, log standard, dimensions, dashboards and alerts as code |
+| S13+ | E12, E13, US-1915/1916, US-2010…2012 | Promotion, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

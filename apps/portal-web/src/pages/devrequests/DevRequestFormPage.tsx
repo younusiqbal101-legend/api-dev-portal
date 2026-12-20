@@ -31,7 +31,8 @@ function ImplementedBy({ name, sharedFlow, blockedReason }: { name: string; shar
 }
 
 // platform shared flows deployed by `npm run bootstrap:apim`; other names can be typed but must already exist in Apigee
-const PLATFORM_SHARED_FLOWS = ['sf-logging-v1', 'sf-mtls-cert-binding-v1'].map((v) => ({ value: v, label: v }));
+// sf-logging-v1 is no longer offered: F5 applies logging to every proxy through the Post-proxy flow hook
+const PLATFORM_SHARED_FLOWS = ['sf-mtls-cert-binding-v1'].map((v) => ({ value: v, label: v }));
 const tags = { mode: 'tags' as const, tokenSeparators: [',', ' '], open: false };
 
 /**

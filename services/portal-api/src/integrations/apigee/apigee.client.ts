@@ -240,6 +240,38 @@ class ApigeeClient {
     }
   }
 
+  // ---------------- Observability (F5) read-back ----------------
+  /** Shared flow attached to each flow hook of the environment ('' = none), or null in mock mode. */
+  async flowHooks(env: string): Promise<Record<string, { sharedFlow: string; continueOnError: boolean }> | null> {
+    if (isMock('apigee')) return null;
+    const out: Record<string, { sharedFlow: string; continueOnError: boolean }> = {};
+    for (const hook of ['PreProxyFlowHook', 'PreTargetFlowHook', 'PostTargetFlowHook', 'PostProxyFlowHook']) {
+      const { data } = await this.http.get(`/environments/${env}/flowhooks/${hook}`).catch((e) => (isStatus(e, 404) ? { data: {} } : Promise.reject(e)));
+      out[hook] = { sharedFlow: data.sharedFlow ?? '', continueOnError: data.continueOnError === true };
+    }
+    return out;
+  }
+
+  /** Names of the org's analytics data collectors, or null in mock mode. */
+  async dataCollectors(): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const names: string[] = [];
+    let pageToken: string | undefined;
+    do {
+      const { data } = await this.http.get('/datacollectors', { params: { pageSize: 100, pageToken } });
+      names.push(...((data.dataCollectors ?? []) as { name: string }[]).map((d) => d.name));
+      pageToken = data.nextPageToken || undefined;
+    } while (pageToken);
+    return names;
+  }
+
+  /** Distributed trace configuration of the environment ({} = not configured), or null in mock mode. */
+  async traceConfig(env: string): Promise<{ exporter?: string; endpoint?: string; samplingConfig?: { sampler?: string; samplingRate?: number } } | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get(`/environments/${env}/traceConfig`).catch((e) => (isStatus(e, 404) ? { data: {} } : Promise.reject(e)));
+    return data ?? {};
+  }
+
   async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {
     if (isMock('apigee')) return { revision: '1', state: 'READY' };
     try {

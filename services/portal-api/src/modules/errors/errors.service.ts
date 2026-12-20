@@ -261,6 +261,25 @@ export const errorsService = {
     return this.get(id);
   },
 
+  /**
+   * F5: runbook link of an error code (shown in the catalogue, linked from alerts and dashboards). Operational metadata:
+   * no new version, no review, not part of the KVM entry. Recorded in the history as RUNBOOK.
+   */
+  async setRunbook(id: string, runbookUrl: string | null, user: AuthUser) {
+    const e = await errorsRepo.get(id);
+    if (!e) throw NotFound('Error definition');
+    if ((e.runbook_url ?? null) === runbookUrl) return this.get(id);
+    await withTx(async (db) => {
+      await errorsRepo.update(db, id, { runbook_url: runbookUrl });
+      await errorsRepo.addHistory(db, {
+        errorId: id, key: e.error_key, version: e.version, action: 'RUNBOOK', snapshot: snapshotOf(e),
+        changes: { runbook_url: { from: e.runbook_url ?? null, to: runbookUrl } }, comment: runbookUrl ? 'Runbook link set' : 'Runbook link removed', actorId: user.id,
+      });
+    });
+    await audit(user.id, 'ERROR_RUNBOOK_SET', 'error_definition', id, { key: e.error_key, runbookUrl });
+    return this.get(id);
+  },
+
   canAuthor: (u?: AuthUser) => hasRole(u, ...AUTHORS),
   canReview: (u?: AuthUser) => hasRole(u, ...REVIEWERS),
 };

@@ -132,7 +132,7 @@ The sample is a **PARTNER** API with **CONFIDENTIAL** data, so Security must rev
 | Security | Already set: **OAuth 2.0 client credentials**, **Northbound mTLS** on (locked), **Bind token to client cert** on. Scopes `accounts.read`, `accounts.write`. Turn on **IP allowlist** and add `203.0.113.0/24`. |
 | Traffic & protection | **Spike arrest** `50ps`; **Quota** `10000` / `1` / `day`. Keep threat protection and OAS validation on. |
 | Target & KVM | Target `customer-core-backend`, **Create new** on, host `customer-core.internal.example.com`, port 443, base path `/core/customers`, TLS on. **Backend authentication** `BASIC_FROM_KVM`, **KVM with backend credentials** `customer-core-creds`. **Add KVM**: name `customer-core-creds`, New on, Encrypted on; **Add entry** `username` = `svc-portal` (plain); **Add entry** `password` = any value with the switch set to **secret**. |
-| Shared flows | **Proxy PostFlow**: `sf-logging-v1`. |
+| Shared flows | Leave empty. Logging comes from the F5 flow hooks (Guide 14). |
 | Consumers | **Add consumer**: App type **AppGroup (company) app**, Consumer name `Partner Inc`, App name `partner-inc-accounts`, AppGroup name `partner-inc`, fingerprint `AB:` repeated 31 times followed by `AB` (any 32-byte SHA-256 fingerprint in colon format). |
 | API product | Name `customer-accounts-v1-product`, display name `Customer Accounts v1`, Key approval `manual`, Environments `dev`. |
 

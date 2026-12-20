@@ -2,7 +2,7 @@ import { Breadcrumb, Dropdown, Modal, Tag, Tooltip, type TooltipProps } from 'an
 import {
   AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle, Info, Keyboard, Palette, Code, Files, FileText, GitBranch, History,
   LayoutDashboard, Library, Menu, MoreVertical, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Upload, UserPlus,
-  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, type LucideIcon,
+  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, type LucideIcon,
 } from 'lucide-react';
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -44,7 +44,7 @@ const NAV: NavGroup[] = [
     { key: '/dev-requests', label: 'Development Requests', icon: Code, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER'] },
   ] },
   { label: 'Error framework', items: [
-    { key: '/errors', label: 'Error Catalogue', icon: TriangleAlert, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
+    { key: '/errors', label: 'Error Catalogue', icon: TriangleAlert, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'OPS', 'ARCHITECT'] },
     { key: '/error-deployments', label: 'Error Deployments', icon: Rocket, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
     { key: '/errors/tasks', label: 'Task Tracking', icon: ListChecks, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
     { key: '/error-systems', label: 'Error Systems', icon: Network, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY'] },
@@ -54,6 +54,9 @@ const NAV: NavGroup[] = [
     { key: '/traffic/proxies', label: 'Proxy Limits', icon: SlidersHorizontal, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] },
     { key: '/traffic/deployments', label: 'Traffic Deployments', icon: CloudUpload, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] },
     { key: '/traffic/tiers', label: 'Tiers', icon: Layers },
+  ] },
+  { label: 'Observability', items: [
+    { key: '/observability', label: 'Observability', icon: Activity, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] },
   ] },
   { label: 'Consumers', items: [
     { key: '/onboarding', label: 'Onboarding', icon: UserPlus },

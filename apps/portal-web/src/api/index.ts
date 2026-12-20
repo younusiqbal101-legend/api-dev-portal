@@ -4,6 +4,7 @@ import type {
   GenerationResult, LintReport, PlatformRun, PlatformStatus, ProvisioningRun, User,
   AppEffectiveLimits, ConsumerLimit, ProxyLimitsDetail, ProxyLimitsDoc, TrafficApp, TrafficDeployment, TrafficProxySummary, TrafficSelection,
   TrafficSetPreview, TrafficTier,
+  ObsApiLinks, ObsDeployment, ObsFindResult, ObsSettings, ObsStandard, ObsStatus,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -152,6 +153,21 @@ export const api = {
     deprecate: (id: string, apimTask: string, comment: string) => d<ErrorDefinition>(http.post(`/errors/${id}/deprecate`, { apimTask, comment })),
     tasks: (q?: string) => d<any[]>(http.get('/errors/tasks', { params: { q } })),
     task: (task: string) => d<any>(http.get(`/errors/tasks/${encodeURIComponent(task)}`)),
+    setRunbook: (id: string, runbookUrl: string | null) => d<ErrorDefinition>(http.put(`/errors/${id}/runbook`, { runbookUrl })),
+  },
+  /** F5 Observability & Logging framework */
+  observability: {
+    standard: () => d<ObsStandard>(http.get('/observability/standard')),
+    settings: () => d<ObsSettings[]>(http.get('/observability/settings')),
+    saveSettings: (env: string, b: Omit<ObsSettings, 'environment' | 'saved' | 'updatedBy' | 'updatedAt'>) => d<ObsSettings>(http.put(`/observability/settings/${encodeURIComponent(env)}`, b)),
+    status: (env: string) => d<ObsStatus>(http.get(`/observability/status/${encodeURIComponent(env)}`)),
+    find: (id: string, environment?: string) => d<ObsFindResult>(http.post('/observability/find', { id, environment })),
+    apiLinks: (proxy: string) => d<ObsApiLinks>(http.get(`/observability/apis/${encodeURIComponent(proxy)}/links`)),
+    deployments: (environment?: string) => d<ObsDeployment[]>(http.get('/observability/deployments', { params: { environment } })),
+    preview: (env: string) => d<{ environment: string; proxies: string[]; files: string[]; production: boolean; job: string }>(http.get(`/observability/deployments/preview/${encodeURIComponent(env)}`)),
+    deploy: (b: { environment: string; comment?: string }) => d<ObsDeployment>(http.post('/observability/deployments', b)),
+    deployment: (id: string) => d<ObsDeployment>(http.get(`/observability/deployments/${id}`)),
+    retry: (id: string) => d<ObsDeployment>(http.post(`/observability/deployments/${id}/retry`)),
   },
   errorDeployments: {
     environments: () => d<{ nonProduction: string[]; production: string; kvm: string }>(http.get('/error-deployments/environments')),

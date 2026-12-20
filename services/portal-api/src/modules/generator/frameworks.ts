@@ -7,6 +7,7 @@
  */
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import type { GeneratedFile } from './xml';
+import { PROXY_FAULT_PATH_FLOWS } from '../observability/observability.standard';
 
 export type FrameworkKey = 'spikeArrest' | 'auth' | 'quota' | 'cors';
 
@@ -121,4 +122,6 @@ export const trafficCalloutName = (operationId: string) => `FC-Traffic-${operati
 export const frameworkSharedFlows = (c: Pick<DevRequestConfig, 'frameworks' | 'cors'>) => [
   ...selectedFrameworks(c).map((k) => FRAMEWORKS[k].sharedFlow),
   ...(usesTraffic(c) ? [ERROR_SHARED_FLOW, TRAFFIC_SHARED_FLOW] : []),
+  // F5: every generated proxy calls the post-proxy chain from its DefaultFaultRule
+  ...PROXY_FAULT_PATH_FLOWS,
 ];

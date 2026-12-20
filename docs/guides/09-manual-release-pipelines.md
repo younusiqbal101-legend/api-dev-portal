@@ -13,7 +13,7 @@ Next to it, every artifact gets **two manual Jenkins jobs**. They are never star
 
 The same two jobs exist for:
 
-* **Platform artifacts** (`oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-logging-v1`, `sf-error-handler-v1`): created by `npm run bootstrap:apim` and refreshed by every platform deployment from **Admin → Integration Health → Platform artifacts**. The card lists them per artifact. Example: `apigee-sharedflow-sf-error-handler-v1-prod`.
+* **Platform artifacts** (`oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1`, the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`): created by `npm run bootstrap:apim` and refreshed by every platform deployment from **Admin → Integration Health → Platform artifacts**. The card lists them per artifact. Example: `apigee-sharedflow-sf-error-handler-v1-prod`.
 * **Error sets** (Guide 10): created by each error deployment. Example: `apigee-errors-all-prod`.
 
 ---
@@ -107,7 +107,7 @@ When a later request adds keys to an existing KVM, the portal does not touch the
 **First production release of the platform** (once, before the first API)
 
 1. Make sure `APIGEE_PROD_ENV` is set in Jenkins.
-2. Run the shared flows: `apigee-sharedflow-sf-logging-v1-prod`, `apigee-sharedflow-sf-mtls-cert-binding-v1-prod`, `apigee-sharedflow-sf-error-handler-v1-prod`.
+2. Run the shared flows: `apigee-sharedflow-sf-mtls-cert-binding-v1-prod`, `apigee-sharedflow-sf-error-handler-v1-prod`, then the F5 shared flows in this order: `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1` (each `apigee-sharedflow-<name>-prod`). The data collectors must exist first: `apigee-observability-platform-prod` (Guide 14, 10.2) creates them; run it once before `sf-analytics-dimensions-v1` and again after the hook wrappers to attach the hooks.
 3. Run `apigee-proxy-oauth-token-v1-prod`.
 4. Run `apigee-errors-all-prod`, so the error catalogue (at least `GLOBAL.DEFAULT`) exists in production.
 
