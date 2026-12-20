@@ -19,6 +19,8 @@ export default function ErrorDetailPage() {
   const { hasRole, user } = useAuth();
   const [modal, setModal] = useState<'approve' | 'reject' | 'deprecate' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [runbookOpen, setRunbookOpen] = useState(false);
+  const [runbook, setRunbook] = useState('');
   const [form] = Form.useForm();
   const { data: e, isLoading } = useQuery({ queryKey: ['error', id], queryFn: () => api.errors.get(id!) });
 
@@ -47,6 +49,11 @@ export default function ErrorDetailPage() {
 
   return (
     <>
+      <Modal open={runbookOpen} title="Runbook link (F5)" okText="Save" confirmLoading={busy} onCancel={() => setRunbookOpen(false)}
+        onOk={() => act(async () => { await api.errors.setRunbook(e.id, runbook.trim() || null); setRunbookOpen(false); }, 'Runbook link saved')}>
+        <Typography.Paragraph type="secondary">Where OPS finds what to do when this error code shows up in alerts and dashboards. Not part of the KVM entry: no new version, no review.</Typography.Paragraph>
+        <Input value={runbook} onChange={(x) => setRunbook(x.target.value)} placeholder="https://wiki.example.com/runbooks/PAYMENTS.E1001" />
+      </Modal>
       <PageHeader
         title={<Space size={10} wrap><ErrorKey value={e.error_key} size="large" /><HttpTag status={e.http_status} /></Space>}
         subtitle={`${e.system_code} · version ${e.version}${e.approved_version ? ` · approved v${e.approved_version}` : ''}`}
@@ -85,6 +92,14 @@ export default function ErrorDetailPage() {
               </Descriptions.Item>
               <Descriptions.Item label="Return actual error description">
                 {e.return_actual_message ? <Tag color="blue">Yes – description passed by the proxy</Tag> : <Tag>No – catalogue message</Tag>}
+              </Descriptions.Item>
+              <Descriptions.Item label="Runbook">
+                <Space size={8} wrap>
+                  {e.runbook_url ? <a href={e.runbook_url} target="_blank" rel="noreferrer">{e.runbook_url}</a> : <Typography.Text type="secondary">none</Typography.Text>}
+                  {hasRole('OPS', 'ARCHITECT', 'DEVELOPER', 'DESIGNER') && (
+                    <Button size="small" onClick={() => { setRunbook(e.runbook_url ?? ''); setRunbookOpen(true); }}>{e.runbook_url ? 'Change' : 'Add'}</Button>
+                  )}
+                </Space>
               </Descriptions.Item>
               <Descriptions.Item label="Proxies"><ListTags values={e.proxies} color="geekblue" /></Descriptions.Item>
               <Descriptions.Item label="Tags"><ListTags values={e.tags} /></Descriptions.Item>

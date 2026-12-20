@@ -15,11 +15,15 @@
 </tbody></table>
 {{#if resource.requestBody}}<p>Body: <code>{{resource.requestBody.contentType}}</code> – schema <strong>{{resource.requestBody.schemaRef}}</strong> (required: {{resource.requestBody.required}})</p>{{/if}}
 
-<h2>2. Request processing (proxy PreFlow, in order)</h2>
+<h2>2. Request processing (platform flow hook, then proxy PreFlow, in order)</h2>
 <table><tbody><tr><th>#</th><th>Policy</th><th>Type</th><th>Purpose</th><th>Condition</th></tr>
+{{#each plan.platformPreProxy}}<tr><td>H{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td><td>platform, enforced in every proxy</td></tr>{{/each}}
 {{#each plan.proxyPreFlowRequest}}<tr><td>{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td><td>{{condition}}</td></tr>{{/each}}
 </tbody></table>
 <p>Conditional flow <strong>{{resource.operationId}}</strong>: <code>(proxy.pathsuffix MatchesPath "{{resource.path}}") and (request.verb = "{{resource.verb}}")</code></p>
+<table><tbody><tr><th>#</th><th>Policy</th><th>Type</th><th>Purpose</th></tr>
+{{#each plan.operationFlowRequest}}<tr><td>O{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td></tr>{{/each}}
+</tbody></table>
 
 <h2>3. Target request processing</h2>
 <table><tbody><tr><th>#</th><th>Policy</th><th>Type</th><th>Purpose</th></tr>
@@ -30,6 +34,7 @@
 <table><tbody><tr><th>#</th><th>Policy</th><th>Type</th><th>Purpose</th></tr>
 {{#each plan.targetPostFlowResponse}}<tr><td>T{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td></tr>{{/each}}
 {{#each plan.proxyPostFlowResponse}}<tr><td>P{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}}</td></tr>{{/each}}
+{{#each plan.platformPostProxy}}<tr><td>H{{inc @index}}</td><td>{{policy}}</td><td>{{type}}</td><td>{{purpose}} (platform, enforced in every proxy)</td></tr>{{/each}}
 </tbody></table>
 
 <h2>5. Responses</h2>
@@ -39,5 +44,6 @@
 
 <h2>6. Fault handling</h2>
 <p>DefaultFaultRule maps every policy / backend fault to the standard error body. Backend 5xx are returned as 502 with a generic message; backend error bodies are never exposed to consumers.</p>
+<p>Observability (F5): every response, including errors, carries <code>X-Correlation-ID</code>; failed calls are logged and captured as analytics dimensions by {{#each plan.faultPath}}<code>{{policy}}</code> (condition <code>{{condition}}</code>){{/each}}.</p>
 
 {{#if resourceCfg.mediationNotes}}<h2>7. Additional mediation notes</h2><p>{{resourceCfg.mediationNotes}}</p>{{/if}}

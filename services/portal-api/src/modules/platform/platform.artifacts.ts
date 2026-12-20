@@ -15,10 +15,16 @@ export interface PlatformArtifact {
 
 export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
   { kind: 'sharedflow', name: 'sf-mtls-cert-binding-v1', path: 'sharedflows/sf-mtls-cert-binding-v1/sharedflowbundle', description: 'Binds the partner client certificate to the app (mTLS)' },
-  { kind: 'sharedflow', name: 'sf-logging-v1', path: 'sharedflows/sf-logging-v1/sharedflowbundle', description: 'Structured logging to Cloud Logging' },
   { kind: 'sharedflow', name: 'sf-error-handler-v1', path: 'sharedflows/sf-error-handler-v1/sharedflowbundle', description: 'Error framework: standard, localised errors from the error-catalog KVM' },
   // calls sf-error-handler-v1, so it is deployed after it
   { kind: 'sharedflow', name: 'sf-traffic-policy-v1', path: 'sharedflows/sf-traffic-policy-v1/sharedflowbundle', description: 'Traffic framework (F4): per-consumer quota and spike arrest at product, proxy and resource level from the traffic-limits KVM' },
+  // F5 Observability: called by the flow hook wrappers, so they are deployed before them. sf-analytics-dimensions-v1
+  // needs the org data collectors (created by the observability pipeline) to exist first.
+  { kind: 'sharedflow', name: 'sf-trace-context-v1', path: 'sharedflows/sf-trace-context-v1/sharedflowbundle', description: 'Observability (F5): W3C traceparent + X-Correlation-ID, sent to the backend' },
+  { kind: 'sharedflow', name: 'sf-analytics-dimensions-v1', path: 'sharedflows/sf-analytics-dimensions-v1/sharedflowbundle', description: 'Observability (F5): custom analytics dimensions (DataCapture)' },
+  { kind: 'sharedflow', name: 'sf-logging-v1', path: 'sharedflows/sf-logging-v1/sharedflowbundle', description: 'Observability (F5): one structured JSON log entry per call to Cloud Logging (log schema apim-log v1)' },
+  { kind: 'sharedflow', name: 'sf-hook-preproxy-v1', path: 'sharedflows/sf-hook-preproxy-v1/sharedflowbundle', description: 'Pre-proxy flow hook wrapper (F5 trace context; F2 security baseline later)' },
+  { kind: 'sharedflow', name: 'sf-hook-postproxy-v1', path: 'sharedflows/sf-hook-postproxy-v1/sharedflowbundle', description: 'Post-proxy flow hook wrapper and fault path (F5 dimensions + logging)' },
   { kind: 'proxy', name: 'oauth-token-v1', path: 'proxies/oauth-token-v1/apiproxy', description: 'OAuth 2.0 token endpoint (/oauth/v1/token)' },
 ];
 

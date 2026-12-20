@@ -2,7 +2,7 @@
  * npm run bootstrap:apim [-- --deploy] [--envs dev,sandbox] [--branch portal/bootstrap]
  *
  * One-time setup of the APIM repository and Apigee platform artifacts for live mode:
- *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, sf-traffic-policy-v1, README)
+ *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
  *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
  *     and the shared truststore job;
@@ -14,6 +14,8 @@ import path from 'node:path';
 import { config, isMock } from '../config';
 import { githubClient } from '../integrations/github/github.client';
 import { jenkinsClient, jobName } from '../integrations/jenkins/jenkins.client';
+import { dataCollectorsFile } from '../modules/observability/observability.files';
+import { OBS_ARTIFACT, OBS_JOB, observabilityJobParams } from '../modules/observability/observability.service';
 import { PLATFORM_ARTIFACTS, PlatformArtifact, platformJobParams } from '../modules/platform/platform.artifacts';
 import type { GeneratedFile } from '../modules/generator/xml';
 
@@ -43,7 +45,8 @@ async function main() {
   if (mocked.length) console.warn(`WARNING: ${mocked.join(', ')} mocked – nothing will be created. Set INTEGRATIONS_MODE=live.`);
 
   // 1. repository content
-  const files = readTree(path.join(config.templatesDir, 'apim-repo'));
+  // + the F5 data collector list, so the observability job can create them before sf-analytics-dimensions-v1 is deployed
+  const files = [...readTree(path.join(config.templatesDir, 'apim-repo')), dataCollectorsFile()];
   console.log(`Committing ${files.length} files to ${config.github.owner}/${config.github.repo} branch ${BRANCH} …`);
   const commit = await githubClient.commitFiles(BRANCH, files, 'chore: bootstrap APIM repository (pipelines, platform proxy and shared flows) via API Developer Portal');
   console.log(`  commit ${commit.commitSha} (${commit.filesChanged} files) ${commit.url}`);
@@ -51,7 +54,7 @@ async function main() {
   // the Jenkins jobs read the files from the base branch instead.
   let jobBranch = BRANCH;
   if (commit.filesChanged > 0) {
-    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, sf-traffic-policy-v1). **Merge before the first portal provisioning.**');
+    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1). **Merge before the first portal provisioning.**');
     console.log(`  pull request: ${pr}`);
   } else {
     jobBranch = config.github.baseBranch;
@@ -70,6 +73,12 @@ async function main() {
       for (const r of await jenkinsClient.upsertReleaseJobs(a.kind, a.name, repo, defaultBranch))
         console.log(`  Jenkins job ${r.job} ${r.created ? 'created' : 'updated'} (manual release, never run by the portal)`);
   }
+  // F5: one observability job for the platform (settings, data collectors, hooks, dashboards); run by the portal
+  await jenkinsClient.upsertJob('observability', OBS_JOB, observabilityJobParams(jobBranch, ENVS[0]), repo);
+  console.log(`  Jenkins job ${OBS_JOB} ready (Observability → Deployments)`);
+  if (config.jenkins.manualPipelines)
+    for (const r of await jenkinsClient.upsertReleaseJobs('observability', OBS_ARTIFACT, repo, defaultBranch))
+      console.log(`  Jenkins job ${r.job} ${r.created ? 'created' : 'updated'} (manual release, never run by the portal)`);
   const ts = jobName('truststore', '');
   await jenkinsClient.upsertJob('truststore', ts, { BRANCH: config.github.baseBranch, APIGEE_ENV: ENVS[0], CERT_PATH: '' }, repo);
   console.log(`  Jenkins job ${ts} ready (runs on partner onboarding)`);
@@ -79,7 +88,12 @@ async function main() {
     console.log('\nJobs created. Re-run with --deploy, or use Admin → Integration Health → Platform artifacts, to deploy the platform artifacts to', ENVS.join(', '));
     return;
   }
-  for (const env of ENVS)
+  for (const env of ENVS) {
+    // F5: data collectors first (sf-analytics-dimensions-v1 refers to them); flow hooks are attached later from the portal
+    process.stdout.write(`  creating F5 data collectors (${env}) … `);
+    const c = await jenkinsClient.runAndWait(OBS_JOB, observabilityJobParams(jobBranch, env, 'collectors'));
+    console.log(`${c.result} ${c.url}`);
+    if (c.result !== 'SUCCESS') throw new Error(`${OBS_JOB} (collectors) failed for ${env} – open ${c.url}`);
     for (const a of ARTIFACTS) {
       const job = jobName(a.kind, a.name);
       process.stdout.write(`  deploying ${a.name} to ${env} … `);
@@ -87,7 +101,9 @@ async function main() {
       console.log(`${r.result} ${r.url}`);
       if (r.result !== 'SUCCESS') throw new Error(`${job} failed for ${env} – open ${r.url}`);
     }
+  }
   console.log('\nPlatform artifacts deployed. Run "npm run preflight" to verify.');
+  console.log('F5: attach the flow hooks from the portal (Observability → Settings, then Deployments) – see docs/guides/13-observability-framework.md.');
 }
 
 main()

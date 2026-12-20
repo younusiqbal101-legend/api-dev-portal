@@ -1,5 +1,5 @@
-export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER' | 'ARCHITECT';
-export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT'];
+export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER' | 'ARCHITECT' | 'OPS';
+export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS'];
 export type ConsumerType = 'INTERNAL' | 'EXTERNAL' | 'PARTNER' | 'BROWSER_APP';
 
 export interface User {
@@ -192,6 +192,8 @@ export interface ErrorSystem {
 
 export interface ErrorDefinition {
   id: string;
+  /** F5: runbook link (operational metadata, not versioned) */
+  runbook_url?: string | null;
   system_code: string;
   error_code: string;
   error_key: string;
@@ -420,3 +422,70 @@ export interface TrafficDeployment {
   finished_at?: string | null;
   run?: ProvisioningRun | null;
 }
+
+// ---------------------------------------------------------------- F5 Observability & Logging
+export interface ObsLogField { name: string; type: string; source: string; description: string; classification: string }
+export interface ObsStandard {
+  logSchemaVersion: number;
+  logName: string;
+  logSchema: ObsLogField[];
+  neverLogged: string[];
+  dataCollectors: { name: string; type: string; variable: string; description: string }[];
+  latencyBuckets: { label: string; maxMs: number | null }[];
+  sharedFlows: string[];
+  flowHooks: Record<string, string>;
+  environments: { nonProduction: string[]; production: string };
+  jobs: { portal: string; production: string; anyBranch: string };
+  proxyServiceAccount: string | null;
+}
+export interface ObsSettings {
+  environment: string;
+  flowHookMode: 'ATTACH' | 'DETACH' | 'LEAVE';
+  traceSamplingRate: number | null;
+  ipSaltSecret: string | null;
+  monitoringProject: string | null;
+  notificationChannels: string[];
+  errorRatePct: number;
+  latencyP95Ms: number;
+  authFailuresPerMin: number;
+  traffic429PerMin: number;
+  version: number;
+  saved: boolean;
+  updatedBy?: string | null;
+  updatedAt?: string;
+}
+export interface ObsStatus {
+  environment: string;
+  production: boolean;
+  note?: string;
+  mocked?: boolean;
+  settings: ObsSettings;
+  sharedFlows?: { name: string; revisions: string[] | null; error: string | null }[];
+  flowHooks?: { items: { hook: string; expected: string; live: string | null; continueOnError: boolean | null; ok: boolean | null }[]; error: string | null };
+  dataCollectors?: { live: string[] | null; missing: string[] | null; error: string | null };
+  trace?: { live: any; wanted: number | null; error: string | null };
+  checks?: { key: string; ok: boolean | null; text: string }[];
+  lastDeployment?: ObsDeployment | null;
+}
+export interface ObsDeployment {
+  id: string;
+  environment: string;
+  settings: ObsSettings;
+  proxies: string[];
+  status: string;
+  branch: string | null;
+  commit_sha: string | null;
+  pr_url: string | null;
+  job_name: string | null;
+  build_url: string | null;
+  manual_job: string | null;
+  readback: any;
+  error: string | null;
+  comment: string | null;
+  requested_by_name?: string | null;
+  created_at: string;
+  finished_at: string | null;
+  run?: ProvisioningRun | null;
+}
+export interface ObsFindResult { id: string; kind: 'TRACE_ID' | 'CORRELATION_ID'; logsQuery: string; logsUrl: string; traceUrl: string | null; hint: string }
+export interface ObsApiLinks { proxyName: string; dashboardTitle: string; dashboardsUrl: string; logsUrl: string; errorLogsUrl: string }

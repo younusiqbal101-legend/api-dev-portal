@@ -25,6 +25,8 @@ export interface ErrorRow {
   messages: Messages;
   return_actual_code: boolean;
   return_actual_message: boolean;
+  /** F5: runbook link (operational metadata, not versioned) */
+  runbook_url?: string | null;
   proxies: string[];
   tags: string[];
   apim_task: string;

@@ -76,6 +76,8 @@ gcloud services enable apigee.googleapis.com secretmanager.googleapis.com \
 | `apigee-network` | Jenkins truststore pipeline (credential `apigee-network-sa`) | `roles/certificatemanager.editor` |
 | `apigee-proxy-runtime` | Proxies at runtime (`APIGEE_PROXY_SERVICE_ACCOUNT`) | `roles/logging.logWriter`, plus `roles/run.invoker` for Cloud Run backends |
 
+**Observability (F5)** adds, for `apigee-deployer`: `roles/monitoring.dashboardEditor`, `roles/monitoring.alertPolicyEditor` and `roles/logging.configWriter` on the monitoring project; `roles/apigee.analyticsEditor` (for `apigee.datacollectors.create`; `roles/apigee.environmentAdmin` already holds the flow-hook and trace-config permissions); `roles/secretmanager.secretAccessor` on the IP-salt secret. For `portal-api`: read access to flow hooks, data collectors and trace config (e.g. `roles/apigee.readOnlyAdmin`). Check a role's permissions with `gcloud iam roles describe <role>` before granting it. Details: Guide 13, section 8.1.
+
 ```bash
 for SA in portal-api apigee-deployer apigee-network apigee-proxy-runtime; do
   gcloud iam service-accounts create $SA --project $PROJECT
@@ -154,7 +156,7 @@ With Apigee, GitHub and Jenkins green in preflight:
 cd services/portal-api
 npm run bootstrap:apim              # commit templates/apim-repo to branch portal/bootstrap, open PR, create Jenkins jobs
 # review and MERGE the pull request into develop
-npm run bootstrap:apim -- --deploy  # deploy oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, sf-traffic-policy-v1 to dev and sandbox
+npm run bootstrap:apim -- --deploy  # create the F5 data collectors, then deploy oauth-token-v1 and the platform shared flows to dev and sandbox
 npm run preflight                   # Apigee check should now be OK (no missing platform artifacts)
 ```
 
@@ -177,6 +179,8 @@ and only creates the jobs. The order of the first production release is in Guide
 **Certificate renewal (consumer self-service).** Partners renew their client certificate with an overlap: for a while the app accepts the old and the new certificate. This needs the version of `sf-mtls-cert-binding-v1` that accepts a list of fingerprints. If you bootstrapped before it existed, run `npm run bootstrap:apim` again, merge the PR and run `npm run bootstrap:apim -- --deploy` (dev and sandbox), then set `APIGEE_CERT_BINDING_MULTI=true` in `.env` and restart the API. Until then Security can only reject renewal requests.
 
 **Traffic & consumption framework (F4).** Bootstrapped before it existed? Run `npm run bootstrap:apim` again and merge the PR (it adds `sf-traffic-policy-v1`, `ci/Jenkinsfile.traffic` and `traffic` support in the release scripts), deploy `sf-traffic-policy-v1` after `sf-error-handler-v1`, deploy the `TRAFFIC` error set, and assign the **ARCHITECT** role. Full checklist, including the IAM needed for app lookups: Guide 11, section 7.
+
+**Observability & logging framework (F5).** Bootstrapped before it existed? Run `npm run bootstrap:apim` again and merge the PR (it extends `sf-logging-v1`, adds `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, the flow-hook wrappers `sf-hook-preproxy-v1` / `sf-hook-postproxy-v1`, `ci/Jenkinsfile.observability`, `observability/datacollectors.json` and `observability` support in the release scripts), grant the IAM above, run `npm run bootstrap:apim -- --deploy` (data collectors first, then the shared flows), assign the **OPS** role, and let OPS attach the flow hooks from **Observability → Settings / Deployments**. Attaching the hooks affects every proxy in the environment. Full checklist: Guide 13, section 8; steps per role: Guide 14.
 
 **Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.
 

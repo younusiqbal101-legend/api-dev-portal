@@ -6,10 +6,14 @@ import { errorDeploymentsService as deploy } from './errorDeployments.service';
 import {
   DeploymentInput, DeprecateInput, ErrorDefinitionInput, ErrorDefinitionUpdate, ErrorSystemInput, ErrorSystemUpdate, RejectInput, ReviewInput, Selection,
 } from './errors.schema';
+import { RunbookInput } from '../observability/observability.schema';
 
 const AUTHORS = ['DESIGNER', 'DEVELOPER'] as const;
 const REVIEWERS = ['REVIEWER', 'APPROVER'] as const;
-const VIEWERS = [...AUTHORS, ...REVIEWERS, 'SECURITY'] as const;
+/** OPS and ARCHITECT read the catalogue for runbooks and alert triage (F5). */
+const VIEWERS = [...AUTHORS, ...REVIEWERS, 'SECURITY', 'OPS', 'ARCHITECT'] as const;
+/** F5: who may set the runbook link of an error code */
+const RUNBOOK_EDITORS = ['OPS', 'ARCHITECT', 'DEVELOPER', 'DESIGNER'] as const;
 
 const csv = (v: unknown) =>
   (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [])
@@ -61,6 +65,7 @@ errorsRouter.get('/:id', asyncHandler(async (req, res) => res.json(await svc.get
 
 errorsRouter.post('/', requireRole(...AUTHORS), validateBody(ErrorDefinitionInput), asyncHandler(async (req, res) => res.status(201).json(await svc.create(req.body, req.user!))));
 errorsRouter.put('/:id', requireRole(...AUTHORS), validateBody(ErrorDefinitionUpdate), asyncHandler(async (req, res) => res.json(await svc.update(param(req, 'id'), req.body, req.user!))));
+errorsRouter.put('/:id/runbook', requireRole(...RUNBOOK_EDITORS), validateBody(RunbookInput), asyncHandler(async (req, res) => res.json(await svc.setRunbook(param(req, 'id'), req.body.runbookUrl, req.user!))));
 errorsRouter.post('/:id/submit', requireRole(...AUTHORS), asyncHandler(async (req, res) => res.json(await svc.submit(param(req, 'id'), req.user!))));
 errorsRouter.post('/:id/approve', requireRole(...REVIEWERS), validateBody(ReviewInput), asyncHandler(async (req, res) => res.json(await svc.approve(param(req, 'id'), req.body.comment, req.user!))));
 errorsRouter.post('/:id/reject', requireRole(...REVIEWERS), validateBody(RejectInput), asyncHandler(async (req, res) => res.json(await svc.reject(param(req, 'id'), req.body.comment, req.user!))));

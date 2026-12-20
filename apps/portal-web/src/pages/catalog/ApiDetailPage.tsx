@@ -13,11 +13,28 @@ import { downloadText } from '../../utils/download';
 import { ScoreBadge, ScorecardPanel } from './Scorecard';
 import TryItPanel from './TryItPanel';
 import VersionsPanel from './VersionsPanel';
+import { useAuth } from '../../auth/AuthContext';
+import { OBS_STAFF } from '../observability/ObservabilityPage';
+
+/** F5: dashboard and log links of the API's proxy (staff only: logs hold every consumer's calls). */
+function MonitoringLinks({ proxy }: { proxy: string }) {
+  const { data } = useQuery({ queryKey: ['obs-api-links', proxy], queryFn: () => api.observability.apiLinks(proxy) });
+  if (!data) return <>–</>;
+  return (
+    <Space wrap size={[16, 0]}>
+      <a href={data.dashboardsUrl} target="_blank" rel="noreferrer" title={`Open the dashboard "${data.dashboardTitle}"`}>Dashboard: {data.dashboardTitle}</a>
+      <a href={data.logsUrl} target="_blank" rel="noreferrer">Logs</a>
+      <a href={data.errorLogsUrl} target="_blank" rel="noreferrer">Failed calls</a>
+      <Link to="/observability?tab=find">Find a call</Link>
+    </Space>
+  );
+}
 
 export default function ApiDetailPage() {
   const { id } = useParams();
   const nav = useNavigate();
   const { message } = App.useApp();
+  const { hasRole } = useAuth();
   const { data, isLoading } = useQuery({ queryKey: ['catalog', id], queryFn: () => api.catalog.get(id!) });
   useEffect(() => {
     if (data?.id) track.apiView(data.id);
@@ -82,6 +99,9 @@ export default function ApiDetailPage() {
                       </>
                     ) : 'Set when the API is deployed'}
                   </Descriptions.Item>
+                  {hasRole(...OBS_STAFF) && data.deployments[0]?.proxy_name && (
+                    <Descriptions.Item label="Monitoring (F5)" span="filled"><MonitoringLinks proxy={data.deployments[0].proxy_name} /></Descriptions.Item>
+                  )}
                   <Descriptions.Item label="Contact" span="filled">
                     <Space wrap size={[16, 0]}>
                       {data.contact?.name && <span>{data.contact.name}</span>}

@@ -77,6 +77,20 @@ ${fws.map((k) => `| ${FRAMEWORKS[k].sharedFlow} | ${FRAMEWORKS[k].replaces} | ${
 `
     : ''
 }
+## Observability (F5)
+
+Applied to every proxy, no code in this bundle except two generated parts:
+
+| Where | What |
+|---|---|
+| Pre-proxy flow hook (\`${plan.platformPreProxy.map((s) => s.policy).join(', ')}\`) | \`traceparent\` and \`X-Correlation-ID\`: reused from the consumer when valid, otherwise created; both sent to the backend |
+| Each operation flow (\`AM-Op-<operationId>\`) | marks the operation and path template for the log (the raw path is never logged) |
+| Post-proxy flow hook (\`${plan.platformPostProxy.map((s) => s.policy).join(', ')}\`) | \`X-Correlation-ID\` response header, analytics dimensions, one structured log entry (schema apim-log v1) |
+| DefaultFaultRule (\`${plan.faultPath.map((s) => s.policy).join(', ')}\`) | the same for failed calls (flow hooks do not run on the fault path) |
+
+Dashboard: **APIM – ${c.proxyName}** (Cloud Monitoring), alerts per environment. Files: \`observability/monitoring/proxies/${c.proxyName}/\`.
+Do not add MessageLogging, DataCapture or correlation-id policies to this bundle; pass \`X-Correlation-ID\` on to anything the backend calls.
+
 ## Target pipeline
 
 | Policy | Type | Purpose |
