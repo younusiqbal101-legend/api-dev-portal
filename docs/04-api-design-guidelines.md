@@ -131,6 +131,29 @@ All 4xx/5xx responses `$ref: '#/components/schemas/Error'`. Gateway-generated er
 ### 5.4 Examples — `RESP-004`
 Provide `example`/`examples` for successful responses – used by the catalog, sandbox mocks and contract tests.
 
+### 5.5 Traffic class and rate-limit responses — `TRF-001`, `TRF-002`
+Mark expensive operations (search, export, reports, bulk) with `x-traffic-class: heavy` on the operation; other values
+are not allowed (`standard` is the default). Heavy operations get a **resource-level quota default** from the developer
+before their proxy limits can be approved (F4 Traffic & Consumption framework, Guide 11).
+
+Document the 429 response of heavy operations with the headers the gateway returns:
+
+```yaml
+x-traffic-class: heavy
+responses:
+  '429':
+    description: Quota or spike arrest limit reached (TRAFFIC.QUOTA_* / TRAFFIC.SPIKE)
+    headers:
+      Retry-After:           { schema: { type: integer }, description: Seconds until the limit resets }
+      X-RateLimit-Limit:     { schema: { type: integer } }
+      X-RateLimit-Remaining: { schema: { type: integer } }
+      X-RateLimit-Reset:     { schema: { type: integer }, description: Seconds until the quota window resets }
+    content:
+      application/json: { schema: { $ref: '#/components/schemas/Error' } }
+```
+
+A suspended consumer gets 403 `TRAFFIC.SUSPENDED` (already covered by the mandatory 403 response of secured operations).
+
 ## 6. Data & schemas
 ### 6.1 Naming — `SCHEMA-001`
 camelCase property names; enums UPPER_SNAKE_CASE; booleans as `isX`/`hasX` where natural.
@@ -194,6 +217,8 @@ Return **202 Accepted** with `Location: /operations/{operationId}`; poll the ope
 | OP-004 | 4.2 | error |
 | RESP-001, RESP-002, RESP-003 | 5.1–5.3 | error |
 | RESP-004 | 5.4 | warn |
+| TRF-001 | 5.5 | error |
+| TRF-002 | 5.5 | warn |
 | SCHEMA-001 | 6.1 | error |
 | SCHEMA-002 | 6.2 | warn |
 | PAG-001 | 7.1 | warn |

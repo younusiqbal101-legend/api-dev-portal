@@ -53,6 +53,10 @@ export default function DevRequestFormPage() {
   const authFramework = Form.useWatch(['frameworks', 'auth'], form);
   const corsFramework = Form.useWatch(['frameworks', 'cors'], form);
   const corsEnabled = Form.useWatch(['cors', 'enabled'], form);
+  const trafficFramework = Form.useWatch(['frameworks', 'traffic'], form);
+  const spikeFramework = Form.useWatch(['frameworks', 'spikeArrest'], form);
+  const quotaFramework = Form.useWatch(['frameworks', 'quota'], form);
+  const tiers = useQuery({ queryKey: ['traffic-tiers', false], queryFn: () => api.traffic.tiers() });
   const mtlsRequired = Form.useWatch(['security', 'mtlsRequired'], form);
   const scopes: string[] | undefined = Form.useWatch(['security', 'scopes'], form);
 
@@ -64,11 +68,25 @@ export default function DevRequestFormPage() {
     : mtlsRequired ? 'mTLS APIs must use the portal policy (certificate binding).'
     : authType === 'OAUTH2_CC' && scopes?.length ? 'SF-AUTH does not check OAuth scopes; remove the scopes to use it.'
     : undefined;
+  // F4: the traffic framework counts per client_id and replaces the proxy-level spike arrest / quota (frameworks too)
+  const trafficBlocked = !keyOrOAuth ? 'sf-traffic-policy-v1 counts per consumer: it needs API key or OAuth client credentials.' : undefined;
+  const replacedByTraffic = trafficFramework ? 'Replaced by the traffic framework (sf-traffic-policy-v1).' : undefined;
   const corsBlocked = !corsEnabled ? 'Enable CORS first.' : !keyOrOAuth ? 'SF-CORS needs API key or OAuth client credentials (it looks up the calling app).' : undefined;
   useEffect(() => {
     if (authBlocked && authFramework) form.setFieldValue(['frameworks', 'auth'], false);
     if (corsBlocked && corsFramework) form.setFieldValue(['frameworks', 'cors'], false);
-  }, [authBlocked, corsBlocked, authFramework, corsFramework, form]);
+    if (trafficBlocked && trafficFramework) form.setFieldValue(['frameworks', 'traffic'], false);
+    if (trafficFramework && spikeFramework) form.setFieldValue(['frameworks', 'spikeArrest'], false);
+    if (trafficFramework && quotaFramework) form.setFieldValue(['frameworks', 'quota'], false);
+  }, [authBlocked, corsBlocked, trafficBlocked, authFramework, corsFramework, trafficFramework, spikeFramework, quotaFramework, form]);
+
+  /** picking a tier copies its allowance into the product quota and the product spike rate */
+  const applyTier = (code?: string) => {
+    const t = tiers.data?.find((x) => x.code === code);
+    if (!t) return;
+    form.setFieldValue(['traffic', 'quota'], { limit: t.quota_limit, interval: t.quota_interval, timeUnit: t.quota_unit });
+    if (t.spike) form.setFieldValue(['traffic', 'productSpike'], t.spike);
+  };
 
   useEffect(() => {
     if (prefill.data) form.setFieldsValue(prefill.data);
@@ -172,10 +190,31 @@ export default function DevRequestFormPage() {
       key: 'traffic', label: 'Traffic & protection', children: (
         <Row gutter={16}>
           <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="Framework = the proxy calls the platform shared flow instead of a generated policy; the values below are written to the framework's KVM for this API." /></Col>
-          <Col span={6}><ImplementedBy name="spikeArrest" sharedFlow="SF-FW-Spike-Arrest" /></Col>
-          <Col span={18}><ImplementedBy name="quota" sharedFlow="SF-FW-Quota" /></Col>
-          <Col span={6}><Form.Item name={['traffic', 'spikeArrest']} label="Spike arrest" rules={[{ required: true, pattern: /^\d+(ps|pm)$/, message: 'e.g. 30ps' }]}><Input /></Form.Item></Col>
-          <Col span={6}><Form.Item name={['traffic', 'quota', 'limit']} label="Quota limit" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col span={24}>
+            <Form.Item name={['frameworks', 'traffic']} label="Traffic & consumption framework (F4)" initialValue={false}
+              extra={trafficBlocked ?? (trafficFramework
+                ? 'Each operation calls sf-traffic-policy-v1: product, proxy and operation limits per consumer, managed under Traffic & consumption (proxy defaults need architect approval after G2).'
+                : 'Policy = one SpikeArrest and one Quota for the whole proxy, the same for every consumer.')}>
+              <Radio.Group optionType="button"
+                options={[{ value: false, label: 'Policy (proxy-wide)' }, { value: true, label: 'Framework (sf-traffic-policy-v1)', disabled: !!trafficBlocked }]} />
+            </Form.Item>
+          </Col>
+          <Col span={6}><ImplementedBy name="spikeArrest" sharedFlow="SF-FW-Spike-Arrest" blockedReason={replacedByTraffic} /></Col>
+          <Col span={18}><ImplementedBy name="quota" sharedFlow="SF-FW-Quota" blockedReason={replacedByTraffic} /></Col>
+          {trafficFramework && (
+            <>
+              <Col span={8}><Form.Item name={['traffic', 'tier']} label="Tier" extra="Sets the product quota and spike rate below (Traffic & consumption → Tiers)">
+                <Select allowClear loading={tiers.isLoading} onChange={applyTier}
+                  options={(tiers.data ?? []).map((t) => ({ value: t.code, label: `${t.name} (${t.code}) – ${t.quota_limit.toLocaleString('en-US')} / ${t.quota_unit}${t.spike ? `, ${t.spike}` : ''}` }))} />
+              </Form.Item></Col>
+              <Col span={6}><Form.Item name={['traffic', 'productSpike']} label="Product spike rate" rules={[{ pattern: /^[1-9]\d{0,6}(ps|pm)$/, message: 'e.g. 50ps' }]}><Input placeholder="e.g. 50ps" /></Form.Item></Col>
+              <Col span={10} />
+            </>
+          )}
+          <Col span={6}><Form.Item name={['traffic', 'spikeArrest']} label={trafficFramework ? 'Backend protection (fallback)' : 'Spike arrest'}
+            tooltip={trafficFramework ? 'All consumers together, used until the proxy limits set their own backend rate' : undefined}
+            rules={[{ required: true, pattern: /^\d+(ps|pm)$/, message: 'e.g. 30ps' }]}><Input /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['traffic', 'quota', 'limit']} label={trafficFramework ? 'Product quota' : 'Quota limit'} rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['traffic', 'quota', 'interval']} label="Interval"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['traffic', 'quota', 'timeUnit']} label="Time unit"><Select options={TIME_UNITS} /></Form.Item></Col>
           <Col span={8}><Form.Item name={['threatProtection', 'json']} label="JSON threat protection" valuePropName="checked"><Switch /></Form.Item></Col>

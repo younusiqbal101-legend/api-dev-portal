@@ -10,7 +10,7 @@ import { logger } from '../../common/logger';
 import { isEncodingError, UTF8_FIX_HINT } from '../../db/encoding';
 import { notifyRole } from '../notifications/notification.service';
 
-export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH' | 'ERROR_DEPLOYMENT' | 'PLATFORM_DEPLOYMENT';
+export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH' | 'ERROR_DEPLOYMENT' | 'PLATFORM_DEPLOYMENT' | 'TRAFFIC_DEPLOYMENT';
 
 export interface StepContext {
   runId: string;
@@ -126,6 +126,7 @@ export const RUN_LINKS: Record<RunKind, (subjectId: string) => string> = {
   CERT_RENEWAL_FINISH: (id) => `/consumer-requests/${id}`,
   ERROR_DEPLOYMENT: (id) => `/error-deployments/${id}`,
   PLATFORM_DEPLOYMENT: () => '/admin/integrations',
+  TRAFFIC_DEPLOYMENT: (id) => `/traffic/deployments/${id}`,
 };
 
 /**

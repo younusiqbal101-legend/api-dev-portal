@@ -469,6 +469,34 @@ export const RULES: Rule[] = [
       return v;
     },
   },
+  // ---------------- Traffic & consumption (F4) ----------------
+  {
+    id: 'TRF-001',
+    category: 'design',
+    description: 'x-traffic-class must be "standard" or "heavy" (heavy operations get a resource-level quota default)',
+    guideline: 'Design §5.5',
+    defaultSeverity: 'error',
+    check: ({ operations }) =>
+      operations
+        .filter(({ op }) => op['x-traffic-class'] !== undefined && !['standard', 'heavy'].includes(String(op['x-traffic-class']).toLowerCase()))
+        .map(({ path, verb, op }) => ({ message: `x-traffic-class "${op['x-traffic-class']}" is not allowed – use standard or heavy`, path: `${opLoc(path, verb)}.x-traffic-class` })),
+  },
+  {
+    id: 'TRF-002',
+    category: 'documentation',
+    description: 'The 429 response of heavy operations should document the Retry-After and X-RateLimit-* headers',
+    guideline: 'Design §5.5',
+    defaultSeverity: 'warn',
+    check: ({ doc, operations }) =>
+      operations
+        .filter(({ op }) => String(op['x-traffic-class'] ?? '').toLowerCase() === 'heavy')
+        .flatMap(({ path, verb, op }) => {
+          const r = resolveRef(doc, op.responses?.['429']);
+          const headers = Object.keys(r?.headers ?? {}).map((h) => h.toLowerCase());
+          const missing = ['retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'].filter((h) => !headers.includes(h));
+          return missing.length ? [{ message: `429 response of a heavy operation should declare headers: ${missing.join(', ')}`, path: `${opLoc(path, verb)}.responses.429` }] : [];
+        }),
+  },
 ];
 
 export function buildContext(doc: OpenApiDoc): RuleContext {

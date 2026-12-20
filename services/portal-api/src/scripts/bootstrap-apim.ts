@@ -2,7 +2,7 @@
  * npm run bootstrap:apim [-- --deploy] [--envs dev,sandbox] [--branch portal/bootstrap]
  *
  * One-time setup of the APIM repository and Apigee platform artifacts for live mode:
- *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, README)
+ *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, sf-traffic-policy-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
  *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
  *     and the shared truststore job;
@@ -51,7 +51,7 @@ async function main() {
   // the Jenkins jobs read the files from the base branch instead.
   let jobBranch = BRANCH;
   if (commit.filesChanged > 0) {
-    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1). **Merge before the first portal provisioning.**');
+    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-logging-v1, sf-error-handler-v1, sf-traffic-policy-v1). **Merge before the first portal provisioning.**');
     console.log(`  pull request: ${pr}`);
   } else {
     jobBranch = config.github.baseBranch;

@@ -25,6 +25,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E13 | Hardening & operations | SSO, queue workers, monitoring, DR, pen test | 34 |
 | E14 | YAML generator from requirement documents | Designer uploads BRD / stories / solution & target design → governed OpenAPI per integration point | 47 |
 | E18 | Error framework | Shared flow `sf-error-handler-v1` + error catalogue (systems, review, task tracking) + KVM deployments per proxy / task / tag / system | 55 |
+| E19 | Traffic & consumption framework (F4) | Shared flow `sf-traffic-policy-v1` + tiers, proxy defaults with ceilings, consumer limits (raise / lower / suspend, temporary), approvals per role, KVM deployments, My Limits | 68 |
 
 ## User stories
 
@@ -241,6 +242,28 @@ Guide: [`docs/guides/10-error-framework.md`](guides/10-error-framework.md).
 | US-1813 | As a reviewer I want to check what is live in an environment | in sync / outdated / not deployed / unknown keys; needs `apigee.keyvaluemapentries.list` for the portal SA | S | 3 | ✅ |
 | US-1814 | As every role I want a guide to the error framework | Guide 10: shared-flow usage, KVM format, portal pages, deployment, setup checklist | M | 1 | ✅ |
 
+### E19 – Traffic & consumption framework (F4)
+Guides: [`docs/guides/11-traffic-framework.md`](guides/11-traffic-framework.md) (how it works), [`docs/guides/12-traffic-framework-user-guide.md`](guides/12-traffic-framework-user-guide.md) (per role).
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-1901 | As the platform team I want one shared flow that enforces product, proxy and resource limits per consumer | `sf-traffic-policy-v1`: KVM `C.<client_id>` / `X.<proxy>` cached 5 min; override in window → default → none per level; backend protection; stable counter keys; 403 SUSPENDED, 429 SPIKE / QUOTA_* via `sf-error-handler-v1`; rate-limit headers; tested in `trafficSharedFlow.test.ts` | M | 8 | ✅ |
+| US-1902 | As a developer I want the generator to use the traffic framework | Frameworks → Traffic; `FC-Traffic-<op>` per operation flow; no proxy-wide SA/Quota; `X-RateLimit-*` and `Retry-After`; product attributes `tier`, `traffic.spike`; needs API key / OAuth CC; exclusive with SF-FW-Quota / Spike-Arrest | M | 5 | ✅ |
+| US-1903 | As a product owner I want a tier catalogue | create / edit / deactivate tiers; developer picks a tier in the form (copies quota and spike) | M | 3 | ✅ |
+| US-1904 | As a developer I want to maintain proxy and operation defaults | editor with backend rate, proxy and operation defaults; heavy operations (OAS) need a quota default; consistency warnings; seeded on G2 approval | M | 5 | ✅ |
+| US-1905 | As an architect I want to set ceilings and approve proxy defaults | ARCHITECT role; only architects change ceilings; DRAFT → SUBMITTED → APPROVED / REJECTED; no self-approval; versioning keeps the approved version deployable | M | 5 | ✅ |
+| US-1906 | As the API team I want to raise, lower or suspend one consumer's limit | product / proxy / operation level; quota and/or spike; suspend = 0; one open limit per app and target; preview of ceilings, unreachable limits, approvals | M | 5 | ✅ |
+| US-1907 | As a product owner I want to approve consumer limits; above a ceiling an architect approves too | the API's named product owner (another product owner for their own change) → architect above ceiling, different person; reject with reason; notifications | M | 5 | ✅ |
+| US-1908 | As the API team I want temporary limits | valid from / to, max 90 days, renewal by change; gateway ignores expired ones; reminders 7 days before and after the end | M | 3 | ✅ |
+| US-1909 | As Security I want to suspend a consumer immediately during an incident | emergency suspension approved at once, ends an open limit on the target, informs the product owner; end afterwards | M | 3 | ✅ |
+| US-1910 | As a consumer I want an approved quota request to become my limit | optional end date; approval creates an approved product-level consumer limit; My Limits shows the effective limits per API | M | 3 | ✅ |
+| US-1911 | As a developer I want to deploy limit sets and verify them | consumer- / proxy- / product- / task- / all sets; `traffic/sets/<set>.json` + PR; `apigee-traffic-<set>`; KVM read-back; Check what is live; production via `-prod` with app lookups in the target org | M | 8 | ✅ |
+| US-1912 | As a consumer I want my limits to follow key rotation | rotation / revocation / app deletion redeploys `consumer-<app>` to the non-production environment; revoked keys removed | S | 2 | ✅ |
+| US-1913 | As a designer I want rules for traffic classes | TRF-001 (`x-traffic-class` standard / heavy, error), TRF-002 (429 headers on heavy operations, warning); guideline §5.5 | S | 2 | ✅ |
+| US-1914 | As every role I want guides to the traffic framework | Guide 11 (changes, runtime, KVM, deployment, setup) and Guide 12 (step by step per role); role guides updated | M | 1 | ✅ |
+| US-1915 | As a product owner I want usage dashboards per consumer and level (F4.8 KPIs) | 429 / 403 rates, top consumers, limits close to exhaustion, from logging (F5) or Apigee Analytics | S | 8 | ⬜ |
+| US-1916 | As a product owner I want monetization (rate plans, billing) | Apigee monetization, linked to tiers | C | 13 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -255,7 +278,8 @@ Guide: [`docs/guides/10-error-framework.md`](guides/10-error-framework.md).
 | S8 | E9, E11 | Onboarding + governance admin (**Release 1.0**) |
 | S9 | E14 | YAML generator from documents (**Release 1.1**) |
 | S10 | E18 (US-1801…1814) | Error framework: shared flow, catalogue, deployments |
-| S11+ | E12, E13 | Promotion, SSO hardening, operations |
+| S11 | E19 (US-1901…1914) | Traffic & consumption framework (F4): shared flow, tiers, limits, approvals, deployments |
+| S12+ | E12, E13, US-1915/1916 | Promotion, SSO hardening, operations, traffic dashboards |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

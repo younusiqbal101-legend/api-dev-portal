@@ -56,6 +56,8 @@ const EnvSchema = z.object({
   JENKINS_BRANCH_PICKER: z.enum(['auto', 'dropdown', 'text']).default('auto'),
   /** Environment KVM holding the error catalogue. Must match mapIdentifier in sf-error-handler-v1. */
   ERROR_KVM_NAME: z.string().regex(/^[a-z0-9][a-z0-9-]{1,60}$/).default('error-catalog'),
+  /** Environment KVM holding the traffic limits (F4). Must match mapIdentifier in sf-traffic-policy-v1. */
+  TRAFFIC_KVM_NAME: z.string().regex(/^[a-z0-9][a-z0-9-]{1,60}$/).default('traffic-limits'),
 
   CONFLUENCE_BASE_URL: z.string().default(''),
   CONFLUENCE_USER: z.string().default(''),
@@ -111,6 +113,7 @@ export const config = {
     /** repo folder holding production target server / KVM files (targetservers/prod, kvms/prod) */
     prodConfigFolder: 'prod',
     errorKvm: env.ERROR_KVM_NAME,
+    trafficKvm: env.TRAFFIC_KVM_NAME,
     prodEnv: env.APIGEE_PROD_ENV,
     prodOrg: env.APIGEE_PROD_ORG,
     certBindingMulti: env.APIGEE_CERT_BINDING_MULTI === 'true',

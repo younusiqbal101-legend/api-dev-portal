@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Col, Dropdown, Empty, Form, Grid, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, DatePicker, Dropdown, Empty, Form, Grid, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -119,7 +119,7 @@ export default function MyAppsPage() {
     const v = await form.validateFields();
     setSaving(true);
     try {
-      if (dialog.kind === 'QUOTA') await api.consumerRequests.createQuota({ credentialId: dialog.cred.id, ...v });
+      if (dialog.kind === 'QUOTA') await api.consumerRequests.createQuota({ credentialId: dialog.cred.id, ...v, validTo: v.validTo ? v.validTo.endOf('day').toISOString() : undefined });
       else await api.consumerRequests.createRenewal({ credentialId: dialog.cred.id, certPem: v.certPem });
       message.success(dialog.kind === 'QUOTA' ? 'Quota request sent to the product owner' : 'New certificate sent to Security for approval');
       setDialog(null);
@@ -212,7 +212,7 @@ export default function MyAppsPage() {
         okText={dialog?.kind === 'QUOTA' ? 'Send to product owner' : 'Send to Security'}>
         {dialog?.kind === 'QUOTA' && (
           <Form form={form} layout="vertical" initialValues={{ apiProduct: dialog.cred.api_products?.[0], timeUnit: 'minute' }}>
-            <Alert showIcon type="info" style={{ marginBottom: 12 }} message="The API's product owner decides. After approval the API team applies the new limit and you are notified." />
+            <Alert showIcon type="info" style={{ marginBottom: 12 }} message="The API's product owner decides. After approval the API team deploys the new limit and you are notified. My Limits shows what applies to your app." />
             <Form.Item name="apiProduct" label="API product" rules={[{ required: true }]}>
               <Select options={dialog.cred.api_products?.map((p: string) => ({ value: p, label: p }))} />
             </Form.Item>
@@ -229,6 +229,9 @@ export default function MyAppsPage() {
             </Form.Item>
             <Form.Item name="justification" label="Justification" rules={[{ required: true, min: 10 }]}>
               <Input.TextArea rows={3} placeholder="Why the current quota is not enough (new market, batch job, ...)" />
+            </Form.Item>
+            <Form.Item name="validTo" label="Needed until (optional)" extra="For a temporary uplift (campaign, migration): at most 90 days. Leave empty for a permanent change.">
+              <DatePicker style={{ width: '100%' }} disabledDate={(d) => d.isBefore(dayjs().add(1, 'day').startOf('day')) || d.isAfter(dayjs().add(90, 'day'))} />
             </Form.Item>
           </Form>
         )}

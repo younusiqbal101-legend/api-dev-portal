@@ -4,9 +4,10 @@
  */
 import YAML from 'yaml';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
-import { buildFlowPlan, PlannedStep, PREFLIGHT_ONLY } from './flowPlan';
+import { buildFlowPlan, PlannedStep, PREFLIGHT_ONLY, TRAFFIC_HEADERS_CONDITION, TRAFFIC_RETRY_CONDITION } from './flowPlan';
+import { trafficCalloutName, usesTraffic } from './frameworks';
 import { policies } from './policies';
-import { esc, GeneratedFile, steps, toMatchPath, XML_HEADER } from './xml';
+import { esc, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml';
 
 export const OAS_FILE = 'spec.yaml';
 
@@ -53,11 +54,17 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
       case 'BA-SetBackendAuth': out[s.policy] = policies.basicAuthBackend(); break;
       case 'AM-SetBackendAuth': out[s.policy] = policies.apiKeyBackend(); break;
       case 'AM-SecurityHeaders': out[s.policy] = policies.securityHeaders(); break;
+      case 'AM-TrafficRateLimitHeaders': out[s.policy] = policies.trafficRateLimitHeaders(); break;
       default: throw new Error(`No template for policy ${s.policy}`);
     }
   }
-  for (const r of c.resources.filter((x) => x.enabled && x.quotaOverride))
-    out[`Q-${r.operationId}`] = policies.quota(`Q-${r.operationId}`, r.quotaOverride!, quotaIdentifier(c));
+  if (usesTraffic(c)) {
+    // F4: one FlowCallout per operation; resource quotas are resource defaults in the traffic-limits KVM instead of Q-<op>
+    for (const r of c.resources.filter((x) => x.enabled)) out[trafficCalloutName(r.operationId)] = policies.trafficCallout(trafficCalloutName(r.operationId), r.operationId, c.traffic.spikeArrest);
+    out['AM-TrafficRetryAfter'] = policies.trafficRetryAfter();
+  } else
+    for (const r of c.resources.filter((x) => x.enabled && x.quotaOverride))
+      out[`Q-${r.operationId}`] = policies.quota(`Q-${r.operationId}`, r.quotaOverride!, quotaIdentifier(c));
   out['RF-NotFound'] = policies.notFound();
   out['AM-Error-Default'] = policies.errorDefault();
   out['AM-Error-Backend'] = policies.errorBackend();
@@ -73,6 +80,26 @@ function withPreflightGuard(list: PlannedStep[], corsEnabled: boolean): PlannedS
   );
 }
 
+function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride: boolean) {
+  if (usesTraffic(c)) return `        ${step(trafficCalloutName(operationId), c.cors.enabled ? 'request.verb != "OPTIONS"' : undefined)}\n`;
+  return quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '';
+}
+
+/**
+ * DefaultFaultRule. With the traffic framework the 429 / 403 body comes from sf-error-handler-v1: the generic error
+ * body is skipped when the error framework produced the response, and the rate-limit headers are added.
+ */
+function defaultFaultSteps(c: DevRequestConfig) {
+  if (!usesTraffic(c)) return `    <Step><Name>AM-Error-Default</Name></Step>
+    <Step><Name>AM-SecurityHeaders</Name></Step>
+`;
+  return `    ${step('AM-Error-Default', 'errfw.result.source = null')}
+    ${step('AM-TrafficRateLimitHeaders', TRAFFIC_HEADERS_CONDITION)}
+    ${step('AM-TrafficRetryAfter', TRAFFIC_RETRY_CONDITION)}
+    <Step><Name>AM-SecurityHeaders</Name></Step>
+`;
+}
+
 function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>) {
   const flows = c.resources
     .filter((r) => r.enabled)
@@ -82,7 +109,7 @@ function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlow
       (r) => `    <Flow name="${esc(r.operationId)}">
       <Description>${esc(r.verb)} ${esc(r.path)}</Description>
       <Request>
-${r.quotaOverride ? `        ${`<Step><Name>Q-${esc(r.operationId)}</Name></Step>`}\n` : ''}      </Request>
+${operationSteps(c, r.operationId, !!r.quotaOverride)}      </Request>
       <Response/>
       <Condition>(proxy.pathsuffix MatchesPath "${esc(toMatchPath(r.path))}") and (request.verb = "${esc(r.verb.toUpperCase())}")</Condition>
     </Flow>`,
@@ -114,9 +141,7 @@ ${flows}
 ${steps(plan.proxyPostFlowResponse)}    </Response>
   </PostFlow>
   <DefaultFaultRule name="default-fault">
-    <Step><Name>AM-Error-Default</Name></Step>
-    <Step><Name>AM-SecurityHeaders</Name></Step>
-    <AlwaysEnforce>true</AlwaysEnforce>
+${defaultFaultSteps(c)}    <AlwaysEnforce>true</AlwaysEnforce>
   </DefaultFaultRule>
   <HTTPProxyConnection>
     <BasePath>${esc(c.basePath)}</BasePath>

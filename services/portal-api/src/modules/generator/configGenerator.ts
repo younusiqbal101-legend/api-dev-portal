@@ -63,6 +63,9 @@ export function productPayload(c: DevRequestConfig) {
     attributes: [
       { name: 'access', value: c.consumerType === 'INTERNAL' ? 'internal' : 'private' },
       { name: 'consumerType', value: c.consumerType },
+      // F4: tier and the product-level spike arrest default read by sf-traffic-policy-v1 (apiproduct.traffic.spike)
+      ...(c.traffic.tier ? [{ name: 'tier', value: c.traffic.tier }] : []),
+      ...(c.frameworks?.traffic && c.traffic.productSpike ? [{ name: 'traffic.spike', value: c.traffic.productSpike }] : []),
     ],
     operationGroup: {
       operationConfigType: 'proxy',

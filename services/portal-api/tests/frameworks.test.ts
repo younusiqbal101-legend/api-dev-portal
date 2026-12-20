@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DevRequestConfig } from '../src/modules/devrequests/devRequest.schema';
 import { generateAll } from '../src/modules/generator';
 import { buildFlowPlan } from '../src/modules/generator/flowPlan';
-import { authUrlPrefix, generateCorsAppKvm } from '../src/modules/generator/frameworks';
+import { authUrlPrefix, frameworkSharedFlows, generateCorsAppKvm } from '../src/modules/generator/frameworks';
 
 /** Internal API-key API, like logistics-v1. */
 const raw = (o: Record<string, unknown> = {}) => ({
@@ -43,7 +43,7 @@ const preflow = (c: DevRequestConfig) => buildFlowPlan(c).proxyPreFlowRequest.ma
 describe('frameworks (platform shared flows instead of policies)', () => {
   it('are off by default: existing requests generate exactly what they did before', () => {
     const c = cfg();
-    expect(c.frameworks).toEqual({ spikeArrest: false, auth: false, quota: false, cors: false });
+    expect(c.frameworks).toEqual({ spikeArrest: false, auth: false, quota: false, cors: false, traffic: false });
     expect(preflow(c)).toEqual(expect.arrayContaining(['CORS-Add', 'SA-SpikeArrest', 'VA-VerifyAPIKey', 'Q-Quota']));
     expect(generate(c).some((f) => f.path.includes('/framework/'))).toBe(false);
   });
@@ -137,5 +137,53 @@ describe('apps onboarded after the API is live (CORS framework)', () => {
   });
   it('are skipped for APIs that do not use the CORS framework', () => {
     expect(generateCorsAppKvm(cfg(), 'eval', 'late-app')).toBeNull();
+  });
+});
+
+describe('traffic framework (F4, sf-traffic-policy-v1)', () => {
+  const traffic = (o: Record<string, unknown> = {}) =>
+    cfg({ frameworks: { traffic: true }, traffic: { spikeArrest: '20ps', quota: { limit: 500, interval: 1, timeUnit: 'minute' }, tier: 'GOLD', productSpike: '50ps' }, ...o });
+  const P = 'proxies/shipping-v1/apiproxy';
+
+  it('replaces the proxy-level spike arrest and quota by one FlowCallout per operation', () => {
+    const c = traffic();
+    expect(preflow(c)).not.toContain('SA-SpikeArrest');
+    expect(preflow(c)).not.toContain('Q-Quota');
+    const files = generate(c);
+    expect(files.some((f) => /\/policies\/(SA-SpikeArrest|Q-Quota|Q-[a-z]\w*)\.xml$/.test(f.path))).toBe(false);
+    const endpoint = file(files, `${P}/proxies/default.xml`)!;
+    for (const op of ['listShipments', 'createShipment', 'getShipment', 'listEvents']) {
+      expect(endpoint).toContain(`<Step><Name>FC-Traffic-${op}</Name>`);
+      const fc = file(files, `${P}/policies/FC-Traffic-${op}.xml`)!;
+      expect(fc).toContain('<SharedFlowBundle>sf-traffic-policy-v1</SharedFlowBundle>');
+      expect(fc).toContain(`<Parameter name="traffic.input.operation">${op}</Parameter>`);
+      expect(fc).toContain('<Parameter name="traffic.input.backendSpike">20ps</Parameter>');
+    }
+    // the callout runs after authentication (client_id is set in the PreFlow) and never for CORS preflights
+    expect(endpoint.indexOf('VA-VerifyAPIKey')).toBeLessThan(endpoint.indexOf('FC-Traffic-'));
+    expect(endpoint).toMatch(/FC-Traffic-listShipments<\/Name><Condition>request.verb != &quot;OPTIONS&quot;/);
+  });
+
+  it('adds rate-limit headers to responses and errors, and lets the error framework own TRAFFIC.* errors', () => {
+    const endpoint = file(generate(traffic()), `${P}/proxies/default.xml`)!;
+    const post = endpoint.slice(endpoint.indexOf('<PostFlow'), endpoint.indexOf('</PostFlow>'));
+    expect(post).toContain('<Step><Name>AM-TrafficRateLimitHeaders</Name><Condition>traffic.headers.limit != null</Condition></Step>');
+    const fault = endpoint.slice(endpoint.indexOf('<DefaultFaultRule'), endpoint.indexOf('</DefaultFaultRule>'));
+    expect(fault).toContain('<Step><Name>AM-Error-Default</Name><Condition>errfw.result.source = null</Condition></Step>');
+    expect(fault).toContain('AM-TrafficRetryAfter');
+  });
+
+  it('puts the tier and the product spike rate on the API product, and needs both shared flows deployed', () => {
+    const c = traffic();
+    const product = JSON.parse(file(generate(c), 'products/shipping-v1-product.json')!);
+    expect(product.attributes).toEqual(expect.arrayContaining([{ name: 'tier', value: 'GOLD' }, { name: 'traffic.spike', value: '50ps' }]));
+    expect(frameworkSharedFlows(c)).toEqual(expect.arrayContaining(['sf-error-handler-v1', 'sf-traffic-policy-v1']));
+    expect(frameworkSharedFlows(cfg())).not.toContain('sf-traffic-policy-v1');
+  });
+
+  it('cannot be combined with the quota / spike arrest frameworks', () => {
+    expect(issues({ frameworks: { traffic: true, quota: true } }).join()).toMatch(/frameworks.traffic/);
+    expect(issues({ frameworks: { traffic: true, spikeArrest: true } }).join()).toMatch(/frameworks.traffic/);
+    expect(issues({ frameworks: { traffic: true } })).toEqual([]);
   });
 });

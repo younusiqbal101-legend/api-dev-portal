@@ -21,6 +21,7 @@ import { specgenRouter } from './modules/specgen/specgen.routes';
 import { analyticsRouter } from './modules/analytics/analytics.routes';
 import { journeyRouter } from './modules/journey/journey.routes';
 import { errorDeploymentsRouter, errorsRouter, errorSystemsRouter } from './modules/errors/errors.routes';
+import { trafficRouter } from './modules/traffic/traffic.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
 import './modules/provisioning/onboarding.workflow';
@@ -28,6 +29,7 @@ import './modules/provisioning/specGeneration.workflow';
 import './modules/provisioning/certRenewal.workflow';
 import './modules/provisioning/errorDeployment.workflow';
 import './modules/provisioning/platformDeployment.workflow';
+import './modules/provisioning/trafficDeployment.workflow';
 
 export function createApp() {
   const app = express();
@@ -55,6 +57,7 @@ export function createApp() {
   api.use('/error-systems', errorSystemsRouter);
   api.use('/errors', errorsRouter);
   api.use('/error-deployments', errorDeploymentsRouter);
+  api.use('/traffic', trafficRouter); // F4 Traffic & Consumption framework
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);
   api.use('/analytics', analyticsRouter);
