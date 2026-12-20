@@ -69,6 +69,36 @@ class GitHubClient {
     }
   }
 
+  /**
+   * F7: the files of a ref that match the selector, with their content (one tree call + one blob call per selected
+   * file). Null in mock mode (nothing to compare with).
+   */
+  async readFiles(ref: string, select: (path: string) => boolean): Promise<Record<string, string> | null> {
+    if (isMock('github')) return null;
+    const { data: head } = await this.octokit.repos.getCommit({ ...this.repo, ref });
+    const { data: tree } = await this.octokit.git.getTree({ ...this.repo, tree_sha: head.commit.tree.sha, recursive: 'true' });
+    if (tree.truncated) throw new Error('Repository tree too large to list');
+    const out: Record<string, string> = {};
+    for (const e of tree.tree) {
+      if (e.type !== 'blob' || !e.path || !e.sha || !select(e.path)) continue;
+      const { data: blob } = await this.octokit.git.getBlob({ ...this.repo, file_sha: e.sha });
+      out[e.path] = Buffer.from(blob.content, (blob.encoding as BufferEncoding) ?? 'base64').toString('utf8');
+    }
+    return out;
+  }
+
+  /** Head commit sha of a branch (null in mock mode or when the branch does not exist). */
+  async headSha(ref: string): Promise<string | null> {
+    if (isMock('github')) return null;
+    try {
+      const { data } = await this.octokit.repos.getCommit({ ...this.repo, ref });
+      return data.sha;
+    } catch (e: any) {
+      if (e.status === 404 || e.status === 422) return null;
+      throw e;
+    }
+  }
+
   async health() {
     const { data: repo } = await this.octokit.repos.get(this.repo);
     let baseBranch = true;
@@ -79,7 +109,7 @@ class GitHubClient {
       baseBranch = false;
     }
     const pipelines: string[] = [];
-    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'truststore', 'errors', 'release-prod', 'release-branch']) {
+    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'propertyset', 'config', 'truststore', 'errors', 'release-prod', 'release-branch']) {
       try {
         if (baseBranch) await this.octokit.repos.getContent({ ...this.repo, path: `ci/Jenkinsfile.${kind}`, ref: config.github.baseBranch });
         else pipelines.push(kind);

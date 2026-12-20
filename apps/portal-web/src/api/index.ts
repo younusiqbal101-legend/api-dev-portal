@@ -5,6 +5,7 @@ import type {
   AppEffectiveLimits, ConsumerLimit, ProxyLimitsDetail, ProxyLimitsDoc, TrafficApp, TrafficDeployment, TrafficProxySummary, TrafficSelection,
   TrafficSetPreview, TrafficTier,
   ObsApiLinks, ObsDeployment, ObsFindResult, ObsSettings, ObsStandard, ObsStatus,
+  CfgApiConfig, CfgChange, CfgDriftDetail, CfgDriftRun, CfgEnvironment, CfgEnvSettings, CfgSecrets, CfgStandard, CfgValues,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -168,6 +169,23 @@ export const api = {
     deploy: (b: { environment: string; comment?: string }) => d<ObsDeployment>(http.post('/observability/deployments', b)),
     deployment: (id: string) => d<ObsDeployment>(http.get(`/observability/deployments/${id}`)),
     retry: (id: string) => d<ObsDeployment>(http.post(`/observability/deployments/${id}/retry`)),
+  },
+  /** F7 Configuration, Environments & Secrets framework */
+  config: {
+    standard: () => d<CfgStandard>(http.get('/config/standard')),
+    environments: () => d<CfgEnvironment[]>(http.get('/config/environments')),
+    saveEnvironment: (env: string, b: Omit<CfgEnvSettings, 'updatedBy' | 'updatedAt' | 'saved'>) => d<CfgEnvSettings>(http.put(`/config/environments/${encodeURIComponent(env)}`, b)),
+    apis: () => d<{ proxyName: string; devRequestStatus: string; updatedAt: string; targetServer: string | null; kvms: string[]; propertySets: string[] }[]>(http.get('/config/apis')),
+    api: (proxy: string) => d<CfgApiConfig>(http.get(`/config/apis/${encodeURIComponent(proxy)}`)),
+    changes: (params: { environment?: string; proxy?: string } = {}) => d<CfgChange[]>(http.get('/config/changes', { params })),
+    change: (id: string) => d<CfgChange>(http.get(`/config/changes/${id}`)),
+    createChange: (b: CfgValues & { environment: string; proxyName: string; comment?: string; taskRef?: string }) => d<CfgChange>(http.post('/config/changes', b)),
+    retryChange: (id: string) => d<CfgChange>(http.post(`/config/changes/${id}/retry`)),
+    driftRuns: (environment?: string) => d<CfgDriftRun[]>(http.get('/config/drift', { params: { environment } })),
+    driftRun: (id: string) => d<CfgDriftDetail>(http.get(`/config/drift/${id}`)),
+    startDrift: (b: { environment: string; gitRef?: string }) => d<CfgDriftRun>(http.post('/config/drift', b)),
+    resolve: (findingId: string, b: { action: 'REVERT' | 'TO_GIT' | 'ACCEPT'; note?: string; taskRef?: string }) => d<CfgDriftDetail>(http.post(`/config/drift/findings/${findingId}/resolve`, b)),
+    secrets: (env: string) => d<CfgSecrets>(http.get(`/config/secrets/${encodeURIComponent(env)}`)),
   },
   errorDeployments: {
     environments: () => d<{ nonProduction: string[]; production: string; kvm: string }>(http.get('/error-deployments/environments')),

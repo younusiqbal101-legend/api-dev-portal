@@ -2,7 +2,7 @@
  * npm run bootstrap:apim [-- --deploy] [--envs dev,sandbox] [--branch portal/bootstrap]
  *
  * One-time setup of the APIM repository and Apigee platform artifacts for live mode:
- *  1. commits templates/apim-repo (Jenkinsfiles, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1, README)
+ *  1. commits templates/apim-repo (Jenkinsfiles incl. F7 Jenkinsfile.config / .propertyset and ci/scripts/config-check.js, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
  *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
  *     and the shared truststore job;
@@ -16,6 +16,7 @@ import { githubClient } from '../integrations/github/github.client';
 import { jenkinsClient, jobName } from '../integrations/jenkins/jenkins.client';
 import { dataCollectorsFile } from '../modules/observability/observability.files';
 import { OBS_ARTIFACT, OBS_JOB, observabilityJobParams } from '../modules/observability/observability.service';
+import { CONFIG_JOB, configJobParams } from '../modules/config/config.service';
 import { PLATFORM_ARTIFACTS, PlatformArtifact, platformJobParams } from '../modules/platform/platform.artifacts';
 import type { GeneratedFile } from '../modules/generator/xml';
 
@@ -79,6 +80,9 @@ async function main() {
   if (config.jenkins.manualPipelines)
     for (const r of await jenkinsClient.upsertReleaseJobs('observability', OBS_ARTIFACT, repo, defaultBranch))
       console.log(`  Jenkins job ${r.job} ${r.created ? 'created' : 'updated'} (manual release, never run by the portal)`);
+  // F7: one configuration job for the platform (apply / check target servers, KVMs, property sets); run by the portal
+  await jenkinsClient.upsertJob('config', CONFIG_JOB, configJobParams(jobBranch, ENVS[0]), repo);
+  console.log(`  Jenkins job ${CONFIG_JOB} ready (Configuration → API configuration and Drift check)`);
   const ts = jobName('truststore', '');
   await jenkinsClient.upsertJob('truststore', ts, { BRANCH: config.github.baseBranch, APIGEE_ENV: ENVS[0], CERT_PATH: '' }, repo);
   console.log(`  Jenkins job ${ts} ready (runs on partner onboarding)`);

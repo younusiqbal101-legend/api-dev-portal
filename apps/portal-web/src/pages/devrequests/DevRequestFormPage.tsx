@@ -278,6 +278,36 @@ export default function DevRequestFormPage() {
               </>
             )}
           </Form.List>
+          <Divider orientation="left">Property sets (F7)</Divider>
+          <Form.List name="propertySets">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map((f) => (
+                  <Card key={f.key} size="small" style={{ marginBottom: 8 }} extra={<Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} />}>
+                    <Form.Item name={[f.name, 'name']} label="Property set name" rules={[{ required: true }, { pattern: /^[A-Za-z][A-Za-z0-9_]{1,62}$/, message: 'Letters, digits and _' }]}><Input style={{ maxWidth: 320 }} /></Form.Item>
+                    <Form.List name={[f.name, 'entries']}>
+                      {(entries, ops) => (
+                        <>
+                          {entries.map((e) => (
+                            <Space key={e.key} align="baseline">
+                              <Form.Item name={[e.name, 'key']} rules={[{ required: true }]}><Input placeholder="key, e.g. timeout.ms" /></Form.Item>
+                              <Form.Item name={[e.name, 'value']}><Input placeholder="value for dev (no secrets)" /></Form.Item>
+                              <DeleteOutlined onClick={() => ops.remove(e.name)} />
+                            </Space>
+                          ))}
+                          <Button size="small" icon={<PlusOutlined />} onClick={() => ops.add({ key: '', value: '' })}>Add key</Button>
+                        </>
+                      )}
+                    </Form.List>
+                  </Card>
+                ))}
+                <Button icon={<PlusOutlined />} onClick={() => add({ name: '', entries: [] })}>Add property set</Button>
+                <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+                  Non-secret settings the proxy reads as <code>propertyset.&lt;name&gt;.&lt;key&gt;</code> (timeouts, feature switches). The values are for dev; the other environments get CHANGE-ME placeholders, filled in Configuration → API configuration. Secrets go in an encrypted KVM.
+                </Typography.Paragraph>
+              </>
+            )}
+          </Form.List>
         </>
       ),
     },

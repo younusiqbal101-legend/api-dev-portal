@@ -133,6 +133,14 @@ For spike arrest, quota, authentication and CORS the form has an **Implemented b
 
 > Secret values are moved to Google Secret Manager when you submit. They are never stored in the portal database, in git or in Jenkins logs; the KVM file in git holds only a reference.
 
+A target server or KVM you **reuse** (Create new / New KVM off) must already exist in dev; otherwise provisioning stops at Validate and names it.
+
+**Property sets (F7)**: non-secret settings that differ per environment (timeouts, feature switches, URLs). Click **Add property set**, give a
+name (letters, digits, `_`, e.g. `customer_core`) and the keys with their **dev** values. Read them in the proxy as
+`propertyset.<name>.<key>`. Keys that look like secrets (`password`, `token`, `apiKey` …) are refused – use a secret KVM entry. What goes
+where: [05 – Development guidelines §7.1](../05-development-guidelines.md). Values for the other environments: **Configuration → API
+configuration** (Guide 16, 3.3).
+
 ### 3.6 Tab: Shared flows
 * Pick existing platform shared flows for **Proxy PreFlow**, **Proxy PostFlow**, **Target PreFlow** and **Target PostFlow**. You can also type a name.
 * Logging, trace context and analytics dimensions are **not** picked here: the F5 flow hooks apply them to every proxy (Guide 14, section 3).
@@ -178,13 +186,13 @@ Open the request → **Provisioning** tab. Each step shows status, time, attempt
 
 | # | Step | Result |
 |---|---|---|
-| 1 | Validate development request | Design still approved |
+| 1 | Validate development request | Design still approved; reused target server / KVMs exist in dev |
 | 2 | Create developers / AppGroups in Apigee | Consumers exist |
 | 3 | Create Developer / AppGroup apps and store client IDs | Client IDs in the run variables and the credential store; secrets in Secret Manager |
-| 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, product, README |
+| 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, property sets, product, README |
 | 5 | Commit to the APIM GitHub repository | One commit on branch `portal/<proxy-name>` |
-| 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-sharedflow-…`, `apigee-proxy-…` |
-| 7–10 | Deploy target server → KVMs → shared flows → proxy to dev | Each waits for its Jenkins build |
+| 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-propertyset-…`, `apigee-sharedflow-…`, `apigee-proxy-…` |
+| 7–11 | Deploy target server → KVMs → property sets → shared flows → proxy to dev | Each waits for its Jenkins build; the proxy build first checks the environment's configuration is complete (F7) |
 | 11 | Create / update API product | Operations from the enabled resources |
 | 12 | Grant apps access to the API product | |
 | 13 | Update Confluence pages | Southbound and Mediation pages show the real configuration |
@@ -206,7 +214,7 @@ git checkout portal/customer-accounts-v1
 ```
 proxies/customer-accounts-v1/apiproxy/   proxy bundle (proxies/, targets/, policies/, resources/oas/spec.yaml)
 proxies/customer-accounts-v1/README.md   generated developer README – read this first
-targetservers/dev/…json   kvms/dev/…json   products/…json   apps/dev/…json
+targetservers/dev/…json   kvms/dev/…json   propertysets/dev/…properties   products/…json   apps/dev/…json
 ```
 
 1. Lint locally: `npx apigeelint -s proxies/<proxy>/apiproxy -f table.js --profile apigeex`.
@@ -214,6 +222,8 @@ targetservers/dev/…json   kvms/dev/…json   products/…json   apps/dev/…js
 3. Review the PR the portal opened to `develop` with your team. Once the change reaches the default branch, a release manager runs the **`…-prod`** jobs.
 
 See **Guide 09 – Manual release pipelines** for both manual jobs, the CHANGE-ME placeholder files for other environments, and KVM pruning.
+Fill the configuration of each environment before the API goes there: **Configuration → API configuration** (Guide 16, section 3). A proxy is
+not deployed to an environment while its target servers, KVMs or property sets are missing or still `CHANGE-ME` there.
 
 **Regeneration rule:** if the request is changed and provisioned again, generated files are overwritten. Put custom logic in **shared flows**, or in policies prefixed `X-`, and document it in the README.
 
@@ -241,6 +251,7 @@ Also run the negative tests: no token (401), wrong path (404), oversized body (4
 - [ ] Spike arrest and quota agreed with the backend owner
 - [ ] Target host, port, base path and timeouts verified with the backend team; TLS on
 - [ ] Secret KVM entries marked **secret** in an **encrypted** KVM
+- [ ] Settings that differ per environment in a property set / KVM / target server, never hard-coded; no secrets in property sets
 - [ ] Only approved platform shared flows, or new ones justified
 - [ ] Consumers complete (fingerprints for partners)
 - [ ] **Validate** shows no issues

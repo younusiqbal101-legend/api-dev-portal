@@ -4,6 +4,7 @@ import { generateAppManifests, generateKvms, generateProduct, generateReleasePla
 import { generateFrameworkKvms } from './frameworks';
 import { generateReadme } from './readmeGenerator';
 import { proxyMonitoringFiles } from '../observability/observability.files';
+import { generatePropertySets, propertySetPlaceholders } from '../config/config.files';
 import type { GeneratedFile } from './xml';
 
 export interface GenerateInput {
@@ -11,7 +12,7 @@ export interface GenerateInput {
   specJson: unknown;
   env: string;
   meta: { title: string; version: string; designUrl: string; devHost: string; branch: string; portalUrl?: string };
-  /** extra config folders (e.g. "prod", "sandbox") that get write-once CHANGE-ME target server / KVM files */
+  /** extra config folders (e.g. "prod", "sandbox") that get write-once CHANGE-ME target server / KVM / property set files */
   placeholderFolders?: string[];
 }
 
@@ -22,6 +23,8 @@ export function generateAll(input: GenerateInput): GeneratedFile[] {
     ...generateProxyBundle(c, input.specJson),
     ...(c.target.isNew ? [generateTargetServer(c, env)] : []),
     ...generateKvms(c, env),
+    // F7: environment property sets (dev values) + write-once CHANGE-ME files for the other environments
+    ...generatePropertySets(c, env),
     ...generateFrameworkKvms(c, env),
     ...c.sharedFlows.newSharedFlows.flatMap((s) => generateSharedFlowScaffold(s.name, s.description)),
     generateProduct(c),
@@ -30,6 +33,7 @@ export function generateAll(input: GenerateInput): GeneratedFile[] {
     // F5: golden-signal dashboard + alert policies of this proxy (applied by apigee-observability-platform)
     ...proxyMonitoringFiles(c.proxyName, input.meta.portalUrl ?? 'the API Developer Portal'),
     ...generateReleasePlaceholders(c, (input.placeholderFolders ?? []).filter((f) => f !== env)),
+    ...propertySetPlaceholders(c, (input.placeholderFolders ?? []).filter((f) => f !== env)),
   ];
 }
 

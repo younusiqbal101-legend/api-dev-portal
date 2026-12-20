@@ -3,17 +3,23 @@
 # Everything is read from the files in the current checkout, so whatever is on the branch at build time is what
 # gets deployed (changed files, new policies/resources, new KVM entries ...).
 #
-# Required env:  KIND (proxy|sharedflow|targetserver|kvm|errors|traffic|observability)  ARTIFACT_NAME  DEPLOY_ORG  DEPLOY_ENV  CONFIG_FOLDER
+# Required env:  KIND (proxy|sharedflow|targetserver|kvm|propertyset|config|errors|traffic|observability)  ARTIFACT_NAME  DEPLOY_ORG  DEPLOY_ENV  CONFIG_FOLDER
 #                GOOGLE_APPLICATION_CREDENTIALS (service-account key file, bound by Jenkins)
 # Optional env:  DEPLOY_SA (proxy/shared flow runtime service account)  PRUNE_ENTRIES (true = delete KVM entries
 #                that are no longer in the file)  APIGEE_API (default https://apigee.googleapis.com/v1)
 #                OBS_SCOPE (observability only: all | collectors | proxy:<name>, default all)
+#                CONFIG_SCOPE (config only, F7: check | comma list of targetserver:<n>, kvm:<n>, propertyset:<n>; default check)
+#                PLATFORM_KVMS (F7 completeness check: KVMs filled by platform pipelines; default error-catalog,traffic-limits,observability-config)
+#                SKIP_CONFIG_CHECK (true = skip the F7 pre-deploy completeness check of a proxy; emergencies only, logged)
 #
 # File conventions (relative to the repo root):
 #   proxy        proxies/<name>/apiproxy
 #   sharedflow   sharedflows/<name>/sharedflowbundle
 #   targetserver targetservers/<CONFIG_FOLDER>/<name>.json
 #   kvm          kvms/<CONFIG_FOLDER>/<name>.json
+#   propertyset  propertysets/<CONFIG_FOLDER>/<name>.properties   (F7: environment property set, non-secret settings)
+#   config       artifact "platform" (F7): applies the items in CONFIG_SCOPE from the files above, or "check" = read-only
+#                report of placeholders and of files that are not live in the environment
 #   errors       errors/sets/<name>.json   (error catalogue set from the portal; same file for every environment)
 #   traffic      traffic/sets/<name>.json  (traffic limit set from the portal, F4; same file for every environment)
 #   observability observability/  (F5, artifact "platform"): environments/<CONFIG_FOLDER>.json (settings), datacollectors.json,
@@ -55,9 +61,24 @@ wait_ready() {  # $1 = apis|sharedflows  $2 = revision
 
 sa_param() { [ -n "${DEPLOY_SA:-}" ] && echo "&serviceAccount=$DEPLOY_SA" || true; }
 
+# F7: every target server, environment KVM (+ literal keys) and property set the proxy references must exist for the
+# environment, as a file without CHANGE-ME and live in Apigee. ci/scripts/config-check.js holds the rules (the portal uses
+# the same file).
+config_check() {  # $1 = bundle dir
+  if [ "${SKIP_CONFIG_CHECK:-false}" = "true" ]; then
+    echo "WARNING: SKIP_CONFIG_CHECK=true – the configuration completeness check was skipped for $ARTIFACT_NAME"
+    return 0
+  fi
+  [ -f ci/scripts/config-check.js ] || { echo "ci/scripts/config-check.js not on this branch – configuration check skipped"; return 0; }
+  TOKEN="$TOKEN" ENV_URL="$ENV_URL" node ci/scripts/config-check.js --bundle "$1" --folder "$CONFIG_FOLDER" \
+    --platform-kvms "${PLATFORM_KVMS:-error-catalog,traffic-limits,observability-config}" \
+    || fail "configuration of $DEPLOY_ENV is incomplete for $ARTIFACT_NAME (see above). Nothing was deployed."
+}
+
 deploy_bundle() {  # $1 = apis|sharedflows  $2 = bundle folder (apiproxy|sharedflowbundle)  $3 = parent dir
   local coll=$1 folder=$2 dir=$3
   require_file "$dir/$folder"
+  [ "$coll" = "apis" ] && config_check "$dir/$folder"
   npx --yes apigeelint@2 -s "$dir/$folder" -f table.js --profile apigeex --excluded BN003   # exits non-zero on any lint error
   rm -f "$WORKSPACE/bundle.zip"
   (cd "$dir" && zip -qr "$WORKSPACE/bundle.zip" "$folder")
@@ -137,6 +158,62 @@ deploy_kvm() {
     done
   fi
   echo "KVM $ARTIFACT_NAME in $DEPLOY_ENV: $added added, $updated updated, $removed deleted"
+}
+
+# F7: environment property set (Apigee resource file of type "properties"); proxies read propertyset.<name>.<key>.
+# Only non-secret settings belong here: secrets go to an encrypted KVM with a Secret Manager reference.
+deploy_propertyset() {
+  local file="propertysets/$CONFIG_FOLDER/$ARTIFACT_NAME.properties"
+  require_file "$file"
+  if grep -Eiq '^[[:space:]]*[^#!][^=:]*(password|secret|token|apikey|api_key|private_key|credential)[^=:]*[=:]' "$file"; then
+    fail "$file has a key that looks like a secret. Secrets belong in an encrypted KVM with a Secret Manager reference, not in a property set."
+  fi
+  local base="$ENV_URL/resourcefiles"
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' "${AUTH[@]}" "$base/properties/$ARTIFACT_NAME")
+  if [ "$CODE" = "200" ]; then
+    curl -sfS -o /dev/null -X PUT "${AUTH[@]}" -F "file=@$file" "$base/properties/$ARTIFACT_NAME"
+    echo "property set $ARTIFACT_NAME updated in $DEPLOY_ENV"
+  else
+    curl -sfS -o /dev/null -X POST "${AUTH[@]}" -F "file=@$file" "$base?type=properties&name=$ARTIFACT_NAME"
+    echo "property set $ARTIFACT_NAME created in $DEPLOY_ENV"
+  fi
+}
+
+# F7: environment configuration (artifact "platform").
+#   CONFIG_SCOPE=check (default) – read-only: lists files of the config folder that still contain CHANGE-ME and files
+#                                   whose target server / KVM / property set is not live in the environment.
+#   CONFIG_SCOPE=targetserver:a,kvm:b,propertyset:c – applies exactly these items from the files on the branch.
+config_report() {
+  local problems=0 f name code
+  for f in targetservers/"$CONFIG_FOLDER"/*.json kvms/"$CONFIG_FOLDER"/*.json propertysets/"$CONFIG_FOLDER"/*.properties; do
+    [ -e "$f" ] || continue
+    name=$(basename "$f"); name=${name%.*}
+    if grep -q 'CHANGE-ME' "$f"; then echo "PLACEHOLDER  $f"; problems=$((problems + 1)); fi
+    case "$f" in
+      targetservers/*) code=$(curl -s -o /dev/null -w '%{http_code}' "${AUTH[@]}" "$ENV_URL/targetservers/$name") ;;
+      kvms/*)          code=$(curl -sfS "${AUTH[@]}" "$ENV_URL/keyvaluemaps" | jq -r --arg n "$name" 'if index($n) then "200" else "404" end') ;;
+      propertysets/*)  code=$(curl -s -o /dev/null -w '%{http_code}' "${AUTH[@]}" "$ENV_URL/resourcefiles/properties/$name") ;;
+    esac
+    if [ "$code" != "200" ]; then echo "NOT_LIVE     $f (HTTP $code)"; problems=$((problems + 1)); else echo "OK           $f"; fi
+  done
+  echo "configuration check of $DEPLOY_ENV (folder $CONFIG_FOLDER): $problems problem(s)"
+}
+
+deploy_config() {
+  local scope="${CONFIG_SCOPE:-check}" item kind name
+  if [ "$scope" = "check" ]; then config_report; return 0; fi
+  IFS=',' read -ra ITEMS <<<"$scope"
+  for item in "${ITEMS[@]}"; do
+    kind=${item%%:*}; name=${item#*:}
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || fail "invalid item '$item' in CONFIG_SCOPE"
+    case "$kind" in
+      targetserver) ( ARTIFACT_NAME="$name"; deploy_targetserver ) ;;
+      kvm)          ( ARTIFACT_NAME="$name"; deploy_kvm ) ;;
+      propertyset)  ( ARTIFACT_NAME="$name"; deploy_propertyset ) ;;
+      *)            fail "unknown kind '$kind' in CONFIG_SCOPE (targetserver | kvm | propertyset)" ;;
+    esac
+  done
+  echo "configuration ($scope) applied to $DEPLOY_ORG/$DEPLOY_ENV"
 }
 
 # Error catalogue set: upserts every entry into the environment KVM (key SYSTEM.CODE, value = JSON string read by
@@ -412,6 +489,8 @@ case "$KIND" in
   sharedflow)   deploy_bundle sharedflows sharedflowbundle "sharedflows/$ARTIFACT_NAME" ;;
   targetserver) deploy_targetserver ;;
   kvm)          deploy_kvm ;;
+  propertyset)  deploy_propertyset ;;
+  config)       deploy_config ;;
   errors)       deploy_errors ;;
   traffic)      deploy_traffic ;;
   observability) deploy_observability ;;

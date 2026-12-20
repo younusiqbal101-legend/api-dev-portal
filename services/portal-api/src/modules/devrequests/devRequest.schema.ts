@@ -1,5 +1,6 @@
 import { isIPv4 } from 'node:net';
 import { z } from 'zod';
+import { propertySetProblems } from '../config/config.files';
 
 /** CORS values used when the developer does not choose others (apigeelint rejects empty elements) */
 export const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -51,6 +52,15 @@ export const KvmConfig = z.object({
       }),
     )
     .default([]),
+});
+
+/**
+ * F7: environment property set – non-secret settings the proxy reads as propertyset.<name>.<key>. The values here are
+ * for the dev environment; the other environments get CHANGE-ME placeholders, filled in Configuration → API configuration.
+ */
+export const PropertySetConfig = z.object({
+  name: z.string().min(2).max(63),
+  entries: z.array(z.object({ key: z.string().min(1).max(100), value: z.string().max(1000).default('') })).max(200).default([]),
 });
 
 export const DevRequestConfig = z
@@ -121,6 +131,9 @@ export const DevRequestConfig = z
     }),
 
     kvms: z.array(KvmConfig).default([]),
+
+    /** F7: environment property sets (non-secret settings) */
+    propertySets: z.array(PropertySetConfig).default([]),
 
     sharedFlows: z.object({
       preFlow: z.array(z.string()).default([]),
@@ -200,6 +213,13 @@ export const DevRequestConfig = z
         if (e.secret && !k.encrypted) ctx.addIssue({ code: 'custom', path: ['kvms', i], message: 'Secret entries require an encrypted KVM' });
         if (e.secret && !e.value && !e.secretRef) ctx.addIssue({ code: 'custom', path: ['kvms', i, 'entries'], message: `Secret entry "${e.key}" needs a value` });
       }
+    // F7: property sets hold non-secret settings only; names unique
+    const psNames = new Set<string>();
+    for (const [i, p] of c.propertySets.entries()) {
+      for (const message of propertySetProblems(p)) ctx.addIssue({ code: 'custom', path: ['propertySets', i], message });
+      if (psNames.has(p.name)) ctx.addIssue({ code: 'custom', path: ['propertySets', i, 'name'], message: `Property set "${p.name}" appears twice` });
+      psNames.add(p.name);
+    }
   });
 
 export type DevRequestConfig = z.infer<typeof DevRequestConfig>;

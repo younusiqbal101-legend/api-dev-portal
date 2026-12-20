@@ -13,6 +13,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - Now in the portal **[NOW]**: security review gate on designs, deprecation and retirement, catalog search and environment filter, credential rotation, revocation, app deletion, quota requests and certificate renewal.
 > - **Traffic & consumption framework (F4) [NOW]**: tiers (product owner), proxy and operation defaults with ceilings (developer, new **ARCHITECT** role), consumer limits that raise, lower or suspend one app (approved by the API's product owner, plus an architect above a ceiling), temporary limits (max 90 days, reminders), emergency suspension by Security, deployment of limit sets through Jenkins, **My Limits** for consumers. Approved quota requests become consumer limits. Manuals: [Guide 11](../guides/11-traffic-framework.md), [Guide 12](../guides/12-traffic-framework-user-guide.md).
 > - **Observability & logging framework (F5) [NOW]**: flow hooks apply trace context (`X-Correlation-ID`, W3C `traceparent`), analytics dimensions and one structured log entry per call (log standard `apim-log v1`, no keys, tokens, payloads or raw IPs) to every proxy; dashboards and alerts as code per API; new **OPS** role with **Observability** (What is live, Settings, Deployments, Log standard, Find a call); runbook links per error code. Manuals: [Guide 13](../guides/13-observability-framework.md), [Guide 14](../guides/14-observability-framework-user-guide.md).
+> - **Configuration, environments & secrets framework (F7) [NOW]**: every environment's target servers, KVMs and new **property sets** in git (`targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/`), secrets only as Secret Manager references; no proxy is deployed while its configuration is missing or still `CHANGE-ME` (`ci/scripts/config-check.js`); **Configuration & environments** pages: Environments (matrix), API configuration (completeness and editor, changes applied through git), Drift check (git vs Apigee: revert, bring into git, accept), Secrets (age against the rotation policy, set by Security). Manuals: [Guide 15](../guides/15-config-environments-framework.md), [Guide 16](../guides/16-config-environments-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -109,7 +110,7 @@ The guides describe two layers:
 | preprod | `…-branch` job from the default branch | BRANCH = `main`, TARGET_ENV = preprod | Release Manager + change record |
 | prod | `…-prod` job | Default branch only; approval step in Jenkins | Prod approver group + change approval |
 
-Production values for target servers and KVMs live in `targetservers/prod/` and `kvms/prod/`; the deploy script refuses any file still containing `CHANGE-ME`.
+Production values for target servers, KVMs and property sets live in `targetservers/prod/`, `kvms/prod/` and `propertysets/prod/`; the deploy script refuses any file still containing `CHANGE-ME`, and every proxy deployment first checks that the configuration the proxy uses exists in the target environment (F7) **[NOW]**. Fill the values in **Configuration → API configuration**; the daily **drift check** reports changes made in the Apigee console.
 
 ## RACI across the lifecycle
 
@@ -142,11 +143,16 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Monitoring and incidents | C | I | I | C | I | I | C | A/R | C | I |
 | Log standard, F5 shared flows and flow hooks (F5) | I | I | I | C | I | I | C | R (deploy) | I | I |
 | Dashboards, alerts, runbooks (F5) | I | I | I | R (own API, runbooks) | C | I | C (security alerts) | R (OPS) | I | I |
+| Configuration per environment, property sets (F7) | I | I | I | R | C | I | C (secret references) | R (OPS) | I | I |
+| Environment matrix, drift check and resolution (F7) | I | I | I | C | I | I | C | R (OPS) | I | I |
+| Secret handling and rotation policy (F7) | I | I | I | R (references) | I | I | A/R | C | I | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
 
 For F5 the **architect** is accountable for the log standard, the F5 shared flows and the flow-hook configuration; **operations / SRE** (portal role OPS, part of the DevOps column) run dashboards, alerts, alert routing and retention; the **DPO / data governance** approves the logged fields and retention outside the portal ([Guide 14](../guides/14-observability-framework-user-guide.md)).
+
+For F7 **Security** is accountable for secret handling (references only, rotation policy, secret findings); **operations** (OPS) run the environment matrix and the drift check; **developers** own their API's configuration per environment; the **architect** is consulted on what goes in a property set, a KVM or a product attribute ([Guide 16](../guides/16-config-environments-user-guide.md)).
 
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
@@ -157,16 +163,16 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), My Limits, sandbox |
 | DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal) |
 | APPROVER | API Design Reviewer (Design Authority) | Design review (G1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
-| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log |
+| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7) |
 | PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4) |
-| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5) |
-| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5) |
-| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7) |
+| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7) |
+| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7) |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
 
-Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5).
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5) and **Configuration & environments** (F7).
 
 ## Tool map
 
@@ -720,6 +726,14 @@ You write no logging code: the flow hooks add trace context, analytics dimension
 
 Step by step: [Guide 14, section 3](../guides/14-observability-framework-user-guide.md#3-api-developer-developer).
 
+## Configuration per environment (F7) **[NOW]**
+
+1. In the development form (Target & KVM tab) add **Property sets (F7)** for non-secret settings that differ per environment; read them as `propertyset.<name>.<key>`. Secrets stay in encrypted KVM entries.
+2. Before the API goes to an environment: **Configuration → API configuration → <API> → <environment>**. Fix every `MISSING`, `PLACEHOLDER` and `MISSING_KEYS`, then **Commit and apply** (non-production) or **Commit for production** (the release manager runs the `-prod` jobs). A proxy is not deployed while its configuration is incomplete.
+3. Never change configuration in the Apigee console: the daily drift check reports it.
+
+Step by step: [Guide 16](../guides/16-config-environments-user-guide.md), section 3.
+
 ## Step by step: work on the branch
 
 1. Clone and check out the branch:
@@ -743,7 +757,8 @@ Step by step: [Guide 14, section 3](../guides/14-observability-framework-user-gu
 | Naming | Proxy `{apiName}-v{major}`; policies `<Type>-<Purpose>` (for example `AM-SetHeaders`, `RF-NotFound`); KVM kebab-case; target server `{system}-backend` |
 | Gateway vs backend | Security, threat protection, quotas, light mediation in the proxy; no business logic or orchestration of more than two calls |
 | Security | Never skip platform authentication; validate JWT `iss`, `aud`, `exp`; strip incoming auth headers before the backend; target URLs only from target servers |
-| Secrets | Only via encrypted KVMs backed by Secret Manager; never in code, properties or logs |
+| Secrets | Only via encrypted KVMs backed by Secret Manager; never in code, properties, property sets or logs |
+| Configuration | Per-environment values in target servers, KVMs or property sets (`propertyset.<name>.<key>`), never hard-coded; changed through git, never in the console (F7) |
 | Errors | Standard error schema with correlation ID; no backend stack traces or hostnames |
 | Logging | Only through the F5 flow hooks (log standard `apim-log v1`); no MessageLogging / DataCapture in proxies; never payloads, tokens, keys or raw paths; correlation id passed to the backend |
 | Resilience | Explicit connect/IO timeouts (typical 5000/30000 ms or backend SLA); retries only for idempotent calls |
@@ -769,9 +784,9 @@ curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" \
 
 ## Prepare for release
 
-1. Fill in production files: `targetservers/prod/<name>.json` and `kvms/prod/<name>.json`. Replace every `CHANGE-ME`; create the production Secret Manager secrets first and reference them.
+1. Fill in production files: `targetservers/prod/<name>.json`, `kvms/prod/<name>.json` and `propertysets/prod/<name>.properties` – easiest in **Configuration → API configuration → prod** (F7). Replace every `CHANGE-ME`; create the production Secret Manager secrets first and reference them.
 2. Do the same for any non-prod environment you will deploy to (sit, uat, perf, preprod) **[TARGET]**.
-3. Write release notes in the PR: changes, new configuration, run order (target server → KVMs → shared flows → proxy), smoke test, rollback revision.
+3. Write release notes in the PR: changes, new configuration, run order (target server → KVMs → property sets → shared flows → proxy), smoke test, rollback revision.
 4. Merge to `develop` after review; the Release Manager takes it to the default branch and production (RG09).
 
 ## Changing an existing API
@@ -781,7 +796,8 @@ curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" \
 | Policy or mediation change, same contract | Branch from `develop`, change, lint, test, PR; no new design |
 | New optional field or operation | New minor design (designer) → new development request |
 | Breaking change | New major design → new proxy `{apiName}-v2` |
-| New KVM key | Add to `kvms/<env>/` files yourself for every environment (the portal does not touch existing prod files) |
+| New KVM key | Add to `kvms/<env>/` files for every environment (the portal does not touch existing prod files) – **Configuration → API configuration** does it per environment (F7) |
+| Change a backend host, a setting or a secret reference | **Configuration → API configuration** → environment → commit (F7) |
 
 ## Developer checklist
 
@@ -792,7 +808,8 @@ curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" \
 - [ ] Only approved shared flows; custom logic outside generated files
 - [ ] **Validate** green; apigeelint zero errors
 - [ ] Smoke script and functional/negative tests present
-- [ ] Production and other env files filled, no `CHANGE-ME`
+- [ ] Production and other env files filled, no `CHANGE-ME` (Configuration → API configuration all green, F7)
+- [ ] Settings that differ per environment in property sets / KVMs / target servers; no secrets in property sets
 - [ ] Release notes and run order in the PR
 
 
@@ -900,6 +917,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Target, TLS, timeouts and backend auth verified
 - [ ] Secrets only as references; KVMs encrypted
 - [ ] Consumers and product correct
+- [ ] Configuration (F7): per-environment settings in property sets / KVMs / target servers, no secret in a property set, reused target servers / KVMs exist in dev, next environment's configuration complete
 - [ ] Observability (F5): `AM-Op-<op>` in every operation flow, `FC-sf-hook-postproxy-v1` last in the `DefaultFaultRule`, no hand-made logging, dashboard and alerts in the commit
 - [ ] Provisioning reached DEPLOYED_DEV
 - [ ] PR: lint and tests green, standards met, release files ready
@@ -1002,6 +1020,7 @@ Add schema assertions for every 2xx and error response (contract check).
 3. Run the collection: `newman run tests/functional/<proxy>.postman_collection.json -e env/dev.json`.
 4. Log defects in Jira with request, response, correlation ID and expected result.
 5. Observability (F5) **[NOW]**: the response has `X-Correlation-ID` (your value back when valid); **Observability → Find a call** finds the call; a failed call has exactly one log entry with its error code; no keys, tokens, query strings or personal data in the entry. Full list: [Guide 14, section 9](../guides/14-observability-framework-user-guide.md#9-tester).
+6. Configuration (F7) **[NOW]**: before testing in an environment, **Configuration → API configuration** shows the API complete there; a proxy deployment with a missing or `CHANGE-ME` item stops before import; drift tests in non-production only. Full list: [Guide 16](../guides/16-config-environments-user-guide.md), section 7.
 
 ## Step 5 — End-to-end testing (SIT/UAT)
 
@@ -1183,10 +1202,12 @@ Renewal needs the platform shared flow `sf-mtls-cert-binding-v1` version that ac
 | Audit log review (approvals, secret reveals, admin actions) | Weekly | Portal Administration → Audit Log **[NOW]** |
 | Authentication / authorisation failures per environment | Continuous | F5 platform alert (`AUTH.*` errors) → Logs Explorer filter `jsonPayload.errorSystem="AUTH"`, grouped by `app` / `clientIpHash` **[NOW]** |
 | Log content: nothing secret or personal in API logs | Per change of the log standard | **Observability → Log standard**; consulted by the architect **[NOW]** |
+| Secret references and rotation (F7) | Per change; monthly | Notification for every new secret reference; **Configuration → Secrets** (age against the rotation policy you set in **Environments**); secret drift findings **[NOW]** |
+| Console changes in Apigee (drift) | Daily (automated) | **Configuration → Drift check**; production console access read-only for people **[NOW]** |
 | SIEM export of security events | Continuous | Log sink on `apigee-api-transactions` **[TARGET]** |
 | Access review: apps on Restricted products | Quarterly | Portal / Apigee |
 | Partner certificate expiry | Monthly | Days left shown to the partner in My Apps and reminders at 30/14/7 days and on expiry **[NOW]**; trust config / alerts |
-| Credential rotation and certificate expiry reminders | 60/30/7 days | Portal **[TARGET]** |
+| Credential rotation and certificate expiry reminders | 60/30/7 days | Portal **[TARGET]**; automatic secret rotation with KVM refresh **[TARGET]** (F7 Advanced) |
 
 **Suspend a consumer [NOW]:** **Traffic & consumption → Consumer Limits → Emergency suspension** (app, level, incident id). It is approved at once and the product owner is informed; deploy `consumer-<app>` straight away (403 `TRAFFIC.SUSPENDED` within 5 minutes). End it when the incident is closed. A suspension keeps the keys and is reversible; for compromised credentials revoke them (below). [Guide 12, section 7](../guides/12-traffic-framework-user-guide.md#7-security-security).
 
@@ -1231,6 +1252,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
 | Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
 | Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
+| Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `-prod`, `-branch`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |
 | Observability | Pipeline health, provisioning failures; F5 (with OPS): flow hooks, data collectors, IP-hash salt, trace config, dashboards and alerts as code through `apigee-observability-platform` (+ `-prod`), IAM for Monitoring / Logging ([Guide 13, section 8](../guides/13-observability-framework.md#8-setup-checklist-go-live)) **[NOW]** |
@@ -1241,9 +1263,9 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Component | Detail |
 |---|---|
 | Repository | `apigee-apim`; base branch `develop`; default branch `main`; portal pushes `portal/<proxy>` branches |
-| Layout | `proxies/<name>/apiproxy/`, `sharedflows/<name>/sharedflowbundle/`, `targetservers/<env>/`, `kvms/<env>/`, `products/`, `apps/<env>/`, `tests/smoke/`, `ci/` |
+| Layout | `proxies/<name>/apiproxy/`, `sharedflows/<name>/sharedflowbundle/`, `targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/`, `products/`, `apps/<env>/`, `tests/smoke/`, `ci/` |
 | Jenkins jobs per artifact | Auto job (used by portal provisioning to dev), `…-branch` (any branch → any non-prod env), `…-prod` (default branch → production, approval) |
-| Kinds | `proxy`, `sharedflow`, `targetserver`, `kvm`; plus `apigee-truststore` for partner certificates |
+| Kinds | `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset`; plus `apigee-truststore` for partner certificates and `apigee-config-platform` (F7, non-prod) |
 | Service accounts | `portal-api`, `apigee-deployer`, `apigee-network`, `apigee-proxy-runtime` |
 | Jenkins credentials | `apigee-deployer-sa`, `apigee-network-sa`, `github-apim` |
 | Global properties | `APIGEE_PROD_ENV` (required for prod jobs), `APIGEE_PROD_ORG`, `APIGEE_PROD_CREDENTIALS_ID`, `APIGEE_PROD_PROXY_SERVICE_ACCOUNT`, `APIGEE_PROD_APPROVERS` |
@@ -1257,7 +1279,8 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 4. Add the environment to `APIGEE_NONPROD_ENVS` (non-prod) so the `…-branch` job offers it.
 5. Configure debug data masking for classified fields **[TARGET]**.
 6. Observability (F5): OPS saves the environment's settings and deploys them (**Observability → Settings / Deployments**); this attaches the flow hooks and creates the dashboards and alerts **[NOW]**.
-7. Run `npm run preflight` / **Administration → Integration Health** — all green.
+7. Configuration (F7): add the environment to the matrix (**Configuration → Environments**: stage, region, owner, daily drift check), fill `targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/` for the APIs going there, run a first drift check **[NOW]**.
+8. Run `npm run preflight` / **Administration → Integration Health** — all green.
 
 ## Step by step: onboard a tenant (department) **[TARGET]**
 
@@ -1302,6 +1325,7 @@ Before any first production release:
 4. Production secrets created in Secret Manager; teams reference them in `kvms/prod/` files.
 5. Production hostnames, certificates, mTLS trust config and Cloud Armor policy **[TARGET]** in place.
 6. Platform artifacts released to production with their `…-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `apigee-errors-all-prod`, before the first API release **[NOW]**. F5: OPS prepares the production observability deployment, you merge its PR and run `apigee-observability-platform-prod` (data collectors before `sf-analytics-dimensions-v1`; again after the hook wrappers to attach the hooks) **[NOW]**. With the traffic framework: `sf-traffic-policy-v1` after `sf-error-handler-v1`, then the traffic sets with `apigee-traffic-<set>-prod` (merge the portal's PR first) **[NOW]**.
+7. Configuration (F7): production configuration of each API merged (no `CHANGE-ME`); run `apigee-targetserver-…-prod` → `apigee-kvm-…-prod` → `apigee-propertyset-…-prod` before the proxy's `-prod` job, which checks the configuration first. `SKIP_CONFIG_CHECK=true` only with an approved change ticket **[NOW]**.
 
 ## Pipelines: current and target
 
@@ -1326,6 +1350,7 @@ Plan the target items as a backlog in this order: PR checks (lint, unit, secrets
 | Jenkins agents, plugins, credentials | Patch monthly; rotate credentials per policy |
 | Certificate expiry (LB, keystores, partner trust) | Alerts at 60/30/7 days |
 | Platform dashboards (traffic, errors, latency, quota) | Continuous; weekly review. Per-API dashboards `APIM – <proxy>` and alerts come from F5 (OPS) **[NOW]** |
+| Drift between git and Apigee (F7) | Daily (automated); OPS resolves or accepts every finding **[NOW]** |
 | Portal database backups and restore test | Daily backups; quarterly restore test |
 | Capacity vs entitlements | Monthly |
 

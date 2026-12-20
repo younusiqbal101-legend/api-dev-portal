@@ -27,6 +27,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E18 | Error framework | Shared flow `sf-error-handler-v1` + error catalogue (systems, review, task tracking) + KVM deployments per proxy / task / tag / system | 55 |
 | E19 | Traffic & consumption framework (F4) | Shared flow `sf-traffic-policy-v1` + tiers, proxy defaults with ceilings, consumer limits (raise / lower / suspend, temporary), approvals per role, KVM deployments, My Limits | 68 |
 | E20 | Observability & logging framework (F5) | Flow hooks with `sf-trace-context-v1`, extended `sf-logging-v1` (log standard), `sf-analytics-dimensions-v1`; dashboards and alerts as code per proxy; OPS role, settings, deployments, Find a call, runbooks | 66 |
+| E21 | Configuration, environments & secrets framework (F7) | Environment matrix, property sets, pre-deploy completeness check (`config-check.js`, pipeline + portal), API configuration editor, drift check with revert / bring into git / accept, secrets inventory and rotation policy | 72 |
 
 ## User stories
 
@@ -283,6 +284,28 @@ Guides: [`docs/guides/13-observability-framework.md`](guides/13-observability-fr
 | US-2011 | As OPS / SEC I want an error-code analytics page in the portal | error codes per API / consumer / period from the log metric or Analytics; % resolved to a catalogue code (F5 KPI) | S | 8 | ⬜ |
 | US-2012 | As Security I want security events exported to the SIEM | log sink on `apigee-api-transactions` (AUTH errors, abuse), managed as code | S | 5 | ⬜ |
 
+### E21 – Configuration, environments & secrets framework (F7)
+Guides: [`docs/guides/15-config-environments-framework.md`](guides/15-config-environments-framework.md) (how it works), [`docs/guides/16-config-environments-user-guide.md`](guides/16-config-environments-user-guide.md) (per role).
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-2101 | As OPS I want an environment matrix | Configuration → Environments: environments from the portal settings, stage, org / Apigee environment (exists), config folder, environment groups and hostnames (live), region, owner, daily drift check; optimistic locking; audit | M | 5 | ✅ |
+| US-2102 | As a developer I want property sets for non-secret settings per environment | Property sets in the development request (names, keys, no secret-like keys, no duplicates); `propertysets/<env>/<name>.properties` generated (dev values, `CHANGE-ME` elsewhere, write-once); job `apigee-propertyset-<name>` (+ `-prod`, `-branch`); DEPLOY_PROPERTY_SETS before the proxy; README section | M | 8 | ✅ |
+| US-2103 | As the platform team I want no proxy deployed while its configuration is incomplete | `ci/scripts/config-check.js` (single source, also loaded by the portal): target servers, environment KVMs + literal keys, property sets of the bundle; files, `CHANGE-ME`, missing keys, live existence; runs in `Jenkinsfile.proxy` and before every `-prod` / `-branch` proxy import; fails closed; `NOT_IN_GIT` warning for items configured outside git; `SKIP_CONFIG_CHECK` logged bypass; tested | M | 8 | ✅ |
+| US-2104 | As a developer I want to see and edit my API's configuration per environment | Configuration → API configuration: completeness (same verdicts as the pipeline) with live check; editor for target server, KVM entries (secret = Secret Manager reference), property sets; validation (placeholders, TLS, production hosts, own items only, reference format and existence) | M | 8 | ✅ |
+| US-2105 | As a developer / OPS I want configuration changes applied through git | Configuration change = commit + PR on `portal/config-<proxy>-<env>`; non-production: `apigee-config-platform` with an item scope, then read-back; production: AWAITING_MANUAL with the `-prod` jobs; resumable workflow `CONFIG_CHANGE`; one running change per API and environment; retry | M | 8 | ✅ |
+| US-2106 | As OPS I want a drift check between git and Apigee | target servers (fields), KVMs and entries (plain values only, secrets by presence), property sets (keys), F5 flow hooks, secret existence and age; names only in findings; severities; daily scheduler + on demand; OPS notified of new HIGH findings | M | 8 | ✅ |
+| US-2107 | As OPS I want to resolve drift findings | Revert (re-apply git, prune extra entries; not in production), bring into git (target servers, property sets; PR), accept (reason, carried over by fingerprint); finding status follows the change | M | 5 | ✅ |
+| US-2108 | As Security I want a secrets inventory and a rotation policy | rotation policy per environment set by SECURITY only; Configuration → Secrets: references, KVM use, exists / state / age, overdue; metadata only, never values; Security notified of every new secret reference; secret drift findings | M | 5 | ✅ |
+| US-2109 | As the platform team I want the new pipelines and kinds | `ci/Jenkinsfile.config` (`apigee-config-platform`, non-production only, `check` and item scopes), `ci/Jenkinsfile.propertyset`, kinds `propertyset` / `config` in `apigee-deploy.sh`, `propertyset` in the release jobs, created by `bootstrap:apim` | M | 5 | ✅ |
+| US-2110 | As an admin I want F7 in Integration Health | Configuration (F7) check: read access for the drift check, last drift checks; warning only | S | 2 | ✅ |
+| US-2111 | As every role I want guides to the configuration framework | Guide 15 (changes, standard, check, drift, setup, IAM) and Guide 16 (step by step per role); role guides, guidelines and go-live guide updated | M | 2 | ✅ |
+| US-2112 | As a developer I want reused target servers / KVMs validated before provisioning | VALIDATE fails with the names when a reused item does not exist in dev | S | 1 | ✅ |
+| US-2113 | As a product owner I want a feature flags page | flags per API and environment on top of property sets, with history and approvals | S | 8 | ⬜ |
+| US-2114 | As Security I want automatic secret rotation | rotation schedule in Secret Manager; new version triggers the KVM refresh in every environment that uses it | S | 8 | ⬜ |
+| US-2115 | As the platform team I want environments, environment groups and flow hooks as Terraform | Terraform module per org; plan in the PR; the portal reads the matrix from it | S | 13 | ⬜ |
+| US-2116 | As OPS I want drift checks for production in another org | portal credentials for the production org (read-only) or a scheduled `-prod` check job reporting to the portal | S | 5 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -299,7 +322,8 @@ Guides: [`docs/guides/13-observability-framework.md`](guides/13-observability-fr
 | S10 | E18 (US-1801…1814) | Error framework: shared flow, catalogue, deployments |
 | S11 | E19 (US-1901…1914) | Traffic & consumption framework (F4): shared flow, tiers, limits, approvals, deployments |
 | S12 | E20 (US-2001…2009) | Observability & logging framework (F5): flow hooks, log standard, dimensions, dashboards and alerts as code |
-| S13+ | E12, E13, US-1915/1916, US-2010…2012 | Promotion, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export |
+| S13 | E21 (US-2101…2112) | Configuration, environments & secrets framework (F7): property sets, completeness check, API configuration, drift check, secrets inventory |
+| S14+ | E12, E13, US-1915/1916, US-2010…2012, US-2113…2116 | Promotion, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

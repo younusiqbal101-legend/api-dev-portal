@@ -25,6 +25,7 @@ Part B covers development of the portal code base itself.
 | Shared flow | `sf-{purpose}-v{n}` | `sf-logging-v1` |
 | Target server | `{system}-backend` | `customer-core-backend` |
 | KVM | `{proxy-or-system}-{purpose}` | `customer-core-creds` |
+| Property set | `{system_or_api}` – letters, digits, `_` | `customer_core` |
 | API product | `{apiName}-v{major}-product` | `customer-accounts-v1-product` |
 | Developer app | `{consumer}-{api}` | `partner-inc-accounts` |
 | AppGroup | `{organisation}` kebab-case | `partner-inc` |
@@ -98,11 +99,31 @@ Rules:
 * Cache KVM reads (`ExpiryTimeInSecs` 300) to reduce latency.
 * Non-secret, per-environment configuration may live in KVM JSON in git (`kvms/<env>/<name>.json`).
 
+### 7.1 Configuration per environment – what goes where (F7)
+Everything that differs between environments lives in the APIM repo, one folder per environment (`targetservers/<env>/`,
+`kvms/<env>/`, `propertysets/<env>/`; production `prod`). Details: [Guide 15](guides/15-config-environments-framework.md).
+
+| Setting | Where | Read as |
+|---|---|---|
+| Backend host, port, TLS, client certificate | Target server | `<Server name="…"/>` |
+| Secret (password, API key, client secret, private key) | Encrypted KVM entry; git holds only `{"valueFrom":{"secretManager":"projects/<p>/secrets/<s>/versions/<n>"}}` | KVM policy |
+| Non-secret setting per environment (timeouts, feature switches, URLs) | **Property set** `propertysets/<env>/<name>.properties` | `propertyset.<name>.<key>` |
+| Value that must change without redeploying, or shared by several APIs | KVM (plain entry) | KVM policy |
+| Per product / consumer setting | Product or app attribute | `verifyapikey.*` / `oauthv2accesstoken.*` / attribute variables |
+| Traffic limits, error catalogue, observability settings | Platform KVMs (F4, error framework, F5) | their shared flows |
+
+* Never a secret in a property set, a plain KVM entry, the bundle or the portal; keys that look like secrets are refused.
+* `CHANGE-ME` means not filled in; the pipeline does not deploy a proxy whose target servers, environment KVMs (and the keys it reads)
+  or property sets are missing, still `CHANGE-ME`, or not live in the environment (`ci/scripts/config-check.js`).
+* Change configuration through the portal (Configuration → API configuration) or a PR – never in the Apigee console. The drift check
+  reports console changes.
+
 ## 8. Development review checklist (enforced in the portal)
 - [ ] Naming conventions (§2) applied to proxy, product, apps, KVMs
 - [ ] Authentication matches consumer type (EXTERNAL/PARTNER ⇒ mTLS + OAuth CC + cert binding; BROWSER_APP ⇒ PKCE/JWT + CORS)
 - [ ] Spike arrest and quota sized to backend capacity and consumer contract
 - [ ] No secrets in plain text; secret KVM entries flagged secret
+- [ ] Per-environment settings in target servers / KVMs / property sets (§7.1), not hard-coded; no `CHANGE-ME` left for the next environment
 - [ ] Southbound TLS on; timeouts set
 - [ ] Shared flows are approved platform flows or justified new flows
 
@@ -118,8 +139,11 @@ Rules:
 | targetserver | validate JSON → create or update |
 | kvm | create (idempotent) → upsert entries (secrets from Secret Manager) |
 | truststore | validate cert → rebuild TrustConfig from `truststore/<env>` |
+| propertyset | refuse secret-like keys → create or update the environment resource file (type `properties`) |
+| config | `apigee-config-platform` (non-production): `check` the environment's configuration or apply named items |
 
-* Promotion: same artifact, environment-specific config files (`targetservers/<env>`, `kvms/<env>`); never edit in the Apigee UI.
+* Promotion: same artifact, environment-specific config files (`targetservers/<env>`, `kvms/<env>`, `propertysets/<env>`); never edit in the Apigee UI.
+  Every proxy deployment first checks the environment's configuration is complete (`ci/scripts/config-check.js`).
 
 ## 10. Testing
 | Level | Tool | Minimum |

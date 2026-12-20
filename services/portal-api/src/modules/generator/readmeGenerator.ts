@@ -34,6 +34,7 @@ export function generateReadme(c: DevRequestConfig, meta: { title: string; versi
 proxies/${c.proxyName}/apiproxy/          proxy bundle (proxy & target endpoints, policies, OAS resource)
 targetservers/<env>/${c.target.serverName}.json
 ${c.kvms.map((k) => `kvms/<env>/${k.name}.json`).join('\n')}
+${(c.propertySets ?? []).map((p) => `propertysets/<env>/${p.name}.properties`).join('\n')}
 ${fws.map((k) => `kvms/<env>/framework/${c.proxyName}/${FRAMEWORKS[k].kvm}.json`).join('\n')}
 products/${c.product.name}.json
 \`\`\`
@@ -91,6 +92,17 @@ Applied to every proxy, no code in this bundle except two generated parts:
 Dashboard: **APIM – ${c.proxyName}** (Cloud Monitoring), alerts per environment. Files: \`observability/monitoring/proxies/${c.proxyName}/\`.
 Do not add MessageLogging, DataCapture or correlation-id policies to this bundle; pass \`X-Correlation-ID\` on to anything the backend calls.
 
+## Configuration per environment (F7)
+
+Everything that differs between environments lives in the files above, one folder per environment (\`<env>\` = the
+environment name, \`prod\` for production). Fill them in the portal (**Configuration → API configuration → ${c.proxyName}**)
+or in git. Before every deployment of this proxy the pipeline checks that the target server, the KVM keys the proxy reads
+and the property sets exist for the environment (\`ci/scripts/config-check.js\`).
+
+* Secrets only as Secret Manager references (\`valueFrom.secretManager\`) in encrypted KVMs – never values in git.
+* Non-secret settings in property sets, read as \`propertyset.<name>.<key>\`${(c.propertySets ?? []).length ? `: ${c.propertySets.map((p) => p.entries.map((e) => `\`propertyset.${p.name}.${e.key}\``).join(', ')).join(', ')}` : ''}.
+* No console changes: the daily drift check reports differences between git and Apigee.
+
 ## Target pipeline
 
 | Policy | Type | Purpose |
@@ -114,6 +126,7 @@ ${authHow[c.security.authType]}
 |---|---|
 | apigee-targetserver-${c.target.serverName} | create/update target server |
 ${c.kvms.filter((k) => k.isNew).map((k) => `| apigee-kvm-${k.name} | create KVM and upsert entries |`).join('\n')}
+${(c.propertySets ?? []).map((p) => `| apigee-propertyset-${p.name} | create/update the environment property set |`).join('\n')}
 ${fws.map((k) => `| apigee-kvm-${FRAMEWORKS[k].kvm} | upsert this API's ${FRAMEWORKS[k].sharedFlow} settings |`).join('\n')}
 ${c.sharedFlows.newSharedFlows.map((s) => `| apigee-sharedflow-${s.name} | deploy shared flow |`).join('\n')}
 | apigee-proxy-${c.proxyName} | lint, deploy proxy, smoke test |
@@ -128,9 +141,10 @@ edited and newly added files are always included. Each artifact has two jobs:
 | \`-prod\` | the repository's default branch only | production (\`APIGEE_PROD_ENV\`), after approval |
 | \`-branch\` | any branch, chosen at start | any non-production environment |
 
-Order for a first release: target server → KVMs → shared flows → proxy. Production values live in
-\`targetservers/prod/\` and \`kvms/prod/\` (other environments: \`targetservers/<env>/\`, \`kvms/<env>/\`). Files created by
-the portal there contain \`CHANGE-ME\` placeholders – the pipeline refuses to deploy them until real values are filled in.
+Order for a first release: target server → KVMs → property sets → shared flows → proxy. Production values live in
+\`targetservers/prod/\`, \`kvms/prod/\` and \`propertysets/prod/\` (other environments: the same folders with the environment
+name). Files created by the portal there contain \`CHANGE-ME\` placeholders – the pipeline refuses to deploy them until
+real values are filled in, and refuses to deploy the proxy while anything it references is missing.
 `;
   return { path: `proxies/${c.proxyName}/README.md`, content: content.replace(/\n{3,}/g, '\n\n') };
 }

@@ -53,6 +53,15 @@ registerWorkflow({
         if (design.status !== 'APPROVED') throw new Error('Design is no longer approved');
         const missing = await apigeeClient.undeployedSharedFlows(frameworkSharedFlows(cfg), ENV());
         if (missing.length) throw new Error(`Framework shared flow(s) not deployed in ${ENV()}: ${missing.join(', ')} – ask the platform team to deploy them, then retry`);
+        // F7: items the request reuses (not created by it) must already exist in the environment
+        const notLive: string[] = [];
+        if (!cfg.target.isNew && !(await apigeeClient.targetServerExists(ENV(), cfg.target.serverName))) notLive.push(`target server ${cfg.target.serverName}`);
+        const reused = [...cfg.kvms.filter((k) => !k.isNew).map((k) => k.name), ...(cfg.target.backendAuthKvm && !cfg.kvms.some((k) => k.name === cfg.target.backendAuthKvm) ? [cfg.target.backendAuthKvm] : [])];
+        if (reused.length) {
+          const maps = await apigeeClient.listKvms(ENV());
+          if (maps) notLive.push(...reused.filter((k) => !maps.includes(k)).map((k) => `KVM ${k}`));
+        }
+        if (notLive.length) throw new Error(`Not in ${ENV()}: ${notLive.join(', ')}. Mark it as new in the request (the portal creates it) or have it deployed first, then retry.`);
         return { proxyName: cfg.proxyName, environment: ENV() };
       },
     },
@@ -153,6 +162,7 @@ registerWorkflow({
         for (const f of frameworkKvms(cfg, ENV()))
           // one job per framework KVM, shared by all APIs; each run passes this API's file as ARTIFACT_PATH
           if (!(await jenkinsClient.jobExists(jobName('kvm', f.kvm)))) await upsert('kvm', f.kvm, f.path);
+        for (const p of cfg.propertySets) await upsert('propertyset', p.name, `propertysets/${ENV()}/${p.name}.properties`);
         for (const s of cfg.sharedFlows.newSharedFlows) await upsert('sharedflow', s.name, `sharedflows/${s.name}/sharedflowbundle`);
         await upsert('proxy', cfg.proxyName, `proxies/${cfg.proxyName}/apiproxy`);
         // F5: one observability job for the whole platform; this API's run applies only its dashboard and alerts
@@ -169,6 +179,7 @@ registerWorkflow({
             // same rule as dev: KVM jobs only when they do not exist yet
             if (!(await jenkinsClient.jobExists(releaseJobName('kvm', k.name, 'prod')))) await release('kvm', k.name);
           }
+          for (const p of cfg.propertySets) await release('propertyset', p.name);
           for (const s of cfg.sharedFlows.newSharedFlows) await release('sharedflow', s.name);
           await release('proxy', cfg.proxyName);
         }
@@ -198,6 +209,19 @@ registerWorkflow({
         for (const k of cfg.kvms) builds.push((await runPipeline('kvm', k.name, branch, `kvms/${ENV()}/${k.name}.json`)).url);
         for (const f of frameworkKvms(cfg, ENV())) builds.push((await runPipeline('kvm', f.kvm, branch, f.path)).url);
         return { kvmBuilds: builds };
+      },
+    },
+    {
+      key: 'DEPLOY_PROPERTY_SETS',
+      title: 'Create / update property sets in dev (F7)',
+      skip: async (ctx) => (await load(ctx)).cfg.propertySets.length === 0,
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        if (!(await githubClient.fileExists('ci/Jenkinsfile.propertyset', branch)))
+          throw new Error('ci/Jenkinsfile.propertyset is not in the APIM repo yet. Run "npm run bootstrap:apim", merge its pull request, then retry.');
+        const builds: string[] = [];
+        for (const p of cfg.propertySets) builds.push((await runPipeline('propertyset', p.name, branch, `propertysets/${ENV()}/${p.name}.properties`)).url);
+        return { propertySetBuilds: builds };
       },
     },
     {

@@ -23,6 +23,7 @@ import { journeyRouter } from './modules/journey/journey.routes';
 import { errorDeploymentsRouter, errorsRouter, errorSystemsRouter } from './modules/errors/errors.routes';
 import { trafficRouter } from './modules/traffic/traffic.routes';
 import { observabilityRouter } from './modules/observability/observability.routes';
+import { configRouter } from './modules/config/config.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
 import './modules/provisioning/onboarding.workflow';
@@ -32,6 +33,7 @@ import './modules/provisioning/errorDeployment.workflow';
 import './modules/provisioning/platformDeployment.workflow';
 import './modules/provisioning/trafficDeployment.workflow';
 import './modules/provisioning/observabilityDeployment.workflow';
+import './modules/provisioning/configChange.workflow';
 
 export function createApp() {
   const app = express();
@@ -61,6 +63,7 @@ export function createApp() {
   api.use('/error-deployments', errorDeploymentsRouter);
   api.use('/traffic', trafficRouter); // F4 Traffic & Consumption framework
   api.use('/observability', observabilityRouter); // F5 Observability & Logging framework
+  api.use('/config', configRouter); // F7 Configuration, Environments & Secrets framework
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);
   api.use('/analytics', analyticsRouter);

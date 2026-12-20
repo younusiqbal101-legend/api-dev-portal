@@ -272,6 +272,60 @@ class ApigeeClient {
     return data ?? {};
   }
 
+  // ---------------- Configuration (F7) read-back ----------------
+  /** Environments of the org, or null in mock mode. */
+  async listEnvironments(): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get('/environments');
+    return data as string[];
+  }
+
+  /** Environment groups with their hostnames and attached environments, or null in mock mode. */
+  async envGroups(): Promise<{ name: string; hostnames: string[]; environments: string[] }[] | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get('/envgroups');
+    const groups = (data.environmentGroups ?? []) as { name: string; hostnames?: string[] }[];
+    return Promise.all(
+      groups.map(async (g) => {
+        const { data: a } = await this.http.get(`/envgroups/${encodeURIComponent(g.name)}/attachments`).catch(() => ({ data: {} as any }));
+        return { name: g.name, hostnames: g.hostnames ?? [], environments: ((a.environmentGroupAttachments ?? []) as { environment: string }[]).map((x) => x.environment) };
+      }),
+    );
+  }
+
+  /** All target servers of an environment with their definition, or null in mock mode. */
+  async listTargetServers(env: string): Promise<Record<string, any> | null> {
+    if (isMock('apigee')) return null;
+    const { data: names } = await this.http.get(`/environments/${env}/targetservers`);
+    const out: Record<string, any> = {};
+    for (const n of names as string[]) out[n] = (await this.http.get(`/environments/${env}/targetservers/${encodeURIComponent(n)}`)).data;
+    return out;
+  }
+
+  async targetServerExists(env: string, name: string): Promise<boolean> {
+    if (isMock('apigee')) return true;
+    return this.http.get(`/environments/${env}/targetservers/${encodeURIComponent(name)}`).then(() => true, (e) => (isStatus(e, 404) ? false : Promise.reject(e)));
+  }
+
+  /** Names of the environment KVMs, or null in mock mode. */
+  async listKvms(env: string): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get(`/environments/${env}/keyvaluemaps`);
+    return data as string[];
+  }
+
+  /** Environment property sets (resource files of type "properties") with their raw content, or null in mock mode. */
+  async listPropertySets(env: string): Promise<Record<string, string> | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get(`/environments/${env}/resourcefiles`, { params: { type: 'properties' } });
+    const out: Record<string, string> = {};
+    for (const f of (data.resourceFile ?? []) as { name: string }[]) {
+      const { data: text } = await this.http.get(`/environments/${env}/resourcefiles/properties/${encodeURIComponent(f.name)}`, { responseType: 'text', transformResponse: (x) => x });
+      out[f.name] = String(text);
+    }
+    return out;
+  }
+
   async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {
     if (isMock('apigee')) return { revision: '1', state: 'READY' };
     try {

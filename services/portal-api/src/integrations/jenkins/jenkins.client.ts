@@ -9,7 +9,7 @@ import { config, isMock } from '../../config';
 import { logger } from '../../common/logger';
 import { esc } from '../../modules/generator/xml';
 
-export type PipelineKind = 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'truststore' | 'errors' | 'traffic' | 'observability';
+export type PipelineKind = 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'propertyset' | 'truststore' | 'errors' | 'traffic' | 'observability' | 'config';
 
 export interface BuildResult {
   job: string;
@@ -25,8 +25,11 @@ export function jobName(kind: PipelineKind, artifact: string) {
   return `apigee-${kind}-${artifact}`;
 }
 
-/** Kinds that get the manual release jobs (truststore stays portal-driven). */
-export type ReleaseKind = Exclude<PipelineKind, 'truststore'>;
+/**
+ * Kinds that get the manual release jobs. truststore stays portal-driven; config (F7, apigee-config-platform) applies
+ * non-production only – production configuration goes through the per-item targetserver / kvm / propertyset -prod jobs.
+ */
+export type ReleaseKind = Exclude<PipelineKind, 'truststore' | 'config'>;
 export type ReleaseMode = 'prod' | 'branch';
 
 /** Manual release job name: apigee-<kind>-<artifact>-prod | -branch (the Jenkinsfile parses kind/artifact from it). */

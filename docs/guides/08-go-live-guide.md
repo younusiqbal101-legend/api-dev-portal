@@ -78,6 +78,8 @@ gcloud services enable apigee.googleapis.com secretmanager.googleapis.com \
 
 **Observability (F5)** adds, for `apigee-deployer`: `roles/monitoring.dashboardEditor`, `roles/monitoring.alertPolicyEditor` and `roles/logging.configWriter` on the monitoring project; `roles/apigee.analyticsEditor` (for `apigee.datacollectors.create`; `roles/apigee.environmentAdmin` already holds the flow-hook and trace-config permissions); `roles/secretmanager.secretAccessor` on the IP-salt secret. For `portal-api`: read access to flow hooks, data collectors and trace config (e.g. `roles/apigee.readOnlyAdmin`). Check a role's permissions with `gcloud iam roles describe <role>` before granting it. Details: Guide 13, section 8.1.
 
+**Configuration & environments (F7)** adds nothing new for `apigee-deployer` (property sets are resource files: `apigee.resourcefiles.create` / `update`, already in `roles/apigee.environmentAdmin`). `portal-api` needs read access to target servers, KVMs, resource files and environment groups (`roles/apigee.readOnlyAdmin`, also used by F5) and Secret Manager version metadata (its `roles/secretmanager.admin` covers it; a narrower setup uses `roles/secretmanager.viewer`). Jenkins agents need Node 18+ for the configuration check. Details: Guide 15, section 10.1.
+
 ```bash
 for SA in portal-api apigee-deployer apigee-network apigee-proxy-runtime; do
   gcloud iam service-accounts create $SA --project $PROJECT
@@ -181,6 +183,8 @@ and only creates the jobs. The order of the first production release is in Guide
 **Traffic & consumption framework (F4).** Bootstrapped before it existed? Run `npm run bootstrap:apim` again and merge the PR (it adds `sf-traffic-policy-v1`, `ci/Jenkinsfile.traffic` and `traffic` support in the release scripts), deploy `sf-traffic-policy-v1` after `sf-error-handler-v1`, deploy the `TRAFFIC` error set, and assign the **ARCHITECT** role. Full checklist, including the IAM needed for app lookups: Guide 11, section 7.
 
 **Observability & logging framework (F5).** Bootstrapped before it existed? Run `npm run bootstrap:apim` again and merge the PR (it extends `sf-logging-v1`, adds `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, the flow-hook wrappers `sf-hook-preproxy-v1` / `sf-hook-postproxy-v1`, `ci/Jenkinsfile.observability`, `observability/datacollectors.json` and `observability` support in the release scripts), grant the IAM above, run `npm run bootstrap:apim -- --deploy` (data collectors first, then the shared flows), assign the **OPS** role, and let OPS attach the flow hooks from **Observability → Settings / Deployments**. Attaching the hooks affects every proxy in the environment. Full checklist: Guide 13, section 8; steps per role: Guide 14.
+
+**Configuration, environments & secrets framework (F7).** Bootstrapped before it existed? Back up the database, restart the API (migration `013_config_environments.sql`), run `npm run bootstrap:apim` again and merge the PR (it adds `ci/scripts/config-check.js`, `ci/Jenkinsfile.config`, `ci/Jenkinsfile.propertyset`, the configuration check in `Jenkinsfile.proxy` and before every proxy import in `apigee-deploy.sh`, and `propertyset` in the release scripts; it creates `apigee-config-platform`). From then on a proxy is not deployed while its target servers, KVMs or property sets are missing in the environment. OPS fills the environment matrix and runs a first drift check per non-production environment; Security sets the rotation policy. Full checklist: Guide 15, section 10; steps per role: Guide 16.
 
 **Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.
 
@@ -300,6 +304,7 @@ If a provisioning step fails, the error and the external system's response appea
 - [ ] Remove or disable the seeded demo users (`*@example.com`) and create real users, or connect SSO
 - [ ] **SSO (OIDC)**: connect the corporate identity provider (Azure AD / Okta / Google) and map groups to roles. The portal currently uses local login (backlog US-1301).
 - [ ] Rotate all tokens; secrets only in Secret Manager
+- [ ] Production configuration (`targetservers/prod`, `kvms/prod`, `propertysets/prod`) filled, no `CHANGE-ME`; people have read-only Apigee console access in production; daily drift check on (Guide 16)
 - [ ] Cloud SQL backups and point-in-time recovery; restore test
 - [ ] Alerting on failed provisioning runs (section 15.1) and on Integration Health failures
 - [ ] Penetration test

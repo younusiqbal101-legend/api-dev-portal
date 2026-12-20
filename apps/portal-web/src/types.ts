@@ -489,3 +489,123 @@ export interface ObsDeployment {
 }
 export interface ObsFindResult { id: string; kind: 'TRACE_ID' | 'CORRELATION_ID'; logsQuery: string; logsUrl: string; traceUrl: string | null; hint: string }
 export interface ObsApiLinks { proxyName: string; dashboardTitle: string; dashboardsUrl: string; logsUrl: string; errorLogsUrl: string }
+
+// ---------------------------------------------------------------- F7 Configuration, Environments & Secrets
+export type CfgKind = 'targetserver' | 'kvm' | 'propertyset';
+export interface CfgEnvironmentRef { name: string; folder: string; production: boolean; org: string; apigeeEnv: string | null; readable: boolean }
+export interface CfgEnvSettings {
+  stage: string;
+  region: string | null;
+  ownerTeam: string | null;
+  description: string | null;
+  driftCheckEnabled: boolean;
+  secretMaxAgeDays: number;
+  version: number;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  saved: boolean;
+}
+export interface CfgDriftRun {
+  id: string;
+  environment: string;
+  trigger: 'MANUAL' | 'SCHEDULED';
+  git_ref: string;
+  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  summary: { mocked: boolean; total: number; high: number; medium: number; low: number; newHigh: number; compared: Record<string, number>; byKind: Record<string, number> } | null;
+  error: string | null;
+  requested_by_name?: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+export interface CfgEnvironment extends CfgEnvironmentRef {
+  settings: CfgEnvSettings;
+  existsInApigee: boolean | null;
+  envGroups: { name: string; hostnames: string[] }[] | null;
+  envGroupsError: string | null;
+  lastDrift: CfgDriftRun | null;
+  openFindings: Record<string, number>;
+}
+export interface CfgStandard {
+  environments: CfgEnvironmentRef[];
+  stages: string[];
+  placeholder: string;
+  secretRefPattern: string;
+  platformKvms: string[];
+  paths: Record<CfgKind, string>;
+  jobs: { config: string; production: string };
+  baseBranch: string;
+}
+export interface CfgCheckItem { kind: CfgKind; name: string; file: string; status: string; missingKeys?: string[]; detail: string }
+export interface CfgValues {
+  targetServers: { name: string; present?: boolean; host: string; port: number; sslEnabled: boolean; isEnabled?: boolean; mtls?: { keystore: string; keyAlias: string; truststore: string } | null }[];
+  kvms: { name: string; present?: boolean; encrypted: boolean; entries: { key: string; secret?: boolean; value?: string; secretRef?: string }[] }[];
+  propertySets: { name: string; present?: boolean; entries: { key: string; value: string }[] }[];
+}
+export interface CfgChange {
+  id: string;
+  environment: string;
+  proxy_name: string | null;
+  source: 'EDITOR' | 'DRIFT_REVERT' | 'DRIFT_TO_GIT';
+  files: { path: string; content: string }[];
+  items: { kind: CfgKind; name: string }[];
+  secret_refs: string[];
+  prune: boolean;
+  apply: boolean;
+  status: string;
+  branch: string | null;
+  commit_sha: string | null;
+  pr_url: string | null;
+  job_name: string | null;
+  build_url: string | null;
+  manual_jobs: string[];
+  readback: unknown;
+  error: string | null;
+  comment: string | null;
+  task_ref: string | null;
+  requested_by_name?: string | null;
+  created_at: string;
+  production?: boolean;
+  run?: ProvisioningRun | null;
+}
+export interface CfgApiEnvironment extends CfgEnvironmentRef {
+  checked: boolean;
+  liveChecked: boolean;
+  liveError: string | null;
+  complete: boolean | null;
+  items: CfgCheckItem[];
+  values: CfgValues | null;
+}
+export interface CfgApiConfig {
+  proxyName: string;
+  devRequestId: string;
+  devRequestStatus: string;
+  references: { targetServers: string[]; kvms: { name: string; keys: string[] }[]; propertySets: { name: string; keys: string[] }[] };
+  mocked: boolean;
+  environments: CfgApiEnvironment[];
+  changes: CfgChange[];
+}
+export interface CfgFinding {
+  id: string;
+  run_id: string;
+  environment: string;
+  kind: 'TARGET_SERVER' | 'KVM' | 'KVM_ENTRY' | 'PROPERTY_SET' | 'FLOW_HOOK' | 'SECRET';
+  name: string;
+  issue: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  detail: string;
+  fields: string[];
+  status: 'OPEN' | 'RESOLVING' | 'RESOLVED' | 'ACCEPTED';
+  resolution: string | null;
+  note: string | null;
+  change_id: string | null;
+  resolved_by_name: string | null;
+  resolved_at: string | null;
+  actions: ('REVERT' | 'TO_GIT' | 'ACCEPT')[];
+}
+export interface CfgDriftDetail extends CfgDriftRun { production: boolean; latest: boolean; findings: CfgFinding[] }
+export interface CfgSecrets {
+  environment: string;
+  mocked: boolean;
+  maxAgeDays: number;
+  secrets: { ref: string; usedBy: string[]; exists: boolean | null; state: string | null; createdAt: string | null; ageDays: number | null; overdue: boolean; error: string | null }[];
+}

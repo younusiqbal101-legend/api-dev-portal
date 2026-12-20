@@ -17,7 +17,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
 - `templates/samples` – reference spec, blank design template, sample requirement documents + expected generated YAML
 - `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` portal manuals per role, code walkthrough, **08-go-live-guide.md**
   · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals), `12-traffic-framework-user-guide.md` (F4 per role),
-    `13-observability-framework.md` (F5 internals) and `14-observability-framework-user-guide.md` (F5 per role)
+    `13-observability-framework.md` (F5 internals), `14-observability-framework-user-guide.md` (F5 per role),
+    `15-config-environments-framework.md` (F7 internals) and `16-config-environments-user-guide.md` (F7 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -45,6 +46,10 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
 - Observability (F5): flow hooks apply trace context, dimensions and logging to every proxy – never generate MessageLogging /
   DataCapture in proxies. `LOG_SCHEMA` / `DATA_COLLECTORS` (`modules/observability/observability.standard.ts`) must stay in step with
   `obs-build-log.js` / `DC-ObsDimensions.xml`, and the two `obs-collect.js` copies must be identical (tested). Every F5 policy continueOnError.
+- Configuration (F7, `modules/config`): `templates/apim-repo/ci/scripts/config-check.js` is the single source of the pre-deploy completeness
+  check – the portal loads the same file (`config.standard.ts#configCheck`); never duplicate its rules. Per-environment config only in
+  `targetservers|kvms|propertysets/<env>/`; secrets only as Secret Manager references – never read, compare, log or commit a secret value
+  (drift findings hold names only). Production is changed only by the `-prod` jobs (no revert from the portal).
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

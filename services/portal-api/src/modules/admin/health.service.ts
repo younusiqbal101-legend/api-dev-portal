@@ -5,7 +5,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { config, isMock, IntegrationName } from '../../config';
-import { pool } from '../../db/pool';
+import { pool, query } from '../../db/pool';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { githubClient } from '../../integrations/github/github.client';
 import { jenkinsClient } from '../../integrations/jenkins/jenkins.client';
@@ -93,6 +93,25 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       }
       return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to complete` : `flow hooks attached in ${envs.join(', ')}; ${DATA_COLLECTORS.length} data collectors present`, hints };
     }, () => ['See docs/guides/13-observability-framework.md, section 8 (setup checklist)']),
+
+    // F7: never FAILs – reports read access for the drift check and the result of the latest drift checks
+    run('Configuration (F7)', 'apigee', async () => {
+      const hints: string[] = [];
+      for (const env of envs) {
+        await apigeeClient.listTargetServers(env).catch((e) => hints.push(`${env}: cannot list target servers (${describeError(e)}) – grant the portal SA roles/apigee.readOnlyAdmin for the drift check`));
+        await apigeeClient.listPropertySets(env).catch((e) => hints.push(`${env}: cannot list property sets (${describeError(e)}) – grant apigee.resourcefiles.list / get (roles/apigee.readOnlyAdmin)`));
+      }
+      const runs = await query<{ environment: string; status: string; summary: any; created_at: string }>(
+        `SELECT DISTINCT ON (environment) environment, status, summary, created_at FROM config_drift_runs ORDER BY environment, created_at DESC`,
+      ).catch(() => []);
+      for (const r of runs) {
+        if (r.status === 'FAILED') hints.push(`${r.environment}: the last drift check failed – Configuration → Drift check`);
+        else if (r.summary?.high) hints.push(`${r.environment}: ${r.summary.high} high drift finding(s) open – Configuration → Drift check`);
+      }
+      const notChecked = envs.filter((e) => !runs.some((r) => r.environment === e));
+      if (notChecked.length) hints.push(`No drift check yet for ${notChecked.join(', ')} – run one (Configuration → Drift check)`);
+      return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to look at` : `drift checks clean in ${envs.join(', ')}`, hints };
+    }, () => ['See docs/guides/15-config-environments-framework.md, section 10 (setup checklist)']),
 
     run('Secret Manager', 'secrets', async () => {
       const h = await secretService.health();

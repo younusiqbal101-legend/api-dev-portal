@@ -9,7 +9,7 @@ Next to it, every artifact gets **two manual Jenkins jobs**. They are never star
 | `apigee-<kind>-<name>-prod` | **Default branch only** (`main`, or whatever the repository's default is) | Production (`APIGEE_PROD_ENV`) | Fails if the checkout is not the default branch or not its latest commit; approval step before deploying |
 | `apigee-<kind>-<name>-branch` | **Any branch**, chosen when the build starts | **Any non-production** environment | Production is always refused |
 
-`<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm` or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
+`<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset` (F7) or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
 
 The same two jobs exist for:
 
@@ -95,6 +95,12 @@ The portal generates real values only for **dev**. For a new target server or KV
 
 When a later request adds keys to an existing KVM, the portal does not touch the existing prod or other files. Add the new keys there yourself.
 
+Property sets (F7) follow the same rule: `propertysets/<env>/<name>.properties` with the dev values for dev and `CHANGE-ME` elsewhere. The easiest way to fill any of these files is **Configuration → API configuration** in the portal (Guide 16, 3.3): it validates the values, commits them with a PR and, for non-production, applies them.
+
+### 5.1 Configuration check before every proxy deployment (F7)
+
+Before a `…-prod` or `…-branch` job imports a proxy, `ci/scripts/config-check.js` checks the target environment: every target server, environment KVM (and each key the proxy reads) and property set the proxy uses must have a file without `CHANGE-ME` and exist in Apigee. If not, the build prints a table (`MISSING`, `PLACEHOLDER`, `MISSING_KEYS`, `NOT_LIVE`) and stops: *Nothing was deployed*. Items that are live but have no file (`NOT_IN_GIT`) are only a warning. Fix the items, run their jobs, then the proxy job again. Emergency bypass, only with an approved change ticket: `SKIP_CONFIG_CHECK=true` on the agent (logged). Details: Guide 15, section 3.
+
 ---
 
 ## 6. Typical flows
@@ -113,9 +119,9 @@ When a later request adds keys to an existing KVM, the portal does not touch the
 
 **First production release of a new API**
 
-1. Fill in `targetservers/prod/…` and `kvms/prod/…` (create the Secret Manager secrets for prod first) and merge everything into the default branch.
+1. Fill in `targetservers/prod/…`, `kvms/prod/…` and `propertysets/prod/…` (create the Secret Manager secrets for prod first) – in the portal: **Configuration → API configuration → prod → Commit for production** – and merge everything into the default branch.
 2. Make sure `APIGEE_PROD_ENV` is set in Jenkins.
-3. Run the jobs in this order: target server → KVMs → shared flows → proxy.
+3. Run the jobs in this order: target server → KVMs → property sets → shared flows → proxy. The proxy job checks the configuration first (5.1).
 
 **Change an existing API in production**
 

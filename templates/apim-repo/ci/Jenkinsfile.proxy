@@ -25,6 +25,18 @@ pipeline {
         '''
       }
     }
+    stage('Configuration check') {
+      // F7: every target server, environment KVM (+ keys) and property set the proxy uses must exist in APIGEE_ENV
+      when { expression { fileExists('ci/scripts/config-check.js') } }
+      steps {
+        sh '''
+          set +x
+          TOKEN=$(cat .token) ENV_URL="$APIGEE_API/organizations/$APIGEE_ORG/environments/$APIGEE_ENV" \
+            node ci/scripts/config-check.js --bundle "$ARTIFACT_PATH" --folder "$APIGEE_ENV" \
+              --platform-kvms "${PLATFORM_KVMS:-error-catalog,traffic-limits,observability-config}"
+        '''
+      }
+    }
     stage('Bundle & Import') {
       steps {
         sh '''

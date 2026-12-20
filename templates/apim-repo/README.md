@@ -8,12 +8,17 @@ ci/                      Jenkinsfile.proxy | .sharedflow | .targetserver | .kvm 
                          Jenkinsfile.errors   (error catalogue sets, run by the portal)
                          Jenkinsfile.traffic  (traffic limit sets, F4, run by the portal)
                          Jenkinsfile.observability  (F5: data collectors, IP salt, trace, log metric, dashboards, alerts, flow hooks)
+                         Jenkinsfile.propertyset  (F7: property sets per environment)
+                         Jenkinsfile.config  (F7: apigee-config-platform – check an environment's configuration or apply named items; non-prod)
                          Jenkinsfile.release-prod | .release-branch   (manual release jobs)
 ci/scripts/              apigee-deploy.sh – shared deploy logic of the manual release jobs
+                         config-check.js – F7 completeness check: every target server, environment KVM (+ keys) and property set a
+                         proxy uses must exist (file without CHANGE-ME, and live) before the proxy is deployed; also used by the portal
 proxies/<name>/apiproxy  generated proxy bundles (+ README.md per proxy)
 sharedflows/<name>/sharedflowbundle
 targetservers/<env>/<name>.json   production: targetservers/prod/
 kvms/<env>/<name>.json   secret entries hold only Secret Manager references; production: kvms/prod/
+propertysets/<env>/<name>.properties   F7: non-secret settings per environment, read as propertyset.<name>.<key>; production: propertysets/prod/
 errors/sets/<set>.json   error catalogue sets written by the portal (Error Deployments), deployed into the error-catalog KVM
 errors/catalog/<SYSTEM>/<CODE>.json   one readable file per error (documentation / code review)
 traffic/sets/<set>.json  traffic limit sets written by the portal (Traffic & consumption → Traffic Deployments), deployed into the
