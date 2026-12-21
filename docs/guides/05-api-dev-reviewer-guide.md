@@ -66,6 +66,7 @@ In the **Development review** panel on the right:
    - [ ] No secrets in plain text; secret KVM entries are marked secret
    - [ ] Southbound TLS is enabled; timeouts are configured
    - [ ] Shared flows are approved platform flows or justified new flows
+   - [ ] No hand-written equivalent of a catalogue pattern (backend auth, cache, idempotency – see the pattern hints; F6, [Guide 26](26-mediation-patterns-user-guide.md), section 3)
 3. **Comments**: mandatory for Request changes. Name the tab and field and say what to change, e.g. *"Target & KVM → IO timeout 120000 is too high; the backend SLA is 10 s, use 15000"*.
 4. Click **Submit review**.
 
@@ -110,6 +111,7 @@ Use the PR link in **Run variables** (`pullRequestUrl`):
 * Quota of zero or unrealistically high values; spike arrest missing
 * Target host pointing to a production backend from the **dev** environment
 * New shared flow requested for something an existing platform flow already does
+* Backend authentication generated into the proxy (`BASIC_FROM_KVM` / `API_KEY_FROM_KVM`), own cache or `Idempotency-Key` handling, when a catalogue pattern fits (F6)
 * Operations enabled that the consumer should not have yet
 
 ---

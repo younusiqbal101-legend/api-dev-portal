@@ -17,6 +17,10 @@ export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
   { kind: 'sharedflow', name: 'sf-mtls-cert-binding-v1', path: 'sharedflows/sf-mtls-cert-binding-v1/sharedflowbundle', description: 'Binds the partner client certificate to the app (mTLS)' },
   { kind: 'sharedflow', name: 'sf-error-handler-v1', path: 'sharedflows/sf-error-handler-v1/sharedflowbundle', description: 'Error framework: standard, localised errors from the error-catalog KVM' },
   // calls sf-error-handler-v1, so it is deployed after it
+  // F6 mediation patterns: call sf-error-handler-v1 (target auth, idempotency), so they are deployed after it
+  { kind: 'sharedflow', name: 'sf-target-auth-v1', path: 'sharedflows/sf-target-auth-v1/sharedflowbundle', description: 'Mediation patterns (F6): backend authentication – OAuth client credentials with token cache, Basic or API key, from the target-auth KVM' },
+  { kind: 'sharedflow', name: 'sf-cache-v1', path: 'sharedflows/sf-cache-v1/sharedflowbundle', description: 'Mediation patterns (F6): response cache per consumer for GET operations' },
+  { kind: 'sharedflow', name: 'sf-idempotency-v1', path: 'sharedflows/sf-idempotency-v1/sharedflowbundle', description: 'Mediation patterns (F6): Idempotency-Key – replay of the first answer, 422 on a reused key' },
   { kind: 'sharedflow', name: 'sf-traffic-policy-v1', path: 'sharedflows/sf-traffic-policy-v1/sharedflowbundle', description: 'Traffic framework (F4): per-consumer quota and spike arrest at product, proxy and resource level from the traffic-limits KVM' },
   // F5 Observability: called by the flow hook wrappers, so they are deployed before them. sf-analytics-dimensions-v1
   // needs the org data collectors (created by the observability pipeline) to exist first.

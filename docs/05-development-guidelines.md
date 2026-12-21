@@ -56,10 +56,11 @@ Generated order (single source: `services/portal-api/src/modules/generator/flowP
 | Flow | Steps |
 |---|---|
 | Proxy PreFlow request | AM-CorrelationId → CORS-Add* → AC-IP-Allowlist* → RF-mTLS-Required* → SA-SpikeArrest → **authN** (OA-VerifyAccessToken / VA-VerifyAPIKey / VJ-VerifyJWT) → FC-sf-mtls-cert-binding-v1* → Q-Quota → RF-PayloadTooLarge → JTP-JSONThreatProtection → OAS-ValidateRequest → FC-(preFlow SFs) → AM-RemoveAuthHeaders |
-| Conditional flows | one per operation: `(proxy.pathsuffix MatchesPath "/accounts/*") and (request.verb = "GET")`; optional `Q-{operationId}`; final `NotFound` → RF-NotFound |
-| Target PreFlow request | FC-(targetPreFlow SFs) → KVM-GetBackendCreds* → BA-/AM-SetBackendAuth* |
+| Conditional flows | one per operation: `(proxy.pathsuffix MatchesPath "/accounts/*") and (request.verb = "GET")`; optional `Q-{operationId}`; F6 `FC-Cache-{operationId}` / `FC-Idem-{operationId}`* last; final `NotFound` → RF-NotFound |
+| Target PreFlow request | FC-(targetPreFlow SFs) → KVM-GetBackendCreds* → BA-/AM-SetBackendAuth* (legacy) **or** FC-TargetAuth* (F6 `sf-target-auth-v1`) |
 | Target PostFlow response | FC-(targetPostFlow SFs) |
-| Proxy PostFlow response | AM-SecurityHeaders → FC-(postFlow SFs) |
+| Proxy PostFlow response | FC-CacheRespond* → FC-IdemRespond* (F6) → AM-SecurityHeaders → FC-(postFlow SFs) |
+| RouteRules | F6 `pattern-short-circuit` without target* (cache hit / idempotent replay) → default target |
 | Faults | ProxyEndpoint DefaultFaultRule (AlwaysEnforce): AM-Error-Default + AM-SecurityHeaders; TargetEndpoint FaultRule for 5xx → AM-Error-Backend (502, masked) |
 
 \* only when configured. **Why this order:** cheap rejections first (IP, mTLS, spike) → identity → per-app quota → content inspection → business.
@@ -77,7 +78,7 @@ Rules:
 | JavaScript | small, `timeLimit` ≤ 200 ms, unit-tested | business logic, HTTP calls |
 | AssignMessage | `IgnoreUnresolvedVariables=true` only when intended | build JSON by string concat with user input (use `escapeJSON`) |
 | ServiceCallout | timeouts, TargetServer, circuit-break via fault rules | hard-coded URLs |
-| Caching | shared flow with explicit key incl. `client_id` for personalised data | cache responses containing PII without key isolation |
+| Caching | the `sf-cache-v1` pattern (key per consumer) | `LookupCache` / `PopulateCache` in a proxy; cache responses containing PII without key isolation |
 | Fault handling | standard error shape, preserve status from policy faults | return backend error bodies |
 
 ## 5. Shared flows
@@ -90,11 +91,30 @@ Rules:
   `devRequest.schema.ts` and the developer guide §3.4a). The credential headers (`Authorization`, `x-api-key`, `apikey`) are
   always removed before the backend.
 
+### 5.1 Mediation patterns (F6)
+Common integration needs are solved once, as **patterns**: approved, versioned shared flows with a documented contract, listed in the
+portal's **Mediation Patterns** catalogue (`/patterns`). Details: [Guide 25](guides/25-mediation-patterns-framework.md) (how it works),
+[Guide 26](guides/26-mediation-patterns-user-guide.md) (per role).
+
+| Need | Use | Don't |
+|---|---|---|
+| Authenticate to the backend (OAuth client credentials, Basic, API key) | `sf-target-auth-v1` (development request → Patterns) – credentials from Secret Manager, token cached | ServiceCallout to a token endpoint, BasicAuthentication / KVM reads in the proxy |
+| Reuse GET answers | `sf-cache-v1` – private per consumer, TTL per operation | LookupCache / PopulateCache in the proxy |
+| `Idempotency-Key` on create operations | `sf-idempotency-v1` – replay of the first answer, 422 on a reused key | own cache-based dedupe in the proxy |
+| Errors | `sf-error-handler-v1` (error framework) | own error bodies |
+
+* Select a pattern in the development form; the generator inserts the FlowCallout with its parameters where `flowPlan.ts` says (pattern
+  steps after authorization and traffic). Never copy a pattern's policies into a proxy.
+* Nothing fits? Propose a pattern (**Mediation Patterns → Proposals**). ARCHITECT decides; SECURITY / DATA sign off patterns that touch
+  credentials / classified data. A breaking change of a pattern is a new name (`-v2`); `-v1` stays deployed while proxies use it.
+* The F3 data class rule applies: never-cached classes (RESTRICTED) may not use `sf-cache-v1` or `sf-idempotency-v1`.
+
 ## 6. Target servers & southbound
 * Always a **TargetServer** (never a hard-coded URL); TLS enabled with `enforce: true`; TLS 1.2+.
 * Southbound mTLS through keystore/alias/truststore references on the TargetServer.
 * Timeouts: connect ≤ 5 s; IO ≤ 30 s (or SLA-based); success.codes include 4xx so backend 4xx propagate; 5xx masked.
-* Backend auth preference: Google ID token (Cloud Run/GKE IAP) > OAuth client credentials > Basic/API key from encrypted KVM.
+* Backend auth preference: Google ID token (Cloud Run/GKE IAP) > OAuth client credentials > Basic/API key. OAuth client credentials, Basic
+  and API key go through the F6 pattern `sf-target-auth-v1` (§5.1); `BASIC_FROM_KVM` / `API_KEY_FROM_KVM` in the proxy are legacy.
 
 ## 7. KVMs & configuration
 * Environment-scoped, **encrypted** KVMs for any secret. Secret values come from Secret Manager at deploy time (Jenkinsfile.kvm).
@@ -128,6 +148,7 @@ Everything that differs between environments lives in the APIM repo, one folder 
 - [ ] Per-environment settings in target servers / KVMs / property sets (§7.1), not hard-coded; no `CHANGE-ME` left for the next environment
 - [ ] Southbound TLS on; timeouts set
 - [ ] Shared flows are approved platform flows or justified new flows
+- [ ] No hand-written equivalent of a catalogue pattern (backend auth, cache, idempotency – see the pattern hints, §5.1)
 
 ## 9. Source control & CI/CD
 * Trunk: `develop` (integration) and `main` (released). Feature branches `portal/*`, `feature/*`. Protected branches; PR with ≥ 1 reviewer from the platform team.

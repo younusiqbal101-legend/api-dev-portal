@@ -16,6 +16,7 @@ const CHECKLIST = [
   { key: 'noSecretsInPlainText', label: 'No secrets in plain text; secret KVM entries marked secret' },
   { key: 'targetTls', label: 'Southbound TLS enabled; timeouts configured' },
   { key: 'sharedFlowsApproved', label: 'Shared flows are approved platform flows or justified new flows' },
+  { key: 'patternsReused', label: 'No hand-written equivalent of a catalogue pattern (backend auth, cache, idempotency – see the pattern hints)' },
 ];
 
 export default function DevRequestDetailPage() {

@@ -4,6 +4,7 @@
  *   sharedflows/<name>/sharedflowbundle/**   (scaffold for newly requested shared flows)
  * Secret KVM values are NEVER written to git – only a Secret Manager reference that the pipeline resolves.
  */
+import { targetAuthKvmFile } from '../patterns/patterns.standard';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { operationScopes, PROFILE_STRUCTURE } from '../security/security.standard';
 import { esc, GeneratedFile, toMatchPath, XML_HEADER } from './xml';
@@ -168,6 +169,9 @@ export function generateReleasePlaceholders(c: DevRequestConfig, folders: string
         }),
       });
     }
+    // F6: write-once target-auth placeholder (CHANGE-ME token URL and Secret Manager references)
+    const ta = targetAuthKvmFile(c, folder, true);
+    if (ta) out.push(ta);
     for (const k of c.kvms) {
       out.push({
         path: `kvms/${folder}/${k.name}.json`,

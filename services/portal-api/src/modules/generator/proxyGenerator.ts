@@ -10,6 +10,7 @@ import {
 import { operationScopes, PROFILE_STRUCTURE } from '../security/security.standard';
 import { POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
 import { trafficCalloutName, usesTraffic } from './frameworks';
+import { operationPatternSteps, patternCalloutParams, shortCircuitCondition } from '../patterns/patterns.standard';
 import { policies } from './policies';
 import { esc, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml';
 
@@ -54,6 +55,11 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
       out[s.policy] = policies.securityGuard(s.policy, c.security.profile!);
       continue;
     }
+    const pattern = s.type === 'FlowCallout' ? patternCalloutParams(c, s.policy) : null;
+    if (pattern) {
+      out[s.policy] = policies.patternCallout(s.policy, pattern.sharedFlow, pattern.params);
+      continue;
+    }
     if (s.type === 'FlowCallout') {
       out[s.policy] = policies.flowCallout(s.policy.replace(/^FC-/, ''));
       continue;
@@ -94,6 +100,12 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
     const a = operationAuthz(c, spec, r);
     if (a) out[authzCalloutName(r.operationId)] = policies.authzCallout(authzCalloutName(r.operationId), a);
   }
+  // F6: per-operation pattern callouts (cache lookup, idempotency check)
+  for (const r of c.resources.filter((x) => x.enabled))
+    for (const name of operationPatternSteps(c, r.operationId)) {
+      const p = patternCalloutParams(c, name)!;
+      out[name] = policies.patternCallout(name, p.sharedFlow, p.params);
+    }
   out[OBS_FAULT_STEP] = policies.observabilityFaultCallout(OBS_FAULT_STEP, POST_PROXY_HOOK_FLOW);
   out['RF-NotFound'] = policies.notFound();
   out['AM-Error-Default'] = policies.errorDefault();
@@ -115,8 +127,10 @@ function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride:
   const marker = `        <Step><Name>${esc(opMarkerName(operationId))}</Name></Step>\n`;
   // F2: authorization before any traffic counter is spent
   const az = authz ? `        ${step(authzCalloutName(operationId), notPreflight)}\n` : '';
-  if (usesTraffic(c)) return `${marker}${az}        ${step(trafficCalloutName(operationId), notPreflight)}\n`;
-  return marker + az + (quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '');
+  // F6: cache lookup / idempotency check last – only authorized calls within their limits are answered from the cache
+  const patterns = operationPatternSteps(c, operationId).map((n) => `        ${step(n, notPreflight)}\n`).join('');
+  if (usesTraffic(c)) return `${marker}${az}        ${step(trafficCalloutName(operationId), notPreflight)}\n${patterns}`;
+  return marker + az + (quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '') + patterns;
 }
 
 /**
@@ -186,6 +200,13 @@ ${
   c.cors.enabled
     ? `  <RouteRule name="preflight">
     <Condition>request.verb = "OPTIONS" and request.header.Origin != null</Condition>
+  </RouteRule>
+`
+    : ''
+}${
+  shortCircuitCondition(c)
+    ? `  <RouteRule name="pattern-short-circuit">
+    <Condition>${esc(shortCircuitCondition(c)!)}</Condition>
   </RouteRule>
 `
     : ''

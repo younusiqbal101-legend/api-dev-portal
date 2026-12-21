@@ -27,6 +27,7 @@ import { configRouter } from './modules/config/config.routes';
 import { releaseRouter } from './modules/releases/release.routes';
 import { securityRouter } from './modules/security/security.routes';
 import { dataRouter } from './modules/data/data.routes';
+import { patternsRouter } from './modules/patterns/patterns.routes';
 import { designGovRouter } from './modules/designgov/designgov.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
@@ -75,6 +76,7 @@ export function createApp() {
   api.use('/security', securityRouter); // F2 API Security Profiles framework
   api.use('/data', dataRouter); // F3 Data Governance & Privacy framework
   api.use('/design-governance', designGovRouter); // F1 API Design Governance framework
+  api.use('/patterns', patternsRouter); // F6 reusable mediation & integration patterns
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);
   api.use('/analytics', analyticsRouter);

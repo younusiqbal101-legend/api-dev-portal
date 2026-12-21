@@ -9,6 +9,10 @@ import type { ConsumerType } from '../../types/domain';
 import { FRAMEWORKS, TRAFFIC_SHARED_FLOW } from './frameworks';
 import { FLOW_HOOKS, POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
 import { AUTHZ_FLOW, BASELINE_FLOW } from '../security/security.standard';
+import {
+  CACHE_FLOW, CACHE_RESPOND_CONDITION, CACHE_RESPOND_STEP, cacheOps, IDEM_RESPOND_CONDITION, IDEM_RESPOND_STEP, IDEMPOTENCY_FLOW, idempotencyOps, TARGET_AUTH_FLOW, TARGET_AUTH_STEP,
+  usesTargetAuth,
+} from '../patterns/patterns.standard';
 
 export interface PlannedStep {
   policy: string; // policy name in the bundle (or FC-<sharedflow>)
@@ -79,7 +83,7 @@ export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequ
   };
 }
 
-type PlanInput = Pick<DevRequestConfig, 'security' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target'> & Partial<Pick<DevRequestConfig, 'frameworks'>>;
+type PlanInput = Pick<DevRequestConfig, 'security' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target'> & Partial<Pick<DevRequestConfig, 'frameworks' | 'patterns' | 'resources'>>;
 
 export function buildFlowPlan(c: PlanInput): FlowPlan {
   const fw = c.frameworks ?? { spikeArrest: false, auth: false, quota: false, cors: false, traffic: false };
@@ -145,6 +149,10 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
 
   const targetReq: PlannedStep[] = [];
   for (const sf of c.sharedFlows.targetPreFlow) targetReq.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
+  // F6: backend authentication from the pattern catalogue (credentials from Secret Manager through the target-auth KVM)
+  const patternInput = { patterns: c.patterns, resources: c.resources ?? [] };
+  if (usesTargetAuth(patternInput))
+    targetReq.push({ policy: TARGET_AUTH_STEP, type: 'FlowCallout', purpose: `Pattern ${TARGET_AUTH_FLOW}: backend authentication ${c.patterns!.targetAuth!.mode} (KVM target-auth, credentials in Secret Manager; token cached)` });
   if (c.target.backendAuth === 'BASIC_FROM_KVM' || c.target.backendAuth === 'API_KEY_FROM_KVM') {
     targetReq.push({ policy: 'KVM-GetBackendCreds', type: 'KeyValueMapOperations', purpose: `Read backend credentials from KVM ${c.target.backendAuthKvm}` });
     if (c.target.backendAuth === 'BASIC_FROM_KVM')
@@ -157,7 +165,13 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   const targetResp: PlannedStep[] = [];
   for (const sf of c.sharedFlows.targetPostFlow) targetResp.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
 
-  const postResp: PlannedStep[] = [{ policy: 'AM-SecurityHeaders', type: 'AssignMessage', purpose: 'Add standard security response headers, remove server headers' }];
+  // F6: a cache hit / idempotent replay skipped the backend – its stored answer becomes the response first
+  const postResp: PlannedStep[] = [];
+  if (cacheOps(patternInput).length)
+    postResp.push({ policy: CACHE_RESPOND_STEP, type: 'FlowCallout', purpose: `Pattern ${CACHE_FLOW}: answer a cache hit, or store a 200 answer per consumer`, condition: CACHE_RESPOND_CONDITION });
+  if (idempotencyOps(patternInput).length)
+    postResp.push({ policy: IDEM_RESPOND_STEP, type: 'FlowCallout', purpose: `Pattern ${IDEMPOTENCY_FLOW}: replay the first answer, or remember a 2xx answer for the Idempotency-Key`, condition: IDEM_RESPOND_CONDITION });
+  postResp.push({ policy: 'AM-SecurityHeaders', type: 'AssignMessage', purpose: 'Add standard security response headers, remove server headers' });
   if (traffic)
     postResp.push({ policy: 'AM-TrafficRateLimitHeaders', type: 'AssignMessage', purpose: 'X-RateLimit-Limit / -Remaining / -Reset from the most restrictive quota (F4)', condition: TRAFFIC_HEADERS_CONDITION });
   const opReq: PlannedStep[] = [
@@ -175,6 +189,10 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
         type: 'FlowCallout',
         purpose: `Framework ${TRAFFIC_SHARED_FLOW}: backend protection, then the consumer's product / proxy / resource spike arrest and quota (settings in KVM traffic-limits; 429 / 403 via the error framework)`,
       });
+  if (cacheOps(patternInput).length)
+    opReq.push({ policy: 'FC-Cache-<operationId>', type: 'FlowCallout', purpose: `Pattern ${CACHE_FLOW} (cached GET operations only): look up the consumer's answer – a hit skips the backend` });
+  if (idempotencyOps(patternInput).length)
+    opReq.push({ policy: 'FC-Idem-<operationId>', type: 'FlowCallout', purpose: `Pattern ${IDEMPOTENCY_FLOW} (chosen create operations only): check the Idempotency-Key – a retry is replayed, a reused key with another payload gets 422` });
   for (const sf of c.sharedFlows.postFlow.filter(notHookProvided)) postResp.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
 
   return {

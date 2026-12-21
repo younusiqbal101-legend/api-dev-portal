@@ -1181,3 +1181,63 @@ export interface NamingRegistry { apis: number; domains: { domain: string; apis:
 export interface WaiverRequestBody {
   apiName: string; ruleId: string; pathPrefix?: string | null; justification: string; compensatingControls?: string | null; validTo: string;
 }
+
+// ---------------------------------------------------------------- F6 mediation & integration patterns
+export type PatternStatus = 'AVAILABLE' | 'PLATFORM' | 'PLANNED';
+export interface MediationPattern {
+  name: string;
+  title: string;
+  version: string;
+  status: PatternStatus;
+  owner: Role;
+  purpose: string;
+  attach: string;
+  howToUse: string;
+  inputs: { name: string; description: string; required: boolean; example?: string }[];
+  outputs: string[];
+  errors: string[];
+  kvm?: string;
+  sensitive: { credentials: boolean; data: boolean };
+  replaces: string[];
+  configKey?: 'targetAuth' | 'cache' | 'idempotency';
+  framework?: string;
+  example?: string;
+  usedBy: { id: string; proxy: string; status: string; api: string }[];
+}
+export interface PatternKpis {
+  requests: number;
+  reuseRatePct: number | null;
+  handWrittenEquivalents: number;
+  devLeadTimeHours: number | null;
+  perPattern: { name: string; apis: number }[];
+  openProposals: { requested: number; accepted: number };
+  customJavaScript: string;
+}
+export type PatternRequestStatus = 'REQUESTED' | 'ACCEPTED' | 'REJECTED' | 'AVAILABLE';
+export interface PatternRequest {
+  id: string;
+  name: string;
+  title: string;
+  problem: string;
+  attach_point: string;
+  inputs: string | null;
+  example_apis: string | null;
+  touches_credentials: boolean;
+  touches_data: boolean;
+  status: PatternRequestStatus;
+  requested_by: string | null;
+  requested_by_name: string | null;
+  decided_by_name: string | null;
+  decision_comment: string | null;
+  decided_at: string | null;
+  security_signoff_by_name: string | null;
+  security_signoff_at: string | null;
+  data_signoff_by_name: string | null;
+  data_signoff_at: string | null;
+  published_at: string | null;
+  created_at: string;
+  missingSignoffs?: string[];
+}
+export interface PatternRequestBody {
+  name: string; title: string; problem: string; attachPoint: string; inputs?: string | null; exampleApis?: string | null; touchesCredentials: boolean; touchesData: boolean;
+}

@@ -18,6 +18,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **API security profiles framework (F2) [NOW]**: every new API picks one of five approved **security profiles** (`internal-apikey`, `internal-jwt`, `partner-mtls-oauth`, `public-pkce`, `system-gcp`); `sf-security-baseline-v1` applies it to every call from the Pre-proxy flow hook (threat protection + authentication), the proxy has no authentication of its own and refuses calls the baseline did not authenticate; scopes and object checks (token claim = path parameter) per operation are generated; **Security Profiles** pages (Security owns profiles, environment settings and exceptions of at most 180 days; coverage KPIs; OWASP API Top 10 matrix) and a `security` quality gate. Manuals: [Guide 19](../guides/19-security-profiles-framework.md), [Guide 20](../guides/20-security-profiles-user-guide.md).
 > - **Data governance & privacy framework (F3) [NOW]**: every API and field carries a **data class** (PUBLIC < INTERNAL < CONFIDENTIAL < RESTRICTED); designers mark fields with catalogue terms (`x-data-term`), `x-data-classification` or `x-pii` (lint DATA-001…004); a new **DATA** role owns the **field catalogue** and the class policies (log retention, DATA review, caching) and reviews CONFIDENTIAL / RESTRICTED designs before approval; sensitive fields are masked in Apigee debug sessions per environment, every log entry carries `dataClass` for retention by class, RESTRICTED APIs are never cached; coverage and exposures ("which APIs expose national ids?"). Manuals: [Guide 21](../guides/21-data-governance-framework.md), [Guide 22](../guides/22-data-governance-user-guide.md).
 > - **API design governance framework (F1, Next) [NOW]**: a shared **standards library** (`api-standards/v1/common.yaml`: `Error`, `Money`, `Address`, `Pagination`, `ProblemDetails`, paging / idempotency / correlation parameters, standard error responses) referenced with `$ref` and bundled at upload (lint LIB-001…003); `Idempotency-Key` on every create (IDEM-001); a **naming registry** that warns about duplicate APIs and base paths (NAME-001/002); time-boxed **rule waivers** (≤ 180 days) requested by designers and decided by the rule owner – ARCHITECT, SECURITY or DATA, never the requester; a mandatory 9-item **review checklist** to approve; the **architect** (portal role ARCHITECT) owns the style guide, the ruleset and the library; design KPIs. Manuals: [Guide 23](../guides/23-design-governance-framework.md), [Guide 24](../guides/24-design-governance-user-guide.md).
+> - **Reusable mediation & integration patterns framework (F6, Next) [NOW]**: a **pattern catalogue** (**Mediation Patterns**) of approved, versioned shared flows; developers select **backend authentication** (`sf-target-auth-v1`: OAuth client credentials with token cache, Basic or API key – credentials go straight to Secret Manager), a per-consumer **response cache** (`sf-cache-v1`) and **Idempotency-Key** handling (`sf-idempotency-v1`) in the development form and the generator inserts the FlowCallouts with their parameters; the development reviewer blocks hand-written equivalents (pattern hints + checklist item); new patterns are proposed in the portal, decided by the **architect** and signed off by SECURITY / DATA when they touch credentials or classified data. Impact analysis, a "duplicate of pattern" lint and regression proxies per pattern are **[TARGET]**.
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -166,6 +167,8 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Library reuse, registry check, fixing findings (F1) | C (consumer fit) | R | C | C (feasibility) | I | I | I | I | I | I |
 | Rule waivers (F1) | I | R (request) | I | I | I | I | A/R (security rules) | I | I | I |
 | Design review checklist (F1) | C (consumer fit) | I | A/R | I | I | I | C | I | I | I |
+| Pattern library, versions, new patterns (F6) | I | I | I | C (propose, contribute) | C | C (regression tests, [TARGET]) | C (sign-off: credentials) | C (deploy, propose) | I | I |
+| Pattern use in proxies, no hand-written equivalents (F6) | I | C (idempotency header) | I | R | A/R (review) | I | I | I | I | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
@@ -182,6 +185,8 @@ For F3 **data governance** (new portal role DATA, not shown as a column above) i
 
 For F1 the **architect** (portal role ARCHITECT, not shown as a column above) is accountable for the style guide, the ruleset, the standards library and the waivers of design rules; **Security** decides waivers of security rules and **data governance** (DATA) of `DATA-*` rules – never their own request; the **designer** reuses the library, checks the naming registry and fixes findings or requests a waiver; the **design reviewer** confirms the 9-item checklist; the **product owner** confirms consumer fit; the **developer** gives feasibility feedback ([Guide 24](../guides/24-design-governance-user-guide.md)).
 
+For F6 the **architect** (portal role ARCHITECT, not shown as a column above) owns the pattern library, its versions and compatibility, and decides and publishes new patterns (never their own proposal); **Security** signs off patterns that handle credentials and **data governance** (DATA) those that handle classified data; the **developer** selects patterns in the development form and proposes new ones; the **development reviewer** blocks hand-written equivalents; **operations** (OPS) deploy the pattern shared flows and fill the environment KVMs; the **tester** owns regression tests per pattern version once F9 brings the TESTER role ([Guide 26](../guides/26-mediation-patterns-user-guide.md)).
+
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
 ## Portal roles
@@ -191,17 +196,17 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), My Limits, sandbox |
 | DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal); standards library, naming registry, rule waiver requests (F1) |
 | APPROVER | API Design Reviewer (Design Authority) | Design review (G1) with the mandatory checklist (F1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
-| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8); security profiles, environment settings, decision on security exceptions, security gate setting (F2); decision on waivers of security rules, rulesets (F1) |
-| DATA | Data governance | Field catalogue (terms, classes, purposes, retention, aliases), class policies, data review of designs (cleared / concerns – approval waits for it), data deployments, coverage and exposures (F3); decision on waivers of `DATA-*` rules (F1) |
+| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8); security profiles, environment settings, decision on security exceptions, security gate setting (F2); decision on waivers of security rules, rulesets (F1); sign-off of patterns that handle credentials (F6) |
+| DATA | Data governance | Field catalogue (terms, classes, purposes, retention, aliases), class policies, data review of designs (cleared / concerns – approval waits for it), data deployments, coverage and exposures (F3); decision on waivers of `DATA-*` rules (F1); sign-off of patterns that handle classified data (F6) |
 | PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4); approval of production releases of their APIs (F8) |
-| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2); data deployments (F3); style guide and rulesets, standards library, decision on waivers of design rules, design KPIs (F1) |
-| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3) |
-| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8); security profile and object checks in the development form, exception requests (F2) |
-| REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2); data deployments (F3); style guide and rulesets, standards library, decision on waivers of design rules, design KPIs (F1); pattern library, decision and publication of pattern proposals, pattern KPIs (F6) |
+| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3); deployment of the pattern shared flows, environment target-auth KVMs, pattern proposals (F6) |
+| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8); security profile and object checks in the development form, exception requests (F2); patterns tab (backend authentication, cache, idempotency) and pattern proposals (F6) |
+| REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8); pattern hints and the checklist item against hand-written equivalents, pattern proposals (F6) |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
 
-Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7), **Releases** (F8), **Security Profiles** (F2), **Data Governance** (F3) and **Design Standards & Waivers** (F1). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7), **Releases** (F8), **Security Profiles** (F2), **Data Governance** (F3), **Design Standards & Waivers** (F1) and **Mediation Patterns** (F6). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
 
 ## Tool map
 
@@ -790,6 +795,19 @@ Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 3.
 
 Step by step: [Guide 20](../guides/20-security-profiles-user-guide.md), section 4.
 
+## Mediation patterns (F6) **[NOW]**
+
+1. Before you write policies, check **Mediation Patterns → Catalogue**. An *available* pattern is selected, never copied.
+2. Development form → **Patterns** tab:
+   * **Backend authentication** (`sf-target-auth-v1`): OAuth client credentials (https token URL, client ID / secret), Basic or API key. Set *Target → Backend authentication* to NONE. Credentials go to Secret Manager when you save; only the reference stays.
+   * **Response cache** (`sf-cache-v1`): GET operations with a TTL. The cache is private per consumer, and a hit skips the backend (`X-Cache: HIT`).
+   * **Idempotency** (`sf-idempotency-v1`): POST create operations. A retry with the same key and body gets the first answer; another body gets 422.
+3. **Validate** shows pattern hints (hand-written equivalents). Follow them or justify in the notes – the reviewer checks them.
+4. Not allowed for RESTRICTED data (F3): cache and idempotency.
+5. Need something the catalogue lacks? **Proposals → Propose a pattern**; the architects decide.
+
+Step by step: [Guide 26](../guides/26-mediation-patterns-user-guide.md), section 2.
+
 ## Step by step: work on the branch
 
 1. Clone and check out the branch:
@@ -907,6 +925,7 @@ You run **gate G2 — Build verified**. Your approval in the portal starts autom
 | Target | Host/port/base path correct; TLS on; timeouts set; backend auth suitable | Public host for an internal backend; TLS off |
 | KVMs | Encrypted where any entry is secret; entries named clearly | Secrets in a plain KVM |
 | Shared flows | Approved platform flows; new ones justified | Re-implementing logging or auth |
+| Patterns (F6) | Backend auth, cache and idempotency through the catalogue patterns; pattern hints resolved or justified | `BASIC_FROM_KVM` / `API_KEY_FROM_KVM`, own LookupCache / PopulateCache, own token calls, a new shared flow that duplicates a pattern |
 | Consumers | Correct app type (AppGroup for organisations); fingerprints for partners | Missing fingerprint with cert binding on |
 | Product | Key approval `manual` for external; correct environments | `auto` approval on a partner product |
 
@@ -962,6 +981,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - A secret value anywhere in git, the request JSON or logs.
 - Security weaker than the consumer type requires.
 - Removing or bypassing platform shared flows.
+- A hand-written equivalent of a catalogue pattern without a justification (F6).
 - A target URL built from client input.
 - Business logic or multi-call orchestration in the proxy.
 - No tests for a changed operation.
@@ -978,6 +998,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Provisioning reached DEPLOYED_DEV
 - [ ] Quality gates (F8): the dev release in **Releases → API → Releases** shows *pass*; a *warn* on unit tests or Spectral is discussed
 - [ ] Security profile (F2): fits the consumer type; audience / service accounts right; object checks on single-owner operations; the proxy has `FC-SecurityGuard` and no own authentication; gate `security` *pass*
+- [ ] Mediation patterns (F6): no hand-written equivalent of a catalogue pattern; cached operations hold no per-request data that must not be reused
 - [ ] PR: lint and tests green, standards met, release files ready
 
 
@@ -1341,6 +1362,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`, the F2 shared flows `sf-security-baseline-v1`, `sf-authz-claim-match-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
 | Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
 | Security profiles (F2) | `sf-security-baseline-v1`, `sf-authz-claim-match-v1` before `sf-hook-preproxy-v1` (Pre-proxy hook with continueOnError=false), `apigee-security-platform` (+ `-prod`), KVM `security-profiles`, AUTH error set, IAM for KVM entries ([Guide 19, section 10](../guides/19-security-profiles-framework.md#10-setup-checklist-go-live)) **[NOW]** |
+| Mediation patterns (F6) | `sf-target-auth-v1`, `sf-cache-v1`, `sf-idempotency-v1` after `sf-error-handler-v1` (bootstrap PR + deploy), KVM `target-auth` per environment (`kvms/<env>/framework/<proxy>/target-auth.json`, KVM job created at provisioning, CHANGE-ME placeholders filled before the first deployment), migration `018_mediation_patterns.sql` ([Guide 25, section 7](../guides/25-mediation-patterns-framework.md#7-setup-checklist-go-live)) **[NOW]** |
 | Design governance (F1) | No cloud or Jenkins change: migration `017_design_governance.sql`, the standards library `templates/api-standards/` shipped with the portal under `TEMPLATES_DIR` ([Guide 23, section 9](../guides/23-design-governance-framework.md#9-setup-checklist-go-live)) **[NOW]** |
 | Data governance (F3) | `sf-logging-v1` with `AM-DataKey` / `KVM-DataGetClass` (redeploy), `apigee-datagov-platform` (+ `-prod`), KVM `data-governance`, debug mask per environment, Cloud Logging bucket + sink per class from `data/logging/retention.json`, IAM for the debug mask ([Guide 21, section 10](../guides/21-data-governance-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |

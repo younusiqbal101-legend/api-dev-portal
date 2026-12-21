@@ -9,6 +9,7 @@ import type {
   RelApiReleases, RelDora, RelOverview, RelPolicy, RelPolicyView, RelRequest, RelRequestDetail,
   DataCoverage, DataDeployment, DataExposures, DataFileContent, DataPolicy, DataStandard, DataStatus, DataTerm, DataTermDetail, DataTermInput, DesignData,
   SecCoverage, SecDeployment, SecException, SecOptions, SecProfile, SecProfileParams, SecSettings, SecStandard, SecStatus,
+  MediationPattern, PatternKpis, PatternRequest, PatternRequestBody,
   DesignGovKpis, DesignGovStandard, NamingRegistry, RuleWaiver, StandardsLibrary, WaiverRequestBody,
 } from '../types';
 
@@ -65,7 +66,7 @@ export const api = {
     get: (id: string) => d<DevRequest>(http.get(`/dev-requests/${id}`)),
     prefill: (id: string) => d<any>(http.get(`/dev-requests/${id}/prefill`)),
     save: (id: string, config: any) => d(http.put(`/dev-requests/${id}/config`, { config })),
-    validate: (id: string, config: any) => d<{ valid: boolean; issues: { path: string; message: string }[] }>(http.post(`/dev-requests/${id}/validate`, { config })),
+    validate: (id: string, config: any) => d<{ valid: boolean; issues: { path: string; message: string }[]; hints?: string[] }>(http.post(`/dev-requests/${id}/validate`, { config })),
     submit: (id: string, config: any) => d(http.post(`/dev-requests/${id}/submit`, { config })),
     review: (id: string, body: { decision: string; comments?: string; checklist?: Record<string, boolean> }) => d(http.post(`/dev-requests/${id}/review`, body)),
     retry: (id: string) => d(http.post(`/dev-requests/${id}/retry`)),
@@ -218,6 +219,17 @@ export const api = {
     deploy: (b: { environment: string; comment?: string }) => d<SecDeployment>(http.post('/security/deployments', b)),
     deployment: (id: string) => d<SecDeployment>(http.get(`/security/deployments/${id}`)),
     retry: (id: string) => d<SecDeployment>(http.post(`/security/deployments/${id}/retry`)),
+  },
+  patterns: {
+    catalogue: () => d<MediationPattern[]>(http.get('/patterns/catalogue')),
+    pattern: (name: string) => d<MediationPattern>(http.get(`/patterns/catalogue/${encodeURIComponent(name)}`)),
+    kpis: () => d<PatternKpis>(http.get('/patterns/kpis')),
+    requests: (status?: string) => d<PatternRequest[]>(http.get('/patterns/requests', { params: { status: status || undefined } })),
+    request: (id: string) => d<PatternRequest>(http.get(`/patterns/requests/${id}`)),
+    propose: (b: PatternRequestBody) => d<PatternRequest>(http.post('/patterns/requests', b)),
+    decide: (id: string, b: { decision: 'ACCEPTED' | 'REJECTED'; comment: string }) => d<PatternRequest>(http.post(`/patterns/requests/${id}/decision`, b)),
+    signoff: (id: string, b: { kind: 'SECURITY' | 'DATA'; comment?: string }) => d<PatternRequest>(http.post(`/patterns/requests/${id}/signoff`, b)),
+    publish: (id: string) => d<PatternRequest>(http.post(`/patterns/requests/${id}/publish`)),
   },
   designGov: {
     standard: () => d<DesignGovStandard>(http.get('/design-governance/standard')),

@@ -4,12 +4,14 @@ import {
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { ConsumerTypeTag, PageHeader } from '../../components/common';
 
 const TIME_UNITS = ['minute', 'hour', 'day', 'month'].map((v) => ({ value: v, label: v }));
+/** F6: credentials each backend authentication mode needs (patterns.standard.ts NEEDED_CREDENTIALS) */
+const NEEDED_CREDENTIALS = { OAUTH2_CC: ['clientId', 'clientSecret'], BASIC: ['username', 'password'], API_KEY: ['apiKey'] } as const;
 const AUTH_TYPES = [
   { value: 'OAUTH2_CC', label: 'OAuth 2.0 client credentials (external / partner)' },
   { value: 'API_KEY', label: 'API key (internal)' },
@@ -48,6 +50,7 @@ export default function DevRequestFormPage() {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [issues, setIssues] = useState<{ path: string; message: string }[]>([]);
+  const [hints, setHints] = useState<string[]>([]);
   const [busy, setBusy] = useState<string>();
   const req = useQuery({ queryKey: ['dev-request', id], queryFn: () => api.devRequests.get(id!) });
   const prefill = useQuery({ queryKey: ['dev-request-prefill', id], queryFn: () => api.devRequests.prefill(id!) });
@@ -62,6 +65,21 @@ export default function DevRequestFormPage() {
   const quotaFramework = Form.useWatch(['frameworks', 'quota'], form);
   const tiers = useQuery({ queryKey: ['traffic-tiers', false], queryFn: () => api.traffic.tiers() });
   const mtlsRequired = Form.useWatch(['security', 'mtlsRequired'], form);
+  // F6: catalogue patterns
+  const resources: { operationId: string; verb: string; enabled?: boolean }[] | undefined = Form.useWatch('resources', form);
+  const targetAuth = Form.useWatch(['patterns', 'targetAuth'], form);
+  const taMode: 'OAUTH2_CC' | 'BASIC' | 'API_KEY' | undefined = Form.useWatch(['patterns', 'targetAuth', 'mode'], form);
+  const opsOf = (verb: string) => (resources ?? []).filter((r) => r.enabled !== false && r.verb?.toUpperCase() === verb).map((r) => ({ value: r.operationId, label: r.operationId }));
+  /** one credential row per key the mode needs; an existing Secret Manager reference is kept */
+  const setTargetAuthMode = (mode?: 'OAUTH2_CC' | 'BASIC' | 'API_KEY') => {
+    if (!mode) return form.setFieldValue(['patterns', 'targetAuth'], undefined);
+    const old: { key: string; secretRef?: string }[] = form.getFieldValue(['patterns', 'targetAuth', 'credentials']) ?? [];
+    form.setFieldValue(['patterns', 'targetAuth'], {
+      ...(form.getFieldValue(['patterns', 'targetAuth']) ?? {}),
+      mode,
+      credentials: NEEDED_CREDENTIALS[mode].map((key) => ({ key, value: '', ...(old.find((o) => o.key === key)?.secretRef ? { secretRef: old.find((o) => o.key === key)!.secretRef } : {}) })),
+    });
+  };
   const scopes: string[] | undefined = Form.useWatch(['security', 'scopes'], form);
   // F2: security profiles (the baseline authenticates; the profile fixes mechanism, mTLS and CORS rule)
   const profile: string | undefined = Form.useWatch(['security', 'profile'], form);
@@ -138,6 +156,7 @@ export default function DevRequestFormPage() {
       } else if (kind === 'validate') {
         const r = await api.devRequests.validate(id!, cfg);
         setIssues(r.issues);
+        setHints(r.hints ?? []);
         r.valid ? message.success('All checks passed – ready to submit') : message.warning(`${r.issues.length} issue(s) found`);
       } else {
         await form.validateFields();
@@ -397,6 +416,75 @@ export default function DevRequestFormPage() {
       ),
     },
     {
+      key: 'patterns', label: 'Patterns', children: (
+        <>
+          <Alert showIcon type="info" style={{ marginBottom: 16 }}
+            message={<>Reuse approved patterns instead of writing policies: the generator inserts the FlowCallout with its parameters. Details in the <Link to="/patterns" target="_blank">pattern catalogue</Link>.</>} />
+          <Card size="small" title="Backend authentication – sf-target-auth-v1" style={{ marginBottom: 16 }}
+            extra={<Switch checked={!!targetAuth} onChange={(on) => setTargetAuthMode(on ? 'OAUTH2_CC' : undefined)} />}>
+            {!targetAuth ? (
+              <Typography.Text type="secondary">Off. Turn it on for OAuth client credentials (token cached), HTTP Basic or an API key to the backend. Google ID / access tokens stay under Target & KVM.</Typography.Text>
+            ) : (
+              <>
+                {backendAuth && backendAuth !== 'NONE' && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`Set Target & KVM → Backend authentication to NONE (now ${backendAuth}) – the pattern replaces it.`} />}
+                <Row gutter={16}>
+                  <Col span={8}><Form.Item name={['patterns', 'targetAuth', 'mode']} label="Mode">
+                    <Select onChange={(m) => setTargetAuthMode(m)} options={[{ value: 'OAUTH2_CC', label: 'OAuth 2.0 client credentials' }, { value: 'BASIC', label: 'HTTP Basic' }, { value: 'API_KEY', label: 'API key header' }]} />
+                  </Form.Item></Col>
+                  {taMode === 'OAUTH2_CC' && <Col span={10}><Form.Item name={['patterns', 'targetAuth', 'tokenUrl']} label="Token URL" rules={[{ required: true, pattern: /^https:\/\/\S+$/, message: 'https URL' }]}><Input placeholder="https://idp.example.com/oauth/token" /></Form.Item></Col>}
+                  {taMode === 'OAUTH2_CC' && <Col span={6}><Form.Item name={['patterns', 'targetAuth', 'scope']} label="Scope (optional)"><Input /></Form.Item></Col>}
+                  {taMode === 'API_KEY' && <Col span={8}><Form.Item name={['patterns', 'targetAuth', 'header']} label="Header name" initialValue="x-api-key"><Input /></Form.Item></Col>}
+                </Row>
+                <Form.List name={['patterns', 'targetAuth', 'credentials']}>
+                  {(fields) => (
+                    <Row gutter={16}>
+                      {fields.map((f) => {
+                        const key: string = form.getFieldValue(['patterns', 'targetAuth', 'credentials', f.name, 'key']);
+                        const ref: string | undefined = form.getFieldValue(['patterns', 'targetAuth', 'credentials', f.name, 'secretRef']);
+                        return (
+                          <Col span={12} key={f.key}>
+                            <Form.Item name={[f.name, 'value']} label={key}
+                              extra={ref ? 'Stored in Secret Manager – leave empty to keep it, or enter a new value' : 'Moved to Secret Manager when you save; never stored in the portal or git'}>
+                              <Input.Password autoComplete="new-password" placeholder={ref ? '••••••• (stored)' : ''} />
+                            </Form.Item>
+                          </Col>
+                        );
+                      })}
+                    </Row>
+                  )}
+                </Form.List>
+              </>
+            )}
+          </Card>
+          <Card size="small" title="Response cache – sf-cache-v1 (GET operations, per consumer)" style={{ marginBottom: 16 }}>
+            <Form.List name={['patterns', 'cache', 'operations']}>
+              {(fields, { add, remove }) => (
+                <>
+                  {fields.map((f) => (
+                    <Space key={f.key} align="baseline">
+                      <Form.Item name={[f.name, 'operationId']} rules={[{ required: true }]}><Select style={{ width: 240 }} placeholder="GET operation" options={opsOf('GET')} /></Form.Item>
+                      <Form.Item name={[f.name, 'ttlSec']} rules={[{ required: true }]} initialValue={300}><InputNumber min={1} max={86400} addonAfter="s" /></Form.Item>
+                      <DeleteOutlined onClick={() => remove(f.name)} />
+                    </Space>
+                  ))}
+                  <Button icon={<PlusOutlined />} disabled={!opsOf('GET').length} onClick={() => add({ ttlSec: 300 })}>Cache an operation</Button>
+                  <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Only 200 answers, private per consumer; not allowed for RESTRICTED data (F3 class policy).</Typography.Paragraph>
+                </>
+              )}
+            </Form.List>
+          </Card>
+          <Card size="small" title="Idempotency – sf-idempotency-v1 (POST create operations)">
+            <Row gutter={16}>
+              <Col span={12}><Form.Item name={['patterns', 'idempotency', 'operations']} label="Operations"><Select mode="multiple" options={opsOf('POST')} placeholder="POST operations with Idempotency-Key" /></Form.Item></Col>
+              <Col span={6}><Form.Item name={['patterns', 'idempotency', 'ttlSec']} label="Remember keys for" initialValue={86400}><InputNumber min={60} max={604800} addonAfter="s" /></Form.Item></Col>
+              <Col span={6}><Form.Item name={['patterns', 'idempotency', 'required']} label="Header required" valuePropName="checked" initialValue={false}><Switch /></Form.Item></Col>
+            </Row>
+            <Typography.Text type="secondary">A retry with the same key and payload gets the first answer (Idempotent-Replayed: true); the same key with another payload gets 422.</Typography.Text>
+          </Card>
+        </>
+      ),
+    },
+    {
       key: 'sharedflows', label: 'Shared flows', children: (
         <Row gutter={16}>
           <Col span={12}><Form.Item name={['sharedFlows', 'preFlow']} label="Proxy PreFlow"><Select mode="tags" options={PLATFORM_SHARED_FLOWS} /></Form.Item></Col>
@@ -481,6 +569,10 @@ export default function DevRequestFormPage() {
       {issues.length > 0 && (
         <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Validation issues"
           description={<List size="small" dataSource={issues} renderItem={(i) => <List.Item><Typography.Text code>{i.path || '–'}</Typography.Text> {i.message}</List.Item>} />} />
+      )}
+      {hints.length > 0 && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Pattern hints (F6) – the reviewer checks these"
+          description={<List size="small" dataSource={hints} renderItem={(h) => <List.Item>{h}</List.Item>} />} />
       )}
       <Card>
         <Form form={form} layout="vertical" preserve>

@@ -22,7 +22,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `17-cicd-release-framework.md` (F8 internals), `18-cicd-release-user-guide.md` (F8 per role),
     `19-security-profiles-framework.md` (F2 internals), `20-security-profiles-user-guide.md` (F2 per role),
     `21-data-governance-framework.md` (F3 internals), `22-data-governance-user-guide.md` (F3 per role),
-    `23-design-governance-framework.md` (F1 internals) and `24-design-governance-user-guide.md` (F1 per role)
+    `23-design-governance-framework.md` (F1 internals), `24-design-governance-user-guide.md` (F1 per role),
+    `25-mediation-patterns-framework.md` (F6 internals) and `26-mediation-patterns-user-guide.md` (F6 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -75,6 +76,13 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   stay identical (tested). `PARSE`, `OAS-SCHEMA`, `LIB-003` are never waivable; a waiver is decided by the rule owner (DATA for DATA-*,
   SECURITY for security rules, ARCHITECT otherwise), never the requester, at most 180 days, end date only shortened. Approving a design
   requires every `REVIEW_CHECKLIST` item.
+- Mediation patterns (F6, `modules/patterns`): `patterns.standard.ts` is the catalogue – it stays in step with the bundles in
+  `templates/apim-repo/sharedflows` and `PLATFORM_ARTIFACTS` (tested); a pattern is selected in the development request and the generator
+  inserts the FlowCallout with its parameters (order in `flowPlan.ts`, after authz / traffic) – never copy a pattern's policies into a proxy.
+  Backend credentials go to Secret Manager on save; the `target-auth` KVM file holds `valueFrom.secretManager` only (the generator refuses a
+  credential without reference) and the shared flow reads them into `private.*` only. The cache is per consumer; never-cached data classes
+  (F3) may not use `sf-cache-v1` / `sf-idempotency-v1`. Breaking change = new `-vN`. ARCHITECT decides proposals (never their own);
+  SECURITY / DATA sign off those touching credentials / classified data before publication.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

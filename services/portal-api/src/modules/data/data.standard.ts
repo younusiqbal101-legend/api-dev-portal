@@ -421,9 +421,16 @@ export function cacheIssues(
   cls: DataClass,
   policies: Pick<ClassPolicy, 'class' | 'cache'>[],
   sharedFlows: { preFlow: string[]; postFlow: string[]; targetPreFlow: string[]; targetPostFlow: string[] },
+  /** F6 patterns that keep answers in the Apigee cache (sf-cache-v1, sf-idempotency-v1) */
+  patternFlows: string[] = [],
 ): { path: string; message: string }[] {
   const policy = policies.find((p) => p.class === cls);
+  if (policy?.cache !== 'NEVER') return [];
+  const out: { path: string; message: string }[] = [];
   const caches = [...new Set([...sharedFlows.preFlow, ...sharedFlows.postFlow, ...sharedFlows.targetPreFlow, ...sharedFlows.targetPostFlow].filter((sf) => /cache/i.test(sf)))];
-  if (policy?.cache === 'NEVER' && caches.length) return [{ path: 'sharedFlows', message: `${cls} data is never cached (data class policy): remove ${caches.join(', ')}` }];
-  return [];
+  if (caches.length) out.push({ path: 'sharedFlows', message: `${cls} data is never cached (data class policy): remove ${caches.join(', ')}` });
+  if (patternFlows.includes('sf-cache-v1')) out.push({ path: 'patterns.cache', message: `${cls} data is never cached (data class policy): remove the response cache pattern` });
+  if (patternFlows.includes('sf-idempotency-v1'))
+    out.push({ path: 'patterns.idempotency', message: `${cls} data is never cached (data class policy): sf-idempotency-v1 keeps answers in the cache – let the backend handle the Idempotency-Key` });
+  return out;
 }

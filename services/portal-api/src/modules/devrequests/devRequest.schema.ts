@@ -2,6 +2,7 @@ import { isIPv4 } from 'node:net';
 import { z } from 'zod';
 import { propertySetProblems } from '../config/config.files';
 import { CLAIM_RE, PROFILE_NAMES, PROFILE_STRUCTURE, proxyProblems, type ProxySecurity } from '../security/security.standard';
+import { CREDENTIAL_KEYS, IDEM_TTL, patternProblems, TARGET_AUTH_MODES } from '../patterns/patterns.standard';
 
 /** CORS values used when the developer does not choose others (apigeelint rejects empty elements) */
 export const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -159,6 +160,28 @@ export const DevRequestConfig = z
       newSharedFlows: z.array(z.object({ name: name('Shared flow name'), description: z.string().optional() })).default([]),
     }),
 
+    /**
+     * F6: catalogue patterns the generator inserts as FlowCallouts with parameters. Credentials of the backend
+     * authentication are moved to Secret Manager on submit (like secret KVM entries); only references are kept.
+     */
+    patterns: z
+      .object({
+        targetAuth: z
+          .object({
+            mode: z.enum(TARGET_AUTH_MODES),
+            tokenUrl: z.string().max(500).optional(),
+            scope: z.string().max(500).optional(),
+            header: z.string().max(64).optional(),
+            credentials: z.array(z.object({ key: z.enum(CREDENTIAL_KEYS), value: z.string().max(4000).default(''), secretRef: z.string().max(300).optional() })).max(5).default([]),
+          })
+          .optional(),
+        cache: z.object({ operations: z.array(z.object({ operationId: z.string(), ttlSec: z.number().int() })).max(100).default([]) }).optional(),
+        idempotency: z
+          .object({ operations: z.array(z.string()).max(100).default([]), ttlSec: z.number().int().default(IDEM_TTL.default), required: z.boolean().default(false) })
+          .optional(),
+      })
+      .default({}),
+
     consumers: z.array(ConsumerConfig).min(1, 'At least one consumer is required'),
 
     product: z.object({
@@ -236,6 +259,8 @@ export const DevRequestConfig = z
       if (c.frameworks.quota) fail('Use either the traffic framework or the quota framework (SF-FW-Quota), not both');
       if (c.frameworks.spikeArrest) fail('The traffic framework includes backend protection; switch off the spike arrest framework (SF-FW-Spike-Arrest)');
     }
+    // ---- F6 patterns ----
+    for (const p of patternProblems(c)) ctx.addIssue({ code: 'custom', path: p.path.split('.'), message: p.message });
     for (const [i, k] of c.kvms.entries())
       for (const e of k.entries) {
         if (e.secret && !k.encrypted) ctx.addIssue({ code: 'custom', path: ['kvms', i], message: 'Secret entries require an encrypted KVM' });

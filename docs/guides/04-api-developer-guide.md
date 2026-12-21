@@ -156,6 +156,15 @@ configuration** (Guide 16, 3.3).
 * Pick existing platform shared flows for **Proxy PreFlow**, **Proxy PostFlow**, **Target PreFlow** and **Target PostFlow**. You can also type a name.
 * Logging, trace context and analytics dimensions are **not** picked here: the F5 flow hooks apply them to every proxy (Guide 14, section 3).
 * **Request new shared flows**: name (`sf-<purpose>-v1`) and purpose. The portal scaffolds the bundle and creates its own pipeline; the platform team implements the logic.
+  Check the pattern catalogue first: a new shared flow that looks like a pattern raises a hint, and the reviewer refuses duplicates.
+
+### 3.6a Tab: Patterns (F6)
+* **Backend authentication** (`sf-target-auth-v1`): OAuth client credentials (https token URL, optional scope, client ID and secret),
+  Basic (username, password) or API key (header, key). Set *Target & KVM → Backend authentication* to **NONE** – the form refuses both.
+  Credentials are moved to Secret Manager when you save the draft; only the reference is kept.
+* **Response cache** (`sf-cache-v1`): GET operations and a TTL (1–86400 s); private per consumer; a hit skips the backend.
+* **Idempotency** (`sf-idempotency-v1`): POST create operations, how long keys are remembered, whether the header is required.
+* Not for RESTRICTED data (F3). Details, examples and the catalogue: **Mediation Patterns** and [Guide 26](26-mediation-patterns-user-guide.md), section 2.
 
 ### 3.7 Tab: Consumers
 **Add consumer** for each application that should get credentials in dev:
@@ -267,6 +276,7 @@ Also run the negative tests: no token (401), wrong path (404), oversized body (4
 - [ ] Secret KVM entries marked **secret** in an **encrypted** KVM
 - [ ] Settings that differ per environment in a property set / KVM / target server, never hard-coded; no secrets in property sets
 - [ ] Only approved platform shared flows, or new ones justified
+- [ ] Backend authentication, caching and idempotency through the catalogue patterns (F6); pattern hints resolved or justified
 - [ ] Consumers complete (fingerprints for partners)
 - [ ] No secret values anywhere in the request or the branch (the secret scan blocks the commit and the deployment)
 - [ ] **Validate** shows no issues

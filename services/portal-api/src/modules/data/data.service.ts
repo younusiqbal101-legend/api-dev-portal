@@ -149,9 +149,9 @@ export async function registeredApis(terms?: TermIndex): Promise<(RegisteredApi 
 }
 
 /** Problems of a development request with the class policy of its API (F3 cache rule). */
-export async function dataIssues(specJson: any, sharedFlows: { preFlow: string[]; postFlow: string[]; targetPreFlow: string[]; targetPostFlow: string[] }) {
+export async function dataIssues(specJson: any, sharedFlows: { preFlow: string[]; postFlow: string[]; targetPreFlow: string[]; targetPostFlow: string[] }, patternFlows: string[] = []) {
   const c = classifyApi(specJson, await termIndex());
-  return cacheIssues(c.highestFieldClass, await policies(), sharedFlows);
+  return cacheIssues(c.highestFieldClass, await policies(), sharedFlows, patternFlows);
 }
 
 /** Whether the data review of a design (spec) is required by the class policies or restricted fields. */

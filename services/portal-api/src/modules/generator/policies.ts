@@ -169,6 +169,16 @@ ${scopes.length ? `  <Scope>${esc(scopes.join(' '))}</Scope>\n` : ''}</OAuthV2>`
   <SharedFlowBundle>${esc(sharedFlow)}</SharedFlowBundle>
 </FlowCallout>`),
 
+  /** F6: a catalogue pattern with its parameters (from the development request). */
+  patternCallout: (name: string, sharedFlow: string, params: [string, string][]) =>
+    wrap(`
+<FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>${esc(sharedFlow)}</SharedFlowBundle>
+  <Parameters>
+${params.map(([k, v]) => `    <Parameter name="${esc(k)}">${esc(v)}</Parameter>`).join('\n')}
+  </Parameters>
+</FlowCallout>`),
+
   /** F5: marks the operation for the structured log / analytics. <Value> is literal (no template), so {param} stays as written. */
   operationMarker: (name: string, operationId: string, pathTemplate: string) =>
     wrap(`
