@@ -2,6 +2,11 @@ import { pool, query } from '../db/pool';
 import { logger } from '../common/logger';
 import { sendCertificateReminders } from './credentials/certReminders';
 import { trafficService } from './traffic/traffic.service';
+import { configService } from './config/config.service';
+import { releaseService } from './releases/release.service';
+import { securityService } from './security/security.service';
+import { designGovService } from './designgov/designgov.service';
+import { testingService } from './testing/testing.service';
 
 /**
  * Background jobs (every 6 hours, first run 1 minute after start). A Postgres advisory lock makes sure only one API
@@ -19,6 +24,16 @@ interface Job {
 const JOBS: Job[] = [
   { name: 'certificate-expiry-reminders', run: () => sendCertificateReminders() },
   { name: 'traffic-limit-expiry-notices', run: () => trafficService.expiryNotices() },
+  // F7: daily drift check (git vs live) of the environments with the check enabled
+  { name: 'config-drift-check', run: () => configService.scheduledDrift() },
+  // F8: release records from the pipelines' build descriptions and what is live (deployments outside the pipelines)
+  { name: 'release-sync', run: () => releaseService.scheduledSync() },
+  // F2: approved security exceptions past their end date become EXPIRED
+  { name: 'security-exception-expiry', run: () => securityService.expireExceptions() },
+  // F1: approved rule waivers past their end date become EXPIRED
+  { name: 'rule-waiver-expiry', run: () => designGovService.expireWaivers() },
+  // F9: test runs from the "apim-tests" lines of the pipelines' build descriptions
+  { name: 'test-run-sync', run: () => testingService.scheduledSync() },
   { name: 'portal-events-retention', run: () => query(`DELETE FROM portal_events WHERE created_at < now() - interval '180 days'`) },
 ];
 

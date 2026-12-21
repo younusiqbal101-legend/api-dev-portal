@@ -2,7 +2,7 @@ import { Breadcrumb, Dropdown, Modal, Tag, Tooltip, type TooltipProps } from 'an
 import {
   AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle, Info, Keyboard, Palette, Code, Files, FileText, GitBranch, History,
   LayoutDashboard, Library, Menu, MoreVertical, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Upload, UserPlus,
-  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, type LucideIcon,
+  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, Boxes, Settings2, GitCompareArrows, KeyRound, PackageCheck, GitPullRequestArrow, ScrollText, ShieldHalf, ShieldAlert, Database, BookMarked, Ruler, Puzzle, FlaskConical, type LucideIcon, Archive
 } from 'lucide-react';
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -31,17 +31,21 @@ interface NavGroup { label: string; items: NavItem[] }
 const NAV: NavGroup[] = [
   { label: 'Discover', items: [
     { key: '/', label: 'Dashboard', icon: LayoutDashboard },
-    { key: '/lifecycle', label: 'API Lifecycle', icon: GitBranch, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
+    { key: '/lifecycle', label: 'API Lifecycle', icon: GitBranch, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
+    { key: '/inventory', label: 'API Inventory & Versions', icon: Archive, roles: ['PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'OPS', 'DATA', 'SECURITY', 'TESTER', 'PUBLISHER'] },
     { key: '/catalog', label: 'API Catalog', icon: Library },
     { key: '/guidelines', label: 'Guidelines & Rules', icon: BookOpen },
   ] },
   { label: 'Design governance', items: [
     { key: '/yaml-generator', label: 'YAML Generator', icon: Sparkles, roles: ['DESIGNER'] },
-    { key: '/designs', label: 'API Designs', icon: FileText, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER'] },
+    { key: '/designs', label: 'API Designs', icon: FileText, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA'] },
     { key: '/publishing', label: 'API Publishing', icon: Upload, roles: ['DESIGNER', 'PUBLISHER'] },
+    { key: '/design-governance', label: 'Design Standards & Waivers', icon: Ruler, roles: ['DESIGNER', 'APPROVER', 'ARCHITECT', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'OPS'] },
   ] },
   { label: 'Development governance', items: [
     { key: '/dev-requests', label: 'Development Requests', icon: Code, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER'] },
+    { key: '/testing', label: 'Testing & Quality', icon: FlaskConical, roles: ['TESTER', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DESIGNER', 'APPROVER', 'OPS', 'PRODUCT_OWNER', 'ARCHITECT', 'DATA'] },
+    { key: '/patterns', label: 'Mediation Patterns', icon: Puzzle, roles: ['DEVELOPER', 'REVIEWER', 'ARCHITECT', 'SECURITY', 'DATA', 'OPS', 'DESIGNER', 'APPROVER', 'PRODUCT_OWNER'] },
   ] },
   { label: 'Error framework', items: [
     { key: '/errors', label: 'Error Catalogue', icon: TriangleAlert, roles: ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'OPS', 'ARCHITECT'] },
@@ -55,8 +59,27 @@ const NAV: NavGroup[] = [
     { key: '/traffic/deployments', label: 'Traffic Deployments', icon: CloudUpload, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] },
     { key: '/traffic/tiers', label: 'Tiers', icon: Layers },
   ] },
+  { label: 'Security', items: [
+    { key: '/security', label: 'Security Profiles', icon: ShieldHalf, roles: ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] },
+    { key: '/security/exceptions', label: 'Security Exceptions', icon: ShieldAlert, roles: ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] },
+  ] },
+  { label: 'Data governance', items: [
+    { key: '/data', label: 'Data Governance', icon: Database, roles: ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
+    { key: '/data/catalogue', label: 'Field Catalogue', icon: BookMarked, roles: ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
+  ] },
   { label: 'Observability', items: [
     { key: '/observability', label: 'Observability', icon: Activity, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] },
+  ] },
+  { label: 'Configuration & environments', items: [
+    { key: '/config/environments', label: 'Environments', icon: Boxes, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+    { key: '/config/apis', label: 'API Configuration', icon: Settings2, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+    { key: '/config/drift', label: 'Drift Check', icon: GitCompareArrows, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+    { key: '/config/secrets', label: 'Secrets', icon: KeyRound, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+  ] },
+  { label: 'Releases', items: [
+    { key: '/releases', label: 'Releases', icon: PackageCheck, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'TESTER'] },
+    { key: '/releases/requests', label: 'Release Requests', icon: GitPullRequestArrow, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'TESTER'] },
+    { key: '/releases/policy', label: 'Release Policy', icon: ScrollText, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'TESTER'] },
   ] },
   { label: 'Consumers', items: [
     { key: '/onboarding', label: 'Onboarding', icon: UserPlus },
@@ -65,7 +88,7 @@ const NAV: NavGroup[] = [
     { key: '/traffic/my-limits', label: 'My Limits', icon: Gauge, roles: ['CONSUMER'] },
   ] },
   { label: 'Administration', items: [
-    { key: '/admin/rulesets', label: 'Governance Rulesets', icon: ShieldCheck, roles: ['APPROVER', 'SECURITY'] },
+    { key: '/admin/rulesets', label: 'Governance Rulesets', icon: ShieldCheck, roles: ['ARCHITECT', 'APPROVER', 'SECURITY'] },
     { key: '/admin/templates', label: 'Doc Templates', icon: Files, roles: ['APPROVER'] },
     { key: '/admin/users', label: 'Users & Roles', icon: Users, roles: ['ADMIN'] },
     { key: '/admin/integrations', label: 'Integration Health', icon: Server, roles: ['ADMIN'] },

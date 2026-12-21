@@ -8,6 +8,7 @@ import { describeAuthentication, describeContact, describeQuotas } from './catal
 import { getActiveRuleset } from '../governance/governance.service';
 import { scoreSpec, type Scorecard } from '../governance/scorecard';
 import { compareVersionsDesc, diffSpecs } from './changelog';
+import { oasDiff } from '../lifecycle/lifecycle.standard';
 import { apiToMarkdown, catalogToLlmsTxt } from './markdown';
 import type { Role } from '../../types/domain';
 
@@ -174,6 +175,18 @@ catalogRouter.get(
   }),
 );
 
+function compatForCatalog(previous: { version: string; spec_json: unknown }, r: { version: string; spec_json: unknown }) {
+  const c = oasDiff().compare(previous.spec_json, r.spec_json, previous.version, r.version);
+  const rules = oasDiff().RULES;
+  return {
+    counts: c.counts,
+    requiredBump: c.requiredBump,
+    actualBump: c.actualBump,
+    breaking: c.findings.filter((f) => f.level === 'BREAKING' || f.level === 'WARNING').slice(0, 30)
+      .map((f) => ({ level: f.level, rule: f.rule, text: rules[f.rule]?.text ?? f.rule, operation: f.operation, at: f.at })),
+  };
+}
+
 /**
  * Published versions of the same API the user can see, newest first, each with the changes since the previous one.
  */
@@ -201,6 +214,8 @@ catalogRouter.get(
           current: r.id === current.id,
           previousVersion: previous?.version ?? null,
           changes: previous ? diffSpecs(previous.spec_json, r.spec_json) : null,
+          // F10: field-level classification (ci/scripts/oas-diff.js) – what can break an existing consumer
+          compat: previous ? compatForCatalog(previous, r) : null,
         };
       }),
     );

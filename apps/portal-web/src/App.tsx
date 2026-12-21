@@ -54,14 +54,47 @@ const TrafficDeploymentDetailPage = lazy(() => import('./pages/traffic/TrafficDe
 const MyLimitsPage = lazy(() => import('./pages/traffic/MyLimitsPage'));
 const ObservabilityPage = lazy(() => import('./pages/observability/ObservabilityPage'));
 const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityDeploymentDetailPage })));
+const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
+const SecurityDeploymentDetailPage = lazy(() => import('./pages/security/SecurityPage').then((m) => ({ default: m.SecurityDeploymentDetailPage })));
+const TestingPage = lazy(() => import('./pages/testing/TestingPage'));
+const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage'));
+const PatternsPage = lazy(() => import('./pages/patterns/PatternsPage'));
+const PatternDetailPage = lazy(() => import('./pages/patterns/PatternsPage').then((m) => ({ default: m.PatternDetailPage })));
+const DesignGovernancePage = lazy(() => import('./pages/designgov/DesignGovernancePage'));
+const DataGovernancePage = lazy(() => import('./pages/data/DataGovernancePage'));
+const DataDeploymentDetailPage = lazy(() => import('./pages/data/DataGovernancePage').then((m) => ({ default: m.DataDeploymentDetailPage })));
+const EnvironmentsPage = lazy(() => import('./pages/config/EnvironmentsPage'));
+const SecretsPage = lazy(() => import('./pages/config/EnvironmentsPage').then((m) => ({ default: m.SecretsPage })));
+const ApiConfigListPage = lazy(() => import('./pages/config/ApiConfigPage'));
+const ApiConfigPage = lazy(() => import('./pages/config/ApiConfigPage').then((m) => ({ default: m.ApiConfigPage })));
+const ConfigChangeDetailPage = lazy(() => import('./pages/config/ApiConfigPage').then((m) => ({ default: m.ConfigChangeDetailPage })));
+const DriftPage = lazy(() => import('./pages/config/DriftPage'));
+const DriftDetailPage = lazy(() => import('./pages/config/DriftPage').then((m) => ({ default: m.DriftDetailPage })));
+const ReleasesPage = lazy(() => import('./pages/releases/ReleasesPage'));
+const ReleaseRequestsPage = lazy(() => import('./pages/releases/ReleasesPage').then((m) => ({ default: m.ReleaseRequestsPage })));
+const ApiReleasesPage = lazy(() => import('./pages/releases/ApiReleasesPage'));
+const ReleaseRequestPage = lazy(() => import('./pages/releases/ReleaseRequestPage'));
+const ReleasePolicyPage = lazy(() => import('./pages/releases/ReleasePolicyPage'));
 /** F4 traffic framework roles (mirror services/portal-api/src/modules/traffic/traffic.service.ts) */
 const TRF_STAFF = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] as const;
 const TRF_LIMIT_EDIT = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'SECURITY'] as const;
 const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'OPS', 'ARCHITECT'] as const;
 /** F5: everybody on the API team reads; OPS / ARCHITECT change settings and deploy (checked on the page and the API) */
 const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] as const;
+/** F2: everybody on the API team reads security profiles, coverage and exceptions */
+const SEC_STAFF = ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] as const;
+/** F3: everybody on the API team reads the field catalogue, class policies and coverage; DATA owns them (services/portal-api/src/modules/data/data.standard.ts) */
+const TEST_STAFF = ['TESTER', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DESIGNER', 'APPROVER', 'OPS', 'PRODUCT_OWNER', 'ARCHITECT', 'DATA'] as const;
+const LIFECYCLE_STAFF = ['PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'OPS', 'DATA', 'SECURITY', 'TESTER', 'PUBLISHER'] as const;
+const PAT_STAFF = ['DEVELOPER', 'REVIEWER', 'ARCHITECT', 'SECURITY', 'DATA', 'OPS', 'DESIGNER', 'APPROVER', 'PRODUCT_OWNER'] as const;
+const DG_STAFF = ['DESIGNER', 'APPROVER', 'ARCHITECT', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'OPS'] as const;
+const DATA_STAFF = ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
+/** F7: every staff role that works with configuration reads; the API checks who changes what */
+const CFG_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] as const;
+/** F8 releases: the same staff roles read (services/portal-api/src/modules/releases/release.standard.ts) */
+const REL_STAFF = [...CFG_STAFF, 'TESTER'] as const;
 const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
-const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
+const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'DATA'] as const;
 
 const PageLoading = () => <div style={{ display: 'grid', placeItems: 'center', padding: 64 }}><Spin /></div>;
 
@@ -127,7 +160,30 @@ export default function App() {
         <Route path="traffic/my-limits" element={<MyLimitsPage />} />
         <Route path="observability" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityPage /></RequireRole>} />
         <Route path="observability/deployments/:id" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityDeploymentDetailPage /></RequireRole>} />
-        <Route path="admin/rulesets" element={<RequireRole roles={['APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
+        <Route path="security" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage /></RequireRole>} />
+        <Route path="security/exceptions" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage defaultTab="exceptions" /></RequireRole>} />
+        <Route path="security/deployments/:id" element={<RequireRole roles={[...SEC_STAFF]}><SecurityDeploymentDetailPage /></RequireRole>} />
+        <Route path="testing" element={<RequireRole roles={[...TEST_STAFF]}><TestingPage /></RequireRole>} />
+        <Route path="inventory" element={<RequireRole roles={[...LIFECYCLE_STAFF]}><InventoryPage /></RequireRole>} />
+        <Route path="patterns" element={<RequireRole roles={[...PAT_STAFF]}><PatternsPage /></RequireRole>} />
+        <Route path="patterns/:name" element={<RequireRole roles={[...PAT_STAFF]}><PatternDetailPage /></RequireRole>} />
+        <Route path="design-governance" element={<RequireRole roles={[...DG_STAFF]}><DesignGovernancePage /></RequireRole>} />
+        <Route path="data" element={<RequireRole roles={[...DATA_STAFF]}><DataGovernancePage /></RequireRole>} />
+        <Route path="data/catalogue" element={<RequireRole roles={[...DATA_STAFF]}><DataGovernancePage defaultTab="catalogue" /></RequireRole>} />
+        <Route path="data/deployments/:id" element={<RequireRole roles={[...DATA_STAFF]}><DataDeploymentDetailPage /></RequireRole>} />
+        <Route path="config/environments" element={<RequireRole roles={[...CFG_STAFF]}><EnvironmentsPage /></RequireRole>} />
+        <Route path="config/apis" element={<RequireRole roles={[...CFG_STAFF]}><ApiConfigListPage /></RequireRole>} />
+        <Route path="config/apis/:proxy" element={<RequireRole roles={[...CFG_STAFF]}><ApiConfigPage /></RequireRole>} />
+        <Route path="config/changes/:id" element={<RequireRole roles={[...CFG_STAFF]}><ConfigChangeDetailPage /></RequireRole>} />
+        <Route path="config/drift" element={<RequireRole roles={[...CFG_STAFF]}><DriftPage /></RequireRole>} />
+        <Route path="config/drift/:id" element={<RequireRole roles={[...CFG_STAFF]}><DriftDetailPage /></RequireRole>} />
+        <Route path="config/secrets" element={<RequireRole roles={[...CFG_STAFF]}><SecretsPage /></RequireRole>} />
+        <Route path="releases" element={<RequireRole roles={[...REL_STAFF]}><ReleasesPage /></RequireRole>} />
+        <Route path="releases/requests" element={<RequireRole roles={[...REL_STAFF]}><ReleaseRequestsPage /></RequireRole>} />
+        <Route path="releases/requests/:id" element={<RequireRole roles={[...REL_STAFF]}><ReleaseRequestPage /></RequireRole>} />
+        <Route path="releases/apis/:proxy" element={<RequireRole roles={[...REL_STAFF]}><ApiReleasesPage /></RequireRole>} />
+        <Route path="releases/policy" element={<RequireRole roles={[...REL_STAFF]}><ReleasePolicyPage /></RequireRole>} />
+        <Route path="admin/rulesets" element={<RequireRole roles={['ARCHITECT', 'APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
         <Route path="admin/templates" element={<RequireRole roles={['APPROVER']}><TemplatesPage /></RequireRole>} />
         <Route path="admin/users" element={<RequireRole roles={['ADMIN']}><UsersPage /></RequireRole>} />
         <Route path="admin/integrations" element={<RequireRole roles={['ADMIN']}><IntegrationHealthPage /></RequireRole>} />

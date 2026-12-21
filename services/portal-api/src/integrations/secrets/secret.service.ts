@@ -48,6 +48,21 @@ export const secretService = {
     return data.name as string;
   },
 
+  /**
+   * F7: metadata of a secret version (exists, state, created) – never the value. Needs secretmanager.versions.get
+   * (roles/secretmanager.viewer). Null in mock mode.
+   */
+  async metadata(ref: string): Promise<{ exists: boolean; state?: string; createTime?: string } | null> {
+    if (isMock('secrets')) return null;
+    try {
+      const { data } = await axios.get(`${BASE}/${ref}`, { headers: await headers() });
+      return { exists: true, state: data.state, createTime: data.createTime };
+    } catch (e: any) {
+      if (e.response?.status === 404) return { exists: false };
+      throw e;
+    }
+  },
+
   /** Reads a secret version (used only for one-time credential reveal to the owner). */
   async get(ref: string): Promise<string> {
     if (isMock('secrets')) return mockStore.get(ref) ?? '(mock secret unavailable after restart)';

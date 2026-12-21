@@ -196,6 +196,19 @@ class ApigeeClient {
     return data.apiProduct ?? [];
   }
 
+  // ---------------- debug mask (F3 data governance verification) ----------------
+  /** The environment's debug mask (JSON paths and variables masked in debug sessions), or null in mock mode (unknown). */
+  async getDebugMask(env: string): Promise<{ requestJSONPaths?: string[]; responseJSONPaths?: string[]; faultJSONPaths?: string[]; variables?: string[] } | null> {
+    if (isMock('apigee')) return null;
+    try {
+      const { data } = await this.http.get(`/environments/${env}/debugmask`);
+      return data ?? {};
+    } catch (e) {
+      if (isStatus(e, 404)) return {};
+      throw e;
+    }
+  }
+
   // ---------------- KVM (error catalogue verification) ----------------
   /** All entries of an environment KVM, or null in mock mode (unknown). Missing KVM -> []. */
   async listKvmEntries(env: string, map: string): Promise<{ name: string; value: string }[] | null> {
@@ -240,6 +253,19 @@ class ApigeeClient {
     }
   }
 
+  /** F8: revisions of a proxy / shared flow in the org (numbers, ascending), [] when it does not exist, null in mock mode. */
+  async listRevisions(kind: 'proxy' | 'sharedflow', name: string): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const collection = kind === 'proxy' ? 'apis' : 'sharedflows';
+    try {
+      const { data } = await this.http.get(`/${collection}/${encodeURIComponent(name)}/revisions`);
+      return ((data ?? []) as (string | number)[]).map(String).sort((a, b) => Number(a) - Number(b));
+    } catch (e) {
+      if (isStatus(e, 404)) return [];
+      throw e;
+    }
+  }
+
   // ---------------- Observability (F5) read-back ----------------
   /** Shared flow attached to each flow hook of the environment ('' = none), or null in mock mode. */
   async flowHooks(env: string): Promise<Record<string, { sharedFlow: string; continueOnError: boolean }> | null> {
@@ -270,6 +296,86 @@ class ApigeeClient {
     if (isMock('apigee')) return null;
     const { data } = await this.http.get(`/environments/${env}/traceConfig`).catch((e) => (isStatus(e, 404) ? { data: {} } : Promise.reject(e)));
     return data ?? {};
+  }
+
+  // ---------------- Configuration (F7) read-back ----------------
+  /** Environments of the org, or null in mock mode. */
+  async listEnvironments(): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get('/environments');
+    return data as string[];
+  }
+
+  /** Environment groups with their hostnames and attached environments, or null in mock mode. */
+  async envGroups(): Promise<{ name: string; hostnames: string[]; environments: string[] }[] | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get('/envgroups');
+    const groups = (data.environmentGroups ?? []) as { name: string; hostnames?: string[] }[];
+    return Promise.all(
+      groups.map(async (g) => {
+        const { data: a } = await this.http.get(`/envgroups/${encodeURIComponent(g.name)}/attachments`).catch(() => ({ data: {} as any }));
+        return { name: g.name, hostnames: g.hostnames ?? [], environments: ((a.environmentGroupAttachments ?? []) as { environment: string }[]).map((x) => x.environment) };
+      }),
+    );
+  }
+
+  /** All target servers of an environment with their definition, or null in mock mode. */
+  async listTargetServers(env: string): Promise<Record<string, any> | null> {
+    if (isMock('apigee')) return null;
+    const { data: names } = await this.http.get(`/environments/${env}/targetservers`);
+    const out: Record<string, any> = {};
+    for (const n of names as string[]) out[n] = (await this.http.get(`/environments/${env}/targetservers/${encodeURIComponent(n)}`)).data;
+    return out;
+  }
+
+  async targetServerExists(env: string, name: string): Promise<boolean> {
+    if (isMock('apigee')) return true;
+    return this.http.get(`/environments/${env}/targetservers/${encodeURIComponent(name)}`).then(() => true, (e) => (isStatus(e, 404) ? false : Promise.reject(e)));
+  }
+
+  /** Names of the environment KVMs, or null in mock mode. */
+  async listKvms(env: string): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get(`/environments/${env}/keyvaluemaps`);
+    return data as string[];
+  }
+
+  /** Environment property sets (resource files of type "properties") with their raw content, or null in mock mode. */
+  async listPropertySets(env: string): Promise<Record<string, string> | null> {
+    if (isMock('apigee')) return null;
+    const { data } = await this.http.get(`/environments/${env}/resourcefiles`, { params: { type: 'properties' } });
+    const out: Record<string, string> = {};
+    for (const f of (data.resourceFile ?? []) as { name: string }[]) {
+      const { data: text } = await this.http.get(`/environments/${env}/resourcefiles/properties/${encodeURIComponent(f.name)}`, { responseType: 'text', transformResponse: (x) => x });
+      out[f.name] = String(text);
+    }
+    return out;
+  }
+
+  // ---------------- Analytics (F10 consumer impact) ----------------
+  /**
+   * Calls per developer app to one proxy in an environment over the last `days` days (Apigee analytics stats API),
+   * or null in mock mode. Needs apigee.environments.getStats (roles/apigee.analyticsViewer) for the portal's account.
+   */
+  async appTraffic(env: string, proxy: string, days: number, now = new Date()): Promise<Record<string, number> | null> {
+    if (isMock('apigee')) return null;
+    const fmt = (d: Date) => {
+      const p = (n: number) => String(n).padStart(2, '0');
+      return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+    };
+    const from = new Date(now.getTime() - days * 86400000);
+    const { data } = await this.http.get(`/environments/${encodeURIComponent(env)}/stats/developer_app`, {
+      params: { select: 'sum(message_count)', timeRange: `${fmt(from)}~${fmt(now)}`, filter: `(apiproxy eq '${proxy.replace(/'/g, '')}')` },
+    });
+    const out: Record<string, number> = {};
+    for (const e of data?.environments ?? [])
+      for (const d of e.dimensions ?? []) {
+        const m = (d.metrics ?? []).find((x: any) => x.name === 'sum(message_count)') ?? d.metrics?.[0];
+        const values: any[] = m?.values ?? [];
+        const n = values.reduce((s: number, v: any) => s + (Number(typeof v === 'object' && v !== null ? v.value : v) || 0), 0);
+        if (d.name) out[d.name] = (out[d.name] ?? 0) + Math.round(n);
+      }
+    return out;
   }
 
   async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {

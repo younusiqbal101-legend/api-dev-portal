@@ -69,6 +69,17 @@ One row per operation in the YAML. You cannot add resources that are not in the 
 | Mediation notes | Transformations or mappings for this resource. They appear on its Confluence Mediation page. |
 
 ### 3.3 Tab: Security
+
+**Security profile (F2)** – the card at the top. For a new API, pick one of the approved profiles. It is pre-selected from the consumer type once Security has deployed the baseline to dev:
+* the form then sets and locks the authentication, mTLS, certificate binding, CORS and the SF-AUTH switch;
+* you fill in only what the profile needs: the **Audience (aud) of this API** for JWT and Google ID token profiles, the **Service accounts allowed to call** for `system-gcp`, and the exact CORS origins for `public-pkce`;
+* in the Resources tab, the column **Object check (F2): token claim = path parameter** adds the object-level check for an operation;
+* the generated proxy has **no authentication policy of its own**, because the baseline in the Pre-proxy flow hook authenticates every call.
+
+Leave the profile empty only for a legacy API that keeps its own authentication. Such an API needs an exception once Security requires profiles. Details: [Guide 20](20-security-profiles-user-guide.md), section 4.
+
+Without a profile (legacy), or for the fields the profile does not lock:
+
 | Field | Guidance |
 |---|---|
 | Authentication / authorization | **OAuth 2.0 client credentials** (external / partner) · **API key** (internal) · **JWT from corporate IdP** (internal) · **OAuth 2.0 auth code + PKCE → JWT** (browser / mobile apps) |
@@ -133,10 +144,27 @@ For spike arrest, quota, authentication and CORS the form has an **Implemented b
 
 > Secret values are moved to Google Secret Manager when you submit. They are never stored in the portal database, in git or in Jenkins logs; the KVM file in git holds only a reference.
 
+A target server or KVM you **reuse** (Create new / New KVM off) must already exist in dev; otherwise provisioning stops at Validate and names it.
+
+**Property sets (F7)**: non-secret settings that differ per environment (timeouts, feature switches, URLs). Click **Add property set**, give a
+name (letters, digits, `_`, e.g. `customer_core`) and the keys with their **dev** values. Read them in the proxy as
+`propertyset.<name>.<key>`. Keys that look like secrets (`password`, `token`, `apiKey` …) are refused – use a secret KVM entry. What goes
+where: [05 – Development guidelines §7.1](../05-development-guidelines.md). Values for the other environments: **Configuration → API
+configuration** (Guide 16, 3.3).
+
 ### 3.6 Tab: Shared flows
 * Pick existing platform shared flows for **Proxy PreFlow**, **Proxy PostFlow**, **Target PreFlow** and **Target PostFlow**. You can also type a name.
 * Logging, trace context and analytics dimensions are **not** picked here: the F5 flow hooks apply them to every proxy (Guide 14, section 3).
 * **Request new shared flows**: name (`sf-<purpose>-v1`) and purpose. The portal scaffolds the bundle and creates its own pipeline; the platform team implements the logic.
+  Check the pattern catalogue first: a new shared flow that looks like a pattern raises a hint, and the reviewer refuses duplicates.
+
+### 3.6a Tab: Patterns (F6)
+* **Backend authentication** (`sf-target-auth-v1`): OAuth client credentials (https token URL, optional scope, client ID and secret),
+  Basic (username, password) or API key (header, key). Set *Target & KVM → Backend authentication* to **NONE** – the form refuses both.
+  Credentials are moved to Secret Manager when you save the draft; only the reference is kept.
+* **Response cache** (`sf-cache-v1`): GET operations and a TTL (1–86400 s); private per consumer; a hit skips the backend.
+* **Idempotency** (`sf-idempotency-v1`): POST create operations, how long keys are remembered, whether the header is required.
+* Not for RESTRICTED data (F3). Details, examples and the catalogue: **Mediation Patterns** and [Guide 26](26-mediation-patterns-user-guide.md), section 2.
 
 ### 3.7 Tab: Consumers
 **Add consumer** for each application that should get credentials in dev:
@@ -178,17 +206,17 @@ Open the request → **Provisioning** tab. Each step shows status, time, attempt
 
 | # | Step | Result |
 |---|---|---|
-| 1 | Validate development request | Design still approved |
+| 1 | Validate development request | Design still approved; reused target server / KVMs exist in dev |
 | 2 | Create developers / AppGroups in Apigee | Consumers exist |
 | 3 | Create Developer / AppGroup apps and store client IDs | Client IDs in the run variables and the credential store; secrets in Secret Manager |
-| 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, product, README |
-| 5 | Commit to the APIM GitHub repository | One commit on branch `portal/<proxy-name>` |
-| 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-sharedflow-…`, `apigee-proxy-…` |
-| 7–10 | Deploy target server → KVMs → shared flows → proxy to dev | Each waits for its Jenkins build |
+| 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, property sets, product, README |
+| 5 | Commit to the APIM GitHub repository | Generated files secret-scanned (F8), then one commit on branch `portal/<proxy-name>` (with a profile also `security/registrations/<dev>/<proxy>.json`, F2; once dev has a data deployment also `data/registrations/<dev>/<proxy>.json`, F3) |
+| 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-propertyset-…`, `apigee-sharedflow-…`, `apigee-proxy-…` |
+| 7–11 | Deploy target server → KVMs → property sets → shared flows → (F2: register the security profile, `SECURITY_REGISTER`) → (F3: register the mask set and data class, `DATA_REGISTER`) → proxy to dev | Each waits for its Jenkins build; the proxy build runs the quality gates (F8) and checks the environment's configuration is complete (F7) |
 | 11 | Create / update API product | Operations from the enabled resources |
 | 12 | Grant apps access to the API product | |
 | 13 | Update Confluence pages | Southbound and Mediation pages show the real configuration |
-| 14 | Record deployment & open pull request | API appears in the catalog; PR to `develop` |
+| 14 | Record deployment & open pull request | API appears in the catalog and in **Releases** (first release, bundle hash, gate results); PR to `develop` |
 
 You receive **"Deployed to dev: <proxy>"** with the PR link. Expand **Run variables** to see the commit, the Jenkins build URLs, the revision, the PR, the Confluence URL and the client IDs.
 
@@ -206,14 +234,19 @@ git checkout portal/customer-accounts-v1
 ```
 proxies/customer-accounts-v1/apiproxy/   proxy bundle (proxies/, targets/, policies/, resources/oas/spec.yaml)
 proxies/customer-accounts-v1/README.md   generated developer README – read this first
-targetservers/dev/…json   kvms/dev/…json   products/…json   apps/dev/…json
+targetservers/dev/…json   kvms/dev/…json   propertysets/dev/…properties   products/…json   apps/dev/…json
 ```
 
-1. Lint locally: `npx apigeelint -s proxies/<proxy>/apiproxy -f table.js --profile apigeex`.
-2. Push, then start **`apigee-proxy-<proxy>-branch`** in Jenkins with your branch and a non-prod environment. It deploys the latest commit of that branch (lint, import, deploy, smoke test).
-3. Review the PR the portal opened to `develop` with your team. Once the change reaches the default branch, a release manager runs the **`…-prod`** jobs.
+1. Run the quality gates locally (the same script as the pipelines – lint, secret scan, unit tests, Spectral):
+   `node ci/scripts/quality-gates.js gates --kind proxy --artifact <proxy> --bundle proxies/<proxy>/apiproxy`.
+   JavaScript resources need tests in `tests/unit/<proxy>/*.test.js` (`node --test`). Guide 18, section 3.1.
+2. Push, then start **`apigee-proxy-<proxy>-branch`** in Jenkins with your branch and a non-prod environment. It deploys the latest commit of that branch (quality gates, import, deploy, smoke test).
+3. Review the PR the portal opened to `develop` with your team.
+4. Take the tested revision to the next environments with **Releases → your API → Promote from …** (approvals, change ticket and test evidence as the release policy says). Production: after the approvals, merge into the default branch; the release manager runs the **`…-prod`** job and checks the run in the portal. Something wrong in a non-production environment? **Roll back** there in one action. Guide 18, sections 3.2–3.4.
 
 See **Guide 09 – Manual release pipelines** for both manual jobs, the CHANGE-ME placeholder files for other environments, and KVM pruning.
+Fill the configuration of each environment before the API goes there: **Configuration → API configuration** (Guide 16, section 3). A proxy is
+not deployed to an environment while its target servers, KVMs or property sets are missing or still `CHANGE-ME` there.
 
 **Regeneration rule:** if the request is changed and provisioned again, generated files are overwritten. Put custom logic in **shared flows**, or in policies prefixed `X-`, and document it in the README.
 
@@ -231,7 +264,13 @@ TOKEN=$(curl -s --cert c.crt --key c.key -u $CLIENT_ID:$SECRET -d grant_type=cli
         https://api-dev.example.com/oauth/v1/token | jq -r .access_token)
 curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" https://api-dev.example.com/customer-accounts/v1/accounts
 ```
-Also run the negative tests: no token (401), wrong path (404), oversized body (413), invalid body (400).
+The negative tests – no token (401), wrong scope (403), unknown id (404), invalid body (400), over-long string (400), oversized body (413) – are **generated from the contract** (F9) and run by the pipeline after every deployment (stage *API tests*). Check the result in **Testing & Quality → Runs** or in the second line of the build description, and run the suite yourself while you work:
+
+```bash
+node ci/scripts/api-tests.js run --suite tests/api/<proxy>.json --env eval --base-url https://api-dev.example.com --profile full
+```
+
+A failed run notifies you; fix the API (not the test). Details: [Guide 28](28-testing-quality-user-guide.md), section 2.
 
 ---
 
@@ -241,6 +280,10 @@ Also run the negative tests: no token (401), wrong path (404), oversized body (4
 - [ ] Spike arrest and quota agreed with the backend owner
 - [ ] Target host, port, base path and timeouts verified with the backend team; TLS on
 - [ ] Secret KVM entries marked **secret** in an **encrypted** KVM
+- [ ] Settings that differ per environment in a property set / KVM / target server, never hard-coded; no secrets in property sets
 - [ ] Only approved platform shared flows, or new ones justified
+- [ ] Backend authentication, caching and idempotency through the catalogue patterns (F6); pattern hints resolved or justified
+- [ ] **Testing & Quality → Tests** of the API: every operation has a positive test (no missing examples) and its negative tests (F9)
 - [ ] Consumers complete (fingerprints for partners)
+- [ ] No secret values anywhere in the request or the branch (the secret scan blocks the commit and the deployment)
 - [ ] **Validate** shows no issues

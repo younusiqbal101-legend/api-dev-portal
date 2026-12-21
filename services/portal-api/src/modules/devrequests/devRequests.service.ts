@@ -11,10 +11,13 @@ import { config } from '../../config';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { frameworkSharedFlows } from '../generator/frameworks';
+import { patternHints, patternSharedFlows } from '../patterns/patterns.standard';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
 import { notify, notifyRole } from '../notifications/notification.service';
 import { trafficService } from '../traffic/traffic.service';
 import { audit } from '../audit/audit.service';
+import { securityService } from '../security/security.service';
+import { dataIssues } from '../data/data.service';
 
 const EDITABLE: DevRequestStatus[] = ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'];
 
@@ -22,6 +25,22 @@ async function mustGet(id: string) {
   const r = await devRequestsRepo.get(id);
   if (!r) throw NotFound('Development request');
   return r;
+}
+
+/**
+ * F6: backend authentication credentials go to Secret Manager as soon as the request is saved (draft or submit); the
+ * request keeps only the reference. Works on unvalidated drafts.
+ */
+async function sealPatternCredentials(cfg: any) {
+  const proxy = typeof cfg?.proxyName === 'string' && /^[a-z][a-z0-9-]{2,62}$/.test(cfg.proxyName) ? cfg.proxyName : null;
+  const creds = cfg?.patterns?.targetAuth?.credentials;
+  if (!Array.isArray(creds)) return;
+  for (const cred of creds)
+    if (cred && typeof cred.value === 'string' && cred.value && typeof cred.key === 'string' && /^[A-Za-z]{2,20}$/.test(cred.key)) {
+      if (!proxy) throw BadRequest('Enter the proxy name before the backend credentials');
+      cred.secretRef = await secretService.put(`target-auth-${config.apigee.devEnv}-${proxy}-${cred.key}`, cred.value, { pattern: 'sf-target-auth-v1', proxy });
+      cred.value = '';
+    }
 }
 
 export const devRequestsService = {
@@ -72,6 +91,7 @@ export const devRequestsService = {
     const r = await mustGet(id);
     if (r.assignee_id !== user.id) throw Forbidden('Only the assigned developer can edit');
     if (!EDITABLE.includes(r.status)) throw InvalidState(`Request in status ${r.status} cannot be edited`);
+    await sealPatternCredentials(cfg);
     return devRequestsRepo.saveConfig(id, cfg, r.status === 'CHANGES_REQUESTED' ? 'CHANGES_REQUESTED' : 'IN_PROGRESS');
   },
 
@@ -89,6 +109,10 @@ export const devRequestsService = {
       return [] as string[];
     });
     for (const sf of notDeployed) issues.push({ path: 'frameworks', message: `Framework ${sf} is not deployed in ${config.apigee.devEnv}; choose the policy instead or ask the platform team` });
+    // F2: the profile must be active, have its IdP for dev, and the security baseline must be deployed to dev
+    if (parsed.data.security.profile) issues.push(...(await securityService.profileIssues(parsed.data.security.profile, config.apigee.devEnv)));
+    // F3: the class policy of the API's most sensitive data (RESTRICTED: no response cache)
+    issues.push(...(await dataIssues(design!.spec_json, parsed.data.sharedFlows, patternSharedFlows(parsed.data))));
     if (!issues.length) {
       try {
         generateAll({ config: parsed.data, specJson: design!.spec_json, env: config.apigee.devEnv, meta: { title: '', version: '', designUrl: '', devHost: '', branch: '' } });
@@ -96,7 +120,8 @@ export const devRequestsService = {
         if (!/Secret Manager reference/.test(e.message)) issues.push({ path: '', message: `Artifact generation dry-run failed: ${e.message}` });
       }
     }
-    return { valid: issues.length === 0, issues, config: parsed.data };
+    // F6: hand-written equivalents of catalogue patterns (advice for the developer and the reviewer, not blocking)
+    return { valid: issues.length === 0, issues, hints: patternHints(parsed.data), config: parsed.data };
   },
 
   async submit(id: string, cfg: unknown, user: AuthUser) {
@@ -113,6 +138,7 @@ export const devRequestsService = {
           e.secretRef = await secretService.put(`kvm-${config.apigee.devEnv}-${k.name}-${e.key}`, e.value, { kvm: k.name });
           e.value = '';
         }
+    await sealPatternCredentials(final);
     await devRequestsRepo.saveConfig(id, final, 'SUBMITTED');
     await devRequestsRepo.setStatus(id, 'SUBMITTED');
     await audit(user.id, 'DEV_REQUEST_SUBMITTED', 'dev_request', id);

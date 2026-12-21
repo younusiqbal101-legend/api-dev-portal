@@ -1,7 +1,10 @@
 import { BadRequest, Conflict, Forbidden, GovernanceViolation, InvalidState, NotFound } from '../../common/errors';
 import { hasRole } from '../../middleware/auth';
 import type { AuthUser, DesignStatus } from '../../types/domain';
+import YAML from 'yaml';
 import { parseSpec } from '../governance/ruleEngine';
+import { bundleStandards } from '../governance/standards';
+import { checklistProblems, CHECKLIST_VERSION } from '../designgov/designgov.standard';
 import { lintWithActiveRuleset } from '../governance/governance.service';
 import { summarizeSpec } from './specParser';
 import { designsRepo } from './designs.repository';
@@ -17,6 +20,7 @@ import type { Audience } from '../publications/publication.rules';
 import { normalizeClassification, securityReviewRequired } from '../onboarding/approval.rules';
 import { queryOne } from '../../db/pool';
 import { canManageLifecycle, canRetire, earliestSunset, isValidDate, noticeMonths } from './lifecycle.rules';
+import { lifecycleService } from '../lifecycle/lifecycle.service';
 
 /** Where an approved API can be published. */
 export const PUBLISH_TARGETS = ['DEV_PORTAL', 'CONFLUENCE'] as const;
@@ -32,7 +36,14 @@ async function governSpec(specText: string) {
   }
   const report = await lintWithActiveRuleset(parsed.doc);
   if (!report.valid) throw GovernanceViolation(report);
-  return { doc: parsed.doc, report, summary: summarizeSpec(parsed.doc) };
+  // F1: library $refs (api-standards/v1/...) are bundled into the stored spec so every consumer of it is self-contained.
+  const b = bundleStandards(parsed.doc);
+  const text = b.bundled.length
+    ? `# Bundled by the API developer portal: ${b.bundled.length} component(s) copied from the shared standards library (x-standard).\n` +
+      `# Edit the design with $ref: 'api-standards/<version>/<file>.yaml#/components/...' or keep the copies unchanged.\n` +
+      YAML.stringify(b.doc, { lineWidth: 0 })
+    : specText;
+  return { doc: b.doc, text, report, summary: summarizeSpec(b.doc) };
 }
 
 const EDITABLE: DesignStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
@@ -73,6 +84,8 @@ async function securityReviewState(d: { id: string; consumer_type: string; data_
   return { required, status, dpoRequired: normalizeClassification(d.data_classification) === 'RESTRICTED', review: current };
 }
 
+import { dataReviewState, reviewRequiredFor } from '../data/data.service';
+
 export const designsService = {
   list: designsRepo.list,
 
@@ -85,14 +98,18 @@ export const designsService = {
       devRequests: await devRequestsRepo.listByDesign(id),
       publications: await publicationsService.forDesign(id),
       security_review: await securityReviewState(d),
+      data_review: await dataReviewState(d),
       lifecycle: await lifecycleInfo(d),
     };
   },
 
   async create(specText: string, user: AuthUser) {
-    const { doc, report, summary } = await governSpec(specText);
+    const { doc, text, report, summary } = await governSpec(specText);
     if (await designsRepo.findByNameVersion(summary.name, summary.version))
       throw Conflict(`API ${summary.name} version ${summary.version} already exists – bump info.version or edit the existing design`);
+    // F10: a breaking change against the latest approved version below this one needs a new major version (VER-001)
+    const compat = await lifecycleService.compatFor(summary.name, summary.version, doc);
+    await lifecycleService.enforceCompat(compat, user, summary);
     const row = await designsRepo.insert({
       name: summary.name,
       version: summary.version,
@@ -101,15 +118,17 @@ export const designsService = {
       domain: summary.domain ?? null,
       consumer_type: summary.consumerType,
       data_classification: summary.dataClassification ?? null,
-      spec_yaml: specText,
+      spec_yaml: text,
       spec_json: doc,
       resources: summary.resources,
       lint_report: report,
       ruleset_id: report.rulesetId ?? null,
       owner_id: user.id,
     });
+    await lifecycleService.storeCompat(row!.id, compat);
+    await lifecycleService.linkPlan(summary.name, row!.id, summary.title, summary.version);
     await audit(user.id, 'DESIGN_CREATED', 'design', row!.id, { name: summary.name, version: summary.version });
-    return row;
+    return { ...row!, compat };
   },
 
   async updateSpec(id: string, specText: string, user: AuthUser) {
@@ -117,23 +136,26 @@ export const designsService = {
     if (!existing) throw NotFound('API design');
     if (existing.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the design owner can edit');
     if (!EDITABLE.includes(existing.status)) throw InvalidState(`Design in status ${existing.status} cannot be edited`);
-    const { doc, report, summary } = await governSpec(specText);
+    const { doc, text, report, summary } = await governSpec(specText);
     if (summary.name !== existing.name || summary.version !== existing.version)
       throw BadRequest('apiName and info.version cannot change on an existing design; create a new design for a new version');
+    const compat = await lifecycleService.compatFor(existing.name, existing.version, doc, id);
+    await lifecycleService.enforceCompat(compat, user, existing);
     const row = await designsRepo.updateSpec(id, {
       title: summary.title,
       description: summary.description ?? null,
       domain: summary.domain ?? null,
       consumer_type: summary.consumerType,
       data_classification: summary.dataClassification ?? null,
-      spec_yaml: specText,
+      spec_yaml: text,
       spec_json: doc,
       resources: summary.resources,
       lint_report: report,
       ruleset_id: report.rulesetId ?? null,
     });
+    await lifecycleService.storeCompat(id, compat);
     await audit(user.id, 'DESIGN_UPDATED', 'design', id);
-    return row;
+    return { ...row!, compat };
   },
 
   /**
@@ -149,8 +171,17 @@ export const designsService = {
     // Re-lint: the active ruleset may have changed since the upload.
     const report = await lintWithActiveRuleset(d.spec_json);
     if (!report.valid) throw GovernanceViolation(report);
+    // F10: the baseline may have changed since the upload (another version approved in between)
+    const compat = await lifecycleService.compatFor(d.name, d.version, d.spec_json, id);
+    await lifecycleService.enforceCompat(compat, user, d);
+    await lifecycleService.storeCompat(id, compat);
+    // F1: keep the report the reviewer sees current (waivers decided since the upload, ruleset version)
+    await query('UPDATE api_designs SET lint_report=$2, ruleset_id=$3 WHERE id=$1', [id, JSON.stringify(report), report.rulesetId ?? null]);
     const row = await designsRepo.setStatus(id, 'SUBMITTED');
-    await audit(user.id, 'DESIGN_SUBMITTED', 'design', id);
+    // F3: snapshot whether the DATA review is needed (class policy + restricted fields at submission)
+    const dataRequired = await reviewRequiredFor(d.spec_json);
+    await query('UPDATE api_designs SET data_review_required=$2 WHERE id=$1', [id, dataRequired]);
+    await audit(user.id, 'DESIGN_SUBMITTED', 'design', id, { dataReviewRequired: dataRequired });
     await notifyRole('APPROVER', `Design review: ${d.title} v${d.version}`, `${user.name} submitted an API design for review.`, `/designs/${id}`);
     if (securityReviewRequired(d.consumer_type, d.data_classification))
       await notifyRole(
@@ -159,24 +190,37 @@ export const designsService = {
         `${d.data_classification ?? 'INTERNAL'} data, ${d.consumer_type} consumers – the design reviewer needs your security review before approving.`,
         `/designs/${id}`,
       );
+    if (dataRequired)
+      await notifyRole(
+        'DATA',
+        `Data review: ${d.title} v${d.version}`,
+        `${d.data_classification ?? 'INTERNAL'} data – the design reviewer needs your data review (classification, catalogue terms, masking) before approving.`,
+        `/designs/${id}`,
+      );
     await notify(d.product_owner_id, `Design submitted: ${d.title} v${d.version}`, 'An API you own was submitted for design review.', `/designs/${id}`);
     return row;
   },
 
-  async review(id: string, decision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED', comments: string | undefined, user: AuthUser) {
+  async review(id: string, decision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED', comments: string | undefined, user: AuthUser, checklist?: string[]) {
     const d = await designsRepo.get(id);
     if (!d) throw NotFound('API design');
     if (d.status !== 'SUBMITTED') throw InvalidState('Only submitted designs can be reviewed');
     if (d.owner_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own design');
     if (decision !== 'APPROVED' && !comments) throw BadRequest('Comments are mandatory when requesting changes or rejecting');
+    const missing = checklistProblems(decision, checklist);
+    if (missing.length) throw BadRequest(missing[0]);
     if (decision === 'APPROVED') {
       const sec = await securityReviewState(d);
       if (sec.status === 'PENDING') throw InvalidState('Security must review this API (confidential / restricted data or partner consumers) before it can be approved');
       if (sec.status === 'CONCERNS') throw InvalidState('Security raised concerns about this API – request changes, or ask Security to review it again');
+      const data = await dataReviewState(d);
+      if (data.status === 'PENDING') throw InvalidState('Data governance (DATA) must review this API (confidential / restricted data) before it can be approved');
+      if (data.status === 'CONCERNS') throw InvalidState('Data governance raised concerns about this API – request changes, or ask DATA to review it again');
     }
-    await designsRepo.addReview(id, user.id, decision, comments);
+    const list = checklist?.length ? { version: CHECKLIST_VERSION, items: [...new Set(checklist)] } : undefined;
+    await designsRepo.addReview(id, user.id, decision, comments, undefined, list);
     const row = await designsRepo.setStatus(id, decision, user.id);
-    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments });
+    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments, checklist: list?.items.length });
     await notify(d.owner_id, `Design ${decision.replace('_', ' ').toLowerCase()}: ${d.title}`, comments ?? 'Your API design was approved.', `/designs/${id}`);
     return row;
   },
@@ -196,6 +240,21 @@ export const designsService = {
     const text = decision === 'SECURITY_OK' ? 'Security cleared this API for design approval.' : `Security concerns: ${comments}`;
     await notifyRole('APPROVER', `Security review done: ${d.title} v${d.version}`, text, `/designs/${id}`);
     await notify(d.owner_id, `Security review: ${d.title} v${d.version}`, text, `/designs/${id}`);
+    return this.get(id);
+  },
+
+  /** F3: the data governance review of a submitted design (classification, catalogue terms, masking). It does not decide G1. */
+  async dataReview(id: string, decision: 'DATA_OK' | 'DATA_CONCERNS', comments: string | undefined, user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (d.status !== 'SUBMITTED') throw InvalidState('Only submitted designs can get a data review');
+    if (d.owner_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own design');
+    if (decision === 'DATA_CONCERNS' && !comments) throw BadRequest('Describe the data concerns');
+    await designsRepo.addReview(id, user.id, decision, comments);
+    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments });
+    const text = decision === 'DATA_OK' ? 'Data governance cleared this API for design approval.' : `Data governance concerns: ${comments}`;
+    await notifyRole('APPROVER', `Data review done: ${d.title} v${d.version}`, text, `/designs/${id}`);
+    await notify(d.owner_id, `Data review: ${d.title} v${d.version}`, text, `/designs/${id}`);
     return this.get(id);
   },
 
@@ -264,6 +323,8 @@ export const designsService = {
     if (!check.ok) throw InvalidState(check.reason!);
     await designsRepo.retire(id, user.id);
     await audit(user.id, 'DESIGN_RETIRED', 'design', id, { remainingConsumers: consumers.length });
+    // F10: the retirement runbook – OPS undeploys and revokes, DATA checks retention and closes data entries
+    await lifecycleService.onRetired(id);
     await notifyConsumers(id, `Retired: ${d.title} v${d.version}`, 'This API has been retired and is no longer available.', '/my-apps');
     for (const u of new Set([d.owner_id, d.product_owner_id].filter((x): x is string => !!x && x !== user.id)))
       await notify(u, `Retired: ${d.title} v${d.version}`, `${user.name} retired this API.`, `/designs/${id}`);

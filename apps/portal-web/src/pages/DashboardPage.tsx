@@ -17,7 +17,12 @@ interface QuickAction { title: string; text: string; to: string; icon: LucideIco
 const ACTIONS: QuickAction[] = [
   { title: 'Design a new API', text: 'Upload or write an OpenAPI YAML; it is checked against the guidelines as you type.', to: '/designs/new', icon: FilePlus2, roles: ['DESIGNER'] },
   { title: 'Generate YAML from a document', text: 'Turn a requirement document into a governed OpenAPI draft.', to: '/yaml-generator/new', icon: Sparkles, roles: ['DESIGNER'] },
-  { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY'] },
+  { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY', 'DATA'] },
+  { title: 'Design standards & waivers', text: 'Standards library, naming registry, rule waivers and design KPIs.', to: '/design-governance', icon: ListChecks, roles: ['ARCHITECT'] },
+  { title: 'API inventory & versions', text: 'Every API version with its lifecycle state, owner, consumers and breaking-change check; planned APIs and deprecations.', to: '/inventory', icon: ListChecks, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'OPS'] },
+  { title: 'Testing & Quality', text: 'Generated contract tests, test runs per environment, business scenarios and the defect register.', to: '/testing', icon: ListChecks, roles: ['TESTER', 'DEVELOPER', 'PRODUCT_OWNER'] },
+  { title: 'Mediation patterns', text: 'Approved shared flows: backend authentication, response cache, idempotency, and proposals.', to: '/patterns', icon: ListChecks, roles: ['DEVELOPER', 'ARCHITECT'] },
+  { title: 'Field catalogue', text: 'Business terms, their data class and where they are exposed.', to: '/data/catalogue', icon: ListChecks, roles: ['DATA'] },
   { title: 'Review development', text: 'Development requests waiting for your checklist and decision.', to: '/dev-requests?status=SUBMITTED', icon: ListChecks, roles: ['REVIEWER'] },
   { title: 'My development requests', text: 'Configure, validate and submit the APIs assigned to you.', to: '/dev-requests', icon: Code, roles: ['DEVELOPER'] },
   { title: 'Publish APIs', text: 'Choose which specifications developers can find in the catalog.', to: '/publishing', icon: Upload, roles: ['PUBLISHER'] },
@@ -29,11 +34,22 @@ const ACTIONS: QuickAction[] = [
 /** Role-aware landing page: quick actions, key numbers (each opens the matching list) and the work waiting for the user. */
 export default function DashboardPage() {
   const { user, hasRole } = useAuth();
-  const designs = useQuery({ queryKey: ['designs', 'dash'], queryFn: () => api.designs.list({}), enabled: hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER') });
+  const designs = useQuery({ queryKey: ['designs', 'dash'], queryFn: () => api.designs.list({}), enabled: hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA') });
   const devReqs = useQuery({ queryKey: ['dev-requests', 'dash'], queryFn: () => api.devRequests.list(), enabled: hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER') });
   const onboarding = useQuery({ queryKey: ['onboarding', 'dash'], queryFn: api.onboarding.list });
   const catalog = useQuery({ queryKey: ['catalog', 'dash'], queryFn: () => api.catalog.list() });
   const changeReqs = useQuery({ queryKey: ['consumer-requests', 'dash'], queryFn: api.consumerRequests.list });
+  // F1: rule waivers waiting for the role that owns the rule (never the requester)
+  const waivers = useQuery({ queryKey: ['design-gov-waivers', 'REQUESTED', ''], queryFn: () => api.designGov.waivers({ status: 'REQUESTED' }), enabled: hasRole('ARCHITECT', 'SECURITY', 'DATA') });
+  // F9: scenarios waiting for the product owner; fixed defects waiting for the tester; failed runs
+  const scenarioReqs = useQuery({ queryKey: ['testing-scenarios', 'dash'], queryFn: () => api.testing.scenarios({ status: 'SUBMITTED' }), enabled: hasRole('PRODUCT_OWNER') });
+  const fixedDefects = useQuery({ queryKey: ['testing-defects', 'dash'], queryFn: () => api.testing.defects({ status: 'FIXED' }), enabled: hasRole('TESTER') });
+  const failedRuns = useQuery({ queryKey: ['testing-apis', 'dash'], queryFn: api.testing.apis, enabled: hasRole('TESTER') });
+  // F10: retirement tasks for OPS / DATA; deprecated APIs past their sunset date for their product owner
+  const lcTasks = useQuery({ queryKey: ['lc-tasks', 'OPEN'], queryFn: () => api.lifecycle.tasks('OPEN'), enabled: hasRole('OPS', 'DATA') });
+  const lcInventory = useQuery({ queryKey: ['lc-inventory'], queryFn: api.lifecycle.inventory, enabled: hasRole('PRODUCT_OWNER') });
+  // F6: pattern proposals waiting for ARCHITECT, sign-offs waiting for SECURITY / DATA
+  const patternReqs = useQuery({ queryKey: ['pattern-requests', 'dash'], queryFn: () => api.patterns.requests(), enabled: hasRole('ARCHITECT', 'SECURITY', 'DATA') });
   const notif = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list });
 
   const count = (arr: any[] | undefined, status: string) => arr?.filter((x) => x.status === status).length ?? 0;
@@ -43,6 +59,23 @@ export default function DashboardPage() {
   if (hasRole('REVIEWER')) devReqs.data?.filter((r) => r.status === 'SUBMITTED').forEach((r) => tasks.push({ title: `Review development: ${r.proxy_name ?? r.design_title}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('DEVELOPER')) devReqs.data?.filter((r) => ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED', 'FAILED'].includes(r.status)).forEach((r) => tasks.push({ title: `Develop: ${r.design_title} v${r.design_version}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('SECURITY')) designs.data?.filter((d) => d.security_review_pending).forEach((d) => tasks.push({ title: `Security review: ${d.title} v${d.version}`, link: `/designs/${d.id}`, status: d.status, date: d.updated_at }));
+  scenarioReqs.data?.filter((s) => s.created_by !== user?.id)
+    .forEach((s) => tasks.push({ title: `Accept scenario: ${s.title} (${s.proxy_name})`, link: `/testing?tab=scenarios&scenario=${s.id}`, status: s.status, date: s.updated_at }));
+  fixedDefects.data?.filter((x) => x.fixed_by !== user?.id)
+    .forEach((x) => tasks.push({ title: `Verify fixed defect: ${x.title}`, link: `/testing?tab=defects&defect=${x.id}`, status: x.status, date: x.fixed_at ?? x.created_at }));
+  failedRuns.data?.forEach((a) => a.latestRuns.filter((r) => r.result === 'fail')
+    .forEach((r) => tasks.push({ title: `API tests failed: ${a.proxy} in ${r.environment}`, link: `/testing?tab=runs&proxy=${a.proxy}`, status: 'FAILED', date: r.ranAt })));
+  lcTasks.data?.filter((t) => hasRole(t.role))
+    .forEach((t) => tasks.push({ title: t.title, link: `/inventory?tab=tasks`, status: t.status, date: t.created_at }));
+  lcInventory.data?.apis.filter((a) => a.pastSunset && a.productOwner?.id === user?.id)
+    .forEach((a) => tasks.push({ title: `Past sunset – retire: ${a.title} v${a.version} (${a.consumers} consumer(s) left)`, link: `/designs/${a.designId}`, status: 'DEPRECATED', date: a.sunsetDate ?? '' }));
+  patternReqs.data?.filter((r) => r.requested_by !== user?.id && (
+    (r.status === 'REQUESTED' && hasRole('ARCHITECT'))
+    || (r.status === 'ACCEPTED' && ((r.touches_credentials && !r.security_signoff_at && hasRole('SECURITY')) || (r.touches_data && !r.data_signoff_at && hasRole('DATA'))))))
+    .forEach((r) => tasks.push({ title: `Pattern ${r.status === 'REQUESTED' ? 'proposal' : 'sign-off'}: ${r.name}`, link: `/patterns?tab=requests&request=${r.id}`, status: r.status, date: r.created_at }));
+  waivers.data?.filter((w) => hasRole(w.owner_role) && w.requested_by !== user?.id)
+    .forEach((w) => tasks.push({ title: `Rule waiver: ${w.rule_id} on ${w.api_name}`, link: `/design-governance?tab=waivers&waiver=${w.id}`, status: w.status, date: w.created_at }));
+  if (hasRole('DATA')) designs.data?.filter((d) => d.data_review_pending).forEach((d) => tasks.push({ title: `Data review: ${d.title} v${d.version}`, link: `/designs/${d.id}?tab=data`, status: d.status, date: d.updated_at }));
   // onboarding: the approval step waiting for this user (Security, product owner or design approver)
   onboarding.data?.filter((o) => o.awaiting_me).forEach((o) => tasks.push({ title: `Approve onboarding: ${o.org_name}`, link: `/onboarding/${o.id}`, status: o.status, date: o.created_at }));
   // quota requests (product owner) and certificate renewals (Security); the consumer finishes a renewal in its overlap
@@ -51,7 +84,7 @@ export default function DashboardPage() {
   const tasksLoading = designs.isLoading || devReqs.isLoading || onboarding.isLoading || changeReqs.isLoading;
 
   const actions = ACTIONS.filter((a) => !a.roles || hasRole(...a.roles)).slice(0, 4);
-  const canDesigns = hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER');
+  const canDesigns = hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA');
   const canDev = hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER');
   const tiles = [
     { label: 'APIs in catalog', value: catalog.data?.length, loading: catalog.isLoading, to: '/catalog', show: true },

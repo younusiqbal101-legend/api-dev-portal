@@ -121,6 +121,55 @@ Tip: define reusable responses (`components/responses/BadRequest` and so on) onc
 | SEC-006 (warn) | `maxLength` on strings, `maxItems` on arrays | unbounded strings and arrays |
 | PAG-001 (warn) | `limit` + `offset` (or `pageSize` + `pageToken`) on collection GETs | unpaginated lists |
 
+### 3.5 Classify personal and sensitive fields (F3)
+The API's `dataClassification` is the most sensitive data it exposes. Mark each personal or sensitive field, preferably with a term from **Data governance → Field Catalogue**:
+
+```yaml
+email:
+  type: string
+  format: email
+  maxLength: 254
+  x-pii: true
+  x-data-term: customer.email      # CONFIDENTIAL, masked in debug sessions
+```
+
+| Rule | Meaning |
+|---|---|
+| DATA-001 | `x-data-classification` must be PUBLIC / INTERNAL / CONFIDENTIAL / RESTRICTED; term names are lower-case and dotted |
+| DATA-002 | no field above the API class – raise `dataClassification` |
+| DATA-003 | `x-pii` fields are at least CONFIDENTIAL |
+| DATA-004 (warn) | a field named like personal data (email, phone, iban, dateOfBirth, …) has no marker |
+
+Check the design's **Data** tab before you submit. CONFIDENTIAL and RESTRICTED designs also need the **Data review** by Data Governance. Details: [Guide 22, section 2](22-data-governance-user-guide.md#2-api-designer-designer).
+
+### 3.6 Reuse the standards library; avoid duplicates (F1)
+
+Shared building blocks are never redefined: refer to the **standards library** with `$ref`.
+
+```yaml
+parameters:
+  - $ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'   # every create (POST → 201)
+responses:
+  '400': { $ref: 'api-standards/v1/common.yaml#/components/responses/BadRequest' }
+properties:
+  price: { $ref: 'api-standards/v1/common.yaml#/components/schemas/Money' }
+```
+
+* The editor's **Standards library** button lists the components with **Copy $ref**; **Download** the file and keep it as `api-standards/v1/common.yaml` next to your spec when you work in an IDE.
+* On save the portal copies the components into your spec (marked `x-standard`) – leave those copies unchanged.
+* Search **Design Standards & Waivers → Naming registry** before you start; the lint warns about similar APIs and reused base paths.
+* A finding you cannot fix now: **Request waiver** under the finding in the governance report; the rule owner decides (at most 180 days).
+
+| Rule | Severity | Meaning |
+|---|---|---|
+| LIB-001 | warn | your schema re-invents `Money`, `Address` or `ProblemDetails` |
+| LIB-002 | warn | a library copy was changed |
+| LIB-003 | error | a library `$ref` does not exist, or your component has a library name with different content |
+| IDEM-001 | warn | create operation without `Idempotency-Key` |
+| NAME-001 / NAME-002 | warn | similar API exists / base path already used |
+
+Details: [Guide 24, section 2](24-design-governance-user-guide.md#2-api-designer-designer).
+
 ---
 
 ## 3a. Option: generate the YAML from your documents
@@ -175,6 +224,7 @@ To change the YAML, click **Edit YAML**, fix it, and **Save design** again. `api
 2. The portal:
    * re-checks the spec against the **currently active** ruleset (rules may have changed since you saved)
    * sets status **SUBMITTED** and notifies design governance
+   * notifies Security and / or Data Governance (DATA) when their review is required; approval waits for both
 3. No Confluence pages are created yet. The reviewer checks the **Confluence pages** tab, which shows a preview of what the pages will contain. Pages are only created when you publish the approved API to Confluence (section 7a).
 
 If submission fails because of a rule change, the governance report shows what to fix. Edit, save and submit again.
@@ -210,6 +260,13 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 * Breaking changes (remove or rename a field or resource, change a type, make an optional field required): raise the **major** version (`2.0.0`) and the server URL becomes `/v2`, which deploys as a new proxy.
 * Patch (documentation and examples only): 1.0.0 → 1.0.1.
 
+**The portal checks this for you (F10).** Every new version is compared with the latest approved version of the same API below it.
+A breaking change without a new major version is refused at upload and at submission (**VER-001**); an additive change released as a
+patch gets the warning **VER-002**; a version that is not higher is refused (**VER-003**). Renaming a path parameter (`{id}` →
+`{orderId}`) is not a change. The findings are under *Compatibility (F10)* on the design page, and you can compare any two versions in
+**API Inventory & Versions**. Prefer compatible changes: add a field instead of renaming it, make new request fields optional, mark a
+response field `deprecated: true` instead of removing it. Steps: [Guide 30](30-api-lifecycle-user-guide.md), section 3.
+
 ---
 
 ## 9. Common violations and fixes
@@ -226,6 +283,11 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 | SEC-002 | `HTTP Basic is not allowed` | Use OAuth2 or JWT bearer |
 | SCHEMA-001 | `Property "account_id" must be camelCase` | `accountId` |
 | OAS-SCHEMA | structural OpenAPI error | Check indentation, required OpenAPI fields and `$ref` targets |
+| DATA-003 | `"email" is personal data (x-pii) but classified INTERNAL` | Raise `dataClassification` to CONFIDENTIAL (section 3.5) |
+| DATA-004 | `"phone" looks like personal data` | Add `x-pii: true` and `x-data-term: customer.phone`, or classify the field |
+| IDEM-001 | `Create operation without an Idempotency-Key header` | Add `$ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'` (section 3.6) |
+| LIB-001 | `Schema "Price" looks like the library schema Money` | Replace it with the library `$ref` |
+| LIB-003 | `components.schemas.Money already exists and differs…` | Rename your schema or use the library one |
 
 ---
 
@@ -233,8 +295,10 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 - [ ] Consumer-centric resource names (nouns, plural, kebab-case) with no backend terms
 - [ ] `x-api-metadata` complete; correct `consumerType` and `dataClassification`
 - [ ] Security scheme matches the consumer type; least-privilege scopes per operation
-- [ ] Standard error responses and Error schema everywhere
+- [ ] Standard error responses and Error schema everywhere – from the standards library, unchanged (F1)
+- [ ] `Idempotency-Key` on every create; naming registry checked; findings you keep are covered by an approved waiver (F1)
 - [ ] Pagination on collections; `maxLength`/`maxItems` on inputs
+- [ ] Personal / sensitive fields marked (`x-data-term`, `x-pii`); the **Data** tab shows no *looks personal* hint (F3)
 - [ ] Realistic examples with **no real personal data**
 - [ ] `x-backend` filled in if the backend is known (helps the developer and the Southbound page)
 - [ ] Confluence preview reviewed

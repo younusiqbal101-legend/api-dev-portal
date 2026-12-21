@@ -17,13 +17,21 @@ export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
   { kind: 'sharedflow', name: 'sf-mtls-cert-binding-v1', path: 'sharedflows/sf-mtls-cert-binding-v1/sharedflowbundle', description: 'Binds the partner client certificate to the app (mTLS)' },
   { kind: 'sharedflow', name: 'sf-error-handler-v1', path: 'sharedflows/sf-error-handler-v1/sharedflowbundle', description: 'Error framework: standard, localised errors from the error-catalog KVM' },
   // calls sf-error-handler-v1, so it is deployed after it
+  // F6 mediation patterns: call sf-error-handler-v1 (target auth, idempotency), so they are deployed after it
+  { kind: 'sharedflow', name: 'sf-target-auth-v1', path: 'sharedflows/sf-target-auth-v1/sharedflowbundle', description: 'Mediation patterns (F6): backend authentication – OAuth client credentials with token cache, Basic or API key, from the target-auth KVM' },
+  { kind: 'sharedflow', name: 'sf-cache-v1', path: 'sharedflows/sf-cache-v1/sharedflowbundle', description: 'Mediation patterns (F6): response cache per consumer for GET operations' },
+  { kind: 'sharedflow', name: 'sf-idempotency-v1', path: 'sharedflows/sf-idempotency-v1/sharedflowbundle', description: 'Mediation patterns (F6): Idempotency-Key – replay of the first answer, 422 on a reused key' },
   { kind: 'sharedflow', name: 'sf-traffic-policy-v1', path: 'sharedflows/sf-traffic-policy-v1/sharedflowbundle', description: 'Traffic framework (F4): per-consumer quota and spike arrest at product, proxy and resource level from the traffic-limits KVM' },
   // F5 Observability: called by the flow hook wrappers, so they are deployed before them. sf-analytics-dimensions-v1
   // needs the org data collectors (created by the observability pipeline) to exist first.
   { kind: 'sharedflow', name: 'sf-trace-context-v1', path: 'sharedflows/sf-trace-context-v1/sharedflowbundle', description: 'Observability (F5): W3C traceparent + X-Correlation-ID, sent to the backend' },
   { kind: 'sharedflow', name: 'sf-analytics-dimensions-v1', path: 'sharedflows/sf-analytics-dimensions-v1/sharedflowbundle', description: 'Observability (F5): custom analytics dimensions (DataCapture)' },
   { kind: 'sharedflow', name: 'sf-logging-v1', path: 'sharedflows/sf-logging-v1/sharedflowbundle', description: 'Observability (F5): one structured JSON log entry per call to Cloud Logging (log schema apim-log v1)' },
-  { kind: 'sharedflow', name: 'sf-hook-preproxy-v1', path: 'sharedflows/sf-hook-preproxy-v1/sharedflowbundle', description: 'Pre-proxy flow hook wrapper (F5 trace context; F2 security baseline later)' },
+  // F2 Security profiles: the baseline calls sf-error-handler-v1 and sf-mtls-cert-binding-v1 and is called by the Pre-proxy
+  // hook wrapper, so it is deployed after those and before sf-hook-preproxy-v1
+  { kind: 'sharedflow', name: 'sf-security-baseline-v1', path: 'sharedflows/sf-security-baseline-v1/sharedflowbundle', description: 'Security profiles (F2): threat protection + the authentication of the proxy\'s profile, from the security-profiles KVM' },
+  { kind: 'sharedflow', name: 'sf-authz-claim-match-v1', path: 'sharedflows/sf-authz-claim-match-v1/sharedflowbundle', description: 'Security profiles (F2): required scopes per operation and token claim = path parameter (object level)' },
+  { kind: 'sharedflow', name: 'sf-hook-preproxy-v1', path: 'sharedflows/sf-hook-preproxy-v1/sharedflowbundle', description: 'Pre-proxy flow hook wrapper (F5 trace context, F2 security baseline)' },
   { kind: 'sharedflow', name: 'sf-hook-postproxy-v1', path: 'sharedflows/sf-hook-postproxy-v1/sharedflowbundle', description: 'Post-proxy flow hook wrapper and fault path (F5 dimensions + logging)' },
   { kind: 'proxy', name: 'oauth-token-v1', path: 'proxies/oauth-token-v1/apiproxy', description: 'OAuth 2.0 token endpoint (/oauth/v1/token)' },
 ];

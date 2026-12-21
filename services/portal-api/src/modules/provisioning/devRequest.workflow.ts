@@ -18,10 +18,15 @@ import { prunePrefixesForProxy } from '../../integrations/github/prune';
 import { jenkinsClient, jobName, PipelineKind, ReleaseKind, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { OBS_JOB, observabilityJobParams } from '../observability/observability.service';
+import { SEC_JOB, securityJobParams, securityService } from '../security/security.service';
+import { DATA_JOB, dataJobParams, dataService } from '../data/data.service';
 import { confluenceService } from '../confluence/confluence.service';
 import { summarizeSpec } from '../designs/specParser';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
+import { logger } from '../../common/logger';
+import { releaseService } from '../releases/release.service';
+import { proxyBundleHash, qualityGates } from '../releases/release.standard';
 
 const ENV = () => config.apigee.devEnv;
 /** config folders used by the manual release pipelines: every non-prod environment + prod */
@@ -53,6 +58,15 @@ registerWorkflow({
         if (design.status !== 'APPROVED') throw new Error('Design is no longer approved');
         const missing = await apigeeClient.undeployedSharedFlows(frameworkSharedFlows(cfg), ENV());
         if (missing.length) throw new Error(`Framework shared flow(s) not deployed in ${ENV()}: ${missing.join(', ')} – ask the platform team to deploy them, then retry`);
+        // F7: items the request reuses (not created by it) must already exist in the environment
+        const notLive: string[] = [];
+        if (!cfg.target.isNew && !(await apigeeClient.targetServerExists(ENV(), cfg.target.serverName))) notLive.push(`target server ${cfg.target.serverName}`);
+        const reused = [...cfg.kvms.filter((k) => !k.isNew).map((k) => k.name), ...(cfg.target.backendAuthKvm && !cfg.kvms.some((k) => k.name === cfg.target.backendAuthKvm) ? [cfg.target.backendAuthKvm] : [])];
+        if (reused.length) {
+          const maps = await apigeeClient.listKvms(ENV());
+          if (maps) notLive.push(...reused.filter((k) => !maps.includes(k)).map((k) => `KVM ${k}`));
+        }
+        if (notLive.length) throw new Error(`Not in ${ENV()}: ${notLive.join(', ')}. Mark it as new in the request (the portal creates it) or have it deployed first, then retry.`);
         return { proxyName: cfg.proxyName, environment: ENV() };
       },
     },
@@ -126,11 +140,22 @@ registerWorkflow({
           meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch, portalUrl: config.portalBaseUrl },
           placeholderFolders: releaseFolders(),
         });
+        // F2: the proxy's entry for KVM security-profiles in dev (one file per proxy: no conflicts between branches)
+        const registration = await securityService.registrationFor(cfg);
+        if (registration) files.push(registration.file);
+        // F3: the API's mask set + data class for dev – only once data governance has been deployed to dev (Data Governance → Deployments)
+        const dataReg = (await dataService.ready(ENV())) ? await dataService.registrationFor(req.id, cfg.proxyName) : null;
+        if (dataReg) files.push(dataReg.file);
+        // F8: never commit a secret – the same secret scan as the pipelines' quality gate
+        const secrets = qualityGates().scanSecrets(files);
+        if (secrets.length)
+          throw new Error(`Secret scan: ${secrets.map((x) => `${x.path}:${x.line} (${x.rule})`).join(', ')}. Secrets belong in Secret Manager (secret KVM entry); fix the request and retry.`);
         // the proxy bundle is regenerated completely: remove policy files that are no longer generated
         const commit = await githubClient.commitFiles(branch, files, `feat(${cfg.proxyName}): portal generated artifacts for ${design.name} v${design.version}\n\nDev request: ${req.id}`, {
           prune: prunePrefixesForProxy(cfg.proxyName),
         });
-        return { branch, commitSha: commit.commitSha, commitUrl: commit.url };
+        const bundleHash = proxyBundleHash(cfg.proxyName, Object.fromEntries(files.map((f) => [f.path, f.content])));
+        return { branch, commitSha: commit.commitSha, commitUrl: commit.url, bundleHash, dataRegistration: dataReg?.path ?? null };
       },
     },
     {
@@ -153,10 +178,15 @@ registerWorkflow({
         for (const f of frameworkKvms(cfg, ENV()))
           // one job per framework KVM, shared by all APIs; each run passes this API's file as ARTIFACT_PATH
           if (!(await jenkinsClient.jobExists(jobName('kvm', f.kvm)))) await upsert('kvm', f.kvm, f.path);
+        for (const p of cfg.propertySets) await upsert('propertyset', p.name, `propertysets/${ENV()}/${p.name}.properties`);
         for (const s of cfg.sharedFlows.newSharedFlows) await upsert('sharedflow', s.name, `sharedflows/${s.name}/sharedflowbundle`);
         await upsert('proxy', cfg.proxyName, `proxies/${cfg.proxyName}/apiproxy`);
         // F5: one observability job for the whole platform; this API's run applies only its dashboard and alerts
         jobs.push({ job: OBS_JOB, created: await jenkinsClient.upsertJob('observability', OBS_JOB, observabilityJobParams(branch, ENV(), `proxy:${cfg.proxyName}`), repo) });
+        // F2: one security job for the whole platform; this API's run writes only its own KVM entry
+        if (cfg.security.profile) jobs.push({ job: SEC_JOB, created: await jenkinsClient.upsertJob('security', SEC_JOB, securityJobParams(branch, ENV()), repo) });
+        // F3: one data governance job for the whole platform; this API's run adds only its mask set and A.<proxy> entry
+        if (ctx.vars.dataRegistration) jobs.push({ job: DATA_JOB, created: await jenkinsClient.upsertJob('datagov', DATA_JOB, dataJobParams(branch, ENV()), repo) });
 
         // manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod).
         // Created / refreshed here, but NEVER triggered by the portal.
@@ -169,6 +199,7 @@ registerWorkflow({
             // same rule as dev: KVM jobs only when they do not exist yet
             if (!(await jenkinsClient.jobExists(releaseJobName('kvm', k.name, 'prod')))) await release('kvm', k.name);
           }
+          for (const p of cfg.propertySets) await release('propertyset', p.name);
           for (const s of cfg.sharedFlows.newSharedFlows) await release('sharedflow', s.name);
           await release('proxy', cfg.proxyName);
         }
@@ -201,6 +232,19 @@ registerWorkflow({
       },
     },
     {
+      key: 'DEPLOY_PROPERTY_SETS',
+      title: 'Create / update property sets in dev (F7)',
+      skip: async (ctx) => (await load(ctx)).cfg.propertySets.length === 0,
+      run: async (ctx) => {
+        const { cfg, branch } = await load(ctx);
+        if (!(await githubClient.fileExists('ci/Jenkinsfile.propertyset', branch)))
+          throw new Error('ci/Jenkinsfile.propertyset is not in the APIM repo yet. Run "npm run bootstrap:apim", merge its pull request, then retry.');
+        const builds: string[] = [];
+        for (const p of cfg.propertySets) builds.push((await runPipeline('propertyset', p.name, branch, `propertysets/${ENV()}/${p.name}.properties`)).url);
+        return { propertySetBuilds: builds };
+      },
+    },
+    {
       key: 'DEPLOY_SHARED_FLOWS',
       title: 'Deploy new shared flows to dev',
       skip: async (ctx) => (await load(ctx)).cfg.sharedFlows.newSharedFlows.length === 0,
@@ -212,13 +256,73 @@ registerWorkflow({
       },
     },
     {
+      key: 'SECURITY_REGISTER',
+      title: 'Register the security profile of the proxy in dev (F2)',
+      skip: async (ctx) => !(await load(ctx)).cfg.security.profile,
+      run: async (ctx) => {
+        const { cfg, branch, req } = await load(ctx);
+        const reg = await securityService.registrationFor(cfg);
+        if (!reg) return {};
+        await githubClient.updateFromBase(branch);
+        if (!(await githubClient.fileExists('ci/Jenkinsfile.security', branch)))
+          throw new Error(
+            `ci/Jenkinsfile.security is not in the APIM repo branch ${config.github.baseBranch} yet. Run "npm run bootstrap:apim", merge its pull request, ` +
+              'deploy the security baseline (Security → Deployments), then retry.',
+          );
+        let buildUrl: string | null = null;
+        try {
+          const r = await jenkinsClient.runAndWait(SEC_JOB, securityJobParams(branch, ENV(), reg.path));
+          buildUrl = r.url;
+          if (r.result !== 'SUCCESS') throw new Error(`Pipeline ${SEC_JOB} #${r.number} finished with ${r.result} (${r.url})`);
+          const readback = await securityService.verify(ENV(), reg.content);
+          await securityService.recordRegistration({ devRequestId: req.id, proxyName: cfg.proxyName, path: reg.path, content: reg.content, branch, commitSha: ctx.vars.commitSha, buildUrl, status: 'SUCCEEDED', readback, userId: req.assignee_id });
+          return { securityBuild: r.url, securityRegistration: reg.path, securityProfile: cfg.security.profile };
+        } catch (e: any) {
+          await securityService
+            .recordRegistration({ devRequestId: req.id, proxyName: cfg.proxyName, path: reg.path, content: reg.content, branch, commitSha: ctx.vars.commitSha, buildUrl, status: 'FAILED', error: e.message, userId: req.assignee_id })
+            .catch(() => null);
+          throw e;
+        }
+      },
+    },
+    {
+      key: 'DATA_REGISTER',
+      title: 'Register the mask set and data class of the API in dev (F3)',
+      // skipped until data governance has been deployed to dev once (the next environment deployment then includes this API)
+      skip: async (ctx) => !ctx.vars.dataRegistration,
+      run: async (ctx) => {
+        const { cfg, branch, req } = await load(ctx);
+        const reg = await dataService.registrationFor(req.id, cfg.proxyName);
+        await githubClient.updateFromBase(branch);
+        if (!(await githubClient.fileExists('ci/Jenkinsfile.datagov', branch)))
+          throw new Error(
+            `ci/Jenkinsfile.datagov is not in the APIM repo branch ${config.github.baseBranch} yet. Run "npm run bootstrap:apim", merge its pull request, then retry.`,
+          );
+        let buildUrl: string | null = null;
+        const base = { devRequestId: req.id, proxyName: cfg.proxyName, path: reg.path, content: reg.content, masked: reg.masked, branch, commitSha: ctx.vars.commitSha, userId: req.assignee_id };
+        try {
+          const r = await jenkinsClient.runAndWait(DATA_JOB, dataJobParams(branch, ENV(), reg.path));
+          buildUrl = r.url;
+          if (r.result !== 'SUCCESS') throw new Error(`Pipeline ${DATA_JOB} #${r.number} finished with ${r.result} (${r.url})`);
+          const readback = await dataService.verify(ENV(), reg.content);
+          await dataService.recordRegistration({ ...base, buildUrl, status: 'SUCCEEDED', readback });
+          return { dataBuild: r.url, dataClass: reg.apiClass, masked: reg.masked };
+        } catch (e: any) {
+          await dataService.recordRegistration({ ...base, buildUrl, status: 'FAILED', error: e.message }).catch(() => null);
+          throw e;
+        }
+      },
+    },
+    {
       key: 'DEPLOY_PROXY',
       title: 'Deploy API proxy to dev',
       run: async (ctx) => {
         const { cfg, branch } = await load(ctx);
         const r = await runPipeline('proxy', cfg.proxyName, branch, `proxies/${cfg.proxyName}/apiproxy`);
         const dep = await apigeeClient.getProxyDeployment(cfg.proxyName, ENV());
-        return { proxyBuild: r.url, proxyRevision: dep.revision ?? 'unknown' };
+        // F8: the pipeline's release record (revision, bundle hash, gate result) is in the build description
+        const rec = qualityGates().parseRecord(r.description);
+        return { proxyBuild: r.url, proxyBuildNumber: r.number, proxyBuildDescription: r.description ?? null, proxyRevision: rec?.rev ?? dep.revision ?? 'unknown' };
       },
     },
     {
@@ -242,8 +346,8 @@ registerWorkflow({
       key: 'APIGEE_PRODUCT',
       title: 'Create / update API product',
       run: async (ctx) => {
-        const { cfg } = await load(ctx);
-        await apigeeClient.upsertProduct(productPayload(cfg));
+        const { cfg, design } = await load(ctx);
+        await apigeeClient.upsertProduct(productPayload(cfg, design.spec_json));
         return { productName: cfg.product.name };
       },
     },
@@ -283,6 +387,16 @@ registerWorkflow({
              design_id=EXCLUDED.design_id, dev_request_id=EXCLUDED.dev_request_id, product_name=EXCLUDED.product_name`,
           [design.id, req.id, cfg.proxyName, cfg.basePath, ENV(), ctx.vars.proxyRevision, cfg.product.name, ctx.vars.commitSha],
         );
+        // F8 release record of the dev deployment (environment name as the portal knows it)
+        await releaseService.recordProvisioning({
+          proxy: cfg.proxyName,
+          environment: ENV(),
+          revision: String(ctx.vars.proxyRevision),
+          build: { job: jobName('proxy', cfg.proxyName), number: ctx.vars.proxyBuildNumber ?? 0, url: ctx.vars.proxyBuild, description: ctx.vars.proxyBuildDescription },
+          commit: ctx.vars.commitSha ?? null,
+          generatedHash: ctx.vars.bundleHash ?? null,
+          userId: req.assignee_id ?? null,
+        }).catch((e) => logger.warn({ err: e?.message, proxy: cfg.proxyName }, 'release record not written'));
         const prUrl = await githubClient.ensurePullRequest(branch, `${cfg.proxyName}: ${design.title} v${design.version}`, `Generated by API Developer Portal.\n\nDeployed to **${ENV()}** (revision ${ctx.vars.proxyRevision}).`);
         return { pullRequestUrl: prUrl };
       },

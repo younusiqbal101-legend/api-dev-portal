@@ -5,6 +5,8 @@
  * A violation with severity "error" BLOCKS upload/submission of the YAML.
  */
 import type { LintViolation, Severity } from '../../types/domain';
+import { apiClassOf, CLASS_MARKER, isSensitive, looksPersonal, markedNodes, rank, TERM_MARKER, TERM_RE } from '../data/data.standard';
+import { inLibraryComponent, lookalike, modifiedStandards, STANDARD_MARKER } from './standards';
 
 export type OpenApiDoc = Record<string, any>;
 
@@ -496,6 +498,100 @@ export const RULES: Rule[] = [
           const missing = ['retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'].filter((h) => !headers.includes(h));
           return missing.length ? [{ message: `429 response of a heavy operation should declare headers: ${missing.join(', ')}`, path: `${opLoc(path, verb)}.responses.429` }] : [];
         }),
+  },
+  // ---------------- F3 data governance: field classification (Security §11)
+  {
+    id: 'DATA-001',
+    category: 'security',
+    description: 'x-data-classification on a property or parameter must be PUBLIC, INTERNAL, CONFIDENTIAL or RESTRICTED; x-data-term must name a catalogue term (e.g. customer.email)',
+    guideline: 'Security §11.1',
+    defaultSeverity: 'error',
+    check: ({ doc }) =>
+      markedNodes(doc).flatMap((n) => [
+        ...(n.rawClass !== undefined && !n.explicitClass ? [{ message: `${CLASS_MARKER} of "${n.name}" must be one of ${DATA_CLASSIFICATION_VALUES.join(', ')}`, path: n.loc }] : []),
+        ...(n.term !== null && !TERM_RE.test(n.term) ? [{ message: `${TERM_MARKER} of "${n.name}" is not a catalogue term name (lower-case dotted, e.g. customer.email)`, path: n.loc }] : []),
+      ]),
+  },
+  {
+    id: 'DATA-002',
+    category: 'security',
+    description: 'No field may be classified higher than the API (x-api-metadata.dataClassification is the most sensitive data the API exposes)',
+    guideline: 'Security §11.1',
+    defaultSeverity: 'error',
+    check: ({ doc }) => {
+      const api = apiClassOf(doc);
+      if (!api) return [];
+      return markedNodes(doc)
+        .filter((n) => n.explicitClass && rank(n.explicitClass) > rank(api))
+        .map((n) => ({ message: `"${n.name}" is ${n.explicitClass} but the API is ${api}: raise x-api-metadata.dataClassification`, path: n.loc }));
+    },
+  },
+  {
+    id: 'DATA-003',
+    category: 'security',
+    description: 'Personal data (x-pii: true) is at least CONFIDENTIAL – explicitly or through the API classification',
+    guideline: 'Security §11.1',
+    defaultSeverity: 'error',
+    check: ({ doc }) => {
+      const api = apiClassOf(doc);
+      if (!api) return [];
+      return markedNodes(doc)
+        .filter((n) => n.pii && !isSensitive(n.explicitClass ?? api))
+        .map((n) => ({ message: `"${n.name}" is personal data (x-pii) but classified ${n.explicitClass ?? `${api} (from the API)`}: use CONFIDENTIAL or RESTRICTED`, path: n.loc }));
+    },
+  },
+  {
+    id: 'DATA-004',
+    category: 'security',
+    description: 'Fields that look like personal data (e-mail, phone, name, date of birth, national id, account / card number, address …) should be marked x-pii or classified',
+    guideline: 'Security §11.2',
+    defaultSeverity: 'warn',
+    check: ({ doc }) =>
+      markedNodes(doc)
+        // a field classified explicitly (any class) or carrying a term is a decision; library schemas are marked where they are used
+        .filter((n) => looksPersonal(n.name) && !n.pii && !n.explicitClass && !n.term && !inLibraryComponent(doc, n.loc))
+        .map((n) => ({ message: `"${n.name}" looks like personal data: add x-pii: true (and x-data-term) or classify it`, path: n.loc })),
+  },
+  // ---------------- F1 design governance: shared schema library and create operations (API design guidelines §12)
+  {
+    id: 'LIB-001',
+    category: 'design',
+    description: 'Use the library schema instead of re-inventing it (Money, Address, ProblemDetails from api-standards/v1/common.yaml)',
+    guideline: 'Design §12.1',
+    defaultSeverity: 'warn',
+    check: ({ doc }) =>
+      Object.entries<any>(doc.components?.schemas ?? {})
+        .filter(([, s]) => typeof s?.[STANDARD_MARKER] !== 'string')
+        .map(([name, s]) => ({ name, like: lookalike(s) }))
+        .filter((x) => x.like)
+        .map((x) => ({ message: `Schema "${x.name}" looks like the library schema ${x.like}: $ref: 'api-standards/v1/common.yaml#/components/schemas/${x.like}'`, path: `components.schemas.${x.name}` })),
+  },
+  {
+    id: 'LIB-002',
+    category: 'design',
+    description: 'Library components (x-standard) are used unchanged; change the library instead (pull request to api-standards)',
+    guideline: 'Design §12.1',
+    defaultSeverity: 'warn',
+    check: ({ doc }) =>
+      modifiedStandards(doc).map((m) => ({
+        message: m.reason === 'unknown' ? `${m.path} names ${m.ref}, which is not in the library` : `${m.path} differs from the library component ${m.ref} – use it unchanged or remove x-standard`,
+        path: m.path,
+      })),
+  },
+  {
+    id: 'IDEM-001',
+    category: 'design',
+    description: 'Create operations (POST answering 201) accept an Idempotency-Key header so that a retry does not create a duplicate',
+    guideline: 'Design §12.2',
+    defaultSeverity: 'warn',
+    check: ({ doc, operations }) =>
+      operations
+        .filter(({ verb, op }) => verb === 'post' && op?.responses?.['201'])
+        .filter(({ path, op }) => {
+          const params = [...(doc.paths?.[path]?.parameters ?? []), ...(op.parameters ?? [])].map((p: any) => resolveRef(doc, p));
+          return !params.some((p: any) => p?.in === 'header' && String(p?.name ?? '').toLowerCase() === 'idempotency-key');
+        })
+        .map(({ path, verb }) => ({ message: `Create operation without an Idempotency-Key header: add $ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'`, path: opLoc(path, verb) })),
   },
 ];
 

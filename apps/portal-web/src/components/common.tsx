@@ -1,7 +1,8 @@
 import { ReactNode } from 'react';
 import { Alert, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import dayjs from 'dayjs';
-import type { LintReport } from '../types';
+import { Link } from 'react-router-dom';
+import type { LintReport, LintViolation } from '../types';
 
 const STATUS_COLORS: Record<string, string> = {
   DRAFT: 'default', SUBMITTED: 'processing', CHANGES_REQUESTED: 'warning', APPROVED: 'success', REJECTED: 'error',
@@ -9,6 +10,10 @@ const STATUS_COLORS: Record<string, string> = {
   FAILED: 'error', ACTIVE: 'success', PENDING: 'default', SUPERSEDED: 'default', RUNNING: 'processing', SUCCEEDED: 'success', SKIPPED: 'default',
   SECURITY_OK: 'success', SECURITY_CONCERNS: 'error', REVOKED: 'error', OVERLAP: 'warning', FINISHING: 'processing', COMPLETED: 'success',
   ENDED: 'default', AWAITING_MANUAL: 'warning',
+  // F8 releases
+  PENDING_APPROVAL: 'processing', DEPLOYED: 'success', CANCELLED: 'default', LIVE: 'success', REPLACED: 'default', ROLLED_BACK: 'volcano',
+  // F2 security exceptions
+  REQUESTED: 'processing', EXPIRED: 'default',
 };
 
 export const StatusTag = ({ status }: { status: string }) => <Tag color={STATUS_COLORS[status] ?? 'default'}>{status?.replace(/_/g, ' ')}</Tag>;
@@ -61,9 +66,14 @@ export function PageHeader({ title, subtitle, extra }: { title: ReactNode; subti
 
 const SEV_COLOR = { error: 'red', warn: 'orange', info: 'blue' } as const;
 
-/** Displays governance violations; errors block upload. */
-export function LintReportView({ report, compact }: { report?: LintReport | null; compact?: boolean }) {
+/** Rules no waiver can cover (F1): the spec must parse, be valid OpenAPI and resolve every library $ref. */
+export const NOT_WAIVABLE = ['PARSE', 'OAS-SCHEMA', 'LIB-003'];
+
+/** Displays governance violations; errors block upload. With apiName, unwaived findings get a "Request waiver" link (F1). */
+export function LintReportView({ report, compact, apiName }: { report?: LintReport | null; compact?: boolean; apiName?: string }) {
   if (!report) return null;
+  const waiverLink = (v: LintViolation) =>
+    `/design-governance?tab=waivers&request=1&api=${encodeURIComponent(apiName ?? '')}&rule=${encodeURIComponent(v.ruleId)}&path=${encodeURIComponent(v.path ?? '')}`;
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
       {report.valid ? (
@@ -72,13 +82,30 @@ export function LintReportView({ report, compact }: { report?: LintReport | null
       ) : (
         <Alert type="error" showIcon message={`${report.errorCount} blocking violation(s) – the specification cannot be uploaded until fixed`} />
       )}
+      {(report.rulesetVersion !== undefined || report.waivedCount || report.standards?.length) && (
+        <Space size={4} wrap>
+          {report.rulesetVersion !== undefined && <Tag>ruleset v{report.rulesetVersion}</Tag>}
+          {!!report.waivedCount && <Tag color="purple">{report.waivedCount} waived</Tag>}
+          {!!report.standards?.length && <Tag color="geekblue">{report.standards.length} library component(s)</Tag>}
+        </Space>
+      )}
       {report.violations.length > 0 && (
         <Table size="small" rowKey={(r, i) => `${r.ruleId}-${i}`} pagination={compact ? { pageSize: 8 } : false} dataSource={report.violations}
+          rowClassName={(r) => (r.waived ? 'row-muted' : '')}
           columns={[
-            { title: 'Severity', dataIndex: 'severity', width: 90, render: (s: keyof typeof SEV_COLOR) => <Tag color={SEV_COLOR[s]}>{s}</Tag>,
+            { title: 'Severity', dataIndex: 'severity', width: 110, render: (s: keyof typeof SEV_COLOR, r: LintViolation) => (
+                <Space size={2} wrap><Tag color={r.waived ? 'default' : SEV_COLOR[s]}>{s}</Tag>{r.waived && <Tag color="purple">waived</Tag>}</Space>),
               sorter: (a, b) => a.severity.localeCompare(b.severity) },
             { title: 'Rule', dataIndex: 'ruleId', width: 100 },
-            { title: 'Message', dataIndex: 'message' },
+            { title: 'Message', dataIndex: 'message', render: (m: string, r: LintViolation) => (
+                <>
+                  {m}
+                  {r.waived && <div><Typography.Text type="secondary" style={{ fontSize: 12 }}>Waiver until {r.waived.validTo} – <Link to={`/design-governance?tab=waivers&waiver=${r.waived.id}`}>view</Link></Typography.Text></div>}
+                  {!r.waived && apiName && !NOT_WAIVABLE.includes(r.ruleId) && r.severity !== 'info' && (
+                    <div><Link to={waiverLink(r)} style={{ fontSize: 12 }}>Request waiver</Link></div>
+                  )}
+                </>
+              ) },
             { title: 'Location', dataIndex: 'path', render: (p: string) => <Typography.Text code style={{ fontSize: 11 }}>{p}</Typography.Text> },
           ]} />
       )}

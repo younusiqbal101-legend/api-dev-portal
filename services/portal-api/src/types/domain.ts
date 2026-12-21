@@ -1,4 +1,4 @@
-export const ROLES = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS'] as const;
+export const ROLES = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS', 'DATA', 'TESTER'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const CONSUMER_TYPES = ['INTERNAL', 'EXTERNAL', 'PARTNER', 'BROWSER_APP'] as const;
@@ -45,6 +45,8 @@ export interface LintViolation {
   severity: Severity;
   message: string;
   path: string; // JSON pointer-ish location, e.g. paths./customers.get
+  /** F1: covered by an approved rule waiver (not counted, does not block) */
+  waived?: { id: string; validTo: string };
 }
 
 export interface LintReport {
@@ -54,5 +56,11 @@ export interface LintReport {
   infoCount: number;
   violations: LintViolation[];
   rulesetId?: string;
+  /** F1: version of the active ruleset the spec was checked against */
+  rulesetVersion?: number;
+  /** F1: violations covered by approved rule waivers */
+  waivedCount?: number;
+  /** F1: library components the spec uses (api-standards, canonical refs) */
+  standards?: string[];
   checkedAt: string;
 }

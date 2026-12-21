@@ -2,6 +2,7 @@ import { query, queryOne } from '../../db/pool';
 import { NotFound } from '../../common/errors';
 import { describeRules, lintSpec, RuleOverrides } from './ruleEngine';
 import type { OpenApiDoc } from './rules';
+import { activeWaivers, registryViolations } from '../designgov/designgov.service';
 
 export interface RulesetRow {
   id: string;
@@ -16,9 +17,18 @@ export async function getActiveRuleset(): Promise<RulesetRow | null> {
   return queryOne<RulesetRow>('SELECT * FROM rulesets WHERE active LIMIT 1');
 }
 
-export async function lintWithActiveRuleset(doc: OpenApiDoc) {
+/**
+ * Lints with the active ruleset, the approved rule waivers of the API (F1) and the naming registry's duplicate check
+ * (NAME-001 / NAME-002, F1). `registry: false` skips the registry (e.g. when re-checking stored designs in bulk).
+ */
+export async function lintWithActiveRuleset(doc: OpenApiDoc, opts: { registry?: boolean } = {}) {
   const rs = await getActiveRuleset();
-  return lintSpec(doc, rs?.rules ?? {}, rs?.id);
+  const apiName = String(doc?.info?.['x-api-metadata']?.apiName ?? '');
+  const [waivers, extra] = await Promise.all([
+    apiName ? activeWaivers(apiName) : Promise.resolve([]),
+    opts.registry === false ? Promise.resolve([]) : registryViolations(doc),
+  ]);
+  return lintSpec(doc, rs?.rules ?? {}, rs?.id, { waivers, extra, rulesetVersion: rs?.version });
 }
 
 export async function listRulesets() {

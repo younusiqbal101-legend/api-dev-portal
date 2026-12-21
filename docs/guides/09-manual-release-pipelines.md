@@ -9,7 +9,7 @@ Next to it, every artifact gets **two manual Jenkins jobs**. They are never star
 | `apigee-<kind>-<name>-prod` | **Default branch only** (`main`, or whatever the repository's default is) | Production (`APIGEE_PROD_ENV`) | Fails if the checkout is not the default branch or not its latest commit; approval step before deploying |
 | `apigee-<kind>-<name>-branch` | **Any branch**, chosen when the build starts | **Any non-production** environment | Production is always refused |
 
-`<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm` or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
+`<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset` (F7) or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
 
 The same two jobs exist for:
 
@@ -95,6 +95,29 @@ The portal generates real values only for **dev**. For a new target server or KV
 
 When a later request adds keys to an existing KVM, the portal does not touch the existing prod or other files. Add the new keys there yourself.
 
+Property sets (F7) follow the same rule: `propertysets/<env>/<name>.properties` with the dev values for dev and `CHANGE-ME` elsewhere. The easiest way to fill any of these files is **Configuration → API configuration** in the portal (Guide 16, 3.3): it validates the values, commits them with a PR and, for non-production, applies them.
+
+### 5.1 Configuration check before every proxy deployment (F7)
+
+Before a `…-prod` or `…-branch` job imports a proxy, `ci/scripts/config-check.js` checks the target environment: every target server, environment KVM (and each key the proxy reads) and property set the proxy uses must have a file without `CHANGE-ME` and exist in Apigee. If not, the build prints a table (`MISSING`, `PLACEHOLDER`, `MISSING_KEYS`, `NOT_LIVE`) and stops: *Nothing was deployed*. Items that are live but have no file (`NOT_IN_GIT`) are only a warning. Fix the items, run their jobs, then the proxy job again. Emergency bypass, only with an approved change ticket: `SKIP_CONFIG_CHECK=true` on the agent (logged). Details: Guide 15, section 3.
+
+### 5.2 Quality gates, release record, promotion and rollback (F8)
+
+* **Quality gates**: before a `…-prod` or `…-branch` job imports a proxy or shared flow, `ci/scripts/quality-gates.js` runs the golden pipeline gates – spec, apigeelint (blocks), secret scan, unit tests in `tests/unit/<artifact>/`, Spectral – with the settings in `ci/quality-gates.json`. A failed gate prints the reason and stops: nothing is deployed. Target server, KVM and property set jobs secret-scan their file first. The report is archived as `gates-report.json`.
+* **Release record**: every deploying job puts one line into its build description, e.g. `apim-release kind=proxy artifact=orders-v1 env=prod rev=12 bundle=sha256:… commit=… action=deploy gates=pass`. The portal reads it (Releases) to know what runs where. Do not edit build descriptions of these jobs.
+* **Production release of an API from the portal**: the promotion request is approved in the portal (**Releases**), then you run `apigee-proxy-<proxy>-prod` as in section 2 and press **Check production run** on the request. The portal compares the deployed bundle with the one tested in the previous environment.
+* **Promotion between non-production environments** is not a branch build any more: `apigee-promote-platform` (run by the portal) deploys the revision that was tested before. Use `…-branch` for trying a branch, not for promoting.
+* **Production rollback**: `apigee-rollback-platform-prod` – parameters `ARTIFACT_KIND`, `ARTIFACT_NAME`, `REVISION`, `CHANGE_TICKET` (required) and `REQUEST_ID` (from the portal request); same approval and production properties as section 2. Non-production rollbacks run from the portal (`apigee-rollback-platform`).
+
+Details: [Guide 17](17-cicd-release-framework.md); steps per role: [Guide 18](18-cicd-release-user-guide.md).
+
+### 5.3 Security profiles (F2)
+
+* `apigee-security-platform-prod` applies the production security file `security/environments/prod.json` (settings, the proxies' profiles, approved `NO_PROFILE` exceptions) to the `security-profiles` KVM, and deletes entries of proxies that are no longer in the file. Run it after Security has clicked **Prepare production deployment** in the portal and the PR is merged into the default branch. No parameter is needed: the job applies `security/environments/prod.json` by default. Then check **Security Profiles → Environments → What is live**.
+* The quality gates have a `security` gate: with `securityBaseline: block`, a profile proxy with its own authentication, or a proxy without any authentication, stops the `-prod` / `-branch` build unless Security approved an exception.
+
+Details: [Guide 19](19-security-profiles-framework.md); steps per role: [Guide 20](20-security-profiles-user-guide.md).
+
 ---
 
 ## 6. Typical flows
@@ -113,9 +136,9 @@ When a later request adds keys to an existing KVM, the portal does not touch the
 
 **First production release of a new API**
 
-1. Fill in `targetservers/prod/…` and `kvms/prod/…` (create the Secret Manager secrets for prod first) and merge everything into the default branch.
+1. Fill in `targetservers/prod/…`, `kvms/prod/…` and `propertysets/prod/…` (create the Secret Manager secrets for prod first) – in the portal: **Configuration → API configuration → prod → Commit for production** – and merge everything into the default branch.
 2. Make sure `APIGEE_PROD_ENV` is set in Jenkins.
-3. Run the jobs in this order: target server → KVMs → shared flows → proxy.
+3. Run the jobs in this order: target server → KVMs → property sets → shared flows → proxy. The proxy job checks the configuration first (5.1).
 
 **Change an existing API in production**
 
@@ -128,7 +151,8 @@ When a later request adds keys to an existing KVM, the portal does not touch the
 
 | Item | Where |
 |---|---|
-| Re-run `npm run bootstrap:apim` and merge the PR into `develop` **and** the default branch (adds `ci/Jenkinsfile.release-*` and `ci/scripts/apigee-deploy.sh`) | portal server |
+| Re-run `npm run bootstrap:apim` and merge the PR into `develop` **and** the default branch (adds `ci/Jenkinsfile.release-*`, `ci/scripts/apigee-deploy.sh` and, F8, `ci/scripts/quality-gates.js`, `ci/quality-gates.json`, `ci/Jenkinsfile.promote` / `.rollback`; creates the promote / rollback jobs) | portal server |
+| Agents: `unzip`, `jq`, Node 18+ (quality gates, configuration check) | Jenkins |
 | Git plugin 4.8+ and Credentials Binding (for `gitUsernamePassword`); `github-apim` must be a username + token credential | Jenkins |
 | Git Parameter plugin (optional, for the branch dropdown) | Jenkins |
 | `APIGEE_PROD_ENV` and the other production properties, once known | Jenkins global properties |

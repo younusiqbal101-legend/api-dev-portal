@@ -46,25 +46,29 @@ Open the design. The header shows title, version, status and owner. Work through
 | Side panel **Review history** | Earlier decisions and comments, so you can check that requested changes were made |
 
 ### 3.1 Review checklist
-The automated rules cover syntax and conventions. Your review covers what a tool cannot judge:
+The automated rules cover syntax and conventions. Your review covers what a tool cannot judge. The **Review design** dialog
+shows the portal's 9-item checklist (F1): consumer need and product fit · resource model · naming and versioning · error model ·
+limits, pagination, idempotency · security scheme and scopes · data classification · library reuse · examples. **Every item
+must be ticked to approve**; it is stored with your review. The points below explain what to look for:
 
 - [ ] **Business fit**: resources model the consumer's needs, not the backend's tables
 - [ ] **No leakage**: no backend system names, database IDs or technology terms in paths or fields
-- [ ] **Consistency** with existing APIs in the same domain (check the **API Catalog**)
+- [ ] **Consistency** with existing APIs in the same domain (check the **API Catalog** and **Design Standards & Waivers → Naming registry**; NAME-001/002 warnings)
 - [ ] **Data classification** is right, and sensitive fields are minimised (do consumers really need them?)
 - [ ] **Security** matches the consumer type and classification:
   * EXTERNAL/PARTNER: OAuth2 client credentials + `x-mtls-required: true`
   * BROWSER_APP: authorization code + PKCE or OIDC
   * RESTRICTED data: escalate to security governance
 - [ ] **Scopes** are least privilege; read and write are separated
-- [ ] **Errors and edge cases**: 404, 409, 422 where meaningful; idempotency for create and payment operations
-- [ ] **Versioning**: for a new version, the breaking-change assessment is done and the major/minor choice is correct
+- [ ] **Errors and edge cases**: 404, 409, 422 where meaningful; `Idempotency-Key` on create and payment operations (IDEM-001)
+- [ ] **Library reuse**: `Error`, `Money`, `Address`, pagination and headers from the standards library, unchanged (the report shows *n library component(s)*; LIB-001/002)
+- [ ] **Versioning**: for a new version, check *Compatibility (F10)* on the design – the portal already refused breaking changes without a new major (VER-001); you decide the **WARNING** findings (new response enum value, new success code, removed request field) after looking at the **Consumer impact** in API Inventory & Versions ([Guide 30](30-api-lifecycle-user-guide.md), section 4)
 - [ ] **Examples** are realistic and contain no real personal data
-- [ ] **Warnings** are fixed or consciously accepted
+- [ ] **Warnings** are fixed or covered by an approved **rule waiver** (shown as *waived* with its end date). Do not approve around a finding: the designer requests a waiver from the rule owner ([Guide 24](24-design-governance-user-guide.md#3-design-reviewer-approver))
 
 ### 3.2 Record your decision
 1. Click **Review design**.
-2. In the **Design governance review** dialog choose a **Decision**:
+2. In the **Design governance review** dialog choose a **Decision** (and, to approve, tick every checklist item):
    * **Approve**: the contract is accepted.
    * **Request changes**: the designer must fix and resubmit (the design becomes editable again).
    * **Reject**: the design is not accepted.
@@ -72,6 +76,8 @@ The automated rules cover syntax and conventions. Your review covers what a tool
 4. Click **Submit review**.
 
 The designer is notified immediately and the decision is written to the audit log.
+
+**Approve** is disabled while a required Security review or **Data review** (F3: CONFIDENTIAL / RESTRICTED designs and designs with a RESTRICTED field) is open or has concerns. The Overview shows both states; the **Data** tab shows the class and masking of every field ([Guide 22, section 3](22-data-governance-user-guide.md#3-design-reviewer-approver)).
 
 ---
 
@@ -104,6 +110,7 @@ You can assign the same design more than once if needed. Every request is listed
 ## 6. Governance administration
 
 ### 6.1 Rulesets (Administration → Governance Rulesets)
+Architects (ARCHITECT) own the style guide and publish ruleset versions together with APPROVER and SECURITY (F1); every lint report shows the ruleset version it used.
 Every rule (`OAS-001`, `PATH-003`, `SEC-003`, …) can be enabled or disabled and given a severity:
 
 | Severity | Effect |

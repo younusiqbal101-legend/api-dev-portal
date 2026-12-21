@@ -9,13 +9,32 @@ import { config, isMock } from '../../config';
 import { logger } from '../../common/logger';
 import { esc } from '../../modules/generator/xml';
 
-export type PipelineKind = 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'truststore' | 'errors' | 'traffic' | 'observability';
+export type PipelineKind =
+  | 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'propertyset' | 'truststore' | 'errors' | 'traffic' | 'observability' | 'config'
+  // F2: apigee-security-platform (KVM security-profiles)
+  | 'security'
+  // F3: apigee-datagov-platform (environment debug mask + KVM data-governance)
+  | 'datagov'
+  // F8: deploy an existing revision (apigee-promote-platform, apigee-rollback-platform)
+  | 'promote' | 'rollback';
 
 export interface BuildResult {
   job: string;
   number: number;
   result: 'SUCCESS' | 'FAILURE' | 'ABORTED' | 'UNSTABLE' | string;
   url: string;
+  /** build description; F8 pipelines put their release record line here */
+  description?: string | null;
+}
+
+/** A finished or running build of a job (F8 release records are read from the descriptions). */
+export interface BuildInfo {
+  number: number;
+  result: string | null;
+  building: boolean;
+  description: string | null;
+  url: string;
+  timestamp: number;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -25,8 +44,11 @@ export function jobName(kind: PipelineKind, artifact: string) {
   return `apigee-${kind}-${artifact}`;
 }
 
-/** Kinds that get the manual release jobs (truststore stays portal-driven). */
-export type ReleaseKind = Exclude<PipelineKind, 'truststore'>;
+/**
+ * Kinds that get the manual release jobs. truststore stays portal-driven; config (F7, apigee-config-platform) applies
+ * non-production only – production configuration goes through the per-item targetserver / kvm / propertyset -prod jobs.
+ */
+export type ReleaseKind = Exclude<PipelineKind, 'truststore' | 'config' | 'promote' | 'rollback'>;
 export type ReleaseMode = 'prod' | 'branch';
 
 /** Manual release job name: apigee-<kind>-<artifact>-prod | -branch (the Jenkinsfile parses kind/artifact from it). */
@@ -142,6 +164,29 @@ export function releaseJobXml(
   });
 }
 
+/**
+ * F8: manual PRODUCTION rollback job (apigee-rollback-platform-prod, ci/Jenkinsfile.rollback). Never triggered by the portal:
+ * the portal shows the parameters, a person starts it and approves it in Jenkins.
+ */
+export function rollbackProdJobXml(repoUrl: string, defaultBranch: string) {
+  return pipelineJobXml({
+    description:
+      'MANUAL production ROLLBACK of a proxy or shared flow to an earlier revision (nothing is rebuilt). Uses the production settings ' +
+      '(APIGEE_PROD_ENV …) and asks for approval. Created by the API Developer Portal; never triggered automatically.',
+    params: [
+      { type: 'choice', name: 'ARTIFACT_KIND', choices: ['proxy', 'sharedflow'], description: 'proxy or shared flow' },
+      { type: 'string', name: 'ARTIFACT_NAME', value: '', description: 'Proxy / shared flow name' },
+      { type: 'string', name: 'REVISION', value: '', description: 'Revision to roll back to (shown in the portal: Releases → API)' },
+      { type: 'string', name: 'CHANGE_TICKET', value: '', description: 'Change / incident ticket (required)' },
+      { type: 'string', name: 'REQUEST_ID', value: '', description: 'Portal rollback request (optional)' },
+      { type: 'string', name: 'APIGEE_ORG', value: config.apigee.org, description: 'Apigee org (APIGEE_PROD_ORG wins when set)' },
+      { type: 'string', name: 'PROXY_SERVICE_ACCOUNT', value: config.apigee.proxyServiceAccount, description: 'Runtime service account (APIGEE_PROD_PROXY_SERVICE_ACCOUNT wins)' },
+    ],
+    repoUrl,
+    branchSpec: `*/${defaultBranch}`,
+    scriptPath: 'ci/Jenkinsfile.rollback',
+  });
+}
 class JenkinsClient {
   private http: AxiosInstance = axios.create({
     baseURL: config.jenkins.url,
@@ -224,6 +269,40 @@ class JenkinsClient {
     return out;
   }
 
+  /** F8: creates or updates the manual production rollback job (apigee-rollback-platform-prod). */
+  async upsertRollbackProdJob(name: string, repoUrl: string, defaultBranch: string) {
+    return this.upsertJobXml(name, rollbackProdJobXml(repoUrl, defaultBranch));
+  }
+
+  /** F8: the latest builds of a job, newest first ([] when the job does not exist, or in mock mode). */
+  async recentBuilds(name: string, limit = 25): Promise<BuildInfo[]> {
+    if (isMock('jenkins')) return [];
+    try {
+      const { data } = await this.http.get(`${this.folderPath}/job/${encodeURIComponent(name)}/api/json`, {
+        params: { tree: `builds[number,result,building,description,timestamp]{0,${Math.max(1, Math.min(limit, 100))}}` },
+      });
+      const base = `${config.jenkins.url.replace(/\/$/, '')}${this.folderPath}/job/${encodeURIComponent(name)}`;
+      return ((data.builds ?? []) as any[]).map((b) => ({
+        number: b.number, result: b.result ?? null, building: !!b.building, description: b.description ?? null, url: `${base}/${b.number}/`, timestamp: b.timestamp ?? 0,
+      }));
+    } catch (e: any) {
+      if (e.response?.status === 404) return [];
+      throw e;
+    }
+  }
+
+  /** F8: a JSON artifact of a build (gates-report.json), or null when it is not there. */
+  async buildArtifactJson(name: string, number: number, file: string): Promise<any | null> {
+    if (isMock('jenkins')) return null;
+    try {
+      const { data } = await this.http.get(`${this.folderPath}/job/${encodeURIComponent(name)}/${number}/artifact/${file}`, { responseType: 'json' });
+      return typeof data === 'object' ? data : null;
+    } catch (e: any) {
+      if (e.response?.status === 404) return null;
+      throw e;
+    }
+  }
+
   private async upsertJobXml(name: string, xml: string): Promise<boolean> {
     if (isMock('jenkins')) {
       logger.info({ name }, '[jenkins:mock] upsert job');
@@ -271,8 +350,8 @@ class JenkinsClient {
     for (;;) {
       if (Date.now() > deadline) throw new Error(`Timed out waiting for ${name} #${number}`);
       await sleep(5000);
-      const { data } = await this.http.get(`${buildPath}api/json`, { params: { tree: 'building,result' } });
-      if (!data.building && data.result) return { job: name, number, result: data.result, url: buildUrl };
+      const { data } = await this.http.get(`${buildPath}api/json`, { params: { tree: 'building,result,description' } });
+      if (!data.building && data.result) return { job: name, number, result: data.result, url: buildUrl, description: data.description ?? null };
     }
   }
 }

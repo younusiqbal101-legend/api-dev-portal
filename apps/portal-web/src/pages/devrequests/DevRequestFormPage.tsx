@@ -4,18 +4,23 @@ import {
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { ConsumerTypeTag, PageHeader } from '../../components/common';
 
 const TIME_UNITS = ['minute', 'hour', 'day', 'month'].map((v) => ({ value: v, label: v }));
+/** F6: credentials each backend authentication mode needs (patterns.standard.ts NEEDED_CREDENTIALS) */
+const NEEDED_CREDENTIALS = { OAUTH2_CC: ['clientId', 'clientSecret'], BASIC: ['username', 'password'], API_KEY: ['apiKey'] } as const;
 const AUTH_TYPES = [
   { value: 'OAUTH2_CC', label: 'OAuth 2.0 client credentials (external / partner)' },
   { value: 'API_KEY', label: 'API key (internal)' },
   { value: 'JWT', label: 'JWT from corporate IdP (internal)' },
   { value: 'OAUTH2_AUTHCODE_JWT', label: 'OAuth 2.0 auth code + PKCE → JWT (browser / mobile apps)' },
+  { value: 'GOOGLE_ID_TOKEN', label: 'Google ID token (GCP workloads – system-gcp profile only)' },
 ];
+/** path parameters of an OpenAPI path template, e.g. /accounts/{accountId} → accountId */
+const pathParams = (p?: string) => [...String(p ?? '').matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
 /**
  * Policy = the portal generates the policy in the proxy. Framework = the proxy calls the platform shared flow, which reads
  * these settings from a KVM the portal writes. When the framework is not allowed only that option is disabled (Policy stays
@@ -45,6 +50,7 @@ export default function DevRequestFormPage() {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [issues, setIssues] = useState<{ path: string; message: string }[]>([]);
+  const [hints, setHints] = useState<string[]>([]);
   const [busy, setBusy] = useState<string>();
   const req = useQuery({ queryKey: ['dev-request', id], queryFn: () => api.devRequests.get(id!) });
   const prefill = useQuery({ queryKey: ['dev-request-prefill', id], queryFn: () => api.devRequests.prefill(id!) });
@@ -59,12 +65,45 @@ export default function DevRequestFormPage() {
   const quotaFramework = Form.useWatch(['frameworks', 'quota'], form);
   const tiers = useQuery({ queryKey: ['traffic-tiers', false], queryFn: () => api.traffic.tiers() });
   const mtlsRequired = Form.useWatch(['security', 'mtlsRequired'], form);
+  // F6: catalogue patterns
+  const resources: { operationId: string; verb: string; enabled?: boolean }[] | undefined = Form.useWatch('resources', form);
+  const targetAuth = Form.useWatch(['patterns', 'targetAuth'], form);
+  const taMode: 'OAUTH2_CC' | 'BASIC' | 'API_KEY' | undefined = Form.useWatch(['patterns', 'targetAuth', 'mode'], form);
+  const opsOf = (verb: string) => (resources ?? []).filter((r) => r.enabled !== false && r.verb?.toUpperCase() === verb).map((r) => ({ value: r.operationId, label: r.operationId }));
+  /** one credential row per key the mode needs; an existing Secret Manager reference is kept */
+  const setTargetAuthMode = (mode?: 'OAUTH2_CC' | 'BASIC' | 'API_KEY') => {
+    if (!mode) return form.setFieldValue(['patterns', 'targetAuth'], undefined);
+    const old: { key: string; secretRef?: string }[] = form.getFieldValue(['patterns', 'targetAuth', 'credentials']) ?? [];
+    form.setFieldValue(['patterns', 'targetAuth'], {
+      ...(form.getFieldValue(['patterns', 'targetAuth']) ?? {}),
+      mode,
+      credentials: NEEDED_CREDENTIALS[mode].map((key) => ({ key, value: '', ...(old.find((o) => o.key === key)?.secretRef ? { secretRef: old.find((o) => o.key === key)!.secretRef } : {}) })),
+    });
+  };
   const scopes: string[] | undefined = Form.useWatch(['security', 'scopes'], form);
+  // F2: security profiles (the baseline authenticates; the profile fixes mechanism, mTLS and CORS rule)
+  const profile: string | undefined = Form.useWatch(['security', 'profile'], form);
+  const secOptions = useQuery({ queryKey: ['sec-options', consumerType], queryFn: () => api.security.options(consumerType), enabled: !!consumerType });
+  const profileOpt = secOptions.data?.profiles.find((p) => p.name === profile);
+  const applyProfile = (name?: string) => {
+    const o = secOptions.data?.profiles.find((p) => p.name === name);
+    if (!o) return;
+    form.setFieldValue(['security', 'authType'], o.authType);
+    form.setFieldValue(['security', 'mtlsRequired'], o.mtls);
+    form.setFieldValue(['security', 'certBinding'], o.certBinding);
+    form.setFieldValue(['frameworks', 'auth'], false);
+    if (o.cors === 'forbidden') form.setFieldValue(['cors', 'enabled'], false);
+    if (o.cors === 'required') form.setFieldValue(['cors', 'enabled'], true);
+    if (!o.scopes) form.setFieldValue(['security', 'scopes'], []);
+    if (o.audience === 'none') form.setFieldValue(['security', 'audience'], undefined);
+    if (!o.serviceAccounts) form.setFieldValue(['security', 'serviceAccounts'], []);
+  };
 
   // same rules as the server; a framework that becomes not allowed falls back to Policy
   const keyOrOAuth = ['API_KEY', 'OAUTH2_CC'].includes(authType);
   const authBlocked =
-    consumerType === 'EXTERNAL' || consumerType === 'PARTNER' ? 'External/partner APIs must use the portal policy (mTLS certificate binding).'
+    profile ? 'With a security profile the baseline authenticates (sf-security-baseline-v1).'
+    : consumerType === 'EXTERNAL' || consumerType === 'PARTNER' ? 'External/partner APIs must use the portal policy (mTLS certificate binding).'
     : !keyOrOAuth ? 'SF-AUTH supports API key and OAuth client credentials only.'
     : mtlsRequired ? 'mTLS APIs must use the portal policy (certificate binding).'
     : authType === 'OAUTH2_CC' && scopes?.length ? 'SF-AUTH does not check OAuth scopes; remove the scopes to use it.'
@@ -93,6 +132,17 @@ export default function DevRequestFormPage() {
     if (prefill.data) form.setFieldsValue(prefill.data);
   }, [prefill.data, form]);
 
+  // F2: a new request gets the default profile of its consumer type, when the baseline is live in dev
+  useEffect(() => {
+    const o = secOptions.data;
+    if (!o || req.data?.config || form.getFieldValue(['security', 'profile']) || !o.defaultProfile) return;
+    if (o.profiles.find((p) => p.name === o.defaultProfile)?.available) {
+      form.setFieldValue(['security', 'profile'], o.defaultProfile);
+      applyProfile(o.defaultProfile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secOptions.data, req.data, form]);
+
   if (req.isLoading || prefill.isLoading) return <Spin />;
   const external = consumerType === 'EXTERNAL' || consumerType === 'PARTNER';
 
@@ -106,6 +156,7 @@ export default function DevRequestFormPage() {
       } else if (kind === 'validate') {
         const r = await api.devRequests.validate(id!, cfg);
         setIssues(r.issues);
+        setHints(r.hints ?? []);
         r.valid ? message.success('All checks passed – ready to submit') : message.warning(`${r.issues.length} issue(s) found`);
       } else {
         await form.validateFields();
@@ -152,6 +203,18 @@ export default function DevRequestFormPage() {
                   </Space.Compact>
                 ) },
                 { title: 'Mediation notes', render: (_, f) => <Form.Item noStyle name={[f.name, 'mediationNotes']}><Input placeholder="transformations, mapping…" /></Form.Item> },
+                ...(profileOpt?.scopes ? [{
+                  title: 'Object check (F2): token claim = path parameter',
+                  render: (_: unknown, f: { name: number }) => {
+                    const params = pathParams(form.getFieldValue(['resources', f.name, 'path']));
+                    return params.length ? (
+                      <Space.Compact>
+                        <Form.Item noStyle name={[f.name, 'claimMatch', 'claim']}><Input placeholder="claim, e.g. account_id" style={{ width: 160 }} /></Form.Item>
+                        <Form.Item noStyle name={[f.name, 'claimMatch', 'param']}><Select allowClear placeholder="parameter" style={{ width: 140 }} options={params.map((x) => ({ value: x, label: `{${x}}` }))} /></Form.Item>
+                      </Space.Compact>
+                    ) : <Typography.Text type="secondary">no path parameter</Typography.Text>;
+                  },
+                }] : []),
               ]} />
           )}
         </Form.List>
@@ -162,13 +225,54 @@ export default function DevRequestFormPage() {
         <Row gutter={16}>
           {external && <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="External / partner consumers: mTLS + OAuth 2.0 client credentials are mandatory (security guideline §2.3)." /></Col>}
           {consumerType === 'BROWSER_APP' && <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="Browser / mobile apps: HTTPS + OAuth 2.0 Authorization Code with PKCE; the proxy validates the IdP JWT. CORS with explicit origins is required." /></Col>}
-          <Col span={12}><Form.Item name={['security', 'authType']} label="Authentication / authorization" rules={[{ required: true }]}><Select options={AUTH_TYPES} /></Form.Item></Col>
-          <Col span={6}><Form.Item name={['security', 'mtlsRequired']} label="Northbound mTLS" valuePropName="checked"><Switch disabled={external} /></Form.Item></Col>
-          <Col span={6}><Form.Item name={['security', 'certBinding']} label="Bind token to client cert" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={24}>
+            <Card size="small" title="Security profile (F2)" style={{ marginBottom: 16 }}>
+              {secOptions.data && !secOptions.data.baselineReady && (
+                <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`The security baseline is not deployed to ${secOptions.data.environment} yet: profiles can be chosen once Security / OPS has deployed it (Security → Deployments). Until then the proxy authenticates itself.`} />
+              )}
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item name={['security', 'profile']} label="Profile" extra={profileOpt ? profileOpt.mechanisms : 'No profile: the proxy contains its own authentication (legacy). New APIs should use a profile.'}>
+                    <Select allowClear placeholder="No profile (legacy)" onChange={(v) => applyProfile(v)}
+                      options={(secOptions.data?.profiles ?? []).map((p) => ({ value: p.name, disabled: !p.available, label: <>{p.name} – {p.title}{!p.available && <Typography.Text type="secondary"> (not available in {secOptions.data?.environment})</Typography.Text>}{p.name === secOptions.data?.defaultProfile && <Tag style={{ marginLeft: 8 }}>default</Tag>}</> }))} />
+                  </Form.Item>
+                </Col>
+                {profileOpt && profileOpt.audience !== 'none' && (
+                  <Col span={12}>
+                    <Form.Item name={['security', 'audience']} label="Audience (aud) of this API" rules={[{ required: profileOpt.audience === 'required', message: 'The profile needs the audience' }]}
+                      extra="The value the IdP (or Google) puts into the token's aud claim for this API.">
+                      <Input placeholder={profileOpt.name === 'system-gcp' ? 'https://orders.example.com' : 'api://orders'} />
+                    </Form.Item>
+                  </Col>
+                )}
+                {profileOpt?.serviceAccounts && (
+                  <Col span={24}>
+                    <Form.Item name={['security', 'serviceAccounts']} label="Service accounts allowed to call" rules={[{ required: true, type: 'array', min: 1 }]}>
+                      <Select {...tags} placeholder="orders-job@my-project.iam.gserviceaccount.com" />
+                    </Form.Item>
+                  </Col>
+                )}
+              </Row>
+              {profileOpt && (
+                <Typography.Text type="secondary">
+                  Fixed by the profile: {profileOpt.authType}{profileOpt.mtls ? ', mTLS + certificate binding' : ''}, CORS {profileOpt.cors}, payload ≤ {profileOpt.maxPayloadKb} KB.
+                  The proxy gets no authentication policy of its own; issuer / JWKS come from the profile per environment.
+                </Typography.Text>
+              )}
+            </Card>
+          </Col>
+          <Col span={12}><Form.Item name={['security', 'authType']} label="Authentication / authorization" rules={[{ required: true }]}><Select disabled={!!profile} options={AUTH_TYPES.filter((a) => a.value !== 'GOOGLE_ID_TOKEN' || profile === 'system-gcp')} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['security', 'mtlsRequired']} label="Northbound mTLS" valuePropName="checked"><Switch disabled={external || !!profile} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['security', 'certBinding']} label="Bind token to client cert" valuePropName="checked"><Switch disabled={!!profile} /></Form.Item></Col>
           <Col span={12}><ImplementedBy name="auth" sharedFlow="SF-AUTH" blockedReason={authBlocked} /></Col>
           {authFramework && <Col span={12}><Alert showIcon type="info" message="Consumers send the API key in the apikey header (not x-api-key). Allowed methods and paths are written to the AuthorizationProxyConfig KVM. OAuth scopes are not checked by SF-AUTH." /></Col>}
-          <Col span={24}><Form.Item name={['security', 'scopes']} label="Required OAuth scopes"><Select {...tags} /></Form.Item></Col>
-          {(authType === 'JWT' || authType === 'OAUTH2_AUTHCODE_JWT') && (
+          <Col span={24}>
+            <Form.Item name={['security', 'scopes']} label={profile ? 'API-wide scopes (every operation)' : 'Required OAuth scopes'}
+              extra={profileOpt?.scopes ? 'Scopes per operation come from the security of each operation in the approved YAML and are checked by sf-authz-claim-match-v1.' : undefined}>
+              <Select {...tags} disabled={!!profileOpt && !profileOpt.scopes} />
+            </Form.Item>
+          </Col>
+          {!profile && (authType === 'JWT' || authType === 'OAUTH2_AUTHCODE_JWT') && (
             <>
               <Col span={8}><Form.Item name={['security', 'jwt', 'issuer']} label="JWT issuer" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
               <Col span={8}><Form.Item name={['security', 'jwt', 'audience']} label="Audience" rules={[{ required: true }]}><Input /></Form.Item></Col>
@@ -278,6 +382,105 @@ export default function DevRequestFormPage() {
               </>
             )}
           </Form.List>
+          <Divider orientation="left">Property sets (F7)</Divider>
+          <Form.List name="propertySets">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map((f) => (
+                  <Card key={f.key} size="small" style={{ marginBottom: 8 }} extra={<Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} />}>
+                    <Form.Item name={[f.name, 'name']} label="Property set name" rules={[{ required: true }, { pattern: /^[A-Za-z][A-Za-z0-9_]{1,62}$/, message: 'Letters, digits and _' }]}><Input style={{ maxWidth: 320 }} /></Form.Item>
+                    <Form.List name={[f.name, 'entries']}>
+                      {(entries, ops) => (
+                        <>
+                          {entries.map((e) => (
+                            <Space key={e.key} align="baseline">
+                              <Form.Item name={[e.name, 'key']} rules={[{ required: true }]}><Input placeholder="key, e.g. timeout.ms" /></Form.Item>
+                              <Form.Item name={[e.name, 'value']}><Input placeholder="value for dev (no secrets)" /></Form.Item>
+                              <DeleteOutlined onClick={() => ops.remove(e.name)} />
+                            </Space>
+                          ))}
+                          <Button size="small" icon={<PlusOutlined />} onClick={() => ops.add({ key: '', value: '' })}>Add key</Button>
+                        </>
+                      )}
+                    </Form.List>
+                  </Card>
+                ))}
+                <Button icon={<PlusOutlined />} onClick={() => add({ name: '', entries: [] })}>Add property set</Button>
+                <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+                  Non-secret settings the proxy reads as <code>propertyset.&lt;name&gt;.&lt;key&gt;</code> (timeouts, feature switches). The values are for dev; the other environments get CHANGE-ME placeholders, filled in Configuration → API configuration. Secrets go in an encrypted KVM.
+                </Typography.Paragraph>
+              </>
+            )}
+          </Form.List>
+        </>
+      ),
+    },
+    {
+      key: 'patterns', label: 'Patterns', children: (
+        <>
+          <Alert showIcon type="info" style={{ marginBottom: 16 }}
+            message={<>Reuse approved patterns instead of writing policies: the generator inserts the FlowCallout with its parameters. Details in the <Link to="/patterns" target="_blank">pattern catalogue</Link>.</>} />
+          <Card size="small" title="Backend authentication – sf-target-auth-v1" style={{ marginBottom: 16 }}
+            extra={<Switch checked={!!targetAuth} onChange={(on) => setTargetAuthMode(on ? 'OAUTH2_CC' : undefined)} />}>
+            {!targetAuth ? (
+              <Typography.Text type="secondary">Off. Turn it on for OAuth client credentials (token cached), HTTP Basic or an API key to the backend. Google ID / access tokens stay under Target & KVM.</Typography.Text>
+            ) : (
+              <>
+                {backendAuth && backendAuth !== 'NONE' && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`Set Target & KVM → Backend authentication to NONE (now ${backendAuth}) – the pattern replaces it.`} />}
+                <Row gutter={16}>
+                  <Col span={8}><Form.Item name={['patterns', 'targetAuth', 'mode']} label="Mode">
+                    <Select onChange={(m) => setTargetAuthMode(m)} options={[{ value: 'OAUTH2_CC', label: 'OAuth 2.0 client credentials' }, { value: 'BASIC', label: 'HTTP Basic' }, { value: 'API_KEY', label: 'API key header' }]} />
+                  </Form.Item></Col>
+                  {taMode === 'OAUTH2_CC' && <Col span={10}><Form.Item name={['patterns', 'targetAuth', 'tokenUrl']} label="Token URL" rules={[{ required: true, pattern: /^https:\/\/\S+$/, message: 'https URL' }]}><Input placeholder="https://idp.example.com/oauth/token" /></Form.Item></Col>}
+                  {taMode === 'OAUTH2_CC' && <Col span={6}><Form.Item name={['patterns', 'targetAuth', 'scope']} label="Scope (optional)"><Input /></Form.Item></Col>}
+                  {taMode === 'API_KEY' && <Col span={8}><Form.Item name={['patterns', 'targetAuth', 'header']} label="Header name" initialValue="x-api-key"><Input /></Form.Item></Col>}
+                </Row>
+                <Form.List name={['patterns', 'targetAuth', 'credentials']}>
+                  {(fields) => (
+                    <Row gutter={16}>
+                      {fields.map((f) => {
+                        const key: string = form.getFieldValue(['patterns', 'targetAuth', 'credentials', f.name, 'key']);
+                        const ref: string | undefined = form.getFieldValue(['patterns', 'targetAuth', 'credentials', f.name, 'secretRef']);
+                        return (
+                          <Col span={12} key={f.key}>
+                            <Form.Item name={[f.name, 'value']} label={key}
+                              extra={ref ? 'Stored in Secret Manager – leave empty to keep it, or enter a new value' : 'Moved to Secret Manager when you save; never stored in the portal or git'}>
+                              <Input.Password autoComplete="new-password" placeholder={ref ? '••••••• (stored)' : ''} />
+                            </Form.Item>
+                          </Col>
+                        );
+                      })}
+                    </Row>
+                  )}
+                </Form.List>
+              </>
+            )}
+          </Card>
+          <Card size="small" title="Response cache – sf-cache-v1 (GET operations, per consumer)" style={{ marginBottom: 16 }}>
+            <Form.List name={['patterns', 'cache', 'operations']}>
+              {(fields, { add, remove }) => (
+                <>
+                  {fields.map((f) => (
+                    <Space key={f.key} align="baseline">
+                      <Form.Item name={[f.name, 'operationId']} rules={[{ required: true }]}><Select style={{ width: 240 }} placeholder="GET operation" options={opsOf('GET')} /></Form.Item>
+                      <Form.Item name={[f.name, 'ttlSec']} rules={[{ required: true }]} initialValue={300}><InputNumber min={1} max={86400} addonAfter="s" /></Form.Item>
+                      <DeleteOutlined onClick={() => remove(f.name)} />
+                    </Space>
+                  ))}
+                  <Button icon={<PlusOutlined />} disabled={!opsOf('GET').length} onClick={() => add({ ttlSec: 300 })}>Cache an operation</Button>
+                  <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Only 200 answers, private per consumer; not allowed for RESTRICTED data (F3 class policy).</Typography.Paragraph>
+                </>
+              )}
+            </Form.List>
+          </Card>
+          <Card size="small" title="Idempotency – sf-idempotency-v1 (POST create operations)">
+            <Row gutter={16}>
+              <Col span={12}><Form.Item name={['patterns', 'idempotency', 'operations']} label="Operations"><Select mode="multiple" options={opsOf('POST')} placeholder="POST operations with Idempotency-Key" /></Form.Item></Col>
+              <Col span={6}><Form.Item name={['patterns', 'idempotency', 'ttlSec']} label="Remember keys for" initialValue={86400}><InputNumber min={60} max={604800} addonAfter="s" /></Form.Item></Col>
+              <Col span={6}><Form.Item name={['patterns', 'idempotency', 'required']} label="Header required" valuePropName="checked" initialValue={false}><Switch /></Form.Item></Col>
+            </Row>
+            <Typography.Text type="secondary">A retry with the same key and payload gets the first answer (Idempotent-Replayed: true); the same key with another payload gets 422.</Typography.Text>
+          </Card>
         </>
       ),
     },
@@ -366,6 +569,10 @@ export default function DevRequestFormPage() {
       {issues.length > 0 && (
         <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Validation issues"
           description={<List size="small" dataSource={issues} renderItem={(i) => <List.Item><Typography.Text code>{i.path || '–'}</Typography.Text> {i.message}</List.Item>} />} />
+      )}
+      {hints.length > 0 && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Pattern hints (F6) – the reviewer checks these"
+          description={<List size="small" dataSource={hints} renderItem={(h) => <List.Item>{h}</List.Item>} />} />
       )}
       <Card>
         <Form form={form} layout="vertical" preserve>

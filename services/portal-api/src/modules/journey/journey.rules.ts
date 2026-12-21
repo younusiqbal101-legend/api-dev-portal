@@ -70,6 +70,8 @@ export interface JourneyFacts {
   design: {
     id: string; name: string; title: string; version: string; status: string;
     consumer_type: string; data_classification: string | null;
+    /** F3: DATA review needed (snapshot at submission) */
+    data_review_required?: boolean;
     owner: Person; productOwner: Person | null;
     created_at: string; submitted_at: string | null; approved_at: string | null;
     deprecated_at: string | null; deprecated_by: Person | null; deprecation_reason: string | null; sunset_date: string | null;
@@ -120,6 +122,7 @@ export function buildJourney(f: JourneyFacts): Journey {
   };
   const designLink = `/designs/${d.id}`;
   const secRequired = securityReviewRequired(d.consumer_type, d.data_classification);
+  const dataRequired = !!d.data_review_required;
 
   // ---------------- Design (the trunk) ----------------
   const DL = 'design';
@@ -140,6 +143,7 @@ export function buildJourney(f: JourneyFacts): Journey {
   let lastSubmitAt: string | null = null;
   let approvalNode: JourneyNode | null = null;
   let securityState: 'NONE' | 'CLEARED' | 'CONCERNS' = 'NONE';
+  let dataState: 'NONE' | 'CLEARED' | 'CONCERNS' = 'NONE';
   const designRework$ = (from: JourneyNode, at: string) => {
     designRework = hist({
       lane: `design-rework-${++reworks}`, laneLabel: 'Design rework', track: 'design', link: designLink,
@@ -155,12 +159,15 @@ export function buildJourney(f: JourneyFacts): Journey {
       designRework = null;
       lastSubmitAt = e.at;
       securityState = 'NONE';
+      dataState = 'NONE';
       continue;
     }
     const r = e.review!;
     const base = { ...design, actor: r.reviewer, at: e.at, detail: r.comments };
     if (r.decision === 'SECURITY_OK') { hist({ ...base, state: 'done', title: 'Security review: cleared', role: 'SECURITY' }); securityState = 'CLEARED'; }
     else if (r.decision === 'SECURITY_CONCERNS') { hist({ ...base, state: 'changes', title: 'Security review: concerns raised', role: 'SECURITY' }); securityState = 'CONCERNS'; }
+    else if (r.decision === 'DATA_OK') { hist({ ...base, state: 'done', title: 'Data review: cleared', role: 'DATA' }); dataState = 'CLEARED'; }
+    else if (r.decision === 'DATA_CONCERNS') { hist({ ...base, state: 'changes', title: 'Data review: concerns raised', role: 'DATA' }); dataState = 'CONCERNS'; }
     else if (r.decision === 'APPROVED') approvalNode = hist({ ...base, state: 'done', title: 'Design approved', role: 'APPROVER' });
     else if (r.decision === 'CHANGES_REQUESTED') designRework$(hist({ ...base, state: 'changes', title: 'Changes requested', role: 'APPROVER' }), e.at);
     else if (r.decision === 'REJECTED') hist({ ...base, state: 'rejected', title: 'Design rejected', role: 'APPROVER' });
@@ -180,6 +187,12 @@ export function buildJourney(f: JourneyFacts): Journey {
     detail: `Required for ${d.data_classification ?? 'INTERNAL'} data / ${d.consumer_type} consumers before the design can be approved`,
     onReject: `Concerns → the design reviewer asks ${d.owner.name} for changes`,
   });
+  const dataStep = (state: 'current' | 'pending', from?: string[]) => next({
+    ...design, state, title: 'Data review', role: 'DATA', at: state === 'current' ? lastSubmitAt : null,
+    waitingOn: state === 'current' ? holders('DATA') : undefined, from,
+    detail: `Required for ${d.data_classification ?? 'INTERNAL'} data (classification, catalogue terms, masking) before the design can be approved`,
+    onReject: `Concerns → the design reviewer asks ${d.owner.name} for changes`,
+  });
   const approvalStep = (state: 'current' | 'pending', detail?: string, from?: string[]) => next({
     ...design, state, title: 'Design approval', role: 'APPROVER', at: state === 'current' ? lastSubmitAt : null,
     waitingOn: state === 'current' ? holders('APPROVER') : undefined, detail, onReject: approverReject, from,
@@ -190,9 +203,14 @@ export function buildJourney(f: JourneyFacts): Journey {
     if (secRequired) securityStep('pending');
     approvalStep('pending');
   } else if (d.status === 'SUBMITTED') {
-    if (secRequired && securityState === 'NONE') { securityStep('current'); approvalStep('pending'); }
+    const secOpen = secRequired && securityState === 'NONE';
+    const dataOpen = dataRequired && dataState === 'NONE';
+    if (secOpen) securityStep('current');
+    if (dataOpen) dataStep('current');
+    if (secOpen || dataOpen) approvalStep('pending');
     else approvalStep('current', securityState === 'CONCERNS'
-      ? 'Security raised concerns: request changes from the designer, or ask Security to review again' : undefined);
+      ? 'Security raised concerns: request changes from the designer, or ask Security to review again'
+      : dataState === 'CONCERNS' ? 'Data governance raised concerns: request changes from the designer, or ask DATA to review again' : undefined);
   } else if (d.status === 'CHANGES_REQUESTED') {
     const rework = openDesignRework ? [openDesignRework.id] : undefined;
     next({ ...design, state: 'pending', title: 'Resubmit for review', role: 'DESIGNER', from: rework });

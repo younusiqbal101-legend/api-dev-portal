@@ -10,7 +10,7 @@ import { logger } from '../../common/logger';
 import { isEncodingError, UTF8_FIX_HINT } from '../../db/encoding';
 import { notifyRole } from '../notifications/notification.service';
 
-export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH' | 'ERROR_DEPLOYMENT' | 'PLATFORM_DEPLOYMENT' | 'TRAFFIC_DEPLOYMENT' | 'OBSERVABILITY_DEPLOYMENT';
+export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH' | 'ERROR_DEPLOYMENT' | 'PLATFORM_DEPLOYMENT' | 'TRAFFIC_DEPLOYMENT' | 'OBSERVABILITY_DEPLOYMENT' | 'CONFIG_CHANGE' | 'RELEASE_REQUEST' | 'SECURITY_DEPLOYMENT' | 'DATA_DEPLOYMENT';
 
 export interface StepContext {
   runId: string;
@@ -128,6 +128,10 @@ export const RUN_LINKS: Record<RunKind, (subjectId: string) => string> = {
   PLATFORM_DEPLOYMENT: () => '/admin/integrations',
   TRAFFIC_DEPLOYMENT: (id) => `/traffic/deployments/${id}`,
   OBSERVABILITY_DEPLOYMENT: (id) => `/observability/deployments/${id}`,
+  CONFIG_CHANGE: (id) => `/config/changes/${id}`,
+  RELEASE_REQUEST: (id) => `/releases/requests/${id}`,
+  SECURITY_DEPLOYMENT: (id) => `/security/deployments/${id}`,
+  DATA_DEPLOYMENT: (id) => `/data/deployments/${id}`,
 };
 
 /**

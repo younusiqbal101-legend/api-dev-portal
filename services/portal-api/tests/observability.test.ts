@@ -54,7 +54,9 @@ describe('F5 generated files', () => {
     expect(f).toMatchObject({ environment: 'eval', version: 3, deploymentId: 'd1', trace: { exporter: 'CLOUD_TRACE', samplingRate: 0.05 }, ipHashSalt: { secretManager: 'projects/p/secrets/apim-ip-salt/versions/1' } });
     expect(f.flowHooks.mode).toBe('ATTACH');
     expect(Object.fromEntries(Object.entries(f.flowHooks.hooks).map(([k, v]: any) => [k, v.sharedFlow]))).toEqual(FLOW_HOOKS);
-    for (const h of Object.values(f.flowHooks.hooks) as any[]) expect(h.continueOnError).toBe(true);
+    // the Pre-proxy hook stops on errors since F2 (security baseline); the Post-proxy hook never stops a call
+    expect(f.flowHooks.hooks.PreProxyFlowHook.continueOnError).toBe(false);
+    expect(f.flowHooks.hooks.PostProxyFlowHook.continueOnError).toBe(true);
     expect(JSON.parse(environmentFile(DEFAULT_SETTINGS('eval'), { generatedBy: 'x' }).content)).toMatchObject({ trace: null, ipHashSalt: null });
   });
 

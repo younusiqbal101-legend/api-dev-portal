@@ -11,8 +11,10 @@ Part B covers development of the portal code base itself.
 ## 1. Workflow
 1. Design approved → development request assigned in the portal.
 2. Developer completes the request; reviewer approves → portal generates artifacts, commits to `portal/<proxy>`, creates Jenkins jobs, deploys to **dev**.
-3. Developer continues on the branch for custom logic; every push runs `apigee-proxy-<proxy>` (lint → import → deploy → smoke test).
-4. PR to `develop` (opened by the portal) → code review → merge → release pipeline promotes.
+3. Developer continues on the branch for custom logic; every push runs `apigee-proxy-<proxy>` (quality gates → import → deploy → release record → smoke test).
+4. PR to `develop` (opened by the portal) → code review → merge.
+5. **Releases → API → Promote** takes the same revision to the next environment with the approvals of the release policy; production via the
+   `-prod` job from the default branch, then *Check production run* (F8, [Guide 18](guides/18-cicd-release-user-guide.md)).
 
 > **Regeneration rule:** re-running provisioning overwrites generated files. Put custom logic in **shared flows** or in policies prefixed `X-`
 > referenced from a dedicated `X-` conditional flow, and document it in the proxy README.
@@ -25,6 +27,7 @@ Part B covers development of the portal code base itself.
 | Shared flow | `sf-{purpose}-v{n}` | `sf-logging-v1` |
 | Target server | `{system}-backend` | `customer-core-backend` |
 | KVM | `{proxy-or-system}-{purpose}` | `customer-core-creds` |
+| Property set | `{system_or_api}` – letters, digits, `_` | `customer_core` |
 | API product | `{apiName}-v{major}-product` | `customer-accounts-v1-product` |
 | Developer app | `{consumer}-{api}` | `partner-inc-accounts` |
 | AppGroup | `{organisation}` kebab-case | `partner-inc` |
@@ -53,10 +56,11 @@ Generated order (single source: `services/portal-api/src/modules/generator/flowP
 | Flow | Steps |
 |---|---|
 | Proxy PreFlow request | AM-CorrelationId → CORS-Add* → AC-IP-Allowlist* → RF-mTLS-Required* → SA-SpikeArrest → **authN** (OA-VerifyAccessToken / VA-VerifyAPIKey / VJ-VerifyJWT) → FC-sf-mtls-cert-binding-v1* → Q-Quota → RF-PayloadTooLarge → JTP-JSONThreatProtection → OAS-ValidateRequest → FC-(preFlow SFs) → AM-RemoveAuthHeaders |
-| Conditional flows | one per operation: `(proxy.pathsuffix MatchesPath "/accounts/*") and (request.verb = "GET")`; optional `Q-{operationId}`; final `NotFound` → RF-NotFound |
-| Target PreFlow request | FC-(targetPreFlow SFs) → KVM-GetBackendCreds* → BA-/AM-SetBackendAuth* |
+| Conditional flows | one per operation: `(proxy.pathsuffix MatchesPath "/accounts/*") and (request.verb = "GET")`; optional `Q-{operationId}`; F6 `FC-Cache-{operationId}` / `FC-Idem-{operationId}`* last; final `NotFound` → RF-NotFound |
+| Target PreFlow request | FC-(targetPreFlow SFs) → KVM-GetBackendCreds* → BA-/AM-SetBackendAuth* (legacy) **or** FC-TargetAuth* (F6 `sf-target-auth-v1`) |
 | Target PostFlow response | FC-(targetPostFlow SFs) |
-| Proxy PostFlow response | AM-SecurityHeaders → FC-(postFlow SFs) |
+| Proxy PostFlow response | FC-CacheRespond* → FC-IdemRespond* (F6) → AM-SecurityHeaders → FC-(postFlow SFs) |
+| RouteRules | F6 `pattern-short-circuit` without target* (cache hit / idempotent replay) → default target |
 | Faults | ProxyEndpoint DefaultFaultRule (AlwaysEnforce): AM-Error-Default + AM-SecurityHeaders; TargetEndpoint FaultRule for 5xx → AM-Error-Backend (502, masked) |
 
 \* only when configured. **Why this order:** cheap rejections first (IP, mTLS, spike) → identity → per-app quota → content inspection → business.
@@ -74,7 +78,7 @@ Rules:
 | JavaScript | small, `timeLimit` ≤ 200 ms, unit-tested | business logic, HTTP calls |
 | AssignMessage | `IgnoreUnresolvedVariables=true` only when intended | build JSON by string concat with user input (use `escapeJSON`) |
 | ServiceCallout | timeouts, TargetServer, circuit-break via fault rules | hard-coded URLs |
-| Caching | shared flow with explicit key incl. `client_id` for personalised data | cache responses containing PII without key isolation |
+| Caching | the `sf-cache-v1` pattern (key per consumer) | `LookupCache` / `PopulateCache` in a proxy; cache responses containing PII without key isolation |
 | Fault handling | standard error shape, preserve status from policy faults | return backend error bodies |
 
 ## 5. Shared flows
@@ -87,24 +91,64 @@ Rules:
   `devRequest.schema.ts` and the developer guide §3.4a). The credential headers (`Authorization`, `x-api-key`, `apikey`) are
   always removed before the backend.
 
+### 5.1 Mediation patterns (F6)
+Common integration needs are solved once, as **patterns**: approved, versioned shared flows with a documented contract, listed in the
+portal's **Mediation Patterns** catalogue (`/patterns`). Details: [Guide 25](guides/25-mediation-patterns-framework.md) (how it works),
+[Guide 26](guides/26-mediation-patterns-user-guide.md) (per role).
+
+| Need | Use | Don't |
+|---|---|---|
+| Authenticate to the backend (OAuth client credentials, Basic, API key) | `sf-target-auth-v1` (development request → Patterns) – credentials from Secret Manager, token cached | ServiceCallout to a token endpoint, BasicAuthentication / KVM reads in the proxy |
+| Reuse GET answers | `sf-cache-v1` – private per consumer, TTL per operation | LookupCache / PopulateCache in the proxy |
+| `Idempotency-Key` on create operations | `sf-idempotency-v1` – replay of the first answer, 422 on a reused key | own cache-based dedupe in the proxy |
+| Errors | `sf-error-handler-v1` (error framework) | own error bodies |
+
+* Select a pattern in the development form; the generator inserts the FlowCallout with its parameters where `flowPlan.ts` says (pattern
+  steps after authorization and traffic). Never copy a pattern's policies into a proxy.
+* Nothing fits? Propose a pattern (**Mediation Patterns → Proposals**). ARCHITECT decides; SECURITY / DATA sign off patterns that touch
+  credentials / classified data. A breaking change of a pattern is a new name (`-v2`); `-v1` stays deployed while proxies use it.
+* The F3 data class rule applies: never-cached classes (RESTRICTED) may not use `sf-cache-v1` or `sf-idempotency-v1`.
+
 ## 6. Target servers & southbound
 * Always a **TargetServer** (never a hard-coded URL); TLS enabled with `enforce: true`; TLS 1.2+.
 * Southbound mTLS through keystore/alias/truststore references on the TargetServer.
 * Timeouts: connect ≤ 5 s; IO ≤ 30 s (or SLA-based); success.codes include 4xx so backend 4xx propagate; 5xx masked.
-* Backend auth preference: Google ID token (Cloud Run/GKE IAP) > OAuth client credentials > Basic/API key from encrypted KVM.
+* Backend auth preference: Google ID token (Cloud Run/GKE IAP) > OAuth client credentials > Basic/API key. OAuth client credentials, Basic
+  and API key go through the F6 pattern `sf-target-auth-v1` (§5.1); `BASIC_FROM_KVM` / `API_KEY_FROM_KVM` in the proxy are legacy.
 
 ## 7. KVMs & configuration
 * Environment-scoped, **encrypted** KVMs for any secret. Secret values come from Secret Manager at deploy time (Jenkinsfile.kvm).
 * Cache KVM reads (`ExpiryTimeInSecs` 300) to reduce latency.
 * Non-secret, per-environment configuration may live in KVM JSON in git (`kvms/<env>/<name>.json`).
 
+### 7.1 Configuration per environment – what goes where (F7)
+Everything that differs between environments lives in the APIM repo, one folder per environment (`targetservers/<env>/`,
+`kvms/<env>/`, `propertysets/<env>/`; production `prod`). Details: [Guide 15](guides/15-config-environments-framework.md).
+
+| Setting | Where | Read as |
+|---|---|---|
+| Backend host, port, TLS, client certificate | Target server | `<Server name="…"/>` |
+| Secret (password, API key, client secret, private key) | Encrypted KVM entry; git holds only `{"valueFrom":{"secretManager":"projects/<p>/secrets/<s>/versions/<n>"}}` | KVM policy |
+| Non-secret setting per environment (timeouts, feature switches, URLs) | **Property set** `propertysets/<env>/<name>.properties` | `propertyset.<name>.<key>` |
+| Value that must change without redeploying, or shared by several APIs | KVM (plain entry) | KVM policy |
+| Per product / consumer setting | Product or app attribute | `verifyapikey.*` / `oauthv2accesstoken.*` / attribute variables |
+| Traffic limits, error catalogue, observability settings | Platform KVMs (F4, error framework, F5) | their shared flows |
+
+* Never a secret in a property set, a plain KVM entry, the bundle or the portal; keys that look like secrets are refused.
+* `CHANGE-ME` means not filled in; the pipeline does not deploy a proxy whose target servers, environment KVMs (and the keys it reads)
+  or property sets are missing, still `CHANGE-ME`, or not live in the environment (`ci/scripts/config-check.js`).
+* Change configuration through the portal (Configuration → API configuration) or a PR – never in the Apigee console. The drift check
+  reports console changes.
+
 ## 8. Development review checklist (enforced in the portal)
 - [ ] Naming conventions (§2) applied to proxy, product, apps, KVMs
 - [ ] Authentication matches consumer type (EXTERNAL/PARTNER ⇒ mTLS + OAuth CC + cert binding; BROWSER_APP ⇒ PKCE/JWT + CORS)
 - [ ] Spike arrest and quota sized to backend capacity and consumer contract
 - [ ] No secrets in plain text; secret KVM entries flagged secret
+- [ ] Per-environment settings in target servers / KVMs / property sets (§7.1), not hard-coded; no `CHANGE-ME` left for the next environment
 - [ ] Southbound TLS on; timeouts set
 - [ ] Shared flows are approved platform flows or justified new flows
+- [ ] No hand-written equivalent of a catalogue pattern (backend auth, cache, idempotency – see the pattern hints, §5.1)
 
 ## 9. Source control & CI/CD
 * Trunk: `develop` (integration) and `main` (released). Feature branches `portal/*`, `feature/*`. Protected branches; PR with ≥ 1 reviewer from the platform team.
@@ -113,23 +157,51 @@ Rules:
 
 | Pipeline | Stages |
 |---|---|
-| proxy | auth → apigeelint (`--profile apigeex`, 0 errors) → zip/import → deploy (override) → wait READY → smoke tests |
-| sharedflow | auth → lint → import → deploy → wait |
+| proxy | auth → quality gates (`ci/scripts/quality-gates.js`: spec, apigeelint `--profile apigeex` 0 errors, secret scan, unit tests, Spectral, breaking changes against the default branch) → config check → zip/import → deploy (override) → wait READY → release record → smoke tests |
+| sharedflow | auth → quality gates → import → deploy → wait → release record |
+| promote / rollback | `apigee-promote-platform` / `apigee-rollback-platform` (+ `-prod`): deploy an **existing** revision (config check, override, wait READY, release record); production rollback with approval and change ticket |
 | targetserver | validate JSON → create or update |
 | kvm | create (idempotent) → upsert entries (secrets from Secret Manager) |
 | truststore | validate cert → rebuild TrustConfig from `truststore/<env>` |
+| propertyset | refuse secret-like keys → create or update the environment resource file (type `properties`) |
+| config | `apigee-config-platform` (non-production): `check` the environment's configuration or apply named items |
 
-* Promotion: same artifact, environment-specific config files (`targetservers/<env>`, `kvms/<env>`); never edit in the Apigee UI.
+* Promotion: same artifact, environment-specific config files (`targetservers/<env>`, `kvms/<env>`, `propertysets/<env>`); never edit in the Apigee UI.
+  Every proxy deployment first checks the environment's configuration is complete (`ci/scripts/config-check.js`).
+* **Build once, deploy many (F8)**: an environment after dev gets the revision that was tested before it (promotion), not a new build; production
+  is built from the default branch and the portal compares its bundle hash with the tested release. Settings of the gates: `ci/quality-gates.json`
+  (published from **Releases → Release policy**). Every deploying job writes one `apim-release …` line into its build description – do not
+  change it. Details: [Guide 17](guides/17-cicd-release-framework.md).
+* **Security profiles (F2)**: a proxy with a profile contains no VerifyAPIKey / OAuthV2 / VerifyJWT / SF-AUTH of its own. The baseline in the
+  Pre-proxy flow hook authenticates, and the generated `FC-SecurityGuard` refuses anything else. Do not add or remove these steps by hand:
+  the `security` quality gate reports them, and blocks them once Security sets it to `block`. Object checks (claim = path parameter) and
+  scopes per operation are generated. Details: [Guide 19](guides/19-security-profiles-framework.md).
+* **Data classification (F3)**: never log payloads, headers or query strings (F5 logs metadata and `dataClass` only); never add a
+  response-cache shared flow to an API with RESTRICTED data (validation refuses it); keep personal data out of paths. Fields the designer marked
+  are masked in debug sessions per environment; the development request registers the API's mask set in dev (`DATA_REGISTER`). Details:
+  [Guide 21](guides/21-data-governance-framework.md).
+* **Versioning (F10)**: MINOR and PATCH versions stay backward compatible; a breaking change is a new major version, a new design and a new
+  proxy `<api>-v<major>` next to the old one – never a major change inside an existing proxy. The portal refuses a breaking change without a
+  new major at upload and submission (VER-001), and the gate `compat` compares `contracts/<proxy>.json` (generated, never edit) with the
+  default branch (`ci/scripts/oas-diff.js`). Details: [Guide 29](guides/29-api-lifecycle-framework.md).
+* **No secrets in git**: the secret scan blocks private keys, tokens, literal credentials and plain KVM secrets before anything is deployed;
+  findings name file, line and rule only.
 
 ## 10. Testing
 | Level | Tool | Minimum |
 |---|---|---|
-| Static | apigeelint | 0 errors |
-| Unit (JS policies) | mocha / jest with apigee-mock context | every JS resource |
-| Smoke | `tests/smoke/<proxy>.sh` (curl) | each resource happy path + 401 + 404 |
-| Contract | spec-driven (e.g. Schemathesis / Dredd) against dev | all operations |
+| Static | apigeelint (+ Spectral on the spec when the policy switches it on) | 0 errors |
+| Unit (JS policies) | `node --test` in `tests/unit/<proxy>/*.test.js` (run by the quality gates; mocha / jest with an apigee-mock context inside the test is fine) | every JS resource (`required for code` in the release policy makes it blocking) |
+| Contract + negative (F9) | `tests/api/<proxy>.json`, generated by the portal from the approved contract; `ci/scripts/api-tests.js` runs it after every deployment (dev / promotions: profile *full*; production: *smoke*) | every operation with a positive test (documented examples) and its negative tests (401 / 403 / 404 / 400 / 413); every answer valid against the contract and every error in the standard error model |
+| Smoke | `tests/smoke/<proxy>.sh` (curl), optional, after the API tests | each resource happy path + 401 + 404 |
+| Functional | business scenarios accepted by the product owner (Testing & Quality); executable version in `tests/functional/<proxy>/` (apickli / Newman) | every accepted scenario |
 | Performance | k6 / JMeter on test env | SLA load + 2× spike |
-| Security | negative tests: no token, wrong scope, wrong cert, oversized payload, invalid JSON, SQLi strings | per release |
+| Security | negative tests: no token, wrong scope, wrong cert, oversized payload, invalid JSON, SQLi strings (no token, wrong scope, oversized payload and invalid JSON are generated – F9) | per release |
+
+Rules for F9 ([Guide 27](guides/27-testing-quality-framework.md), [Guide 28](guides/28-testing-quality-user-guide.md)):
+* Never edit `tests/api/<proxy>.json` by hand – it is regenerated from the contract. Missing tests mean missing **examples** in the spec.
+* Test data is synthetic; example ids in the contract exist in the test environments. Test credentials only as Jenkins credentials `apim-test-<proxy>`.
+* A failed run is fixed in the API (or in a new contract version), never by changing the test. With the gate `apiTests: block`, a failed run blocks promotion.
 
 ## 11. Logging & monitoring
 * Framework F5 (Guides 13 and 14): the **flow hooks** apply trace context (`sf-trace-context-v1`), analytics dimensions (`sf-analytics-dimensions-v1`) and logging (`sf-logging-v1`) to every proxy. Do **not** add `MessageLogging`, `DataCapture` or an `FC-sf-logging-v1` step to a proxy; ask the architect for a new field or dimension.

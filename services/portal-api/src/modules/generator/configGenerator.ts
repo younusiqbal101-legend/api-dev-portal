@@ -4,7 +4,9 @@
  *   sharedflows/<name>/sharedflowbundle/**   (scaffold for newly requested shared flows)
  * Secret KVM values are NEVER written to git – only a Secret Manager reference that the pipeline resolves.
  */
+import { targetAuthKvmFile } from '../patterns/patterns.standard';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { operationScopes, PROFILE_STRUCTURE } from '../security/security.standard';
 import { esc, GeneratedFile, toMatchPath, XML_HEADER } from './xml';
 
 const json = (o: unknown) => JSON.stringify(o, null, 2) + '\n';
@@ -46,7 +48,18 @@ export function generateKvms(c: DevRequestConfig, env: string): GeneratedFile[] 
   }));
 }
 
-export function productPayload(c: DevRequestConfig) {
+/**
+ * F2: OAuth scopes the product grants – the API-wide scopes plus, with a security profile, every scope an operation
+ * requires in the OpenAPI document (a client-credentials token only gets scopes its product lists).
+ */
+export function productScopes(c: DevRequestConfig, spec?: unknown) {
+  const ops = c.security.profile && PROFILE_STRUCTURE[c.security.profile].scopes && spec
+    ? c.resources.filter((r) => r.enabled).flatMap((r) => operationScopes(spec, r.path, r.verb))
+    : [];
+  return [...new Set([...c.security.scopes, ...ops])];
+}
+
+export function productPayload(c: DevRequestConfig, spec?: unknown) {
   const enabled = c.resources.filter((r) => r.enabled);
   const byPath = new Map<string, Set<string>>();
   for (const r of enabled) {
@@ -59,10 +72,12 @@ export function productPayload(c: DevRequestConfig) {
     description: c.description ?? '',
     approvalType: c.product.approvalType,
     environments: c.product.environments,
-    scopes: c.security.scopes,
+    scopes: productScopes(c, spec),
     attributes: [
       { name: 'access', value: c.consumerType === 'INTERNAL' ? 'internal' : 'private' },
       { name: 'consumerType', value: c.consumerType },
+      // F2: the security profile applied by sf-security-baseline-v1 (documentation and audits; the runtime reads the KVM)
+      ...(c.security.profile ? [{ name: 'security.profile', value: c.security.profile }] : []),
       // F4: tier and the product-level spike arrest default read by sf-traffic-policy-v1 (apiproduct.traffic.spike)
       ...(c.traffic.tier ? [{ name: 'tier', value: c.traffic.tier }] : []),
       ...(c.frameworks?.traffic && c.traffic.productSpike ? [{ name: 'traffic.spike', value: c.traffic.productSpike }] : []),
@@ -79,8 +94,8 @@ export function productPayload(c: DevRequestConfig) {
   };
 }
 
-export function generateProduct(c: DevRequestConfig): GeneratedFile {
-  return { path: `products/${c.product.name}.json`, content: json(productPayload(c)) };
+export function generateProduct(c: DevRequestConfig, spec?: unknown): GeneratedFile {
+  return { path: `products/${c.product.name}.json`, content: json(productPayload(c, spec)) };
 }
 
 /** App metadata (no credentials) – documents which consumers were onboarded through the portal. */
@@ -154,6 +169,9 @@ export function generateReleasePlaceholders(c: DevRequestConfig, folders: string
         }),
       });
     }
+    // F6: write-once target-auth placeholder (CHANGE-ME token URL and Secret Manager references)
+    const ta = targetAuthKvmFile(c, folder, true);
+    if (ta) out.push(ta);
     for (const k of c.kvms) {
       out.push({
         path: `kvms/${folder}/${k.name}.json`,

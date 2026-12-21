@@ -10,7 +10,7 @@ import { buildJourney, type Journey, type JourneyFacts, type Person } from './jo
  */
 export async function loadJourneys(designId?: string): Promise<Journey[]> {
   const designs = await query(
-    `SELECT id, name, title, version, status, consumer_type, data_classification, owner_id, product_owner_id, created_at, submitted_at,
+    `SELECT id, name, title, version, status, consumer_type, data_classification, data_review_required, owner_id, product_owner_id, created_at, submitted_at,
             approved_at, deprecated_at, deprecated_by, deprecation_reason, sunset_date::text AS sunset_date, retired_at, retired_by
        FROM api_designs ${designId ? 'WHERE id = $1' : ''} ORDER BY updated_at DESC`,
     designId ? [designId] : [],
@@ -81,7 +81,7 @@ export async function loadJourneys(designId?: string): Promise<Journey[]> {
     const facts: JourneyFacts = {
       design: {
         id: d.id, name: d.name, title: d.title, version: d.version, status: d.status, consumer_type: d.consumer_type,
-        data_classification: d.data_classification, owner: must(d.owner_id), productOwner: person(d.product_owner_id),
+        data_classification: d.data_classification, data_review_required: !!d.data_review_required, owner: must(d.owner_id), productOwner: person(d.product_owner_id),
         created_at: isoMust(d.created_at), submitted_at: iso(d.submitted_at), approved_at: iso(d.approved_at),
         deprecated_at: iso(d.deprecated_at), deprecated_by: person(d.deprecated_by), deprecation_reason: d.deprecation_reason,
         sunset_date: d.sunset_date, retired_at: iso(d.retired_at), retired_by: person(d.retired_by),
