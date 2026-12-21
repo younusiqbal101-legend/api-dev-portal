@@ -162,6 +162,16 @@ writes the result into the build description; see it in the portal under **Testi
 node ci/scripts/api-tests.js run --suite tests/api/${c.proxyName}.json --env <env> --base-url https://<host> --profile full
 \`\`\`
 
+## Contract and versioning (F10)
+
+\`contracts/${c.proxyName}.json\` is the approved contract this proxy was generated from – do not edit it. The quality gate
+*compat* compares it with the copy on the default branch (\`ci/scripts/oas-diff.js\`): a breaking change needs a new major
+version, which is a new proxy (\`-v<major>\`). Compare two contracts yourself:
+
+\`\`\`
+node ci/scripts/oas-diff.js --old <older contract.json> --new contracts/${c.proxyName}.json
+\`\`\`
+
 ## Manual release pipelines
 
 Started by hand in Jenkins only (the portal never runs them). Every run deploys the **latest commit** of the branch, so

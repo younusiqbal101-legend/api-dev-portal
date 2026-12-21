@@ -20,6 +20,7 @@ import type { Audience } from '../publications/publication.rules';
 import { normalizeClassification, securityReviewRequired } from '../onboarding/approval.rules';
 import { queryOne } from '../../db/pool';
 import { canManageLifecycle, canRetire, earliestSunset, isValidDate, noticeMonths } from './lifecycle.rules';
+import { lifecycleService } from '../lifecycle/lifecycle.service';
 
 /** Where an approved API can be published. */
 export const PUBLISH_TARGETS = ['DEV_PORTAL', 'CONFLUENCE'] as const;
@@ -106,6 +107,9 @@ export const designsService = {
     const { doc, text, report, summary } = await governSpec(specText);
     if (await designsRepo.findByNameVersion(summary.name, summary.version))
       throw Conflict(`API ${summary.name} version ${summary.version} already exists – bump info.version or edit the existing design`);
+    // F10: a breaking change against the latest approved version below this one needs a new major version (VER-001)
+    const compat = await lifecycleService.compatFor(summary.name, summary.version, doc);
+    await lifecycleService.enforceCompat(compat, user, summary);
     const row = await designsRepo.insert({
       name: summary.name,
       version: summary.version,
@@ -121,8 +125,10 @@ export const designsService = {
       ruleset_id: report.rulesetId ?? null,
       owner_id: user.id,
     });
+    await lifecycleService.storeCompat(row!.id, compat);
+    await lifecycleService.linkPlan(summary.name, row!.id, summary.title, summary.version);
     await audit(user.id, 'DESIGN_CREATED', 'design', row!.id, { name: summary.name, version: summary.version });
-    return row;
+    return { ...row!, compat };
   },
 
   async updateSpec(id: string, specText: string, user: AuthUser) {
@@ -133,6 +139,8 @@ export const designsService = {
     const { doc, text, report, summary } = await governSpec(specText);
     if (summary.name !== existing.name || summary.version !== existing.version)
       throw BadRequest('apiName and info.version cannot change on an existing design; create a new design for a new version');
+    const compat = await lifecycleService.compatFor(existing.name, existing.version, doc, id);
+    await lifecycleService.enforceCompat(compat, user, existing);
     const row = await designsRepo.updateSpec(id, {
       title: summary.title,
       description: summary.description ?? null,
@@ -145,8 +153,9 @@ export const designsService = {
       lint_report: report,
       ruleset_id: report.rulesetId ?? null,
     });
+    await lifecycleService.storeCompat(id, compat);
     await audit(user.id, 'DESIGN_UPDATED', 'design', id);
-    return row;
+    return { ...row!, compat };
   },
 
   /**
@@ -162,6 +171,10 @@ export const designsService = {
     // Re-lint: the active ruleset may have changed since the upload.
     const report = await lintWithActiveRuleset(d.spec_json);
     if (!report.valid) throw GovernanceViolation(report);
+    // F10: the baseline may have changed since the upload (another version approved in between)
+    const compat = await lifecycleService.compatFor(d.name, d.version, d.spec_json, id);
+    await lifecycleService.enforceCompat(compat, user, d);
+    await lifecycleService.storeCompat(id, compat);
     // F1: keep the report the reviewer sees current (waivers decided since the upload, ruleset version)
     await query('UPDATE api_designs SET lint_report=$2, ruleset_id=$3 WHERE id=$1', [id, JSON.stringify(report), report.rulesetId ?? null]);
     const row = await designsRepo.setStatus(id, 'SUBMITTED');
@@ -310,6 +323,8 @@ export const designsService = {
     if (!check.ok) throw InvalidState(check.reason!);
     await designsRepo.retire(id, user.id);
     await audit(user.id, 'DESIGN_RETIRED', 'design', id, { remainingConsumers: consumers.length });
+    // F10: the retirement runbook – OPS undeploys and revokes, DATA checks retention and closes data entries
+    await lifecycleService.onRetired(id);
     await notifyConsumers(id, `Retired: ${d.title} v${d.version}`, 'This API has been retired and is no longer available.', '/my-apps');
     for (const u of new Set([d.owner_id, d.product_owner_id].filter((x): x is string => !!x && x !== user.id)))
       await notify(u, `Retired: ${d.title} v${d.version}`, `${user.name} retired this API.`, `/designs/${id}`);

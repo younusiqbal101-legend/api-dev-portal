@@ -11,6 +11,7 @@ import type {
   SecCoverage, SecDeployment, SecException, SecOptions, SecProfile, SecProfileParams, SecSettings, SecStandard, SecStatus,
   Defect, DefectBody, ScenarioBody, TestingApi, TestingKpis, TestingStandard, TestRun, TestScenario, TestSuiteView, MediationPattern, PatternKpis, PatternRequest, PatternRequestBody,
   DesignGovKpis, DesignGovStandard, NamingRegistry, RuleWaiver, StandardsLibrary, WaiverRequestBody,
+  LcApiDetail, LcComparison, LcImpact, LcInventory, LcKpis, LcPlan, LcPlanBody, LcStandard, LcTask,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -250,6 +251,19 @@ export const api = {
     fixDefect: (id: string, b: { fixedRevision?: string; resolution: string }) => d<Defect>(http.post(`/testing/defects/${id}/fix`, b)),
     verifyDefect: (id: string, b: { decision: 'CLOSED' | 'REOPENED' | 'REJECTED'; comment: string }) => d<Defect>(http.post(`/testing/defects/${id}/verify`, b)),
   },
+  lifecycle: {
+    standard: () => d<LcStandard>(http.get('/lifecycle/standard')),
+    inventory: () => d<LcInventory>(http.get('/lifecycle/inventory')),
+    kpis: (days = 365) => d<LcKpis>(http.get('/lifecycle/kpis', { params: { days } })),
+    api: (designId: string) => d<LcApiDetail>(http.get(`/lifecycle/apis/${designId}`)),
+    impact: (designId: string) => d<LcImpact>(http.get(`/lifecycle/apis/${designId}/impact`)),
+    compare: (from: string, to: string) => d<LcComparison>(http.get('/lifecycle/compare', { params: { from, to } })),
+    plans: (status?: string) => d<LcPlan[]>(http.get('/lifecycle/plans', { params: { status } })),
+    createPlan: (b: LcPlanBody) => d<{ id: string }>(http.post('/lifecycle/plans', b)),
+    cancelPlan: (id: string, reason: string) => d<{ id: string }>(http.post(`/lifecycle/plans/${id}/cancel`, { reason })),
+    tasks: (status?: string) => d<LcTask[]>(http.get('/lifecycle/tasks', { params: { status } })),
+    completeTask: (id: string, note: string) => d<{ id: string }>(http.post(`/lifecycle/tasks/${id}/done`, { note })),
+  },
   designGov: {
     standard: () => d<DesignGovStandard>(http.get('/design-governance/standard')),
     kpis: (days = 90) => d<DesignGovKpis>(http.get('/design-governance/kpis', { params: { days } })),
@@ -356,6 +370,8 @@ export interface CatalogVersion {
   current: boolean;
   previousVersion: string | null;
   changes: { added: OperationRef[]; removed: OperationRef[]; changed: (OperationRef & { changes: string[]; breaking: boolean })[]; breaking: boolean } | null;
+  /** F10: field-level classification since the previous version */
+  compat?: { counts: Record<'BREAKING' | 'WARNING' | 'COMPATIBLE' | 'INFO', number>; requiredBump: string; actualBump: string; breaking: { level: string; rule: string; text: string; operation: string; at: string }[] } | null;
 }
 
 export interface PortalEvent { kind: 'PAGE_VIEW' | 'API_VIEW' | 'SEARCH'; path?: string; ref?: string; meta?: { results?: number } }

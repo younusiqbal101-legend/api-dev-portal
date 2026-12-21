@@ -216,7 +216,7 @@ export const releaseService = {
       POLICY_BRANCH,
       'Release policy (F8): quality gate settings',
       `Quality gate settings from the API Developer Portal release policy (version ${p.version}).\n\n` +
-        `* unit tests: **${p.policy.gates.unitTests}**\n* secret scan: **${p.policy.gates.secretScan}**\n* Spectral: **${p.policy.gates.spectral}**\n* security (F2): **${p.policy.gates.securityBaseline}**\n* API tests (F9): **${p.policy.gates.apiTests}**\n` +
+        `* unit tests: **${p.policy.gates.unitTests}**\n* secret scan: **${p.policy.gates.secretScan}**\n* Spectral: **${p.policy.gates.spectral}**\n* security (F2): **${p.policy.gates.securityBaseline}**\n* API tests (F9): **${p.policy.gates.apiTests}**\n* breaking changes (F10): **${p.policy.gates.breakingChanges}**\n` +
         `* apigeelint excluded rules: ${p.policy.gates.apigeelintExcluded || 'none'}\n\nEvery pipeline reads \`${GATES_FILE}\` from the branch it builds; merge into the base and the default branch.`,
     );
     await query(`UPDATE release_policy SET published_version=version, published_pr_url=$1, published_at=now() WHERE id=1`, [prUrl]);

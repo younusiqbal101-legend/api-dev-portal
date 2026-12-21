@@ -20,6 +20,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **API design governance framework (F1, Next) [NOW]**: a shared **standards library** (`api-standards/v1/common.yaml`: `Error`, `Money`, `Address`, `Pagination`, `ProblemDetails`, paging / idempotency / correlation parameters, standard error responses) referenced with `$ref` and bundled at upload (lint LIB-001…003); `Idempotency-Key` on every create (IDEM-001); a **naming registry** that warns about duplicate APIs and base paths (NAME-001/002); time-boxed **rule waivers** (≤ 180 days) requested by designers and decided by the rule owner – ARCHITECT, SECURITY or DATA, never the requester; a mandatory 9-item **review checklist** to approve; the **architect** (portal role ARCHITECT) owns the style guide, the ruleset and the library; design KPIs. Manuals: [Guide 23](../guides/23-design-governance-framework.md), [Guide 24](../guides/24-design-governance-user-guide.md).
 > - **Reusable mediation & integration patterns framework (F6, Next) [NOW]**: a **pattern catalogue** (**Mediation Patterns**) of approved, versioned shared flows; developers select **backend authentication** (`sf-target-auth-v1`: OAuth client credentials with token cache, Basic or API key – credentials go straight to Secret Manager), a per-consumer **response cache** (`sf-cache-v1`) and **Idempotency-Key** handling (`sf-idempotency-v1`) in the development form and the generator inserts the FlowCallouts with their parameters; the development reviewer blocks hand-written equivalents (pattern hints + checklist item); new patterns are proposed in the portal, decided by the **architect** and signed off by SECURITY / DATA when they touch credentials or classified data. Impact analysis, a "duplicate of pattern" lint and regression proxies per pattern are **[TARGET]**.
 > - **API testing & quality framework (F9, Next) [NOW]**: the portal **generates each API's test suite from the approved contract** (`tests/api/<proxy>.json`: a positive test per operation from the examples; missing auth 401, wrong scope 403, unknown id 404, invalid body 400, over-long string 400, oversized payload 413, rate limit 429); every deploying pipeline runs it after the deploy (stage *API tests*, `ci/scripts/api-tests.js`; profile *smoke* in production) and validates every answer against the contract and the standard error model; the results come back to **Testing & Quality**, the gate `apiTests` (off / warn / block) and the stage rule *Passing API tests* make promotions depend on them (F8); a new **TESTER** role writes business scenarios (accepted by the product owner) and runs the **defect register** (escaped defects, segregation of duties) ([Guide 27](../guides/27-testing-quality-framework.md), [Guide 28](../guides/28-testing-quality-user-guide.md)).
+> - **API lifecycle, versioning & deprecation framework (F10, Next) [NOW]**: every new design version is **compared with the latest approved version** (`ci/scripts/oas-diff.js`: BREAKING / WARNING / COMPATIBLE / INFO); a breaking change without a new **major** version is refused at upload and submission (VER-001), and the proxy pipeline repeats the check on `contracts/<proxy>.json` (gate `compat`, off / warn / block). **API Inventory & Versions** shows every version with its lifecycle state (Planned → Design → Build → Published → Deprecated → Retired), owner, consumers and compatibility; product owners **plan APIs**, see the **consumer impact** (apps and their calls in the last 30 / 90 days) before deprecating, and retiring a version opens **retirement tasks** for OPS (undeploy, revoke products) and DATA (retention, registrations) ([Guide 30](../guides/30-api-lifecycle-user-guide.md)). Deprecation headers, the 90 / 30 / 7-day notice schedule and a retirement pipeline are **[TARGET]**.
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -172,7 +173,10 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Pattern use in proxies, no hand-written equivalents (F6) | I | C (idempotency header) | I | R | A/R (review) | I | I | I | I | I |
 | Test strategy, scenarios, evidence (F9) | R (accept scenarios) | I | I | C (scenarios) | I | A/R | C (security test set) | C (test stages, data) | C (evidence) | I |
 | Generated tests green, defects fixed (F9) | I | R (examples) | C (examples) | R | C | A/R (verify) | C (security defects) | C (hosts, credentials) | I | I |
-| Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
+| Versioning policy, breaking-change rules (F10) | I | C | C | C | I | I | C (security changes) | C (gate `compat`) | I | I |
+| Compatible change or new major version (F10) | C | R | A (decides WARNINGs) | R (v2 beside v1) | C | C (new suite) | I | I | I | I |
+| Planned APIs, deprecation, sunset dates, consumer impact (F10) | A/R | C (migration note) | C (may deprecate) | I | I | I | I | I | C | C (migrate) |
+| Retirement: undeploy, revoke products, retention (F10) | A (retire) | I | I | I | I | I | I | R (OPS task) | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
 
@@ -192,6 +196,8 @@ For F6 the **architect** (portal role ARCHITECT, not shown as a column above) ow
 
 For F9 the **tester** (new portal role TESTER) is accountable for the test strategy, the business scenarios, the defect register and the test evidence; the **developer** keeps the generated tests green and fixes defects (a tester never closes a defect they fixed); the **designer** writes the examples the positive tests are generated from; **Security** defines the security test set and reviews security defects; **operations** (OPS) own the test stage, the test hosts and the Jenkins test credentials; the **product owner** accepts business scenarios (never their own); the **architect** sets the `apiTests` gate and the *Passing API tests* stage rule ([Guide 27](../guides/27-testing-quality-framework.md), [Guide 28](../guides/28-testing-quality-user-guide.md)).
 
+For F10 the **product owner** is accountable for the lifecycle of their APIs: plans, versions, deprecation with a sunset date, consumer communication and retirement. The **architect** (not shown as a column above) owns the versioning policy, the breaking-change rules in `oas-diff.js` and the `compat` gate setting. The **designer** keeps changes compatible or creates a new major version (VER-001 is never waived). The **design reviewer** decides the WARNING findings. The **developer** builds a new major as a new proxy next to the old one. On retirement **operations** (OPS, part of the DevOps column) undeploy and revoke the products, and **data governance** (DATA, not shown) checks retention and closes the data registrations; each completes only their own task.
+
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
 ## Portal roles
@@ -202,10 +208,10 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal); standards library, naming registry, rule waiver requests (F1) |
 | APPROVER | API Design Reviewer (Design Authority) | Design review (G1) with the mandatory checklist (F1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
 | SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8); security profiles, environment settings, decision on security exceptions, security gate setting (F2); decision on waivers of security rules, rulesets (F1); sign-off of patterns that handle credentials (F6) |
-| DATA | Data governance | Field catalogue (terms, classes, purposes, retention, aliases), class policies, data review of designs (cleared / concerns – approval waits for it), data deployments, coverage and exposures (F3); decision on waivers of `DATA-*` rules (F1); sign-off of patterns that handle classified data (F6) |
-| PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4); approval of production releases of their APIs (F8) |
-| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2); data deployments (F3); style guide and rulesets, standards library, decision on waivers of design rules, design KPIs (F1); pattern library, decision and publication of pattern proposals, pattern KPIs (F6) |
-| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3); deployment of the pattern shared flows, environment target-auth KVMs, pattern proposals (F6) |
+| DATA | Data governance | Field catalogue (terms, classes, purposes, retention, aliases), class policies, data review of designs (cleared / concerns – approval waits for it), data deployments, coverage and exposures (F3); decision on waivers of `DATA-*` rules (F1); sign-off of patterns that handle classified data (F6); DATA retirement tasks: retention, data registrations (F10) |
+| PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4); approval of production releases of their APIs (F8); plan APIs, inventory, consumer impact and retirement tasks of their APIs (F10) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2); data deployments (F3); style guide and rulesets, standards library, decision on waivers of design rules, design KPIs (F1); pattern library, decision and publication of pattern proposals, pattern KPIs (F6); versioning policy, breaking-change rules and the `compat` gate setting (F10) |
+| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3); deployment of the pattern shared flows, environment target-auth KVMs, pattern proposals (F6); OPS retirement tasks: undeploy, revoke products, check zero traffic (F10) |
 | DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8); security profile and object checks in the development form, exception requests (F2); patterns tab (backend authentication, cache, idempotency) and pattern proposals (F6) |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8); pattern hints and the checklist item against hand-written equivalents, pattern proposals (F6) |
 | TESTER | API Tester (QA) | Testing & Quality: generated suites and coverage, runs (sync), business scenarios (write, submit), defect register (report, verify / close / reopen / reject – never their own fix or report), KPIs (F9); release pages and test evidence (F8) |
@@ -227,9 +233,10 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | Google Secret Manager | Developer, DevOps | KVM secrets and client secrets | **[NOW]** |
 | apigeelint | Developer, Dev Reviewer, pipelines | Proxy static checks | **[NOW]** |
 | `ci/scripts/api-tests.js`, `tests/api/<proxy>.json` (generated) | Tester, Developer, DevOps | Contract and negative tests after every deployment (F9) | **[NOW]** |
+| `ci/scripts/oas-diff.js`, `contracts/<proxy>.json` (generated) | Designer, Developer, DevOps, Architect | Breaking-change detection and version check; the approved contract of every proxy (F10) | **[NOW]** |
 | Postman / Newman, apickli, smoke scripts `tests/smoke/<proxy>.sh` | Tester, Release | Functional and smoke tests | **[NOW]** (smoke) / **[TARGET]** (functional suites in pipeline) |
 | Stoplight Prism | Tester, Designer, Consumer | Mock servers from the spec | **[TARGET]** |
-| Spectral, oasdiff | Designer, pipelines | Lint in IDE/CI, breaking-change check | **[NOW]** Spectral ruleset download from the portal, breaking changes shown per version in the catalog; **[TARGET]** Spectral and oasdiff as CI gates |
+| Spectral, oasdiff | Designer, pipelines | Lint in IDE/CI, breaking-change check | **[NOW]** Spectral ruleset download from the portal; breaking-change check by `ci/scripts/oas-diff.js` at upload / submission and as gate `compat` in the proxy pipeline (F10); **[TARGET]** Spectral as a CI gate |
 | k6 or JMeter | Tester | Performance tests | **[TARGET]** |
 | SonarQube, Gitleaks, Trivy/Snyk, OWASP ZAP | Security, pipelines | SAST, secrets, dependencies, DAST | **[TARGET]** |
 | Apigee API hub | All | Catalog and system of record across gateways | **[TARGET]** |
@@ -237,6 +244,7 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | Cloud Monitoring and Logging, SIEM | DevOps, Security | Dashboards, alerts, security events | **[NOW]** (logging) / **[TARGET]** (SLO dashboards) |
 | ITSM, Jira | All | Change records, incidents, tasks | **[NOW]** |
 | Portal API Lifecycle (journey graph) | All portal staff roles | Where every API is stopped, who has to act next, for how long, and where rejected work goes back to; Journey tab on each design | **[NOW]** |
+| Portal API Inventory & Versions | Product owner, architect, all staff | Every version with lifecycle state, owner, consumers, compatibility; planned APIs, deprecations, consumer impact, retirement tasks, KPIs (F10) | **[NOW]** |
 
 ## How the strategy areas are covered
 
@@ -302,6 +310,7 @@ You are accountable for the API as a **product**: why it exists, who uses it, th
 
 1. Write a one-page **product brief** in Confluence: problem, target consumers (internal, partner, public, subsidiary, AI agent), expected volumes, business value and the KPI you will track.
 2. Name the **owning tenant/domain** (for example Customer, Enterprise, Wholesale) and the owning team.
+3. Register the API in the portal **[NOW]**: **API Inventory & Versions → Planned → Plan an API** (name, purpose, consumer type, target date). It shows as *Planned* until the designer uploads the first design with that name; then it turns *Started* and you become the design's product owner (F10, [Guide 30](../guides/30-api-lifecycle-user-guide.md), section 1).
 
 ### Step 2 — Search before you build (API discovery)
 
@@ -410,13 +419,15 @@ Flag apps with no traffic for 180 days for review; they are revoked after notice
 
 At most **two major versions** of an API may run in production at once.
 
+The portal enforces this table **[NOW]** (F10): every new version is compared with the latest approved one, and a breaking change without a new major version is refused at upload (VER-001). Watch **API Inventory & Versions → Overview** for *APIs past their sunset date*, *% with an owner* and the median migration time.
+
 ## Deprecation and retirement
 
-1. Decide deprecation with the replacement named; create the plan in Jira.
+1. Decide deprecation with the replacement named; create the plan in Jira. Check **API Inventory & Versions → (API) → Consumer impact** **[NOW]** first: every app with its owner and calls in the last 30 / 90 days, plus apps with traffic the portal does not know (F10).
 2. On the design click **Deprecate** **[NOW]**: sunset date, replacement API and reason. The portal enforces the notice — **6 months** for partner and public APIs, **3 months** for internal — notifies every consumer app owner and marks the API *Deprecated* in the catalog. You, a design approver or an admin can do this.
 3. Ask the developer to add `Deprecation` and `Sunset` headers **[TARGET]** or a release note **[NOW]**.
 4. Click **Remind consumers** at 50% and 90% of the notice period **[NOW]**.
-5. After the sunset date (or earlier when no consumer is left) click **Retire** **[NOW]**: the API leaves the catalog and onboarding, and you get the list of deployments. Ask the Release Manager to undeploy them and archive the Confluence pages.
+5. After the sunset date (or earlier when no consumer is left) click **Retire** **[NOW]**: the API leaves the catalog and onboarding, and you get the list of deployments. Retiring opens two **retirement tasks** **[NOW]** (F10): OPS undeploys and revokes the products, DATA checks retention and closes the data registrations; you are notified as each is done (**API Inventory & Versions → Retirement tasks**). Archive the Confluence pages. The contract stays archived in the APIM repo (`contracts/<proxy>.json`).
 
 ## Checklist
 
@@ -428,6 +439,7 @@ At most **two major versions** of an API may run in production at once.
 - [ ] Design review attended for new and major versions
 - [ ] Business readiness confirmed before production
 - [ ] Monthly value review in place
+- [ ] Planned APIs registered; every version you own has you as product owner; no API past its sunset date (**API Inventory & Versions**, F10)
 
 
 ---
@@ -578,6 +590,8 @@ Register the API in API hub with owner, domain, classification and lifecycle sta
 
 `apiName` and `info.version` cannot change on an existing design. If save fails with *"API … version … already exists"*, raise the version or edit the existing design.
 
+**Compatibility check (F10) [NOW].** The portal compares every new version with the latest approved version below it. A breaking change (removed operation or field, new required field, changed type, narrower request enum, new scope, changed base path) without a new major version is refused (**VER-001**); an additive change as a patch gets **VER-002** (use a minor); a version that is not higher is refused (**VER-003**). The findings are on the design page under *Compatibility (F10)*; compare any two versions in **API Inventory & Versions**. For a new major, set `2.0.0` and the `/v2` server URL, keep the API name, and write a short migration note in the description ([Guide 30](../guides/30-api-lifecycle-user-guide.md), section 3).
+
 ## Examples become tests (F9) **[NOW]**
 
 The portal generates the positive test of every operation from your **examples** (path parameters, request body, success response) and the negative tests from `required`, `maxLength` and the security of the API. An operation without an example for a path parameter has no positive test – check **Testing & Quality → APIs → Missing examples** after approval. Use example ids that exist in the test environments (agree them with the tester) and values that match the schema ([Guide 28](../guides/28-testing-quality-user-guide.md), section 3).
@@ -586,6 +600,7 @@ The portal generates the positive test of every operation from your **examples**
 
 - [ ] Catalog searched; no duplicate
 - [ ] Every operation has examples for its path parameters, request body and success response (F9: they become the tests)
+- [ ] Version raised correctly: no VER-001 / VER-002 under *Compatibility (F10)*; a new major has `/vN` in the server URL and a migration note
 - [ ] `x-api-metadata` complete; correct consumer type and classification
 - [ ] Security scheme matches the consumer type; least-privilege scopes on every operation (they become the operation's required scopes in the gateway, F2); owner ids of single-owner objects in the path so an object check can be added
 - [ ] Nouns, plural, kebab-case paths; camelCase fields; version only in the server URL
@@ -646,7 +661,7 @@ You run **gate G1 — Design approved**. Machines have already checked syntax an
 | 7 | Can a consumer use it from the spec alone? | Specification tab | Missing descriptions or examples |
 | 8 | Are examples realistic and synthetic? | Examples | Real-looking personal data |
 | 9 | Are non-functional needs stated (tier, volume, latency)? | Brief, description | Tier 1 API with no volume estimate |
-| 10 | Is the version change correct (patch/minor/major)? | `info.version`, previous design | Breaking change released as a minor |
+| 10 | Is the version change correct (patch/minor/major)? | *Compatibility (F10)* on the design: baseline, required vs actual bump, findings **[NOW]** | WARNING findings (new response enum value, new success code) accepted without checking the consumers – look at **Consumer impact** |
 
 For **CONFIDENTIAL** and **RESTRICTED** APIs and for **EXTERNAL/PARTNER** consumers the portal requires a **Security review** **[NOW]**: Security is notified on submit and **Approve** stays blocked until Security has recorded *Cleared* (RG07). For RESTRICTED, Security records the DPO agreement reference with its review. For public APIs of other classifications, ask Security yourself when in doubt.
 
@@ -888,7 +903,7 @@ curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" \
 |---|---|
 | Policy or mediation change, same contract | Branch from `develop`, change, lint, test, PR; no new design |
 | New optional field or operation | New minor design (designer) → new development request |
-| Breaking change | New major design → new proxy `{apiName}-v2` |
+| Breaking change | New major design → new proxy `{apiName}-v2`; the portal refuses it as a minor (VER-001) and the gate `compat` warns about a major change inside one proxy (F10) **[NOW]** |
 | New KVM key | Add to `kvms/<env>/` files for every environment (the portal does not touch existing prod files) – **Configuration → API configuration** does it per environment (F7) |
 | Change a backend host, a setting or a secret reference | **Configuration → API configuration** → environment → commit (F7) |
 
@@ -1500,6 +1515,13 @@ Plan the target items as a backlog in this order: PR checks (lint, unit, secrets
 3. Test credentials (with the owner's OK): a test app per API and environment, Jenkins *secret text* `apim-test-<proxy>` / `apim-test-<proxy>-prod` with its JSON (including a `limited` credential for the 403 tests). Values only in Jenkins.
 4. *Unstable – API tests could not run*: no host, invalid credentials JSON or the script missing; the deployment stays ([Guide 28](../guides/28-testing-quality-user-guide.md), section 5).
 
+## Breaking-change gate and retirement (F10) **[NOW]**
+
+1. The bootstrap PR brings `ci/scripts/oas-diff.js`, the gate `compat` in `quality-gates.js` and the default-branch fetch in `Jenkinsfile.proxy` (merging needs the owner's OK). The gate compares `contracts/<proxy>.json` with the default branch: SKIP for new APIs and proxies generated before F10, FAIL / WARN for VER-001 depending on `breakingChanges` in the release policy.
+2. If the fetch of the default branch fails, the gate is skipped – check the agent's Git access.
+3. Retirement tasks (OPS): undeploy every listed deployment (production only through the `-prod` job), remove the products from the remaining apps and delete them, check zero traffic under **Consumer impact**, then **Mark done** with a note.
+4. Consumer impact traffic needs `apigee.environments.getStats` (*Apigee Analytics Viewer*) for the portal's service account – an IAM change, with the owner's OK ([Guide 29](../guides/29-api-lifecycle-framework.md), section 12).
+
 ## Operate the platform
 
 | Activity | Frequency |
@@ -1642,6 +1664,7 @@ Security or outage fixes follow the same pipeline with an emergency change appro
 - [ ] Correct branch per environment (`develop` non-prod, `main` preprod/prod)
 - [ ] Run order followed; KVM prune decided deliberately
 - [ ] Rollback revision recorded before prod (Releases shows it)
+- [ ] Quality gate `compat` not FAIL / WARN with VER-001 – a breaking change needs a new major proxy (F10)
 - [ ] Production promotion approved in the portal; **Check production run** done (same bundle as tested)
 - [ ] Smoke and 15-minute verification passed
 - [ ] Product, catalog and consumer communication updated
@@ -1747,7 +1770,7 @@ curl --cert client.crt --key client.key -H "Authorization: Bearer $TOKEN" \
 | Higher quota | **My Apps → Manage → Request higher quota** with justification and expected volume, optionally **Needed until** (temporary, max 90 days); the product owner decides, the API team deploys it **[NOW]**. **Consumers → My Limits** shows the limits that apply to each app and API **[NOW]** |
 | Rotate secrets | **My Apps → Manage → Rotate secret** creates a new credential on the same app; deploy it, then **Revoke** the old one (overlap avoids downtime) **[NOW]**; rotate at least every 12 months (partners) |
 | Renew certificates | **My Apps → Manage → Renew client certificate** at least 30 days before expiry (days left are shown); Security approves; both are trusted during the overlap; switch, then **Finish renewal** **[NOW]** |
-| Changes and deprecations | Watch portal notifications; migrate before the sunset date (6 months' notice for partner/public, 3 months internal) |
+| Changes and deprecations | Watch portal notifications; migrate before the sunset date (6 months' notice for partner/public, 3 months internal). Minor and patch versions never need a change from you – the portal refuses breaking changes without a new major version (F10) **[NOW]** |
 | Incidents | Raise a ticket with the `X-Correlation-ID` **returned in the response**, time, endpoint and response |
 
 ## Step 9 — Offboard

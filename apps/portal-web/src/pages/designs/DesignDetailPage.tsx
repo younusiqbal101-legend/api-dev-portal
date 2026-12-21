@@ -1,4 +1,5 @@
 import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { CompatView } from '../../components/lifecycle/CompatView';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -176,6 +177,12 @@ export default function DesignDetailPage() {
                       </Descriptions.Item>
                     )}
                     <Descriptions.Item label="Description" span="filled">{d.description}</Descriptions.Item>
+                    {d.compat?.baselineVersion && (
+                      <Descriptions.Item label="Compatibility (F10)" span="filled">
+                        <CompatView c={d.compat} compact />
+                        <Link to={`/inventory?api=${d.id}`}>All versions, comparison and consumer impact</Link>
+                      </Descriptions.Item>
+                    )}
                     {['DEPRECATED', 'RETIRED'].includes(d.status) && (
                       <Descriptions.Item label={d.status === 'RETIRED' ? 'Retired' : 'Deprecated'} span="filled">
                         {d.status === 'RETIRED' ? <>Retired {fmtDate(d.retired_at ?? undefined)} · </> : <>Switched off on <b>{d.sunset_date}</b> · </>}

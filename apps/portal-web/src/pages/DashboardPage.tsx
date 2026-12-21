@@ -19,6 +19,7 @@ const ACTIONS: QuickAction[] = [
   { title: 'Generate YAML from a document', text: 'Turn a requirement document into a governed OpenAPI draft.', to: '/yaml-generator/new', icon: Sparkles, roles: ['DESIGNER'] },
   { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY', 'DATA'] },
   { title: 'Design standards & waivers', text: 'Standards library, naming registry, rule waivers and design KPIs.', to: '/design-governance', icon: ListChecks, roles: ['ARCHITECT'] },
+  { title: 'API inventory & versions', text: 'Every API version with its lifecycle state, owner, consumers and breaking-change check; planned APIs and deprecations.', to: '/inventory', icon: ListChecks, roles: ['PRODUCT_OWNER', 'ARCHITECT', 'OPS'] },
   { title: 'Testing & Quality', text: 'Generated contract tests, test runs per environment, business scenarios and the defect register.', to: '/testing', icon: ListChecks, roles: ['TESTER', 'DEVELOPER', 'PRODUCT_OWNER'] },
   { title: 'Mediation patterns', text: 'Approved shared flows: backend authentication, response cache, idempotency, and proposals.', to: '/patterns', icon: ListChecks, roles: ['DEVELOPER', 'ARCHITECT'] },
   { title: 'Field catalogue', text: 'Business terms, their data class and where they are exposed.', to: '/data/catalogue', icon: ListChecks, roles: ['DATA'] },
@@ -44,6 +45,9 @@ export default function DashboardPage() {
   const scenarioReqs = useQuery({ queryKey: ['testing-scenarios', 'dash'], queryFn: () => api.testing.scenarios({ status: 'SUBMITTED' }), enabled: hasRole('PRODUCT_OWNER') });
   const fixedDefects = useQuery({ queryKey: ['testing-defects', 'dash'], queryFn: () => api.testing.defects({ status: 'FIXED' }), enabled: hasRole('TESTER') });
   const failedRuns = useQuery({ queryKey: ['testing-apis', 'dash'], queryFn: api.testing.apis, enabled: hasRole('TESTER') });
+  // F10: retirement tasks for OPS / DATA; deprecated APIs past their sunset date for their product owner
+  const lcTasks = useQuery({ queryKey: ['lc-tasks', 'OPEN'], queryFn: () => api.lifecycle.tasks('OPEN'), enabled: hasRole('OPS', 'DATA') });
+  const lcInventory = useQuery({ queryKey: ['lc-inventory'], queryFn: api.lifecycle.inventory, enabled: hasRole('PRODUCT_OWNER') });
   // F6: pattern proposals waiting for ARCHITECT, sign-offs waiting for SECURITY / DATA
   const patternReqs = useQuery({ queryKey: ['pattern-requests', 'dash'], queryFn: () => api.patterns.requests(), enabled: hasRole('ARCHITECT', 'SECURITY', 'DATA') });
   const notif = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list });
@@ -61,6 +65,10 @@ export default function DashboardPage() {
     .forEach((x) => tasks.push({ title: `Verify fixed defect: ${x.title}`, link: `/testing?tab=defects&defect=${x.id}`, status: x.status, date: x.fixed_at ?? x.created_at }));
   failedRuns.data?.forEach((a) => a.latestRuns.filter((r) => r.result === 'fail')
     .forEach((r) => tasks.push({ title: `API tests failed: ${a.proxy} in ${r.environment}`, link: `/testing?tab=runs&proxy=${a.proxy}`, status: 'FAILED', date: r.ranAt })));
+  lcTasks.data?.filter((t) => hasRole(t.role))
+    .forEach((t) => tasks.push({ title: t.title, link: `/inventory?tab=tasks`, status: t.status, date: t.created_at }));
+  lcInventory.data?.apis.filter((a) => a.pastSunset && a.productOwner?.id === user?.id)
+    .forEach((a) => tasks.push({ title: `Past sunset – retire: ${a.title} v${a.version} (${a.consumers} consumer(s) left)`, link: `/designs/${a.designId}`, status: 'DEPRECATED', date: a.sunsetDate ?? '' }));
   patternReqs.data?.filter((r) => r.requested_by !== user?.id && (
     (r.status === 'REQUESTED' && hasRole('ARCHITECT'))
     || (r.status === 'ACCEPTED' && ((r.touches_credentials && !r.security_signoff_at && hasRole('SECURITY')) || (r.touches_data && !r.data_signoff_at && hasRole('DATA'))))))

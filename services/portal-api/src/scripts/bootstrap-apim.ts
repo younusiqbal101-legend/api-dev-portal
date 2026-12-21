@@ -4,7 +4,8 @@
  * One-time setup of the APIM repository and Apigee platform artifacts for live mode:
  *  1. commits templates/apim-repo (Jenkinsfiles incl. F7 Jenkinsfile.config / .propertyset and ci/scripts/config-check.js, F8 Jenkinsfile.promote / .rollback, ci/scripts/quality-gates.js and ci/quality-gates.json, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1,
  *     F2 Jenkinsfile.security / sf-security-baseline-v1 / sf-authz-claim-match-v1, F3 Jenkinsfile.datagov and the data class in sf-logging-v1, F6 sf-target-auth-v1 / sf-cache-v1 / sf-idempotency-v1,
- *     F9 ci/scripts/api-tests.js and the "API tests" stage of the proxy / promote / release-prod Jenkinsfiles, README)
+ *     F9 ci/scripts/api-tests.js and the "API tests" stage of the proxy / promote / release-prod Jenkinsfiles,
+ *     F10 ci/scripts/oas-diff.js and the "compat" gate with the default-branch fetch in Jenkinsfile.proxy, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
  *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
  *     the shared truststore job and the F8 promote / rollback jobs;

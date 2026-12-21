@@ -5,5 +5,6 @@
   "spectral": "off",
   "apigeelintExcluded": "BN003",
   "securityBaseline": "warn",
-  "apiTests": "warn"
+  "apiTests": "warn",
+  "breakingChanges": "warn"
 }

@@ -24,7 +24,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `21-data-governance-framework.md` (F3 internals), `22-data-governance-user-guide.md` (F3 per role),
     `23-design-governance-framework.md` (F1 internals), `24-design-governance-user-guide.md` (F1 per role),
     `25-mediation-patterns-framework.md` (F6 internals), `26-mediation-patterns-user-guide.md` (F6 per role),
-    `27-testing-quality-framework.md` (F9 internals) and `28-testing-quality-user-guide.md` (F9 per role)
+    `27-testing-quality-framework.md` (F9 internals), `28-testing-quality-user-guide.md` (F9 per role),
+    `29-api-lifecycle-framework.md` (F10 internals) and `30-api-lifecycle-user-guide.md` (F10 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -90,6 +91,13 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   hand-edited. Runs, reports, failures and defects hold test ids, status codes and violation paths / rules only – never bodies, field values
   or credentials (test credentials only as Jenkins credentials `apim-test-<proxy>`). Production runs only the read-only `smoke` profile.
   The product owner accepts scenarios (never their own); only TESTER verifies defects (never their own fix, never rejects their own report).
+- Lifecycle & versioning (F10, `modules/lifecycle`): `templates/apim-repo/ci/scripts/oas-diff.js` is the single source of breaking-change
+  detection and the version check (VER-001…003) – the portal loads the same file (`lifecycle.standard.ts#oasDiff`) at design create,
+  updateSpec and submit, and the gate `compat` in `quality-gates.js` runs it; never duplicate its rules. A breaking change without a new
+  major version is refused (VER-001, never waivable); a new major is a new proxy `-vN`. `contracts/<proxy>.json` is generated with every
+  development request – never hand-edited. The lifecycle state is derived from the journey phase (`stateOfPhase`), never stored.
+  Only the PRODUCT_OWNER plans APIs (own plans; ADMIN for others); deprecate / retire stay with the API's PO, APPROVER or ADMIN; retirement
+  tasks are completed only by their role (OPS / DATA). Impact traffic holds app names and counts only.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

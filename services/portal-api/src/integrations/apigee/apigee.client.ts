@@ -352,6 +352,32 @@ class ApigeeClient {
     return out;
   }
 
+  // ---------------- Analytics (F10 consumer impact) ----------------
+  /**
+   * Calls per developer app to one proxy in an environment over the last `days` days (Apigee analytics stats API),
+   * or null in mock mode. Needs apigee.environments.getStats (roles/apigee.analyticsViewer) for the portal's account.
+   */
+  async appTraffic(env: string, proxy: string, days: number, now = new Date()): Promise<Record<string, number> | null> {
+    if (isMock('apigee')) return null;
+    const fmt = (d: Date) => {
+      const p = (n: number) => String(n).padStart(2, '0');
+      return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+    };
+    const from = new Date(now.getTime() - days * 86400000);
+    const { data } = await this.http.get(`/environments/${encodeURIComponent(env)}/stats/developer_app`, {
+      params: { select: 'sum(message_count)', timeRange: `${fmt(from)}~${fmt(now)}`, filter: `(apiproxy eq '${proxy.replace(/'/g, '')}')` },
+    });
+    const out: Record<string, number> = {};
+    for (const e of data?.environments ?? [])
+      for (const d of e.dimensions ?? []) {
+        const m = (d.metrics ?? []).find((x: any) => x.name === 'sum(message_count)') ?? d.metrics?.[0];
+        const values: any[] = m?.values ?? [];
+        const n = values.reduce((s: number, v: any) => s + (Number(typeof v === 'object' && v !== null ? v.value : v) || 0), 0);
+        if (d.name) out[d.name] = (out[d.name] ?? 0) + Math.round(n);
+      }
+    return out;
+  }
+
   async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {
     if (isMock('apigee')) return { revision: '1', state: 'READY' };
     try {

@@ -6,6 +6,7 @@ import { generateReadme } from './readmeGenerator';
 import { proxyMonitoringFiles } from '../observability/observability.files';
 import { generatePropertySets, propertySetPlaceholders } from '../config/config.files';
 import { testSuiteFile } from '../testing/testing.standard';
+import { contractFile } from '../lifecycle/lifecycle.standard';
 import type { GeneratedFile } from './xml';
 
 export interface GenerateInput {
@@ -33,6 +34,8 @@ export function generateAll(input: GenerateInput): GeneratedFile[] {
     generateReadme(c, input.meta),
     // F9: the generated contract test suite (positive / negative / contract), run by the pipelines after every deployment
     testSuiteFile(c, input.specJson),
+    // F10: the approved contract, compared with the default branch by the "compat" quality gate
+    contractFile(c, input.specJson),
     // F5: golden-signal dashboard + alert policies of this proxy (applied by apigee-observability-platform)
     ...proxyMonitoringFiles(c.proxyName, input.meta.portalUrl ?? 'the API Developer Portal'),
     ...generateReleasePlaceholders(c, (input.placeholderFolders ?? []).filter((f) => f !== env)),

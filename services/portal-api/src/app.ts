@@ -30,6 +30,7 @@ import { dataRouter } from './modules/data/data.routes';
 import { patternsRouter } from './modules/patterns/patterns.routes';
 import { designGovRouter } from './modules/designgov/designgov.routes';
 import { testingRouter } from './modules/testing/testing.routes';
+import { lifecycleRouter } from './modules/lifecycle/lifecycle.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
 import './modules/provisioning/onboarding.workflow';
@@ -79,6 +80,7 @@ export function createApp() {
   api.use('/design-governance', designGovRouter); // F1 API Design Governance framework
   api.use('/patterns', patternsRouter); // F6 reusable mediation & integration patterns
   api.use('/testing', testingRouter); // F9 API testing & quality framework
+  api.use('/lifecycle', lifecycleRouter); // F10 API lifecycle, versioning & deprecation framework
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);
   api.use('/analytics', analyticsRouter);

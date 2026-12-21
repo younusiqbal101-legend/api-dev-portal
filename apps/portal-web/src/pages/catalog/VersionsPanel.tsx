@@ -15,7 +15,7 @@ export default function VersionsPanel({ id }: { id: string }) {
     <Card>
       <Timeline
         items={data.map((v) => ({
-          color: v.changes?.breaking ? 'red' : v.current ? 'blue' : 'gray',
+          color: v.changes?.breaking || v.compat?.counts.BREAKING ? 'red' : v.current ? 'blue' : 'gray',
           children: <VersionEntry v={v} />,
         }))}
       />
@@ -37,7 +37,7 @@ function VersionEntry({ v }: { v: CatalogVersion }) {
       {v.current && <Tag color="blue">this page</Tag>}
       {v.lifecycle_status === 'DEPRECATED' && <Tag color="orange">deprecated</Tag>}
       {v.lifecycle_status === 'RETIRED' && <Tag>retired</Tag>}
-      {c?.breaking && <Tag color="red">breaking changes</Tag>}
+      {(c?.breaking || !!v.compat?.counts.BREAKING) && <Tag color="red">breaking changes</Tag>}
       <Typography.Text type="secondary"> · published {fmtDate(v.published_at)}</Typography.Text>
       {!c && <div><Typography.Text type="secondary">First published version.</Typography.Text></div>}
       {c && !c.added.length && !c.removed.length && !c.changed.length && (
@@ -53,6 +53,16 @@ function VersionEntry({ v }: { v: CatalogVersion }) {
             </li>
           ))}
         </ul>
+      )}
+      {!!v.compat?.breaking.length && (
+        <div style={{ marginTop: 6 }}>
+          <Typography.Text type="secondary">For existing consumers (F10):</Typography.Text>
+          <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>
+            {v.compat.breaking.map((f, i) => (
+              <li key={i}><Tag color={f.level === 'BREAKING' ? 'red' : 'orange'}>{f.level.toLowerCase()}</Tag>{f.text}{f.operation && <> – <code>{f.operation}</code></>}{f.at && <> <code>{f.at}</code></>}</li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

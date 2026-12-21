@@ -260,6 +260,13 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 * Breaking changes (remove or rename a field or resource, change a type, make an optional field required): raise the **major** version (`2.0.0`) and the server URL becomes `/v2`, which deploys as a new proxy.
 * Patch (documentation and examples only): 1.0.0 → 1.0.1.
 
+**The portal checks this for you (F10).** Every new version is compared with the latest approved version of the same API below it.
+A breaking change without a new major version is refused at upload and at submission (**VER-001**); an additive change released as a
+patch gets the warning **VER-002**; a version that is not higher is refused (**VER-003**). Renaming a path parameter (`{id}` →
+`{orderId}`) is not a change. The findings are under *Compatibility (F10)* on the design page, and you can compare any two versions in
+**API Inventory & Versions**. Prefer compatible changes: add a field instead of renaming it, make new request fields optional, mark a
+response field `deprecated: true` instead of removing it. Steps: [Guide 30](30-api-lifecycle-user-guide.md), section 3.
+
 ---
 
 ## 9. Common violations and fixes

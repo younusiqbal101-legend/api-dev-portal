@@ -1,4 +1,4 @@
-// Apigee X proxy pipeline – quality gates (F8), configuration check (F7), bundle, import, deploy, wait, release record (F8),
+// Apigee X proxy pipeline – quality gates (F8; F10 compat against the default branch), configuration check (F7), bundle, import, deploy, wait, release record (F8),
 // API tests generated from the contract (F9), smoke test.
 // Parameters (set by the portal-generated job): BRANCH, ARTIFACT_NAME, ARTIFACT_PATH, APIGEE_ENV, APIGEE_ORG,
 // PROXY_SERVICE_ACCOUNT (optional – needed for Google-authenticated backends and Cloud Logging)
@@ -24,7 +24,11 @@ pipeline {
       steps {
         sh '''
           if [ -f ci/scripts/quality-gates.js ]; then
-            node ci/scripts/quality-gates.js gates --kind proxy --artifact "$ARTIFACT_NAME" --bundle "$ARTIFACT_PATH" --env "$APIGEE_ENV" --report gates-report.json
+            # F10 compat gate: compare contracts/<proxy>.json with the repository's default branch
+            BASE_REF=""
+            DEFAULT_BRANCH=$(git ls-remote --symref origin HEAD 2>/dev/null | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2}')
+            if [ -n "$DEFAULT_BRANCH" ] && git fetch --quiet --depth=1 origin "$DEFAULT_BRANCH" 2>/dev/null; then BASE_REF=FETCH_HEAD; fi
+            node ci/scripts/quality-gates.js gates --kind proxy --artifact "$ARTIFACT_NAME" --bundle "$ARTIFACT_PATH" --env "$APIGEE_ENV" --report gates-report.json ${BASE_REF:+--base-ref "$BASE_REF"}
           else
             npx --yes apigeelint@2 -s "$ARTIFACT_PATH" -f table.js --profile apigeex --excluded BN003
           fi

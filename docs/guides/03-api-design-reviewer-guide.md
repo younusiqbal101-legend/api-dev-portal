@@ -62,7 +62,7 @@ must be ticked to approve**; it is stored with your review. The points below exp
 - [ ] **Scopes** are least privilege; read and write are separated
 - [ ] **Errors and edge cases**: 404, 409, 422 where meaningful; `Idempotency-Key` on create and payment operations (IDEM-001)
 - [ ] **Library reuse**: `Error`, `Money`, `Address`, pagination and headers from the standards library, unchanged (the report shows *n library component(s)*; LIB-001/002)
-- [ ] **Versioning**: for a new version, the breaking-change assessment is done and the major/minor choice is correct
+- [ ] **Versioning**: for a new version, check *Compatibility (F10)* on the design – the portal already refused breaking changes without a new major (VER-001); you decide the **WARNING** findings (new response enum value, new success code, removed request field) after looking at the **Consumer impact** in API Inventory & Versions ([Guide 30](30-api-lifecycle-user-guide.md), section 4)
 - [ ] **Examples** are realistic and contain no real personal data
 - [ ] **Warnings** are fixed or covered by an approved **rule waiver** (shown as *waived* with its end date). Do not approve around a finding: the designer requests a waiver from the rule owner ([Guide 24](24-design-governance-user-guide.md#3-design-reviewer-approver))
 

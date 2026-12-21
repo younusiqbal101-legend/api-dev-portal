@@ -57,6 +57,7 @@ const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observabili
 const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
 const SecurityDeploymentDetailPage = lazy(() => import('./pages/security/SecurityPage').then((m) => ({ default: m.SecurityDeploymentDetailPage })));
 const TestingPage = lazy(() => import('./pages/testing/TestingPage'));
+const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage'));
 const PatternsPage = lazy(() => import('./pages/patterns/PatternsPage'));
 const PatternDetailPage = lazy(() => import('./pages/patterns/PatternsPage').then((m) => ({ default: m.PatternDetailPage })));
 const DesignGovernancePage = lazy(() => import('./pages/designgov/DesignGovernancePage'));
@@ -84,6 +85,7 @@ const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRO
 const SEC_STAFF = ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] as const;
 /** F3: everybody on the API team reads the field catalogue, class policies and coverage; DATA owns them (services/portal-api/src/modules/data/data.standard.ts) */
 const TEST_STAFF = ['TESTER', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DESIGNER', 'APPROVER', 'OPS', 'PRODUCT_OWNER', 'ARCHITECT', 'DATA'] as const;
+const LIFECYCLE_STAFF = ['PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'OPS', 'DATA', 'SECURITY', 'TESTER', 'PUBLISHER'] as const;
 const PAT_STAFF = ['DEVELOPER', 'REVIEWER', 'ARCHITECT', 'SECURITY', 'DATA', 'OPS', 'DESIGNER', 'APPROVER', 'PRODUCT_OWNER'] as const;
 const DG_STAFF = ['DESIGNER', 'APPROVER', 'ARCHITECT', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'OPS'] as const;
 const DATA_STAFF = ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
@@ -162,6 +164,7 @@ export default function App() {
         <Route path="security/exceptions" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage defaultTab="exceptions" /></RequireRole>} />
         <Route path="security/deployments/:id" element={<RequireRole roles={[...SEC_STAFF]}><SecurityDeploymentDetailPage /></RequireRole>} />
         <Route path="testing" element={<RequireRole roles={[...TEST_STAFF]}><TestingPage /></RequireRole>} />
+        <Route path="inventory" element={<RequireRole roles={[...LIFECYCLE_STAFF]}><InventoryPage /></RequireRole>} />
         <Route path="patterns" element={<RequireRole roles={[...PAT_STAFF]}><PatternsPage /></RequireRole>} />
         <Route path="patterns/:name" element={<RequireRole roles={[...PAT_STAFF]}><PatternDetailPage /></RequireRole>} />
         <Route path="design-governance" element={<RequireRole roles={[...DG_STAFF]}><DesignGovernancePage /></RequireRole>} />

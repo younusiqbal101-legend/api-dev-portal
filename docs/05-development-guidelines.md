@@ -157,7 +157,7 @@ Everything that differs between environments lives in the APIM repo, one folder 
 
 | Pipeline | Stages |
 |---|---|
-| proxy | auth → quality gates (`ci/scripts/quality-gates.js`: spec, apigeelint `--profile apigeex` 0 errors, secret scan, unit tests, Spectral) → config check → zip/import → deploy (override) → wait READY → release record → smoke tests |
+| proxy | auth → quality gates (`ci/scripts/quality-gates.js`: spec, apigeelint `--profile apigeex` 0 errors, secret scan, unit tests, Spectral, breaking changes against the default branch) → config check → zip/import → deploy (override) → wait READY → release record → smoke tests |
 | sharedflow | auth → quality gates → import → deploy → wait → release record |
 | promote / rollback | `apigee-promote-platform` / `apigee-rollback-platform` (+ `-prod`): deploy an **existing** revision (config check, override, wait READY, release record); production rollback with approval and change ticket |
 | targetserver | validate JSON → create or update |
@@ -180,6 +180,10 @@ Everything that differs between environments lives in the APIM repo, one folder 
   response-cache shared flow to an API with RESTRICTED data (validation refuses it); keep personal data out of paths. Fields the designer marked
   are masked in debug sessions per environment; the development request registers the API's mask set in dev (`DATA_REGISTER`). Details:
   [Guide 21](guides/21-data-governance-framework.md).
+* **Versioning (F10)**: MINOR and PATCH versions stay backward compatible; a breaking change is a new major version, a new design and a new
+  proxy `<api>-v<major>` next to the old one – never a major change inside an existing proxy. The portal refuses a breaking change without a
+  new major at upload and submission (VER-001), and the gate `compat` compares `contracts/<proxy>.json` (generated, never edit) with the
+  default branch (`ci/scripts/oas-diff.js`). Details: [Guide 29](guides/29-api-lifecycle-framework.md).
 * **No secrets in git**: the secret scan blocks private keys, tokens, literal credentials and plain KVM secrets before anything is deployed;
   findings name file, line and rule only.
 

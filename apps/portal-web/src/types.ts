@@ -61,6 +61,8 @@ export interface DesignSummary {
 
 export interface Design extends DesignSummary {
   description?: string;
+  /** F10: compatibility with the latest approved version below this one */
+  compat?: LcCompat | null;
   data_classification?: string;
   owner_id: string;
   spec_yaml: string;
@@ -640,6 +642,8 @@ export interface RelGateSettings {
   securityBaseline: 'off' | 'warn' | 'block';
   /** F9: the generated contract tests after deployment */
   apiTests?: 'off' | 'warn' | 'block';
+  /** F10: breaking contract changes without a new major version */
+  breakingChanges?: 'off' | 'warn' | 'block';
 }
 export interface RelPolicy {
   path: string[];
@@ -1304,3 +1308,104 @@ export interface TestingKpis {
   defects: { total: number; open: number; byCategory: Record<DefectCategory, number>; medianDaysToClose: number | null };
   scenarios: Record<ScenarioStatus, number>;
 }
+
+// ---------------------------------------------------------------- F10 API lifecycle, versioning & deprecation
+export type LcState = 'PLANNED' | 'DESIGN' | 'BUILD' | 'PUBLISHED' | 'DEPRECATED' | 'RETIRED' | 'REJECTED';
+export type LcLevel = 'BREAKING' | 'WARNING' | 'COMPATIBLE' | 'INFO';
+export interface LcFinding { rule: string; level: LcLevel; operation: string; at: string; detail: string | null }
+export interface LcProblem { rule: string; severity: 'error' | 'warn'; message: string }
+export interface LcCompatSummary { baselineVersion: string | null; requiredBump: string; actualBump: string; ok: boolean; counts: Record<LcLevel, number>; problems: LcProblem[] }
+export interface LcCompat extends LcCompatSummary {
+  baselineId: string | null;
+  oldVersion: string;
+  newVersion: string;
+  findings: LcFinding[];
+  truncated: boolean;
+  checkedAt: string;
+}
+export interface LcApi {
+  designId: string;
+  name: string;
+  version: string;
+  title: string;
+  status: string;
+  state: LcState;
+  consumerType: string;
+  dataClassification: string | null;
+  productOwner: { id: string; name: string } | null;
+  designer: { id: string; name: string };
+  environments: string[];
+  proxies: string[];
+  consumers: number;
+  sunsetDate: string | null;
+  daysToSunset: number | null;
+  pastSunset: boolean;
+  replacement: { id: string; version: string; title: string } | null;
+  compat: LcCompatSummary | null;
+}
+export interface LcPlan {
+  id: string;
+  name: string;
+  title: string;
+  purpose: string;
+  domain: string | null;
+  consumer_type: string;
+  target_date: string | null;
+  product_owner_id: string;
+  product_owner_name: string;
+  status: 'PLANNED' | 'STARTED' | 'CANCELLED';
+  design_id: string | null;
+  design_version?: string | null;
+  cancel_reason: string | null;
+  created_at: string;
+}
+export interface LcInventory { apis: LcApi[]; plans: LcPlan[] }
+export interface LcTask {
+  id: string;
+  design_id: string;
+  kind: 'OPS_RETIRE' | 'DATA_RETIRE';
+  role: Role;
+  title: string;
+  detail: string | null;
+  status: 'OPEN' | 'DONE';
+  note: string | null;
+  done_by_name: string | null;
+  done_at: string | null;
+  created_at: string;
+  name?: string;
+  version?: string;
+  api_title?: string;
+}
+export interface LcApiDetail { name: string; selected: string; compat: LcCompat | null; versions: LcApi[]; tasks: LcTask[]; plan: LcPlan | null }
+export interface LcImpact {
+  designId: string;
+  name: string;
+  version: string;
+  state: string;
+  sunsetDate: string | null;
+  deployments: { environment: string; proxy_name: string; product_name: string | null }[];
+  consumers: { id: string; app: string; consumer: string; environment: string; products: string[]; owner: { id: string; name: string } | null; since: string; calls30: number | null; calls90: number | null }[];
+  unknownApps: { environment: string; app: string; calls30: number; calls90: number }[];
+  totals: { consumers: number; calls30: number | null; calls90: number | null };
+  trafficAvailable: boolean;
+  notes: string[];
+}
+export interface LcComparison { older: { id: string; version: string }; newer: { id: string; version: string }; oldVersion: string; newVersion: string; findings: LcFinding[]; counts: Record<LcLevel, number>; requiredBump: string; actualBump: string; ok: boolean; problems: LcProblem[] }
+export interface LcStandard {
+  states: { key: Exclude<LcState, 'REJECTED'>; label: string; owner: string; entry: string; exit: string }[];
+  versioningPolicy: string[];
+  levels: LcLevel[];
+  rules: { id: string; level: LcLevel; text: string }[];
+  versionRules: { id: string; severity: 'error' | 'warn'; text: string }[];
+}
+export interface LcKpis {
+  days: number;
+  breakingChanges: { caughtAtDesign: number; escaped: number; caughtPct: number | null; newMajorVersions: number };
+  pastSunset: { designId: string; name: string; version: string; sunsetDate: string | null; consumers: number }[];
+  migrationDays: { median: number | null; retired: number };
+  ownership: { apis: number; withOwner: number; pct: number | null; withoutOwner: { designId: string; name: string; version: string; state: LcState }[] };
+  byState: Record<LcState, number>;
+  deprecated: number;
+  openTasks: Record<string, number>;
+}
+export interface LcPlanBody { name: string; title: string; purpose: string; domain?: string; consumerType: string; targetDate?: string }

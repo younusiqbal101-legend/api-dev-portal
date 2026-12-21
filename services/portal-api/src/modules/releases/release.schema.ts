@@ -36,6 +36,7 @@ export const PolicyInput = z.object({
       apigeelintExcluded: z.string().max(200),
       securityBaseline: z.enum(['off', 'warn', 'block']).default('warn'),
       apiTests: z.enum(['off', 'warn', 'block']).default('warn'),
+      breakingChanges: z.enum(['off', 'warn', 'block']).default('warn'),
     }),
   }),
   /** version read – optimistic locking (0 = defaults, never saved) */

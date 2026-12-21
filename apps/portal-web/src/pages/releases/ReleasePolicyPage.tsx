@@ -133,6 +133,13 @@ export default function ReleasePolicyPage() {
               <Typography.Text type="secondary">block: a failed run fails the job and blocks the promotion of that revision</Typography.Text>
             </Space>
           </Descriptions.Item>
+          <Descriptions.Item label="Breaking contract changes (F10, contracts/<proxy>.json)">
+            <Space wrap>
+              <Select style={{ width: 160 }} disabled={!arch} value={p.gates.breakingChanges ?? 'warn'} onChange={(v) => setP({ ...p, gates: { ...p.gates, breakingChanges: v } })}
+                options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn only' }, { value: 'block', label: 'block' }]} />
+              <Typography.Text type="secondary">compares the contract with the default branch; a breaking change needs a new major version (new proxy -vN)</Typography.Text>
+            </Space>
+          </Descriptions.Item>
           <Descriptions.Item label="Spectral (.spectral.yaml in the repo)">
             <Select style={{ width: 160 }} disabled={!arch} value={p.gates.spectral} onChange={(v) => setP({ ...p, gates: { ...p.gates, spectral: v } })} options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn' }, { value: 'block', label: 'block' }]} />
           </Descriptions.Item>
