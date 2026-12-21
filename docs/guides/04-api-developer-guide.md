@@ -69,6 +69,17 @@ One row per operation in the YAML. You cannot add resources that are not in the 
 | Mediation notes | Transformations or mappings for this resource. They appear on its Confluence Mediation page. |
 
 ### 3.3 Tab: Security
+
+**Security profile (F2)** – the card at the top. For a new API, pick one of the approved profiles. It is pre-selected from the consumer type once Security has deployed the baseline to dev:
+* the form then sets and locks the authentication, mTLS, certificate binding, CORS and the SF-AUTH switch;
+* you fill in only what the profile needs: the **Audience (aud) of this API** for JWT and Google ID token profiles, the **Service accounts allowed to call** for `system-gcp`, and the exact CORS origins for `public-pkce`;
+* in the Resources tab, the column **Object check (F2): token claim = path parameter** adds the object-level check for an operation;
+* the generated proxy has **no authentication policy of its own**, because the baseline in the Pre-proxy flow hook authenticates every call.
+
+Leave the profile empty only for a legacy API that keeps its own authentication. Such an API needs an exception once Security requires profiles. Details: [Guide 20](20-security-profiles-user-guide.md), section 4.
+
+Without a profile (legacy), or for the fields the profile does not lock:
+
 | Field | Guidance |
 |---|---|
 | Authentication / authorization | **OAuth 2.0 client credentials** (external / partner) · **API key** (internal) · **JWT from corporate IdP** (internal) · **OAuth 2.0 auth code + PKCE → JWT** (browser / mobile apps) |
@@ -190,9 +201,9 @@ Open the request → **Provisioning** tab. Each step shows status, time, attempt
 | 2 | Create developers / AppGroups in Apigee | Consumers exist |
 | 3 | Create Developer / AppGroup apps and store client IDs | Client IDs in the run variables and the credential store; secrets in Secret Manager |
 | 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, property sets, product, README |
-| 5 | Commit to the APIM GitHub repository | Generated files secret-scanned (F8), then one commit on branch `portal/<proxy-name>` |
+| 5 | Commit to the APIM GitHub repository | Generated files secret-scanned (F8), then one commit on branch `portal/<proxy-name>` (with a profile also `security/registrations/<dev>/<proxy>.json`, F2) |
 | 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-propertyset-…`, `apigee-sharedflow-…`, `apigee-proxy-…` |
-| 7–11 | Deploy target server → KVMs → property sets → shared flows → proxy to dev | Each waits for its Jenkins build; the proxy build runs the quality gates (F8) and checks the environment's configuration is complete (F7) |
+| 7–11 | Deploy target server → KVMs → property sets → shared flows → (F2: register the security profile, `SECURITY_REGISTER`) → proxy to dev | Each waits for its Jenkins build; the proxy build runs the quality gates (F8) and checks the environment's configuration is complete (F7) |
 | 11 | Create / update API product | Operations from the enabled resources |
 | 12 | Grant apps access to the API product | |
 | 13 | Update Confluence pages | Southbound and Mediation pages show the real configuration |

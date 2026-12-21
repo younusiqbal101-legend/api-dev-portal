@@ -2,7 +2,8 @@
  * npm run bootstrap:apim [-- --deploy] [--envs dev,sandbox] [--branch portal/bootstrap]
  *
  * One-time setup of the APIM repository and Apigee platform artifacts for live mode:
- *  1. commits templates/apim-repo (Jenkinsfiles incl. F7 Jenkinsfile.config / .propertyset and ci/scripts/config-check.js, F8 Jenkinsfile.promote / .rollback, ci/scripts/quality-gates.js and ci/quality-gates.json, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1, README)
+ *  1. commits templates/apim-repo (Jenkinsfiles incl. F7 Jenkinsfile.config / .propertyset and ci/scripts/config-check.js, F8 Jenkinsfile.promote / .rollback, ci/scripts/quality-gates.js and ci/quality-gates.json, oauth-token-v1 proxy, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1,
+ *     F2 Jenkinsfile.security / sf-security-baseline-v1 / sf-authz-claim-match-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
  *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
  *     the shared truststore job and the F8 promote / rollback jobs;
@@ -17,6 +18,8 @@ import { jenkinsClient, jobName } from '../integrations/jenkins/jenkins.client';
 import { dataCollectorsFile } from '../modules/observability/observability.files';
 import { OBS_ARTIFACT, OBS_JOB, observabilityJobParams } from '../modules/observability/observability.service';
 import { CONFIG_JOB, configJobParams } from '../modules/config/config.service';
+import { SEC_JOB, securityJobParams } from '../modules/security/security.service';
+import { SEC_ARTIFACT } from '../modules/security/security.standard';
 import { PROMOTE_JOB, revisionJobParams, ROLLBACK_JOB, ROLLBACK_PROD_JOB } from '../modules/releases/release.standard';
 import { PLATFORM_ARTIFACTS, PlatformArtifact, platformJobParams } from '../modules/platform/platform.artifacts';
 import type { GeneratedFile } from '../modules/generator/xml';
@@ -56,7 +59,7 @@ async function main() {
   // the Jenkins jobs read the files from the base branch instead.
   let jobBranch = BRANCH;
   if (commit.filesChanged > 0) {
-    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1). **Merge before the first portal provisioning.**');
+    const pr = await githubClient.ensurePullRequest(BRANCH, 'Bootstrap APIM repository for the API Developer Portal', 'Adds ci/Jenkinsfile.* and the platform artifacts (oauth-token-v1, sf-mtls-cert-binding-v1, sf-error-handler-v1, sf-traffic-policy-v1, F5 sf-trace-context-v1 / sf-analytics-dimensions-v1 / sf-logging-v1 / sf-hook-preproxy-v1 / sf-hook-postproxy-v1, F2 sf-security-baseline-v1 / sf-authz-claim-match-v1 / Jenkinsfile.security). **Merge before the first portal provisioning.**');
     console.log(`  pull request: ${pr}`);
   } else {
     jobBranch = config.github.baseBranch;
@@ -80,6 +83,12 @@ async function main() {
   console.log(`  Jenkins job ${OBS_JOB} ready (Observability → Deployments)`);
   if (config.jenkins.manualPipelines)
     for (const r of await jenkinsClient.upsertReleaseJobs('observability', OBS_ARTIFACT, repo, defaultBranch))
+      console.log(`  Jenkins job ${r.job} ${r.created ? 'created' : 'updated'} (manual release, never run by the portal)`);
+  // F2: one security job for the platform (KVM security-profiles); run by the portal
+  await jenkinsClient.upsertJob('security', SEC_JOB, securityJobParams(jobBranch, ENVS[0]), repo);
+  console.log(`  Jenkins job ${SEC_JOB} ready (Security → Deployments)`);
+  if (config.jenkins.manualPipelines)
+    for (const r of await jenkinsClient.upsertReleaseJobs('security', SEC_ARTIFACT, repo, defaultBranch))
       console.log(`  Jenkins job ${r.job} ${r.created ? 'created' : 'updated'} (manual release, never run by the portal)`);
   // F7: one configuration job for the platform (apply / check target servers, KVMs, property sets); run by the portal
   await jenkinsClient.upsertJob('config', CONFIG_JOB, configJobParams(jobBranch, ENVS[0]), repo);
@@ -118,6 +127,8 @@ async function main() {
   }
   console.log('\nPlatform artifacts deployed. Run "npm run preflight" to verify.');
   console.log('F5: attach the flow hooks from the portal (Observability → Settings, then Deployments) – see docs/guides/13-observability-framework.md.');
+  console.log('F2: save the security settings and run a security deployment per environment (Security → Deployments), then rerun the');
+  console.log('    observability deployment so the Pre-proxy hook is attached with continueOnError=false – see docs/guides/19-security-profiles-framework.md.');
 }
 
 main()

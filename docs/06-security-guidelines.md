@@ -16,6 +16,12 @@ development request schema (`devRequest.schema.ts`) and the reviewer checklist; 
 
 ## 2. Authentication & authorisation by consumer type
 
+**Security profiles (F2).** New APIs choose one of five approved profiles instead of building their own security:
+`internal-apikey`, `internal-jwt`, `partner-mtls-oauth`, `public-pkce`, `system-gcp` (Google ID token for GCP workloads). The profile is
+applied by `sf-security-baseline-v1` from the Pre-proxy flow hook; the proxy contains no authentication of its own and refuses calls the
+baseline did not authenticate. The rules in 2.2–2.6 below are what the profiles implement. Deviations need a time-limited exception decided
+by Security (≤ 180 days). Details: [Guide 19](guides/19-security-profiles-framework.md), per role [Guide 20](guides/20-security-profiles-user-guide.md).
+
 ### 2.1 Every operation is secured — `SEC-001`
 Unsecured operations need explicit `x-public: true` and security governance approval.
 
@@ -64,6 +70,8 @@ API key (header `x-api-key`) for low-risk internal APIs, otherwise corporate JWT
 | BROWSER_APP | TLS 1.2+ | OAuth2 auth code + PKCE → JWT | – | explicit origins | Developer app |
 | INTERNAL | TLS 1.2+ | API key / JWT / OAuth2 CC | optional | optional | Developer app |
 
+Profiles per consumer type: PARTNER / EXTERNAL → `partner-mtls-oauth`; BROWSER_APP → `public-pkce`; INTERNAL → `internal-apikey`, `internal-jwt` or `system-gcp`.
+
 ## 3. Transport security
 ### 3.1 HTTPS only — `SRV-001`
 TLS 1.2+ northbound (LB SSL policy `MODERN`/`RESTRICTED`), HSTS `max-age=31536000; includeSubDomains`.
@@ -83,7 +91,8 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 | JSON bombs / deep nesting | JSONThreatProtection (depth 10, arrays 200, string 8 KB) |
 | Malformed / unexpected input | OASValidation (unknown query params rejected) |
 | Network origin | AccessControl IP allowlist (CIDR) where contractually possible |
-| Broken object level authz | backend must enforce ownership; gateway forwards authenticated identity (`client_id`, JWT `sub`) in trusted headers |
+| Broken object level authz | object check per operation (token claim = path parameter, `sf-authz-claim-match-v1`) **and** backend ownership check; the baseline forwards `X-Apim-Client-Id` / `X-Apim-Subject` / `X-Apim-Scopes` / `X-Apim-Profile` and removes client-sent copies |
+| Profile proxies (F2) | threat protection, payload ceiling and authentication in `sf-security-baseline-v1` (Pre-proxy flow hook); required scopes per operation generated from the OAS `security` |
 
 ## 5. Secrets management
 * Client secrets and secret KVM values live **only** in Google Secret Manager; the portal stores references; Jenkins resolves at deploy time (`set +x`).
@@ -120,20 +129,24 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 ## 9. OWASP API Security Top 10 (2023) mapping
 | Risk | Controls |
 |---|---|
-| API1 Broken object level authorization | backend ownership checks; identity propagation; design review item |
-| API2 Broken authentication | SEC-001/002/003/004, VerifyAccessToken / VerifyJWT, mTLS, short-lived tokens |
+| API1 Broken object level authorization | `sf-authz-claim-match-v1` object check per operation; backend ownership checks; identity propagation; design review item |
+| API2 Broken authentication | security profiles in the Pre-proxy flow hook + proxy guard (F2); SEC-001/002/003/004, mTLS, short-lived tokens |
 | API3 Broken object property level authorization | explicit response schemas, OASValidation, field minimisation review |
 | API4 Unrestricted resource consumption | SpikeArrest, Quota, payload size, JSON threat protection, pagination limits (PAG-001) |
 | API5 Broken function level authorization | per-operation scopes, product operation groups |
 | API6 Unrestricted access to sensitive business flows | per-resource quota override, IP allowlist, anomaly alerts |
 | API7 SSRF | no consumer-supplied URLs to targets; TargetServers only; sandbox SSRF guard |
-| API8 Security misconfiguration | generated, linted, reviewed proxies; security headers; TLS enforce |
+| API8 Security misconfiguration | flow hook + baseline on every proxy; quality gate `security` (no own auth next to a profile, no unauthenticated proxy); generated, linted, reviewed proxies; security headers; TLS enforce |
 | API9 Improper inventory management | catalog of every deployed API/version; one proxy per major version; deprecation workflow |
 | API10 Unsafe consumption of APIs | southbound TLS validation, timeouts, masked backend errors |
+
+The portal's control matrix with owners is on **Security Profiles → Standard & OWASP**.
 
 ## 10. Security review checklist (design & development)
 - [ ] Data classification correct; controls per §1 applied
 - [ ] Scheme per consumer type (§2.6); scopes least privilege
+- [ ] Security profile chosen (F2) – or an approved exception; no own authentication policy in a profile proxy
+- [ ] Object check (claim = path parameter) on every operation on one owner's object
 - [ ] No sensitive data in URL (SEC-005); schema constraints present (SEC-006)
 - [ ] mTLS + cert binding for external/partner; CORS origins explicit for browser apps
 - [ ] Rate limits defined and justified

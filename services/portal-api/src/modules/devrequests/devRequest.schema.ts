@@ -1,6 +1,7 @@
 import { isIPv4 } from 'node:net';
 import { z } from 'zod';
 import { propertySetProblems } from '../config/config.files';
+import { CLAIM_RE, PROFILE_NAMES, PROFILE_STRUCTURE, proxyProblems, type ProxySecurity } from '../security/security.standard';
 
 /** CORS values used when the developer does not choose others (apigeelint rejects empty elements) */
 export const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -23,6 +24,11 @@ export const ResourceConfig = z.object({
   /** optional per-resource quota override (e.g. expensive search operations) */
   quotaOverride: z.object({ limit: z.number().int().positive(), interval: z.number().int().positive(), timeUnit: z.enum(['minute', 'hour', 'day', 'month']) }).optional(),
   mediationNotes: z.string().max(2000).optional(),
+  /**
+   * F2: object-level authorization (OWASP API1): the token claim must equal the path parameter, checked by
+   * sf-authz-claim-match-v1 in the operation flow. Needs a JWT / OAuth security profile.
+   */
+  claimMatch: z.object({ claim: z.string().regex(CLAIM_RE, 'Claim name'), param: z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/, 'Path parameter name') }).optional(),
 });
 
 export const ConsumerConfig = z.object({
@@ -72,7 +78,16 @@ export const DevRequestConfig = z
     resources: z.array(ResourceConfig).min(1),
 
     security: z.object({
-      authType: z.enum(['OAUTH2_CC', 'API_KEY', 'JWT', 'OAUTH2_AUTHCODE_JWT']),
+      authType: z.enum(['OAUTH2_CC', 'API_KEY', 'JWT', 'OAUTH2_AUTHCODE_JWT', 'GOOGLE_ID_TOKEN']),
+      /**
+       * F2: the security profile. The proxy then contains no authentication of its own: sf-security-baseline-v1 applies
+       * the profile from the Pre-proxy flow hook and the proxy refuses calls the baseline did not authenticate.
+       */
+      profile: z.enum(PROFILE_NAMES).optional(),
+      /** F2: audience (aud) of this API – JWT profiles and system-gcp */
+      audience: z.string().min(3).max(300).optional(),
+      /** F2 system-gcp: service accounts allowed to call */
+      serviceAccounts: z.array(z.string()).max(50).default([]),
       mtlsRequired: z.boolean().default(false),
       scopes: z.array(z.string()).default([]),
       jwt: z.object({ issuer: z.string().url(), audience: z.string(), jwksUri: z.string().url() }).optional(),
@@ -167,7 +182,20 @@ export const DevRequestConfig = z
       if (!c.cors.enabled || c.cors.allowOrigins.length === 0) ctx.addIssue({ code: 'custom', path: ['cors'], message: 'Browser consumers require CORS with explicit allowed origins' });
       if (c.cors.allowOrigins.includes('*')) ctx.addIssue({ code: 'custom', path: ['cors', 'allowOrigins'], message: 'Wildcard origin is not allowed' });
     }
-    if (['JWT', 'OAUTH2_AUTHCODE_JWT'].includes(c.security.authType) && !c.security.jwt)
+    // ---- F2 security profile: structure fixed by the profile; without a profile the proxy authenticates itself ----
+    const profile = c.security.profile;
+    if (profile) {
+      const s = PROFILE_STRUCTURE[profile];
+      if (c.security.authType !== s.authType)
+        ctx.addIssue({ code: 'custom', path: ['security', 'authType'], message: `${profile} uses ${s.authType}` });
+      for (const p of proxyProblems(proxySecurityOf(c as DevRequestConfig)!))
+        ctx.addIssue({ code: 'custom', path: p.path.split('.'), message: p.message });
+    } else {
+      if (c.security.authType === 'GOOGLE_ID_TOKEN') ctx.addIssue({ code: 'custom', path: ['security', 'profile'], message: 'Google ID tokens are verified by the system-gcp security profile only' });
+      if (c.resources.some((r) => r.claimMatch)) ctx.addIssue({ code: 'custom', path: ['resources'], message: 'Object-level checks (claim match) need a security profile' });
+      if (c.security.serviceAccounts.length) ctx.addIssue({ code: 'custom', path: ['security', 'serviceAccounts'], message: 'Service accounts are used by the system-gcp security profile only' });
+    }
+    if (!profile && ['JWT', 'OAUTH2_AUTHCODE_JWT'].includes(c.security.authType) && !c.security.jwt)
       ctx.addIssue({ code: 'custom', path: ['security', 'jwt'], message: 'issuer, audience and jwksUri are required for JWT validation' });
     if (!c.target.sslEnabled && c.target.port === 443) ctx.addIssue({ code: 'custom', path: ['target', 'sslEnabled'], message: 'Port 443 implies TLS' });
     if (!c.target.sslEnabled) ctx.addIssue({ code: 'custom', path: ['target', 'sslEnabled'], message: 'Southbound TLS is mandatory' });
@@ -224,6 +252,26 @@ export const DevRequestConfig = z
 
 export type DevRequestConfig = z.infer<typeof DevRequestConfig>;
 
+/** F2: what a proxy declares for its security profile (null = no profile, the proxy authenticates itself). */
+export function proxySecurityOf(c: DevRequestConfig): ProxySecurity | null {
+  if (!c.security.profile) return null;
+  return {
+    proxyName: c.proxyName,
+    consumerType: c.consumerType,
+    profile: c.security.profile,
+    audience: c.security.audience,
+    serviceAccounts: c.security.serviceAccounts ?? [],
+    scopes: c.security.scopes ?? [],
+    mtlsRequired: c.security.mtlsRequired,
+    certBinding: c.security.certBinding,
+    corsEnabled: c.cors.enabled,
+    corsOrigins: c.cors.allowOrigins,
+    frameworkAuth: c.frameworks.auth,
+    threat: { json: c.threatProtection.json, maxPayloadKb: c.threatProtection.maxPayloadKb },
+    claimMatches: c.resources.filter((r) => r.enabled && r.claimMatch).map((r) => ({ operationId: r.operationId, path: r.path, ...r.claimMatch! })),
+  };
+}
+
 /**
  * Cleans form input before validation: empty strings -> undefined, drops half-filled optional groups
  * (quota override without limit, southbound mTLS without keystore, JWT block for non-JWT auth).
@@ -237,7 +285,9 @@ export function normalizeConfig(raw: any): any {
   const c = strip(raw ?? {});
   for (const r of c.resources ?? []) if (r.quotaOverride && !r.quotaOverride.limit) delete r.quotaOverride;
   if (c.target?.mtls && !c.target.mtls.keystore) delete c.target.mtls;
-  if (c.security && !['JWT', 'OAUTH2_AUTHCODE_JWT'].includes(c.security.authType)) delete c.security.jwt;
+  // F2: with a profile the issuer / JWKS come from the profile (per environment); the proxy names only its audience
+  if (c.security && (!['JWT', 'OAUTH2_AUTHCODE_JWT'].includes(c.security.authType) || c.security.profile)) delete c.security.jwt;
+  for (const r of c.resources ?? []) if (r.claimMatch && (!r.claimMatch.claim || !r.claimMatch.param)) delete r.claimMatch;
   return c;
 }
 export type ConsumerConfig = z.infer<typeof ConsumerConfig>;

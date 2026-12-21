@@ -68,7 +68,9 @@ export function environmentFile(s: ObservabilitySettings, meta: { generatedBy: s
       ...(meta.deploymentId ? { deploymentId: meta.deploymentId } : {}),
       flowHooks: {
         mode: s.flowHookMode,
-        hooks: Object.fromEntries(Object.entries(FLOW_HOOKS).map(([hook, sharedFlow]) => [hook, { sharedFlow, continueOnError: true }])),
+        // F2: the Pre-proxy hook also runs sf-security-baseline-v1, so an authentication failure must stop the call
+        // (the F5 steps inside the wrapper are continueOnError themselves); the Post-proxy hook never stops a call
+        hooks: Object.fromEntries(Object.entries(FLOW_HOOKS).map(([hook, sharedFlow]) => [hook, { sharedFlow, continueOnError: hook !== 'PreProxyFlowHook' }])),
       },
       trace: s.traceSamplingRate === null ? null : { exporter: 'CLOUD_TRACE', samplingRate: s.traceSamplingRate },
       ipHashSalt: s.ipSaltSecret ? { secretManager: s.ipSaltSecret } : null,

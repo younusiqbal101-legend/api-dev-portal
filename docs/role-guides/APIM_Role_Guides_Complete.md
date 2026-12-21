@@ -15,6 +15,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **Observability & logging framework (F5) [NOW]**: flow hooks apply trace context (`X-Correlation-ID`, W3C `traceparent`), analytics dimensions and one structured log entry per call (log standard `apim-log v1`, no keys, tokens, payloads or raw IPs) to every proxy; dashboards and alerts as code per API; new **OPS** role with **Observability** (What is live, Settings, Deployments, Log standard, Find a call); runbook links per error code. Manuals: [Guide 13](../guides/13-observability-framework.md), [Guide 14](../guides/14-observability-framework-user-guide.md).
 > - **Configuration, environments & secrets framework (F7) [NOW]**: every environment's target servers, KVMs and new **property sets** in git (`targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/`), secrets only as Secret Manager references; no proxy is deployed while its configuration is missing or still `CHANGE-ME` (`ci/scripts/config-check.js`); **Configuration & environments** pages: Environments (matrix), API configuration (completeness and editor, changes applied through git), Drift check (git vs Apigee: revert, bring into git, accept), Secrets (age against the rotation policy, set by Security). Manuals: [Guide 15](../guides/15-config-environments-framework.md), [Guide 16](../guides/16-config-environments-user-guide.md).
 > - **CI/CD & release management framework (F8) [NOW]**: one golden quality-gate stage in every proxy and shared flow pipeline (`ci/scripts/quality-gates.js`: spec, apigeelint, **secret scan**, JavaScript unit tests, Spectral; settings published from the portal); every deployment writes a **release record** (revision, bundle hash, commit, gate result) that the portal reads; **Releases** pages: overview with DORA metrics, per API what runs where (also deployments made outside the pipeline), **promotion** of the *same revision* to the next environment with the approvals, change ticket and test evidence of the **release policy** (architect; Security owns the security settings), production through the `-prod` job with a bundle comparison, **rollback** in one action (production: `apigee-rollback-platform-prod` with approval and ticket). Manuals: [Guide 17](../guides/17-cicd-release-framework.md), [Guide 18](../guides/18-cicd-release-user-guide.md).
+> - **API security profiles framework (F2) [NOW]**: every new API picks one of five approved **security profiles** (`internal-apikey`, `internal-jwt`, `partner-mtls-oauth`, `public-pkce`, `system-gcp`); `sf-security-baseline-v1` applies it to every call from the Pre-proxy flow hook (threat protection + authentication), the proxy has no authentication of its own and refuses calls the baseline did not authenticate; scopes and object checks (token claim = path parameter) per operation are generated; **Security Profiles** pages (Security owns profiles, environment settings and exceptions of at most 180 days; coverage KPIs; OWASP API Top 10 matrix) and a `security` quality gate. Manuals: [Guide 19](../guides/19-security-profiles-framework.md), [Guide 20](../guides/20-security-profiles-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -152,6 +153,9 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Release policy and quality gates (F8) | C | I | I | I | C | C | R (security gates) | R (agents, jobs) | C | I |
 | Promotion and production approval (F8) | A (production, own APIs) | I | I | R (request) | R (uat by default) | R (evidence) | R (sensitive APIs) | R (OPS: preprod, production run) | A | I |
 | Rollback (F8) | I | I | I | R (non-prod) | I | I | I | R (OPS) | A | I |
+| Security profiles, environment settings, OWASP mapping (F2) | I | I | I | C | I | I | A/R | R (deploy) | I | I |
+| Profile choice, object checks per operation (F2) | I | C (scopes, consumer type) | I | R | C | C (negative tests) | C | I | I | I |
+| Security exceptions (F2) | I | I | I | R (request) | I | I | A/R (decide) | R (request) | I | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
@@ -162,6 +166,8 @@ For F7 **Security** is accountable for secret handling (references only, rotatio
 
 For F8 the **architect** is accountable for the release policy (promotion path, approvals, gates – not shown as a column above); **Security** owns the secret-scan gate and the Security approval of sensitive APIs (only Security relaxes them); **operations** (OPS) own agents and jobs, run production promotions and rollbacks and watch deployments made outside the pipeline; the **product owner** approves production releases of their own APIs; nobody approves their own request ([Guide 18](../guides/18-cicd-release-user-guide.md)).
 
+For F2 **Security** is accountable for the profiles, the environment settings, the exceptions (never their own request, at most 180 days) and the `security` gate setting (only Security weakens it); the **architect** builds and versions `sf-security-baseline-v1`, `sf-authz-claim-match-v1` and the Pre-proxy flow hook (not shown as a column above); **operations** (OPS) and architects deploy the security configuration per environment; the **developer** picks the profile and adds object checks ([Guide 20](../guides/20-security-profiles-user-guide.md)).
+
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
 ## Portal roles
@@ -171,16 +177,16 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), My Limits, sandbox |
 | DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal) |
 | APPROVER | API Design Reviewer (Design Authority) | Design review (G1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
-| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8) |
+| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8); security profiles, environment settings, decision on security exceptions, security gate setting (F2) |
 | PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4); approval of production releases of their APIs (F8) |
-| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8) |
-| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8) |
-| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2) |
+| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2) |
+| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8); security profile and object checks in the development form, exception requests (F2) |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8) |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
 
-Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7) and **Releases** (F8). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7), **Releases** (F8) and **Security Profiles** (F2). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
 
 ## Tool map
 
@@ -544,7 +550,7 @@ Register the API in API hub with owner, domain, classification and lifecycle sta
 
 - [ ] Catalog searched; no duplicate
 - [ ] `x-api-metadata` complete; correct consumer type and classification
-- [ ] Security scheme matches the consumer type; least-privilege scopes on every operation
+- [ ] Security scheme matches the consumer type; least-privilege scopes on every operation (they become the operation's required scopes in the gateway, F2); owner ids of single-owner objects in the path so an object check can be added
 - [ ] Nouns, plural, kebab-case paths; camelCase fields; version only in the server URL
 - [ ] Standard errors on every operation; pagination on collections; limits on strings and arrays
 - [ ] Sensitive fields identified; minimum data returned; no personal data in URLs
@@ -755,6 +761,15 @@ Step by step: [Guide 16](../guides/16-config-environments-user-guide.md), sectio
 
 Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 3.
 
+## Security profile (F2) **[NOW]**
+
+1. In the development form, **Security** tab → **Security profile (F2)**: keep the profile pre-selected from the consumer type (or pick another allowed one). Enter the audience (JWT / Google ID token profiles), the allowed service accounts (`system-gcp`) or the exact CORS origins (`public-pkce`).
+2. In **Resources**, add an **Object check** (token claim = path parameter) to every operation on a single owner's object. Keep the ownership check in the backend too; it receives `X-Apim-Subject` / `X-Apim-Client-Id`.
+3. Do not add VerifyAPIKey, OAuthV2, VerifyJWT or SF-AUTH to a profile proxy: the baseline authenticates and the `security` gate reports it.
+4. An API that must keep its own authentication: **Security Exceptions → Request exception** (`NO_PROFILE`, at most 180 days); Security decides.
+
+Step by step: [Guide 20](../guides/20-security-profiles-user-guide.md), section 4.
+
 ## Step by step: work on the branch
 
 1. Clone and check out the branch:
@@ -942,6 +957,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Observability (F5): `AM-Op-<op>` in every operation flow, `FC-sf-hook-postproxy-v1` last in the `DefaultFaultRule`, no hand-made logging, dashboard and alerts in the commit
 - [ ] Provisioning reached DEPLOYED_DEV
 - [ ] Quality gates (F8): the dev release in **Releases → API → Releases** shows *pass*; a *warn* on unit tests or Spectral is discussed
+- [ ] Security profile (F2): fits the consumer type; audience / service accounts right; object checks on single-owner operations; the proxy has `FC-SecurityGuard` and no own authentication; gate `security` *pass*
 - [ ] PR: lint and tests green, standards met, release files ready
 
 
@@ -1061,6 +1077,7 @@ E2E tests follow real consumer journeys through every layer:
 |---|---|
 | Authorization (BOLA, BFLA) | Newman cases with other users' IDs and wrong scopes |
 | Injection and threat protection | Deep JSON, long strings, large arrays, SQL/script patterns |
+| Security profile negative tests (F2) **[NOW]** | Missing / invalid / expired credentials, wrong audience or algorithm, missing scope, another owner's id in the path, no client certificate, payload too large, injection patterns, forged `X-Apim-*` headers – expected `AUTH.*` codes in [Guide 20](../guides/20-security-profiles-user-guide.md), section 6 |
 | DAST | OWASP ZAP API scan with the spec against uat **[TARGET]** |
 | Data exposure | Responses contain only documented fields; no personal data beyond need |
 | Error leakage | No stack traces, hostnames or internal codes |
@@ -1203,6 +1220,16 @@ Triggered when a CONFIDENTIAL or RESTRICTED design, or a design for EXTERNAL/PAR
 
 Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 5.
 
+## Step by step: security profiles and exceptions (F2) **[NOW]**
+
+1. **Security Profiles → Profiles**: keep the five profiles' parameters current (IdP issuer and JWKS per environment, RS256 / ES256, threat ceilings); every change needs a reason and is kept in the history.
+2. **Environments**: save the settings per environment and deploy (**Deploy to <env>**, production **Prepare production deployment** + the `-prod` job). Switch on *Require a security profile* only when Coverage shows no legacy proxy without an exception.
+3. **Security Exceptions**: **Decide** requests (never your own; you may shorten the end date, never extend it), **Revoke** when no longer needed; redeploy the environments concerned.
+4. **Releases → Release Policy → Security profiles (F2)**: move the gate from *warn* to *block* when coverage allows; only you can weaken it.
+5. Weekly: **Coverage** (% with a profile, exceptions ending in 14 days, client certificates expiring in 30 days) and **Standard & OWASP** for audits.
+
+Step by step: [Guide 20](../guides/20-security-profiles-user-guide.md), section 1.
+
 ## Step by step: approve consumer onboarding **[NOW]**
 
 1. **Dashboard → work queue**: *"Approve onboarding: <organisation>"*.
@@ -1245,7 +1272,7 @@ Renewal needs the platform shared flow `sf-mtls-cert-binding-v1` version that ac
 
 ## Exceptions
 
-Security exceptions need: rule, API, reason, risk, compensating control, owner, expiry (max 6 months). CISO office approves; DPO co-approves for Restricted data. Record in the exceptions register; expired exceptions must fail the pipeline **[TARGET]**.
+Security exceptions need: rule, API, reason, risk, compensating control, owner, expiry (max 6 months). CISO office approves; DPO co-approves for Restricted data. Security-profile exceptions (`NO_PROFILE`, `OWN_AUTH`, `OTHER`) are requested and decided in **Security Exceptions** with the APIM task, justification, compensating controls and an end date of at most 180 days; the `security` gate and the baseline stop honouring them at the end date **[NOW]** (F2). Other exceptions: record in the exceptions register **[TARGET]**.
 
 ## Compliance evidence
 
@@ -1280,8 +1307,9 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Source control | `apigee-apim` repository, branch protection, CODEOWNERS, bot access |
 | CI/CD | Jenkins folder `apigee`, shared scripts, agents, credentials, per-artifact jobs |
 | Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
-| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
+| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`, the F2 shared flows `sf-security-baseline-v1`, `sf-authz-claim-match-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
 | Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
+| Security profiles (F2) | `sf-security-baseline-v1`, `sf-authz-claim-match-v1` before `sf-hook-preproxy-v1` (Pre-proxy hook with continueOnError=false), `apigee-security-platform` (+ `-prod`), KVM `security-profiles`, AUTH error set, IAM for KVM entries ([Guide 19, section 10](../guides/19-security-profiles-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `-prod`, `-branch`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |

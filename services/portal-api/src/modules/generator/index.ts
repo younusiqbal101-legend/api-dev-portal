@@ -27,7 +27,7 @@ export function generateAll(input: GenerateInput): GeneratedFile[] {
     ...generatePropertySets(c, env),
     ...generateFrameworkKvms(c, env),
     ...c.sharedFlows.newSharedFlows.flatMap((s) => generateSharedFlowScaffold(s.name, s.description)),
-    generateProduct(c),
+    generateProduct(c, input.specJson),
     ...generateAppManifests(c, env),
     generateReadme(c, input.meta),
     // F5: golden-signal dashboard + alert policies of this proxy (applied by apigee-observability-platform)

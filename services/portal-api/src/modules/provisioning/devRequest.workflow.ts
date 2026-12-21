@@ -18,6 +18,7 @@ import { prunePrefixesForProxy } from '../../integrations/github/prune';
 import { jenkinsClient, jobName, PipelineKind, ReleaseKind, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { OBS_JOB, observabilityJobParams } from '../observability/observability.service';
+import { SEC_JOB, securityJobParams, securityService } from '../security/security.service';
 import { confluenceService } from '../confluence/confluence.service';
 import { summarizeSpec } from '../designs/specParser';
 import { notify } from '../notifications/notification.service';
@@ -138,6 +139,9 @@ registerWorkflow({
           meta: { title: design.title, version: design.version, designUrl: `${config.portalBaseUrl}/designs/${design.id}`, devHost: config.apigee.hostnames.dev, branch, portalUrl: config.portalBaseUrl },
           placeholderFolders: releaseFolders(),
         });
+        // F2: the proxy's entry for KVM security-profiles in dev (one file per proxy: no conflicts between branches)
+        const registration = await securityService.registrationFor(cfg);
+        if (registration) files.push(registration.file);
         // F8: never commit a secret – the same secret scan as the pipelines' quality gate
         const secrets = qualityGates().scanSecrets(files);
         if (secrets.length)
@@ -175,6 +179,8 @@ registerWorkflow({
         await upsert('proxy', cfg.proxyName, `proxies/${cfg.proxyName}/apiproxy`);
         // F5: one observability job for the whole platform; this API's run applies only its dashboard and alerts
         jobs.push({ job: OBS_JOB, created: await jenkinsClient.upsertJob('observability', OBS_JOB, observabilityJobParams(branch, ENV(), `proxy:${cfg.proxyName}`), repo) });
+        // F2: one security job for the whole platform; this API's run writes only its own KVM entry
+        if (cfg.security.profile) jobs.push({ job: SEC_JOB, created: await jenkinsClient.upsertJob('security', SEC_JOB, securityJobParams(branch, ENV()), repo) });
 
         // manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod).
         // Created / refreshed here, but NEVER triggered by the portal.
@@ -244,6 +250,36 @@ registerWorkflow({
       },
     },
     {
+      key: 'SECURITY_REGISTER',
+      title: 'Register the security profile of the proxy in dev (F2)',
+      skip: async (ctx) => !(await load(ctx)).cfg.security.profile,
+      run: async (ctx) => {
+        const { cfg, branch, req } = await load(ctx);
+        const reg = await securityService.registrationFor(cfg);
+        if (!reg) return {};
+        await githubClient.updateFromBase(branch);
+        if (!(await githubClient.fileExists('ci/Jenkinsfile.security', branch)))
+          throw new Error(
+            `ci/Jenkinsfile.security is not in the APIM repo branch ${config.github.baseBranch} yet. Run "npm run bootstrap:apim", merge its pull request, ` +
+              'deploy the security baseline (Security → Deployments), then retry.',
+          );
+        let buildUrl: string | null = null;
+        try {
+          const r = await jenkinsClient.runAndWait(SEC_JOB, securityJobParams(branch, ENV(), reg.path));
+          buildUrl = r.url;
+          if (r.result !== 'SUCCESS') throw new Error(`Pipeline ${SEC_JOB} #${r.number} finished with ${r.result} (${r.url})`);
+          const readback = await securityService.verify(ENV(), reg.content);
+          await securityService.recordRegistration({ devRequestId: req.id, proxyName: cfg.proxyName, path: reg.path, content: reg.content, branch, commitSha: ctx.vars.commitSha, buildUrl, status: 'SUCCEEDED', readback, userId: req.assignee_id });
+          return { securityBuild: r.url, securityRegistration: reg.path, securityProfile: cfg.security.profile };
+        } catch (e: any) {
+          await securityService
+            .recordRegistration({ devRequestId: req.id, proxyName: cfg.proxyName, path: reg.path, content: reg.content, branch, commitSha: ctx.vars.commitSha, buildUrl, status: 'FAILED', error: e.message, userId: req.assignee_id })
+            .catch(() => null);
+          throw e;
+        }
+      },
+    },
+    {
       key: 'DEPLOY_PROXY',
       title: 'Deploy API proxy to dev',
       run: async (ctx) => {
@@ -276,8 +312,8 @@ registerWorkflow({
       key: 'APIGEE_PRODUCT',
       title: 'Create / update API product',
       run: async (ctx) => {
-        const { cfg } = await load(ctx);
-        await apigeeClient.upsertProduct(productPayload(cfg));
+        const { cfg, design } = await load(ctx);
+        await apigeeClient.upsertProduct(productPayload(cfg, design.spec_json));
         return { productName: cfg.product.name };
       },
     },

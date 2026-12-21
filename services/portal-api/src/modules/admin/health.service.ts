@@ -15,6 +15,7 @@ import { verifyMail } from '../notifications/notification.service';
 import { PLATFORM } from '../platform/platform.artifacts';
 import { DATA_COLLECTORS, FLOW_HOOKS } from '../observability/observability.standard';
 import { PROMOTE_JOB, ROLLBACK_JOB, ROLLBACK_PROD_JOB } from '../releases/release.standard';
+import { BASELINE_FLOW, SECURITY_KVM } from '../security/security.standard';
 
 export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'MOCK';
 
@@ -94,6 +95,25 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       }
       return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to complete` : `flow hooks attached in ${envs.join(', ')}; ${DATA_COLLECTORS.length} data collectors present`, hints };
     }, () => ['See docs/guides/13-observability-framework.md, section 8 (setup checklist)']),
+
+    // F2: never FAILs – the baseline, the Pre-proxy hook with continueOnError=false and a security deployment per environment
+    run('Security profiles (F2)', 'apigee', async () => {
+      const hints: string[] = [];
+      for (const env of envs) {
+        const revs = await apigeeClient.deployedRevisions('sharedflow', BASELINE_FLOW, env).catch(() => null);
+        if (revs && !revs.length) hints.push(`${env}: ${BASELINE_FLOW} is not deployed – deploy the platform artifacts (baseline before sf-hook-preproxy-v1)`);
+        const hooks = await apigeeClient.flowHooks(env).catch(() => null);
+        const pre = hooks?.PreProxyFlowHook;
+        if (pre?.sharedFlow && pre.continueOnError !== false)
+          hints.push(`${env}: the Pre-proxy flow hook has continueOnError=true, so authentication errors of the baseline would be ignored by proxies without a profile – rerun the observability deployment (Observability → Deployments)`);
+        const kvms = await apigeeClient.listKvms(env).catch(() => null);
+        if (kvms && !kvms.includes(SECURITY_KVM)) hints.push(`${env}: KVM ${SECURITY_KVM} does not exist yet – run a security deployment (Security → Deployments)`);
+      }
+      const done = await query<{ environment: string }>(`SELECT DISTINCT environment FROM security_deployments WHERE scope='all' AND status='SUCCEEDED'`).catch(() => []);
+      const missing = envs.filter((e) => !done.some((d) => d.environment === e));
+      if (missing.length) hints.push(`No successful security deployment yet for ${missing.join(', ')} – developers cannot choose a security profile until dev has one`);
+      return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to complete` : `baseline live in ${envs.join(', ')}`, hints };
+    }, () => ['See docs/guides/19-security-profiles-framework.md, section 10 (setup checklist)']),
 
     // F7: never FAILs – reports read access for the drift check and the result of the latest drift checks
     run('Configuration (F7)', 'apigee', async () => {

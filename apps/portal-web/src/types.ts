@@ -623,6 +623,8 @@ export interface RelGateSettings {
   secretScan: 'block' | 'warn';
   spectral: 'off' | 'warn' | 'block';
   apigeelintExcluded: string;
+  /** F2: the "security" quality gate */
+  securityBaseline: 'off' | 'warn' | 'block';
 }
 export interface RelPolicy {
   path: string[];
@@ -760,4 +762,165 @@ export interface RelApiReleases {
   deployments: RelDeployment[];
   releases: RelRelease[];
   requests: RelRequest[];
+}
+
+// ---------------------------------------------------------------- F2 API Security Profiles
+export type SecProfileName = 'internal-apikey' | 'internal-jwt' | 'partner-mtls-oauth' | 'public-pkce' | 'system-gcp';
+export interface SecProfileParams {
+  jwt: { algorithms: ('RS256' | 'ES256')[]; issuer: Record<string, string>; jwksUri: Record<string, string> };
+  threat: { maxPayloadKb: number; json: boolean; xml: boolean; regex: boolean };
+}
+export interface SecProfileStructure {
+  name: SecProfileName;
+  title: string;
+  consumer: string;
+  consumerTypes: string[];
+  mechanism: 'API_KEY' | 'OAUTH2_CC' | 'JWT' | 'GOOGLE_ID_TOKEN';
+  authType: string;
+  mtls: boolean;
+  certBinding: boolean;
+  cors: 'required' | 'forbidden' | 'optional';
+  scopes: boolean;
+  idpParams: boolean;
+  audience: 'required' | 'optional' | 'none';
+  serviceAccounts: boolean;
+  mechanisms: string;
+}
+export interface SecProfile extends SecProfileStructure {
+  status: 'ACTIVE' | 'DEPRECATED' | 'RETIRED';
+  params: SecProfileParams;
+  notes: string | null;
+  version: number;
+  updatedBy: string | null;
+  updatedAt: string;
+  missingIdp: string[];
+  proxies: string[];
+  history?: { version: number; status: string; params: SecProfileParams; changed: string[]; comment: string | null; created_at: string; actor_name: string | null }[];
+}
+export interface SecStandard {
+  schema: string;
+  kvm: string;
+  kvmKeys: { settings: string; proxy: string };
+  sharedFlows: { baseline: string; authz: string; all: string[] };
+  profiles: SecProfileStructure[];
+  defaultProfileFor: Record<string, SecProfileName>;
+  errors: { system: string; codes: { code: string; status: number; reason: string; message: string }[] };
+  owasp: { id: string; risk: string; controls: string[]; owner: string }[];
+  exceptionRules: Record<'NO_PROFILE' | 'OWN_AUTH' | 'OTHER', string>;
+  maxExceptionDays: number;
+  files: { environment: string; registration: string; exceptions: string };
+  roles: { owners: Role[]; deployers: Role[]; exceptionRequesters: Role[] };
+  environments: { nonProduction: string[]; production: string; dev: string };
+  jobs: { portal: string; production: string; anyBranch: string };
+}
+export interface SecSettings {
+  environment: string;
+  requireProfile: boolean;
+  unregisteredThreat: boolean;
+  unregisteredMaxPayloadKb: number;
+  version: number;
+  saved: boolean;
+  updatedBy?: string | null;
+  updatedAt?: string;
+  warnings?: string[];
+}
+export interface SecProfileOption {
+  name: SecProfileName;
+  title: string;
+  authType: string;
+  mtls: boolean;
+  certBinding: boolean;
+  cors: 'required' | 'forbidden' | 'optional';
+  scopes: boolean;
+  audience: 'required' | 'optional' | 'none';
+  serviceAccounts: boolean;
+  mechanisms: string;
+  status: string;
+  maxPayloadKb: number;
+  available: boolean;
+}
+export interface SecOptions {
+  baselineReady: boolean;
+  environment: string;
+  defaultProfile: SecProfileName | null;
+  profiles: SecProfileOption[];
+}
+export interface SecException {
+  id: string;
+  proxy_name: string;
+  rule: 'NO_PROFILE' | 'OWN_AUTH' | 'OTHER';
+  environments: string[];
+  justification: string;
+  compensating_controls: string;
+  apim_task: string;
+  valid_to: string;
+  status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REVOKED' | 'EXPIRED';
+  decision_comment: string | null;
+  decided_at: string | null;
+  requested_by: string | null;
+  requested_by_name?: string | null;
+  decided_by_name?: string | null;
+  created_at: string;
+}
+export interface SecDeployment {
+  id: string;
+  environment: string;
+  scope: string;
+  file_path: string;
+  content: { entries: { key: string; value: Record<string, any> }[]; prune: boolean };
+  proxies: string[];
+  skipped: { proxy: string; reason: string }[];
+  dev_request_id: string | null;
+  status: string;
+  branch: string | null;
+  commit_sha: string | null;
+  pr_url: string | null;
+  job_name: string | null;
+  build_url: string | null;
+  manual_job: string | null;
+  readback: any;
+  error: string | null;
+  comment: string | null;
+  requested_by_name?: string | null;
+  created_at: string;
+  finished_at: string | null;
+  run?: ProvisioningRun | null;
+}
+export interface SecCoverageRow {
+  proxyName: string;
+  profile: SecProfileName | null;
+  profileVersion: number | null;
+  consumerType: string | null;
+  environments: string[];
+  registeredIn: string[];
+  exceptions: { id: string; rule: string; environments: string[]; validTo: string }[];
+  devRequestId: string | null;
+}
+export interface SecCoverage {
+  kpis: {
+    proxies: number;
+    withProfile: number;
+    legacy: number;
+    enforcedPct: number;
+    openExceptionRequests: number;
+    activeExceptions: number;
+    exceptionsEndingIn14Days: number;
+    certificatesExpiringIn30Days: number;
+  };
+  proxies: SecCoverageRow[];
+  certificates: { app_name: string; environment: string; cert_not_after: string }[];
+  deployments: { environment: string; id: string; status: string; createdAt: string; proxies: number; skipped: { proxy: string; reason: string }[] }[];
+}
+export interface SecStatus {
+  environment: string;
+  production: boolean;
+  note?: string;
+  mocked?: boolean;
+  settings: SecSettings;
+  sharedFlows?: { name: string; revisions: string[] | null; error: string | null }[];
+  preProxyHook?: { sharedFlow: string; continueOnError: boolean } | null;
+  kvm?: { diff: { missing: string[]; stale: string[]; extra: string[] } | null; error: string | null };
+  expected?: { registered: string[]; excepted: string[]; skipped: { proxy: string; reason: string }[] };
+  checks?: { key: string; ok: boolean | null; text: string }[];
+  lastDeployment?: SecDeployment | null;
 }

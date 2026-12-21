@@ -29,6 +29,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E20 | Observability & logging framework (F5) | Flow hooks with `sf-trace-context-v1`, extended `sf-logging-v1` (log standard), `sf-analytics-dimensions-v1`; dashboards and alerts as code per proxy; OPS role, settings, deployments, Find a call, runbooks | 66 |
 | E21 | Configuration, environments & secrets framework (F7) | Environment matrix, property sets, pre-deploy completeness check (`config-check.js`, pipeline + portal), API configuration editor, drift check with revert / bring into git / accept, secrets inventory and rotation policy | 72 |
 | E22 | CI/CD & release management framework (F8) | Golden quality-gate stage (`quality-gates.js`, pipeline + portal), secret scan, bundle hash and release record, promotion of the same revision with approvals, production check, one-action rollback, release policy, DORA metrics | 62 |
+| E23 | API security profiles framework (F2) | Five approved profiles enforced by `sf-security-baseline-v1` in the Pre-proxy flow hook, proxy guard, scopes and object checks per operation (`sf-authz-claim-match-v1`), registration + environment deployments (KVM `security-profiles`), security quality gate, time-limited exceptions, coverage KPIs, OWASP API Top 10 matrix | 70 |
 
 ## User stories
 
@@ -329,6 +330,28 @@ Guides: [`docs/guides/17-cicd-release-framework.md`](guides/17-cicd-release-fram
 | US-2215 | As the platform team I want the pipeline as a Jenkins shared library | `apim-pipeline-lib` repository with versioned stages for proxies, shared flows, configuration and error sets | C | 8 | ⬜ |
 | US-2216 | As a developer I want shared flows promoted from the portal | promote / roll back shared flows like proxies (the jobs and script already support `ARTIFACT_KIND=sharedflow`) | S | 3 | ⬜ |
 
+### E23 – API security profiles framework (F2)
+Guides: [`docs/guides/19-security-profiles-framework.md`](guides/19-security-profiles-framework.md) (how it works), [`docs/guides/20-security-profiles-user-guide.md`](guides/20-security-profiles-user-guide.md) (per role).
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-2301 | As Security I want a catalogue of approved security profiles | `internal-apikey`, `internal-jwt`, `partner-mtls-oauth`, `public-pkce`, `system-gcp`; fixed structure in `security.standard.ts`; Security edits parameters (status, JWT algorithms RS256 / ES256, IdP issuer + JWKS per environment, threat ceilings) with reason, optimistic locking and history; RETIRED / IdP removal refused while in use | M | 5 | ✅ |
+| US-2302 | As the platform team I want one baseline on every proxy | `sf-security-baseline-v1` in the Pre-proxy flow hook (`sf-hook-preproxy-v1`, continueOnError=false): header hygiene, payload / mTLS / credential / algorithm checks, JSON / XML / injection protection, profile authentication, identity headers; KVM `security-profiles` (SETTINGS, `P.<proxy>`); modes profile / exception / unregistered; tested in a VM | M | 13 | ✅ |
+| US-2303 | As Security I want profile proxies to have no authentication of their own | generator: no VerifyAPIKey / OAuthV2 / VerifyJWT / SF-AUTH with a profile; `FC-SecurityRaise` + `FC-SecurityGuard` (503 `AUTH.BASELINE_NOT_APPLIED`); `flowPlan.ts` order; product attribute `security.profile`; legacy proxies unchanged | M | 8 | ✅ |
+| US-2304 | As a designer / developer I want scopes and object checks per operation generated | operation scopes from the OAS `security` (oauth2 / openIdConnect); claim = path parameter per operation; `FC-Authz-<op>` → `sf-authz-claim-match-v1` (403 `INSUFFICIENT_SCOPE` / `OBJECT_FORBIDDEN`, errors deny); product scopes | M | 8 | ✅ |
+| US-2305 | As a developer I want to pick a profile in the development request | profile pre-selected from the consumer type when the baseline is ready; form sets and locks auth type, mTLS, binding, CORS, SF-AUTH; audience, service accounts, claim match; rules per profile in form and provisioning; `GOOGLE_ID_TOKEN` auth type; README section | M | 5 | ✅ |
+| US-2306 | As Security / OPS I want profiles deployed per environment | registration file + `SECURITY_REGISTER` step before the dev deployment; environment file (settings, proxies, `NO_PROFILE` exceptions, prune) via `apigee-security-platform`; preview with skipped proxies; read-back; resumable `SECURITY_DEPLOYMENT` run; production via commit + PR + `-prod` job | M | 8 | ✅ |
+| US-2307 | As Security I want a pipeline gate against own or missing authentication | gate `security` in `quality-gates.js`: own auth next to a profile / no auth at all fail with `block`, approved exceptions per environment from `security/exceptions.json`; setting `securityBaseline` off / warn / block in the release policy; only Security weakens it | M | 5 | ✅ |
+| US-2308 | As Security I want time-limited exceptions | request (DEVELOPER / ARCHITECT / OPS) with task, justification, compensating controls, environments, end date ≤ 180 days; decision by Security, never the requester, may only shorten; revoke; automatic expiry; notifications; audit | M | 5 | ✅ |
+| US-2309 | As Security / OPS I want coverage and drift | KPIs (% with profile, legacy, exceptions open / active / ending in 14 days, certificates expiring in 30 days); per environment what is live (shared flows, hook continueOnError, KVM missing / outdated / extra); health check *Security profiles (F2)* | M | 5 | ✅ |
+| US-2310 | As a consumer I want catalogue errors for every security failure | error system AUTH with 12 codes seeded (migration 015); kept in step with the standard and the JavaScript (tested) | S | 3 | ✅ |
+| US-2311 | As Security I want the OWASP API Top 10 control mapping in the portal | API1–API10 → controls → owners on *Standard & OWASP* | S | 2 | ✅ |
+| US-2312 | As every role I want guides to the security profiles framework | Guide 19 (internals, setup, IAM, rollback) and Guide 20 (per role, negative tests, pilot); role guides, guidelines and go-live guide updated | M | 3 | ✅ |
+| US-2313 | As Security I want Advanced API Security scores as a release gate | promotion blocked below a score threshold per environment; abuse detection and security actions (add-on) | S | 8 | ⬜ |
+| US-2314 | As a developer I want a BOLA pattern library | object checks on body fields, lists and hierarchies, beyond claim = path parameter | S | 8 | ⬜ |
+| US-2315 | As OPS I want automatic key and certificate rotation | rotation of consumer keys and client certificates with overlap, driven by the 30 / 14 / 7 day reminders | C | 13 | ⬜ |
+| US-2316 | As a tester I want negative security tests run automatically | the Guide 20 negative tests as an F9 suite per profile, attached as promotion evidence | S | 5 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -347,7 +370,8 @@ Guides: [`docs/guides/17-cicd-release-framework.md`](guides/17-cicd-release-fram
 | S12 | E20 (US-2001…2009) | Observability & logging framework (F5): flow hooks, log standard, dimensions, dashboards and alerts as code |
 | S13 | E21 (US-2101…2112) | Configuration, environments & secrets framework (F7): property sets, completeness check, API configuration, drift check, secrets inventory |
 | S14 | E22 (US-2201…2210) | CI/CD & release management framework (F8): golden quality gates, secret scan, release record, promotion with approvals, rollback, release policy, DORA metrics |
-| S15+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift |
+| S15 | E23 (US-2301…2312) | API security profiles framework (F2): profiles, baseline flow hook, proxy guard, scopes and object checks, deployments, security gate, exceptions, coverage |
+| S16+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

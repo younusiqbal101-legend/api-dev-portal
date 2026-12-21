@@ -7,7 +7,7 @@
  *   - the portal (services/portal-api loads this file: bundle hash, secret scan, release record parsing)
  *
  * Commands
- *   node ci/scripts/quality-gates.js gates --kind proxy|sharedflow --artifact <name> --bundle <dir> [--settings ci/quality-gates.json] [--report gates-report.json]
+ *   node ci/scripts/quality-gates.js gates --kind proxy|sharedflow --artifact <name> --bundle <dir> [--env <config folder>] [--settings ci/quality-gates.json] [--report gates-report.json]
  *        runs the gates for one bundle; exit 1 when a blocking gate fails
  *   node ci/scripts/quality-gates.js scan <file or dir> …    secret scan only (configuration files); exit 1 on a finding when blocking
  *   node ci/scripts/quality-gates.js hash --bundle <dir>     prints the bundle hash (sha256:…) of a proxy / shared flow bundle
@@ -18,6 +18,8 @@
  *   secrets    no keys, tokens, passwords or private keys in the files        secretScan: block | warn
  *   unit       node --test tests/unit/<artifact>/                             unitTests: off | when-present | required
  *   spectral   Spectral on the proxy's OpenAPI with .spectral.yaml            spectral: off | warn | block
+ *   security   F2: a proxy with a security profile has no authentication of its own; every other proxy authenticates;
+ *              approved exceptions in security/exceptions.json                securityBaseline: off | warn | block
  *
  * The secret scan reports file, line and rule – NEVER the matched text.
  * Node 18+, no dependencies.
@@ -34,11 +36,13 @@ const DEFAULT_SETTINGS = Object.freeze({
   secretScan: 'block',
   spectral: 'off',
   apigeelintExcluded: 'BN003',
+  securityBaseline: 'warn',
 });
 const ALLOWED = {
   unitTests: ['off', 'when-present', 'required'],
   secretScan: ['block', 'warn'],
   spectral: ['off', 'warn', 'block'],
+  securityBaseline: ['off', 'warn', 'block'],
 };
 
 /** Settings from ci/quality-gates.json text (missing / invalid values fall back to the defaults). */
@@ -185,7 +189,7 @@ function run(cmd, args, opts = {}) {
   return r.status === null ? 1 : r.status;
 }
 
-function runGates({ kind, artifact, bundle, settings, repoRoot = process.cwd() }) {
+function runGates({ kind, artifact, bundle, settings, env = '', repoRoot = process.cwd() }) {
   const gates = [];
   const add = (name, status, detail) => {
     gates.push({ name, status, detail });
@@ -239,9 +243,98 @@ function runGates({ kind, artifact, bundle, settings, repoRoot = process.cwd() }
     add('spectral', r === 0 ? 'PASS' : settings.spectral === 'block' ? 'FAIL' : 'WARN', r === 0 ? 'no errors' : 'Spectral reported errors (see above)');
   }
 
+  // security (F2)
+  const excFile = path.join(repoRoot, 'security', 'exceptions.json');
+  let exceptions = null;
+  if (fs.existsSync(excFile)) {
+    try {
+      exceptions = JSON.parse(fs.readFileSync(excFile, 'utf8'));
+    } catch (e) {
+      console.log(`         security/exceptions.json is not valid JSON – ignored (${e.message})`);
+    }
+  }
+  const sec = securityGate({ kind, artifact, files, exceptions, env, setting: settings.securityBaseline });
+  add('security', sec.status, sec.detail);
+
   const failed = gates.filter((g) => g.status === 'FAIL').length;
   const warned = gates.filter((g) => g.status === 'WARN').length;
   return { schema: SCHEMA, kind, artifact, bundleHash: hash, settings, gates, result: failed ? 'FAIL' : warned ? 'WARN' : 'PASS', createdAt: new Date().toISOString() };
+}
+
+// ------------------------------------------------------------------------------------------------ security (F2)
+/** Policy types that authenticate the caller (a FlowCallout counts when it calls an authentication shared flow). */
+const AUTH_POLICY_TYPES = ['VerifyAPIKey', 'OAuthV2', 'VerifyJWT', 'VerifyJWS', 'ValidateSAMLAssertion'];
+/** the legacy authentication framework (SF-AUTH); NOT sf-authz-claim-match-v1, which only authorizes after the baseline */
+const AUTH_FLOW_RE = /^SF-AUTH(-v[0-9]+)?$/i;
+const THREAT_POLICY_TYPES = ['JSONThreatProtection', 'XMLThreatProtection', 'RegularExpressionProtection'];
+/** The guard every proxy generated with a security profile carries (generator/flowPlan.ts SEC_GUARD_STEP). */
+const GUARD_POLICY = 'FC-SecurityGuard';
+
+function policyTypes(files) {
+  const out = [];
+  for (const f of files) {
+    if (!/\/policies\/[^/]+\.xml$/i.test(f.path)) continue;
+    const text = String(f.content);
+    const m = /<\s*([A-Za-z][A-Za-z0-9]*)\b[^>]*\bname\s*=\s*"([^"]+)"/.exec(text.replace(/<\?xml[^>]*\?>/, '').replace(/<!--[\s\S]*?-->/g, ''));
+    if (!m) continue;
+    const flow = m[1] === 'FlowCallout' ? (/<SharedFlowBundle>\s*([^<\s]+)\s*<\/SharedFlowBundle>/.exec(text) || [])[1] || '' : '';
+    out.push({ type: m[1], name: m[2], flow, path: f.path });
+  }
+  return out;
+}
+
+/**
+ * The "security" gate of one proxy bundle. files: [{path, content}]; exceptions: security/exceptions.json content
+ * (or null); env: CONFIG_FOLDER of the run (empty = any environment). Returns {status, detail, findings}.
+ *   profile proxy (FC-SecurityGuard)  own authentication → FAIL unless an OWN_AUTH exception; own threat policies → WARN
+ *   no profile, own authentication     WARN (legacy: move to a security profile) unless a NO_PROFILE exception
+ *   no profile, no authentication      FAIL unless a NO_PROFILE exception
+ * With securityBaseline "warn" a FAIL is reported as WARN; "off" skips the gate.
+ */
+function securityGate({ kind, artifact, files, exceptions, env, setting, today }) {
+  if (setting === 'off') return { status: 'SKIP', detail: 'switched off in ci/quality-gates.json', findings: [] };
+  if (kind !== 'proxy') return { status: 'SKIP', detail: 'not a proxy', findings: [] };
+  const day = today || new Date().toISOString().slice(0, 10);
+  const valid = ((exceptions && exceptions.exceptions) || []).filter(
+    (e) => e && e.proxy === artifact && typeof e.validTo === 'string' && e.validTo >= day && (!env || (Array.isArray(e.environments) && e.environments.includes(env))),
+  );
+  const has = (rule) => valid.find((e) => e.rule === rule);
+  const policies = policyTypes(files);
+  const auth = policies.filter((p) => AUTH_POLICY_TYPES.includes(p.type) || (p.type === 'FlowCallout' && AUTH_FLOW_RE.test(p.flow)));
+  const threat = policies.filter((p) => THREAT_POLICY_TYPES.includes(p.type));
+  const profile = policies.some((p) => p.name === GUARD_POLICY && p.type === 'FlowCallout');
+  const findings = [];
+  let status = 'PASS';
+  let detail;
+  const fail = (msg) => {
+    findings.push(msg);
+    status = 'FAIL';
+  };
+  const warn = (msg) => {
+    findings.push(msg);
+    if (status === 'PASS') status = 'WARN';
+  };
+  if (profile) {
+    if (auth.length) {
+      const e = has('OWN_AUTH');
+      if (e) warn(`own authentication ${auth.map((p) => p.name).join(', ')} next to the baseline – allowed by exception ${e.id} until ${e.validTo}`);
+      else fail(`own authentication ${auth.map((p) => p.name).join(', ')} next to the security baseline: remove it (the profile authenticates) or ask Security for an OWN_AUTH exception`);
+    }
+    if (threat.length) warn(`${threat.map((p) => p.name).join(', ')} duplicate the baseline's threat protection`);
+    detail = findings.length ? findings.join('; ') : 'security profile: authentication by sf-security-baseline-v1, guard present';
+  } else {
+    const e = has('NO_PROFILE');
+    if (e) detail = `no security profile – exception ${e.id} until ${e.validTo}`;
+    else if (auth.length) {
+      warn(`no security profile: the proxy authenticates itself (${auth.map((p) => p.name).join(', ')}); move it to a profile with its next change`);
+      detail = findings.join('; ');
+    } else {
+      fail('no security profile and no authentication policy: every API needs a profile (or a NO_PROFILE exception from Security)');
+      detail = findings.join('; ');
+    }
+  }
+  if (status === 'FAIL' && setting !== 'block') status = 'WARN';
+  return { status, detail, findings };
 }
 
 function listFiles(p) {
@@ -295,7 +388,7 @@ function main(argv) {
       console.error(`ERROR: ${bundle} not found`);
       return 2;
     }
-    const report = runGates({ kind, artifact, bundle, settings });
+    const report = runGates({ kind, artifact, bundle, settings, env: arg(argv, 'env', '') });
     fs.writeFileSync(arg(argv, 'report', 'gates-report.json'), JSON.stringify(report, null, 2));
     console.log(`Quality gates for ${artifact}: ${report.result} (bundle ${report.bundleHash})`);
     return report.result === 'FAIL' ? 1 : 0;
@@ -309,7 +402,7 @@ function usage() {
   return 2;
 }
 
-module.exports = { SCHEMA, DEFAULT_SETTINGS, ALLOWED, loadSettings, bundleHash, readBundle, scanSecrets, formatRecord, parseRecord, RECORD_FIELDS };
+module.exports = { SCHEMA, DEFAULT_SETTINGS, ALLOWED, loadSettings, bundleHash, readBundle, scanSecrets, formatRecord, parseRecord, RECORD_FIELDS, securityGate, policyTypes };
 
 if (require.main === module) {
   try {

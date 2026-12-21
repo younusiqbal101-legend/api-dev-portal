@@ -23,7 +23,7 @@ pipeline {
       steps {
         sh '''
           if [ -f ci/scripts/quality-gates.js ]; then
-            node ci/scripts/quality-gates.js gates --kind proxy --artifact "$ARTIFACT_NAME" --bundle "$ARTIFACT_PATH" --report gates-report.json
+            node ci/scripts/quality-gates.js gates --kind proxy --artifact "$ARTIFACT_NAME" --bundle "$ARTIFACT_PATH" --env "$APIGEE_ENV" --report gates-report.json
           else
             npx --yes apigeelint@2 -s "$ARTIFACT_PATH" -f table.js --profile apigeex --excluded BN003
           fi

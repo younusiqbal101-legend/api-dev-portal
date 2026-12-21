@@ -25,5 +25,6 @@ Each framework has two guides: **what changed and how it works** (internals, set
 | F5 Observability & logging | [Guide 13](13-observability-framework.md) | [Guide 14](14-observability-framework-user-guide.md) |
 | F7 Configuration, environments & secrets | [Guide 15](15-config-environments-framework.md) | [Guide 16](16-config-environments-user-guide.md) |
 | F8 CI/CD & release management | [Guide 17](17-cicd-release-framework.md) | [Guide 18](18-cicd-release-user-guide.md) |
+| F2 API security profiles | [Guide 19](19-security-profiles-framework.md) | [Guide 20](20-security-profiles-user-guide.md) |
 
 Lifecycle role guides (RG00–RG10): [`../role-guides/`](../role-guides/README.md). Backlog: [`../03-product-backlog.md`](../03-product-backlog.md).

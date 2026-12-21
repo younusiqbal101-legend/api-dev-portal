@@ -3,5 +3,6 @@
   "unitTests": "when-present",
   "secretScan": "block",
   "spectral": "off",
-  "apigeelintExcluded": "BN003"
+  "apigeelintExcluded": "BN003",
+  "securityBaseline": "warn"
 }

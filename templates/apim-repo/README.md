@@ -13,11 +13,12 @@ ci/                      Jenkinsfile.proxy | .sharedflow | .targetserver | .kvm 
                          Jenkinsfile.release-prod | .release-branch   (manual release jobs)
                          Jenkinsfile.promote  (F8: apigee-promote-platform – deploy an existing revision to the next non-prod environment)
                          Jenkinsfile.rollback (F8: apigee-rollback-platform, and apigee-rollback-platform-prod with approval + CHANGE_TICKET)
-                         quality-gates.json   (F8: gate settings, published by the portal – Releases → Release policy)
+                         quality-gates.json   (F8: gate settings, published by the portal – Releases → Release policy; F2: securityBaseline)
+                         Jenkinsfile.security (F2: apigee-security-platform – apply a security file to the security-profiles KVM; non-prod)
 ci/scripts/              apigee-deploy.sh – shared deploy logic of the manual release jobs
                          config-check.js – F7 completeness check: every target server, environment KVM (+ keys) and property set a
                          proxy uses must exist (file without CHANGE-ME, and live) before the proxy is deployed; also used by the portal
-                         quality-gates.js – F8 golden pipeline gates (spec, apigeelint, secret scan, unit tests, Spectral), bundle hash
+                         quality-gates.js – F8 golden pipeline gates (spec, apigeelint, secret scan, unit tests, Spectral, F2 security), bundle hash
                          and the release record line written into every deploying build's description; also used by the portal
 proxies/<name>/apiproxy  generated proxy bundles (+ README.md per proxy)
 sharedflows/<name>/sharedflowbundle
@@ -31,6 +32,9 @@ traffic/sets/<set>.json  traffic limit sets written by the portal (Traffic & con
 observability/           F5 monitoring as code (portal Guide 13): environments/<env|prod>.json (settings: flow hooks, trace,
                          IP-salt Secret Manager reference, thresholds, channels), datacollectors.json, logging/metrics.json,
                          monitoring/alerts/platform.json, monitoring/proxies/<proxy>/{dashboard,alerts}.json
+security/                F2 security profiles (portal Guide 19): environments/<env|prod>.json (SETTINGS + every proxy's profile +
+                         NO_PROFILE exceptions, prune), registrations/<env>/<proxy>.json (one proxy, written by its development request),
+                         exceptions.json (approved exceptions, read by the security quality gate) – public identifiers only, no secrets
 products/<name>.json
 apps/<env>/<app>.json    app metadata – never credentials
 truststore/<env>/*.pem   partner client certificates for northbound mTLS
@@ -47,7 +51,9 @@ Platform shared flows that the portal references (deploy once per environment):
 | `sf-trace-context-v1` | F5: W3C `traceparent` + `X-Correlation-ID` (pre-proxy flow hook, see portal Guide 13) | ✅ included |
 | `sf-analytics-dimensions-v1` | F5: DataCapture of tenant, tier, consumer, operation, error code / system / source, latency bucket, F4 level (needs the data collectors in `observability/datacollectors.json` first) | ✅ included |
 | `sf-logging-v1` | F5: one structured JSON entry per call to Cloud Logging (log standard `apim-log v1`, allow list, salted IP hash) | ✅ included |
-| `sf-hook-preproxy-v1` / `sf-hook-postproxy-v1` | F5: the shared flows attached to the Pre- / Post-proxy flow hooks (wrap the flows above; the post-proxy one is also called from the `DefaultFaultRule`) | ✅ included |
+| `sf-security-baseline-v1` | F2: security profiles – header hygiene, threat protection and the profile's authentication from the `security-profiles` KVM (called by the pre-proxy hook; portal Guide 19) | ✅ included |
+| `sf-authz-claim-match-v1` | F2: required scopes and token claim = path parameter per operation (called from generated `FC-Authz-<operation>`) | ✅ included |
+| `sf-hook-preproxy-v1` / `sf-hook-postproxy-v1` | F5: the shared flows attached to the Pre- / Post-proxy flow hooks (wrap the flows above; the post-proxy one is also called from the `DefaultFaultRule`). The pre-proxy hook also calls `sf-security-baseline-v1` (F2) and is attached with continueOnError=false | ✅ included |
 | `sf-error-handler-v1` | Error framework: SYSTEM.CODE lookup in the error-catalog KVM, defaults, override, language (see portal Guide 10) | ✅ included |
 | `sf-traffic-policy-v1` | Traffic framework (F4): backend protection + per-consumer spike arrest and quota at product, proxy and resource level from the traffic-limits KVM; 429 / 403 through `sf-error-handler-v1` (see portal Guide 11) | ✅ included |
 | `sf-pii-masking-v1` | Masks personal data before logging | build per platform standard |
@@ -95,3 +101,17 @@ reads it; do not edit it.
 | `apigee-rollback-platform-prod` | started by a person: production rollback with approval and a required `CHANGE_TICKET` |
 
 Production promotions use the normal `apigee-<kind>-<name>-prod` job; the portal compares its bundle hash with the tested release.
+
+## Security profiles (F2)
+
+Deploy order per environment: `sf-error-handler-v1`, `sf-mtls-cert-binding-v1` → `sf-security-baseline-v1` → `sf-authz-claim-match-v1` →
+`sf-hook-preproxy-v1`, then the observability flow hooks (F5). A proxy generated with a security profile has no authentication of its own
+and answers `503 AUTH.BASELINE_NOT_APPLIED` until the baseline runs and its `P.<proxy>` entry is in the `security-profiles` KVM.
+
+| Job | What it does |
+|---|---|
+| `apigee-security-platform` | run by the portal: applies `SEC_FILE` (`security/environments/<env>.json` or `security/registrations/<env>/<proxy>.json`) to the KVM; never production |
+| `apigee-security-platform-prod` | started by a person after the portal's PR is merged: applies `security/environments/prod.json` (the default) |
+
+The `security` quality gate (setting `securityBaseline` in `ci/quality-gates.json`: off / warn / block) reports a profile proxy with its
+own authentication policy and a proxy without any authentication; approved exceptions are read from `security/exceptions.json`.

@@ -114,6 +114,13 @@ export default function ReleasePolicyPage() {
           <Descriptions.Item label="Secret scan">
             <Select style={{ width: 160 }} disabled={!sec} value={p.gates.secretScan} onChange={(v) => setP({ ...p, gates: { ...p.gates, secretScan: v } })} options={[{ value: 'block', label: 'block' }, { value: 'warn', label: 'warn only', disabled: locked(data.policy.gates.secretScan === 'block', true) }]} />
           </Descriptions.Item>
+          <Descriptions.Item label="Security profiles (F2)">
+            <Space wrap>
+              <Select style={{ width: 160 }} disabled={!sec} value={p.gates.securityBaseline ?? 'warn'} onChange={(v) => setP({ ...p, gates: { ...p.gates, securityBaseline: v } })}
+                options={(['off', 'warn', 'block'] as const).map((v) => ({ value: v, label: v === 'warn' ? 'warn only' : v, disabled: !security && ({ off: 0, warn: 1, block: 2 }[v] < { off: 0, warn: 1, block: 2 }[data.policy.gates.securityBaseline ?? 'warn']) }))} />
+              <Typography.Text type="secondary">a proxy with a profile has no own authentication; every other proxy authenticates; exceptions in security/exceptions.json</Typography.Text>
+            </Space>
+          </Descriptions.Item>
           <Descriptions.Item label="Unit tests (tests/unit/<artifact>/)">
             <Select style={{ width: 200 }} disabled={!arch} value={p.gates.unitTests} onChange={(v) => setP({ ...p, gates: { ...p.gates, unitTests: v } })}
               options={[{ value: 'off', label: 'off' }, { value: 'when-present', label: 'run when present' }, { value: 'required', label: 'required for code' }]} />

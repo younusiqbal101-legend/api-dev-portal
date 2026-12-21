@@ -195,7 +195,7 @@ export const releaseService = {
     if (changed.security && !hasRole(user, ...REL_POLICY_OWNERS, ...REL_SECURITY_OWNERS)) throw Forbidden('Only Security or an architect changes the security gate');
     // Security defines the security gates: an architect may make them stricter, only Security relaxes them
     if (changed.securityWeakened && !hasRole(user, ...REL_SECURITY_OWNERS))
-      throw Forbidden('Only Security relaxes the secret scan or the Security approval for sensitive APIs');
+      throw Forbidden('Only Security relaxes the secret scan, the security gate or the Security approval for sensitive APIs');
     await query(
       `INSERT INTO release_policy(id, policy, version, updated_by, updated_at) VALUES (1,$1,1,$2,now())
        ON CONFLICT (id) DO UPDATE SET policy=EXCLUDED.policy, version=release_policy.version+1, updated_by=EXCLUDED.updated_by, updated_at=now()`,
@@ -215,7 +215,7 @@ export const releaseService = {
       POLICY_BRANCH,
       'Release policy (F8): quality gate settings',
       `Quality gate settings from the API Developer Portal release policy (version ${p.version}).\n\n` +
-        `* unit tests: **${p.policy.gates.unitTests}**\n* secret scan: **${p.policy.gates.secretScan}**\n* Spectral: **${p.policy.gates.spectral}**\n` +
+        `* unit tests: **${p.policy.gates.unitTests}**\n* secret scan: **${p.policy.gates.secretScan}**\n* Spectral: **${p.policy.gates.spectral}**\n* security (F2): **${p.policy.gates.securityBaseline}**\n` +
         `* apigeelint excluded rules: ${p.policy.gates.apigeelintExcluded || 'none'}\n\nEvery pipeline reads \`${GATES_FILE}\` from the branch it builds; merge into the base and the default branch.`,
     );
     await query(`UPDATE release_policy SET published_version=version, published_pr_url=$1, published_at=now() WHERE id=1`, [prUrl]);

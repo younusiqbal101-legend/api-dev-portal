@@ -4,7 +4,10 @@
  */
 import YAML from 'yaml';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
-import { buildFlowPlan, OBS_FAULT_CONDITION, OBS_FAULT_STEP, opMarkerName, PlannedStep, PREFLIGHT_ONLY, TRAFFIC_HEADERS_CONDITION, TRAFFIC_RETRY_CONDITION } from './flowPlan';
+import {
+  authzCalloutName, buildFlowPlan, OBS_FAULT_CONDITION, OBS_FAULT_STEP, opMarkerName, PlannedStep, PREFLIGHT_ONLY, SEC_GUARD_STEP, SEC_RAISE_STEP, TRAFFIC_HEADERS_CONDITION, TRAFFIC_RETRY_CONDITION,
+} from './flowPlan';
+import { operationScopes, PROFILE_STRUCTURE } from '../security/security.standard';
 import { POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
 import { trafficCalloutName, usesTraffic } from './frameworks';
 import { policies } from './policies';
@@ -13,6 +16,8 @@ import { esc, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml'
 export const OAS_FILE = 'spec.yaml';
 
 function quotaIdentifier(c: DevRequestConfig) {
+  // F2: the baseline sets client_id for API key / OAuth and secbase.clientId for every mechanism
+  if (c.security.profile && !['API_KEY', 'OAUTH2_CC'].includes(c.security.authType)) return 'secbase.clientId';
   switch (c.security.authType) {
     case 'API_KEY':
     case 'OAUTH2_CC':
@@ -22,8 +27,16 @@ function quotaIdentifier(c: DevRequestConfig) {
   }
 }
 
+/** F2: what an operation needs from sf-authz-claim-match-v1 (null = no callout). */
+export function operationAuthz(c: DevRequestConfig, spec: unknown, r: DevRequestConfig['resources'][number]) {
+  if (!c.security.profile) return null;
+  const scopes = PROFILE_STRUCTURE[c.security.profile].scopes ? operationScopes(spec, r.path, r.verb) : [];
+  if (!scopes.length && !r.claimMatch) return null;
+  return { scopes, ...(r.claimMatch ? { claim: r.claimMatch.claim, pathTemplate: r.path, param: r.claimMatch.param } : {}) };
+}
+
 /** Produces the XML for every policy referenced by the plan (+ fault / per-resource policies). */
-function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>): Record<string, string> {
+function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>, spec: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   const all: PlannedStep[] = [
     ...plan.proxyPreFlowRequest,
@@ -33,6 +46,14 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
   ];
   for (const s of all) {
     if (s.type === 'GoogleAuth') continue;
+    if (s.policy === SEC_RAISE_STEP) {
+      out[s.policy] = policies.securityRaise(s.policy);
+      continue;
+    }
+    if (s.policy === SEC_GUARD_STEP) {
+      out[s.policy] = policies.securityGuard(s.policy, c.security.profile!);
+      continue;
+    }
     if (s.type === 'FlowCallout') {
       out[s.policy] = policies.flowCallout(s.policy.replace(/^FC-/, ''));
       continue;
@@ -68,6 +89,11 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
       out[`Q-${r.operationId}`] = policies.quota(`Q-${r.operationId}`, r.quotaOverride!, quotaIdentifier(c));
   // F5: operation marker per operation flow + the fault-path call of the post-proxy chain
   for (const r of c.resources.filter((x) => x.enabled)) out[opMarkerName(r.operationId)] = policies.operationMarker(opMarkerName(r.operationId), r.operationId, r.path);
+  // F2: authorization per operation (scopes from the OpenAPI document, claim match from the request)
+  for (const r of c.resources.filter((x) => x.enabled)) {
+    const a = operationAuthz(c, spec, r);
+    if (a) out[authzCalloutName(r.operationId)] = policies.authzCallout(authzCalloutName(r.operationId), a);
+  }
   out[OBS_FAULT_STEP] = policies.observabilityFaultCallout(OBS_FAULT_STEP, POST_PROXY_HOOK_FLOW);
   out['RF-NotFound'] = policies.notFound();
   out['AM-Error-Default'] = policies.errorDefault();
@@ -84,10 +110,13 @@ function withPreflightGuard(list: PlannedStep[], corsEnabled: boolean): PlannedS
   );
 }
 
-function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride: boolean) {
+function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride: boolean, authz: boolean) {
+  const notPreflight = c.cors.enabled ? 'request.verb != "OPTIONS"' : undefined;
   const marker = `        <Step><Name>${esc(opMarkerName(operationId))}</Name></Step>\n`;
-  if (usesTraffic(c)) return `${marker}        ${step(trafficCalloutName(operationId), c.cors.enabled ? 'request.verb != "OPTIONS"' : undefined)}\n`;
-  return marker + (quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '');
+  // F2: authorization before any traffic counter is spent
+  const az = authz ? `        ${step(authzCalloutName(operationId), notPreflight)}\n` : '';
+  if (usesTraffic(c)) return `${marker}${az}        ${step(trafficCalloutName(operationId), notPreflight)}\n`;
+  return marker + az + (quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '');
 }
 
 /**
@@ -107,7 +136,7 @@ ${obs}`;
 ${obs}`;
 }
 
-function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>) {
+function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>, spec: unknown) {
   const flows = c.resources
     .filter((r) => r.enabled)
     // more specific paths first so /customers/* does not shadow /customers/*/accounts
@@ -116,7 +145,7 @@ function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlow
       (r) => `    <Flow name="${esc(r.operationId)}">
       <Description>${esc(r.verb)} ${esc(r.path)}</Description>
       <Request>
-${operationSteps(c, r.operationId, !!r.quotaOverride)}      </Request>
+${operationSteps(c, r.operationId, !!r.quotaOverride, !!operationAuthz(c, spec, r))}      </Request>
       <Response/>
       <Condition>(proxy.pathsuffix MatchesPath "${esc(toMatchPath(r.path))}") and (request.verb = "${esc(r.verb.toUpperCase())}")</Condition>
     </Flow>`,
@@ -225,10 +254,10 @@ export function generateProxyBundle(c: DevRequestConfig, specJson: unknown): Gen
 </APIProxy>
 `,
     },
-    { path: `${root}/proxies/default.xml`, content: proxyEndpointXml(c, plan) },
+    { path: `${root}/proxies/default.xml`, content: proxyEndpointXml(c, plan, specJson) },
     { path: `${root}/targets/default.xml`, content: targetEndpointXml(c, plan) },
   ];
   if (c.threatProtection.oasValidation) files.push({ path: `${root}/resources/oas/${OAS_FILE}`, content: YAML.stringify(specJson) });
-  for (const [name, xml] of Object.entries(policyFiles(c, plan))) files.push({ path: `${root}/policies/${name}.xml`, content: xml });
+  for (const [name, xml] of Object.entries(policyFiles(c, plan, specJson))) files.push({ path: `${root}/policies/${name}.xml`, content: xml });
   return files;
 }

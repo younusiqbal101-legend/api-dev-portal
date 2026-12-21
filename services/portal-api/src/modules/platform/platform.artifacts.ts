@@ -23,7 +23,11 @@ export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
   { kind: 'sharedflow', name: 'sf-trace-context-v1', path: 'sharedflows/sf-trace-context-v1/sharedflowbundle', description: 'Observability (F5): W3C traceparent + X-Correlation-ID, sent to the backend' },
   { kind: 'sharedflow', name: 'sf-analytics-dimensions-v1', path: 'sharedflows/sf-analytics-dimensions-v1/sharedflowbundle', description: 'Observability (F5): custom analytics dimensions (DataCapture)' },
   { kind: 'sharedflow', name: 'sf-logging-v1', path: 'sharedflows/sf-logging-v1/sharedflowbundle', description: 'Observability (F5): one structured JSON log entry per call to Cloud Logging (log schema apim-log v1)' },
-  { kind: 'sharedflow', name: 'sf-hook-preproxy-v1', path: 'sharedflows/sf-hook-preproxy-v1/sharedflowbundle', description: 'Pre-proxy flow hook wrapper (F5 trace context; F2 security baseline later)' },
+  // F2 Security profiles: the baseline calls sf-error-handler-v1 and sf-mtls-cert-binding-v1 and is called by the Pre-proxy
+  // hook wrapper, so it is deployed after those and before sf-hook-preproxy-v1
+  { kind: 'sharedflow', name: 'sf-security-baseline-v1', path: 'sharedflows/sf-security-baseline-v1/sharedflowbundle', description: 'Security profiles (F2): threat protection + the authentication of the proxy\'s profile, from the security-profiles KVM' },
+  { kind: 'sharedflow', name: 'sf-authz-claim-match-v1', path: 'sharedflows/sf-authz-claim-match-v1/sharedflowbundle', description: 'Security profiles (F2): required scopes per operation and token claim = path parameter (object level)' },
+  { kind: 'sharedflow', name: 'sf-hook-preproxy-v1', path: 'sharedflows/sf-hook-preproxy-v1/sharedflowbundle', description: 'Pre-proxy flow hook wrapper (F5 trace context, F2 security baseline)' },
   { kind: 'sharedflow', name: 'sf-hook-postproxy-v1', path: 'sharedflows/sf-hook-postproxy-v1/sharedflowbundle', description: 'Post-proxy flow hook wrapper and fault path (F5 dimensions + logging)' },
   { kind: 'proxy', name: 'oauth-token-v1', path: 'proxies/oauth-token-v1/apiproxy', description: 'OAuth 2.0 token endpoint (/oauth/v1/token)' },
 ];

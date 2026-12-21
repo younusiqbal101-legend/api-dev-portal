@@ -8,6 +8,7 @@ import { DEFAULT_CORS_HEADERS, DEFAULT_CORS_METHODS } from '../devrequests/devRe
 import type { ConsumerType } from '../../types/domain';
 import { FRAMEWORKS, TRAFFIC_SHARED_FLOW } from './frameworks';
 import { FLOW_HOOKS, POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
+import { AUTHZ_FLOW, BASELINE_FLOW } from '../security/security.standard';
 
 export interface PlannedStep {
   policy: string; // policy name in the bundle (or FC-<sharedflow>)
@@ -45,6 +46,15 @@ export const OBS_FAULT_CONDITION = 'obs.logged != "true"';
 export const HOOK_PROVIDED_FLOWS = ['sf-logging-v1', 'sf-trace-context-v1', 'sf-analytics-dimensions-v1', ...Object.values(FLOW_HOOKS)];
 const notHookProvided = (sf: string) => !HOOK_PROVIDED_FLOWS.includes(sf);
 
+/** F2: re-raises the baseline's error (when the Pre-proxy hook was attached with continueOnError) – before the guard. */
+export const SEC_RAISE_STEP = 'FC-SecurityRaise';
+export const SEC_RAISE_CONDITION = 'secbase.result.raise = "true"';
+/** F2: the proxy refuses every call the baseline did not authenticate with exactly this proxy's profile (fail closed). */
+export const SEC_GUARD_STEP = 'FC-SecurityGuard';
+export const secGuardCondition = (profile: string) => `(secbase.applied != "true") or (secbase.profile != "${profile}")`;
+/** F2: per-operation authorization (scopes, claim match) through sf-authz-claim-match-v1 */
+export const authzCalloutName = (operationId: string) => `FC-Authz-${operationId}`;
+
 /** Condition of the step that answers CORS preflight requests (exempt from the generator's preflight guard). */
 export const PREFLIGHT_ONLY = 'request.verb = "OPTIONS"';
 
@@ -58,6 +68,7 @@ export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequ
       mtlsRequired: external,
       scopes: [],
       certBinding: external,
+      serviceAccounts: [],
     },
     traffic: { spikeArrest: '30ps', quota: { limit: 1000, interval: 1, timeUnit: 'minute' } },
     cors: { enabled: consumerType === 'BROWSER_APP', allowOrigins: [], allowMethods: [...DEFAULT_CORS_METHODS], allowHeaders: [...DEFAULT_CORS_HEADERS], maxAgeSec: 3600 },
@@ -85,12 +96,20 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   if (corsFw) req.push(framework('cors', 'answer CORS preflight requests', PREFLIGHT_ONLY));
   else if (c.cors.enabled) req.push({ policy: 'CORS-Add', type: 'CORS', purpose: 'Handle CORS preflight & add CORS headers for allowed origins' });
   if (c.ipAllowlist.enabled) req.push({ policy: 'AC-IP-Allowlist', type: 'AccessControl', purpose: 'Allow only whitelisted client IP ranges' });
-  if (c.security.mtlsRequired)
+  const profile = c.security.profile;
+  if (profile) {
+    // F2: mTLS, authentication, certificate binding, payload limit and JSON threat protection run in sf-security-baseline-v1
+    req.push({ policy: SEC_RAISE_STEP, type: 'FlowCallout', purpose: `F2: return the error of ${BASELINE_FLOW} (AUTH.*) if the flow hook continued after it`, condition: SEC_RAISE_CONDITION });
+    req.push({ policy: SEC_GUARD_STEP, type: 'FlowCallout', purpose: `F2: refuse the call unless ${BASELINE_FLOW} authenticated it with the profile ${profile} (503 AUTH.BASELINE_NOT_APPLIED)`, condition: secGuardCondition(profile) });
+  }
+  if (!profile && c.security.mtlsRequired)
     req.push({ policy: 'RF-mTLS-Required', type: 'RaiseFault', purpose: 'Reject requests where the load balancer did not verify a client certificate', condition: 'request.header.X-Client-Cert-Present != "true"' });
   // F4: backend protection and every consumer limit run in sf-traffic-policy-v1 (operation flows), not in the PreFlow
   if (!traffic) req.push(fw.spikeArrest ? framework('spikeArrest', 'protect backend from traffic spikes') : { policy: 'SA-SpikeArrest', type: 'SpikeArrest', purpose: 'Protect backend from traffic spikes' });
 
-  if (fw.auth) req.push(framework('auth', `verify the ${c.security.authType === 'API_KEY' ? 'API key (apikey header)' : 'OAuth access token'} and the allowed method/path`));
+  if (profile) {
+    /* authenticated by the baseline (flow hook) */
+  } else if (fw.auth) req.push(framework('auth', `verify the ${c.security.authType === 'API_KEY' ? 'API key (apikey header)' : 'OAuth access token'} and the allowed method/path`));
   else switch (c.security.authType) {
     case 'OAUTH2_CC':
       req.push({ policy: 'OA-VerifyAccessToken', type: 'OAuthV2', purpose: 'Validate OAuth 2.0 access token (client credentials) and scopes' });
@@ -104,17 +123,21 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
     case 'OAUTH2_AUTHCODE_JWT':
       req.push({ policy: 'VJ-VerifyJWT', type: 'VerifyJWT', purpose: 'Validate IdP-issued JWT (issuer, audience, signature via JWKS, expiry)' });
       break;
+    default:
+      // never generate a proxy without authentication
+      throw new Error(`${c.security.authType} is verified by a security profile only (sf-security-baseline-v1)`);
   }
   // SF-CORS builds its KVM key from developer.app.name (set by the API key / OAuth check), so it runs after authentication
   if (corsFw) req.push(framework('cors', 'add CORS headers for the calling app'));
   if (!traffic) req.push(fw.quota ? framework('quota', 'enforce the API quota') : { policy: 'Q-Quota', type: 'Quota', purpose: 'Enforce per-app quota from product / proxy configuration' });
-  req.push({
-    policy: 'RF-PayloadTooLarge',
-    type: 'RaiseFault',
-    purpose: `Reject payloads larger than ${c.threatProtection.maxPayloadKb} KB`,
-    condition: `request.header.Content-Length > ${c.threatProtection.maxPayloadKb * 1024}`,
-  });
-  if (c.threatProtection.json)
+  if (!profile)
+    req.push({
+      policy: 'RF-PayloadTooLarge',
+      type: 'RaiseFault',
+      purpose: `Reject payloads larger than ${c.threatProtection.maxPayloadKb} KB`,
+      condition: `request.header.Content-Length > ${c.threatProtection.maxPayloadKb * 1024}`,
+    });
+  if (!profile && c.threatProtection.json)
     req.push({ policy: 'JTP-JSONThreatProtection', type: 'JSONThreatProtection', purpose: 'Limit JSON depth, sizes and counts', condition: 'request.header.Content-Type ~~ "application/json.*"' });
   if (c.threatProtection.oasValidation) req.push({ policy: 'OAS-ValidateRequest', type: 'OASValidation', purpose: 'Validate request against the approved OpenAPI spec' });
   for (const sf of c.sharedFlows.preFlow.filter(notHookProvided)) req.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
@@ -140,6 +163,12 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
   const opReq: PlannedStep[] = [
     { policy: opMarkerName('<operationId>'), type: 'AssignMessage', purpose: 'F5: mark the operation (obs.input.operation, obs.input.pathTemplate) for the structured log and analytics' },
   ];
+  if (profile)
+    opReq.push({
+      policy: authzCalloutName('<operationId>'),
+      type: 'FlowCallout',
+      purpose: `F2 ${AUTHZ_FLOW}: the scopes the operation requires in the OpenAPI document and, where configured, token claim = path parameter (403 AUTH.INSUFFICIENT_SCOPE / OBJECT_FORBIDDEN); only for operations that need it`,
+    });
   if (traffic)
     opReq.push({
         policy: 'FC-Traffic-<operationId>',
@@ -157,6 +186,13 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
     targetPostFlowResponse: targetResp,
     platformPreProxy: [
       { policy: FLOW_HOOKS.PreProxyFlowHook, type: 'Flow hook (PreProxyFlowHook)', purpose: 'F5 platform: sf-trace-context-v1 accepts or creates traceparent and X-Correlation-ID and sends both to the backend' },
+      {
+        policy: BASELINE_FLOW,
+        type: 'Flow hook (PreProxyFlowHook)',
+        purpose: profile
+          ? `F2 platform: threat protection (payload ${c.threatProtection.maxPayloadKb} KB, JSON / XML structure, injection patterns) and the security profile ${profile} (security-profiles KVM)`
+          : 'F2 platform: no security profile – the proxy authenticates itself; the baseline applies only the environment settings',
+      },
     ],
     platformPostProxy: [
       { policy: FLOW_HOOKS.PostProxyFlowHook, type: 'Flow hook (PostProxyFlowHook)', purpose: 'F5 platform: X-Correlation-ID response header, analytics dimensions (sf-analytics-dimensions-v1), one structured log entry (sf-logging-v1)' },

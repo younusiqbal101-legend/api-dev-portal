@@ -54,6 +54,8 @@ const TrafficDeploymentDetailPage = lazy(() => import('./pages/traffic/TrafficDe
 const MyLimitsPage = lazy(() => import('./pages/traffic/MyLimitsPage'));
 const ObservabilityPage = lazy(() => import('./pages/observability/ObservabilityPage'));
 const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityDeploymentDetailPage })));
+const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
+const SecurityDeploymentDetailPage = lazy(() => import('./pages/security/SecurityPage').then((m) => ({ default: m.SecurityDeploymentDetailPage })));
 const EnvironmentsPage = lazy(() => import('./pages/config/EnvironmentsPage'));
 const SecretsPage = lazy(() => import('./pages/config/EnvironmentsPage').then((m) => ({ default: m.SecretsPage })));
 const ApiConfigListPage = lazy(() => import('./pages/config/ApiConfigPage'));
@@ -72,6 +74,8 @@ const TRF_LIMIT_EDIT = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'SECURITY'] a
 const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'OPS', 'ARCHITECT'] as const;
 /** F5: everybody on the API team reads; OPS / ARCHITECT change settings and deploy (checked on the page and the API) */
 const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] as const;
+/** F2: everybody on the API team reads security profiles, coverage and exceptions */
+const SEC_STAFF = ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] as const;
 /** F7: every staff role that works with configuration reads; the API checks who changes what */
 const CFG_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] as const;
 /** F8 releases: the same staff roles read (services/portal-api/src/modules/releases/release.standard.ts) */
@@ -143,6 +147,9 @@ export default function App() {
         <Route path="traffic/my-limits" element={<MyLimitsPage />} />
         <Route path="observability" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityPage /></RequireRole>} />
         <Route path="observability/deployments/:id" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityDeploymentDetailPage /></RequireRole>} />
+        <Route path="security" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage /></RequireRole>} />
+        <Route path="security/exceptions" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage defaultTab="exceptions" /></RequireRole>} />
+        <Route path="security/deployments/:id" element={<RequireRole roles={[...SEC_STAFF]}><SecurityDeploymentDetailPage /></RequireRole>} />
         <Route path="config/environments" element={<RequireRole roles={[...CFG_STAFF]}><EnvironmentsPage /></RequireRole>} />
         <Route path="config/apis" element={<RequireRole roles={[...CFG_STAFF]}><ApiConfigListPage /></RequireRole>} />
         <Route path="config/apis/:proxy" element={<RequireRole roles={[...CFG_STAFF]}><ApiConfigPage /></RequireRole>} />

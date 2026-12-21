@@ -122,6 +122,8 @@ describe('F8 quality gates (CLI)', () => {
     const files = [
       { path: 'proxies/p-v1/apiproxy/p-v1.xml', content: '<APIProxy name="p-v1"/>' },
       { path: 'proxies/p-v1/apiproxy/resources/oas/spec.yaml', content: 'openapi: 3.0.3' },
+      // F2: a proxy with a security profile (the baseline authenticates; the "security" gate passes)
+      { path: 'proxies/p-v1/apiproxy/policies/FC-SecurityGuard.xml', content: '<FlowCallout name="FC-SecurityGuard"><SharedFlowBundle>sf-error-handler-v1</SharedFlowBundle></FlowCallout>' },
       ...(opts.js ? [{ path: 'proxies/p-v1/apiproxy/resources/jsc/x.js', content: opts.js }] : []),
       ...(opts.test ? [{ path: 'tests/unit/p-v1/x.test.js', content: opts.test }] : []),
       ...(opts.settings ? [{ path: 'ci/quality-gates.json', content: JSON.stringify(opts.settings) }] : []),

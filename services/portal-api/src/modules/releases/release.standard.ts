@@ -17,6 +17,8 @@ export interface GateSettings {
   secretScan: 'block' | 'warn';
   spectral: 'off' | 'warn' | 'block';
   apigeelintExcluded: string;
+  /** F2: the "security" gate (profile proxies without own authentication, no proxy without authentication) */
+  securityBaseline: 'off' | 'warn' | 'block';
 }
 export interface ReleaseRecord {
   kind?: string;
@@ -35,12 +37,21 @@ export interface SecretFinding {
 }
 interface QualityGatesModule {
   DEFAULT_SETTINGS: GateSettings;
-  ALLOWED: { unitTests: string[]; secretScan: string[]; spectral: string[] };
+  ALLOWED: { unitTests: string[]; secretScan: string[]; spectral: string[]; securityBaseline: string[] };
   loadSettings(text: string): GateSettings;
   bundleHash(files: { path: string; content: string | Buffer }[]): string;
   scanSecrets(files: { path: string; content: string | Buffer }[]): SecretFinding[];
   formatRecord(r: Partial<ReleaseRecord>): string;
   parseRecord(text: string | null | undefined): ReleaseRecord | null;
+  securityGate(input: {
+    kind: string;
+    artifact: string;
+    files: { path: string; content: string | Buffer }[];
+    exceptions: { exceptions: { id: string; proxy: string; rule: string; environments: string[]; validTo: string }[] } | null;
+    env?: string;
+    setting: GateSettings['securityBaseline'];
+    today?: string;
+  }): { status: 'PASS' | 'WARN' | 'FAIL' | 'SKIP'; detail: string; findings: string[] };
 }
 export const QUALITY_GATES_SCRIPT = path.join(config.templatesDir, 'apim-repo/ci/scripts/quality-gates.js');
 let loaded: QualityGatesModule | undefined;
@@ -182,21 +193,29 @@ export function policyProblems(p: ReleasePolicy, envs: EnvironmentRef[] = config
   if (!g.unitTests.includes(p.gates.unitTests)) out.push(`unitTests must be one of ${g.unitTests.join(', ')}`);
   if (!g.secretScan.includes(p.gates.secretScan)) out.push(`secretScan must be one of ${g.secretScan.join(', ')}`);
   if (!g.spectral.includes(p.gates.spectral)) out.push(`spectral must be one of ${g.spectral.join(', ')}`);
+  if (!g.securityBaseline.includes(p.gates.securityBaseline)) out.push(`securityBaseline must be one of ${g.securityBaseline.join(', ')}`);
   if (!/^([A-Z]{2}[0-9]{3}(,[A-Z]{2}[0-9]{3})*)?$/.test(p.gates.apigeelintExcluded)) out.push('apigeelintExcluded: comma-separated apigeelint rule ids, e.g. BN003');
   return out;
 }
 
-/** The fields Security owns (secret scan, Security approval of sensitive APIs); everything else belongs to the architect. */
+const STRICTNESS: Record<GateSettings['securityBaseline'], number> = { off: 0, warn: 1, block: 2 };
+
+/**
+ * The fields Security owns (secret scan, F2 security gate, Security approval of sensitive APIs); everything else belongs
+ * to the architect.
+ */
 export function changedFields(before: ReleasePolicy, after: ReleasePolicy) {
   const strip = (p: ReleasePolicy) =>
-    JSON.stringify({ ...p, gates: { ...p.gates, secretScan: null }, stages: Object.fromEntries(Object.entries(p.stages).map(([k, v]) => [k, { ...v, securityForSensitive: null }])) });
+    JSON.stringify({ ...p, gates: { ...p.gates, secretScan: null, securityBaseline: null }, stages: Object.fromEntries(Object.entries(p.stages).map(([k, v]) => [k, { ...v, securityForSensitive: null }])) });
   const keys = Object.keys({ ...before.stages, ...after.stages });
   const security =
     before.gates.secretScan !== after.gates.secretScan ||
+    before.gates.securityBaseline !== after.gates.securityBaseline ||
     keys.some((k) => !!before.stages[k]?.securityForSensitive !== !!after.stages[k]?.securityForSensitive);
-  /** a security setting relaxed: the secret scan from block to warn, or Security approval dropped for sensitive APIs */
+  /** a security setting relaxed: the secret scan from block to warn, the security gate made weaker, or Security approval dropped for sensitive APIs */
   const securityWeakened =
     (before.gates.secretScan === 'block' && after.gates.secretScan !== 'block') ||
+    STRICTNESS[after.gates.securityBaseline] < STRICTNESS[before.gates.securityBaseline] ||
     keys.some((k) => !!before.stages[k]?.securityForSensitive && !after.stages[k]?.securityForSensitive);
   return { security, securityWeakened, other: strip(before) !== strip(after) };
 }

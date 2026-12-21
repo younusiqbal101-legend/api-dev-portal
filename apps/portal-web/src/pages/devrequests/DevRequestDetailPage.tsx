@@ -1,4 +1,4 @@
-import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Tabs, Typography } from 'antd';
+import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Tabs, Tag, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -74,6 +74,7 @@ export default function DevRequestDetailPage() {
                       <Descriptions.Item label="Base path"><code>{c.basePath}</code></Descriptions.Item>
                       <Descriptions.Item label="Consumer type"><ConsumerTypeTag type={c.consumerType} /></Descriptions.Item>
                       <Descriptions.Item label="Auth">{c.security?.authType}{c.security?.mtlsRequired ? ' + mTLS' : ''}</Descriptions.Item>
+                      <Descriptions.Item label="Security profile">{c.security?.profile ? <Link to="/security?tab=profiles"><Tag color="geekblue">{c.security.profile}</Tag></Link> : <Tag color="orange">none (own authentication)</Tag>}</Descriptions.Item>
                       <Descriptions.Item label="Spike arrest">{c.traffic?.spikeArrest}</Descriptions.Item>
                       <Descriptions.Item label="Quota">{c.traffic?.quota?.limit} / {c.traffic?.quota?.interval} {c.traffic?.quota?.timeUnit}</Descriptions.Item>
                       <Descriptions.Item label="IP allowlist">{c.ipAllowlist?.enabled ? c.ipAllowlist.cidrs?.join(', ') : 'off'}</Descriptions.Item>

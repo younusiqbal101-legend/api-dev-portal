@@ -15,7 +15,10 @@ const AUTH_TYPES = [
   { value: 'API_KEY', label: 'API key (internal)' },
   { value: 'JWT', label: 'JWT from corporate IdP (internal)' },
   { value: 'OAUTH2_AUTHCODE_JWT', label: 'OAuth 2.0 auth code + PKCE → JWT (browser / mobile apps)' },
+  { value: 'GOOGLE_ID_TOKEN', label: 'Google ID token (GCP workloads – system-gcp profile only)' },
 ];
+/** path parameters of an OpenAPI path template, e.g. /accounts/{accountId} → accountId */
+const pathParams = (p?: string) => [...String(p ?? '').matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
 /**
  * Policy = the portal generates the policy in the proxy. Framework = the proxy calls the platform shared flow, which reads
  * these settings from a KVM the portal writes. When the framework is not allowed only that option is disabled (Policy stays
@@ -60,11 +63,29 @@ export default function DevRequestFormPage() {
   const tiers = useQuery({ queryKey: ['traffic-tiers', false], queryFn: () => api.traffic.tiers() });
   const mtlsRequired = Form.useWatch(['security', 'mtlsRequired'], form);
   const scopes: string[] | undefined = Form.useWatch(['security', 'scopes'], form);
+  // F2: security profiles (the baseline authenticates; the profile fixes mechanism, mTLS and CORS rule)
+  const profile: string | undefined = Form.useWatch(['security', 'profile'], form);
+  const secOptions = useQuery({ queryKey: ['sec-options', consumerType], queryFn: () => api.security.options(consumerType), enabled: !!consumerType });
+  const profileOpt = secOptions.data?.profiles.find((p) => p.name === profile);
+  const applyProfile = (name?: string) => {
+    const o = secOptions.data?.profiles.find((p) => p.name === name);
+    if (!o) return;
+    form.setFieldValue(['security', 'authType'], o.authType);
+    form.setFieldValue(['security', 'mtlsRequired'], o.mtls);
+    form.setFieldValue(['security', 'certBinding'], o.certBinding);
+    form.setFieldValue(['frameworks', 'auth'], false);
+    if (o.cors === 'forbidden') form.setFieldValue(['cors', 'enabled'], false);
+    if (o.cors === 'required') form.setFieldValue(['cors', 'enabled'], true);
+    if (!o.scopes) form.setFieldValue(['security', 'scopes'], []);
+    if (o.audience === 'none') form.setFieldValue(['security', 'audience'], undefined);
+    if (!o.serviceAccounts) form.setFieldValue(['security', 'serviceAccounts'], []);
+  };
 
   // same rules as the server; a framework that becomes not allowed falls back to Policy
   const keyOrOAuth = ['API_KEY', 'OAUTH2_CC'].includes(authType);
   const authBlocked =
-    consumerType === 'EXTERNAL' || consumerType === 'PARTNER' ? 'External/partner APIs must use the portal policy (mTLS certificate binding).'
+    profile ? 'With a security profile the baseline authenticates (sf-security-baseline-v1).'
+    : consumerType === 'EXTERNAL' || consumerType === 'PARTNER' ? 'External/partner APIs must use the portal policy (mTLS certificate binding).'
     : !keyOrOAuth ? 'SF-AUTH supports API key and OAuth client credentials only.'
     : mtlsRequired ? 'mTLS APIs must use the portal policy (certificate binding).'
     : authType === 'OAUTH2_CC' && scopes?.length ? 'SF-AUTH does not check OAuth scopes; remove the scopes to use it.'
@@ -92,6 +113,17 @@ export default function DevRequestFormPage() {
   useEffect(() => {
     if (prefill.data) form.setFieldsValue(prefill.data);
   }, [prefill.data, form]);
+
+  // F2: a new request gets the default profile of its consumer type, when the baseline is live in dev
+  useEffect(() => {
+    const o = secOptions.data;
+    if (!o || req.data?.config || form.getFieldValue(['security', 'profile']) || !o.defaultProfile) return;
+    if (o.profiles.find((p) => p.name === o.defaultProfile)?.available) {
+      form.setFieldValue(['security', 'profile'], o.defaultProfile);
+      applyProfile(o.defaultProfile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secOptions.data, req.data, form]);
 
   if (req.isLoading || prefill.isLoading) return <Spin />;
   const external = consumerType === 'EXTERNAL' || consumerType === 'PARTNER';
@@ -152,6 +184,18 @@ export default function DevRequestFormPage() {
                   </Space.Compact>
                 ) },
                 { title: 'Mediation notes', render: (_, f) => <Form.Item noStyle name={[f.name, 'mediationNotes']}><Input placeholder="transformations, mapping…" /></Form.Item> },
+                ...(profileOpt?.scopes ? [{
+                  title: 'Object check (F2): token claim = path parameter',
+                  render: (_: unknown, f: { name: number }) => {
+                    const params = pathParams(form.getFieldValue(['resources', f.name, 'path']));
+                    return params.length ? (
+                      <Space.Compact>
+                        <Form.Item noStyle name={[f.name, 'claimMatch', 'claim']}><Input placeholder="claim, e.g. account_id" style={{ width: 160 }} /></Form.Item>
+                        <Form.Item noStyle name={[f.name, 'claimMatch', 'param']}><Select allowClear placeholder="parameter" style={{ width: 140 }} options={params.map((x) => ({ value: x, label: `{${x}}` }))} /></Form.Item>
+                      </Space.Compact>
+                    ) : <Typography.Text type="secondary">no path parameter</Typography.Text>;
+                  },
+                }] : []),
               ]} />
           )}
         </Form.List>
@@ -162,13 +206,54 @@ export default function DevRequestFormPage() {
         <Row gutter={16}>
           {external && <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="External / partner consumers: mTLS + OAuth 2.0 client credentials are mandatory (security guideline §2.3)." /></Col>}
           {consumerType === 'BROWSER_APP' && <Col span={24}><Alert showIcon type="info" style={{ marginBottom: 16 }} message="Browser / mobile apps: HTTPS + OAuth 2.0 Authorization Code with PKCE; the proxy validates the IdP JWT. CORS with explicit origins is required." /></Col>}
-          <Col span={12}><Form.Item name={['security', 'authType']} label="Authentication / authorization" rules={[{ required: true }]}><Select options={AUTH_TYPES} /></Form.Item></Col>
-          <Col span={6}><Form.Item name={['security', 'mtlsRequired']} label="Northbound mTLS" valuePropName="checked"><Switch disabled={external} /></Form.Item></Col>
-          <Col span={6}><Form.Item name={['security', 'certBinding']} label="Bind token to client cert" valuePropName="checked"><Switch /></Form.Item></Col>
+          <Col span={24}>
+            <Card size="small" title="Security profile (F2)" style={{ marginBottom: 16 }}>
+              {secOptions.data && !secOptions.data.baselineReady && (
+                <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`The security baseline is not deployed to ${secOptions.data.environment} yet: profiles can be chosen once Security / OPS has deployed it (Security → Deployments). Until then the proxy authenticates itself.`} />
+              )}
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item name={['security', 'profile']} label="Profile" extra={profileOpt ? profileOpt.mechanisms : 'No profile: the proxy contains its own authentication (legacy). New APIs should use a profile.'}>
+                    <Select allowClear placeholder="No profile (legacy)" onChange={(v) => applyProfile(v)}
+                      options={(secOptions.data?.profiles ?? []).map((p) => ({ value: p.name, disabled: !p.available, label: <>{p.name} – {p.title}{!p.available && <Typography.Text type="secondary"> (not available in {secOptions.data?.environment})</Typography.Text>}{p.name === secOptions.data?.defaultProfile && <Tag style={{ marginLeft: 8 }}>default</Tag>}</> }))} />
+                  </Form.Item>
+                </Col>
+                {profileOpt && profileOpt.audience !== 'none' && (
+                  <Col span={12}>
+                    <Form.Item name={['security', 'audience']} label="Audience (aud) of this API" rules={[{ required: profileOpt.audience === 'required', message: 'The profile needs the audience' }]}
+                      extra="The value the IdP (or Google) puts into the token's aud claim for this API.">
+                      <Input placeholder={profileOpt.name === 'system-gcp' ? 'https://orders.example.com' : 'api://orders'} />
+                    </Form.Item>
+                  </Col>
+                )}
+                {profileOpt?.serviceAccounts && (
+                  <Col span={24}>
+                    <Form.Item name={['security', 'serviceAccounts']} label="Service accounts allowed to call" rules={[{ required: true, type: 'array', min: 1 }]}>
+                      <Select {...tags} placeholder="orders-job@my-project.iam.gserviceaccount.com" />
+                    </Form.Item>
+                  </Col>
+                )}
+              </Row>
+              {profileOpt && (
+                <Typography.Text type="secondary">
+                  Fixed by the profile: {profileOpt.authType}{profileOpt.mtls ? ', mTLS + certificate binding' : ''}, CORS {profileOpt.cors}, payload ≤ {profileOpt.maxPayloadKb} KB.
+                  The proxy gets no authentication policy of its own; issuer / JWKS come from the profile per environment.
+                </Typography.Text>
+              )}
+            </Card>
+          </Col>
+          <Col span={12}><Form.Item name={['security', 'authType']} label="Authentication / authorization" rules={[{ required: true }]}><Select disabled={!!profile} options={AUTH_TYPES.filter((a) => a.value !== 'GOOGLE_ID_TOKEN' || profile === 'system-gcp')} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['security', 'mtlsRequired']} label="Northbound mTLS" valuePropName="checked"><Switch disabled={external || !!profile} /></Form.Item></Col>
+          <Col span={6}><Form.Item name={['security', 'certBinding']} label="Bind token to client cert" valuePropName="checked"><Switch disabled={!!profile} /></Form.Item></Col>
           <Col span={12}><ImplementedBy name="auth" sharedFlow="SF-AUTH" blockedReason={authBlocked} /></Col>
           {authFramework && <Col span={12}><Alert showIcon type="info" message="Consumers send the API key in the apikey header (not x-api-key). Allowed methods and paths are written to the AuthorizationProxyConfig KVM. OAuth scopes are not checked by SF-AUTH." /></Col>}
-          <Col span={24}><Form.Item name={['security', 'scopes']} label="Required OAuth scopes"><Select {...tags} /></Form.Item></Col>
-          {(authType === 'JWT' || authType === 'OAUTH2_AUTHCODE_JWT') && (
+          <Col span={24}>
+            <Form.Item name={['security', 'scopes']} label={profile ? 'API-wide scopes (every operation)' : 'Required OAuth scopes'}
+              extra={profileOpt?.scopes ? 'Scopes per operation come from the security of each operation in the approved YAML and are checked by sf-authz-claim-match-v1.' : undefined}>
+              <Select {...tags} disabled={!!profileOpt && !profileOpt.scopes} />
+            </Form.Item>
+          </Col>
+          {!profile && (authType === 'JWT' || authType === 'OAUTH2_AUTHCODE_JWT') && (
             <>
               <Col span={8}><Form.Item name={['security', 'jwt', 'issuer']} label="JWT issuer" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
               <Col span={8}><Form.Item name={['security', 'jwt', 'audience']} label="Audience" rules={[{ required: true }]}><Input /></Form.Item></Col>

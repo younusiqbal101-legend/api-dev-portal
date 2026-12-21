@@ -205,6 +205,57 @@ ${scopes.length ? `  <Scope>${esc(scopes.join(' '))}</Scope>\n` : ''}</OAuthV2>`
   </Parameters>
 </FlowCallout>`),
 
+  /** F2: returns the error the security baseline decided (when the flow hook continued after it). */
+  securityRaise: (name: string) =>
+    wrap(`
+<FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>sf-error-handler-v1</SharedFlowBundle>
+  <Parameters>
+    <Parameter name="errfw.input.system">AUTH</Parameter>
+    <Parameter name="errfw.input.code" ref="secbase.result.code"/>
+    <Parameter name="errfw.input.httpStatus" ref="secbase.result.status"/>
+    <Parameter name="errfw.input.reason" ref="secbase.result.reason"/>
+    <Parameter name="errfw.input.message" ref="secbase.result.message"/>
+    <Parameter name="errfw.input.override">true</Parameter>
+    <Parameter name="errfw.input.raise">true</Parameter>
+  </Parameters>
+</FlowCallout>`),
+
+  /** F2: the proxy's guard – no call reaches the proxy logic unless the baseline applied this proxy's profile. */
+  securityGuard: (name: string, profile: string) =>
+    wrap(`
+<!-- F2 security profile ${esc(profile)}: this proxy has no authentication policy of its own. sf-security-baseline-v1
+     (Pre-proxy flow hook) authenticates; without it (hook, shared flow or KVM entry missing) every call is refused. -->
+<FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>sf-error-handler-v1</SharedFlowBundle>
+  <Parameters>
+    <Parameter name="errfw.input.system">AUTH</Parameter>
+    <Parameter name="errfw.input.code">BASELINE_NOT_APPLIED</Parameter>
+    <Parameter name="errfw.input.httpStatus">503</Parameter>
+    <Parameter name="errfw.input.reason">SERVICE_UNAVAILABLE</Parameter>
+    <Parameter name="errfw.input.message">The security baseline is not active for this API in this environment. Contact the API team.</Parameter>
+    <Parameter name="errfw.input.override">true</Parameter>
+    <Parameter name="errfw.input.raise">true</Parameter>
+  </Parameters>
+</FlowCallout>`),
+
+  /** F2: authorization of one operation – required scopes (from the OpenAPI document) and claim = path parameter. */
+  authzCallout: (name: string, a: { scopes: string[]; claim?: string; pathTemplate?: string; param?: string }) =>
+    wrap(`
+<FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>sf-authz-claim-match-v1</SharedFlowBundle>
+  <Parameters>
+${a.scopes.length ? `    <Parameter name="authz.input.scopes">${esc(a.scopes.join(' '))}</Parameter>
+` : ''}${
+      a.claim
+        ? `    <Parameter name="authz.input.claim">${esc(a.claim)}</Parameter>
+    <Parameter name="authz.input.pathTemplate">${esc(a.pathTemplate ?? '')}</Parameter>
+    <Parameter name="authz.input.param">${esc(a.param ?? '')}</Parameter>
+`
+        : ''
+    }  </Parameters>
+</FlowCallout>`),
+
   /** F4: rate-limit headers from the most restrictive quota enforced by sf-traffic-policy-v1. */
   trafficRateLimitHeaders: () =>
     wrap(`

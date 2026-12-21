@@ -188,6 +188,14 @@ and only creates the jobs. The order of the first production release is in Guide
 
 **CI/CD & release management framework (F8).** Bootstrapped before it existed? Back up the database, restart the API (migration `014_releases.sql`), run `npm run bootstrap:apim` again and merge the PR into `develop` **and** the default branch (it adds `ci/scripts/quality-gates.js`, `ci/quality-gates.json`, `ci/Jenkinsfile.promote`, `ci/Jenkinsfile.rollback`, the quality-gate stage and the release record in every proxy / shared flow pipeline and in `apigee-deploy.sh`; it creates `apigee-promote-platform`, `apigee-rollback-platform` and `apigee-rollback-platform-prod`). Agents need `unzip` and Node 18+. Before the first gated build, run the secret scan over the repository once (`node ci/scripts/quality-gates.js scan proxies sharedflows kvms targetservers propertysets`) and fix every finding – otherwise the next deployment of that API stops. The architect then saves the release policy (Releases → Release Policy), Security checks the secret-scan setting, and the gate settings are published and merged. No new IAM. Full checklist: Guide 17, section 10; steps per role: Guide 18.
 
+**API security profiles framework (F2).** Bootstrapped before it existed? Back up the database, restart the API (migration `015_security_profiles.sql`), run `npm run bootstrap:apim` again and merge the PR into `develop` **and** the default branch. The PR adds `ci/Jenkinsfile.security`, kind `security` in `apigee-deploy.sh`, the `security` quality gate, `sf-security-baseline-v1`, `sf-authz-claim-match-v1` and the updated `sf-hook-preproxy-v1`. Bootstrap also creates `apigee-security-platform` (and `-prod` / `-branch` with manual pipelines). Then:
+1. Deploy the shared flows in this order: `sf-error-handler-v1`, `sf-mtls-cert-binding-v1` → baseline → authz → `sf-hook-preproxy-v1` (`npm run bootstrap:apim -- --deploy`).
+2. Deploy the AUTH errors (**Error Deployments**).
+3. Security enters the IdP per environment for the JWT profiles, saves the settings of each environment (**Require a security profile** off at first) and deploys each environment (**Security Profiles → Deployments**).
+4. Re-run the F5 observability deployment so the Pre-proxy hook runs with continueOnError=false.
+
+IAM: the Jenkins deployer SA needs KVM entry create / update / delete / list (included in the Apigee admin roles it already has), and the portal SA needs KVM entry list for the read-back. Full checklist: Guide 19, section 10; steps per role: Guide 20.
+
 **Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.
 
 ---

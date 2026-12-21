@@ -25,6 +25,7 @@ import { trafficRouter } from './modules/traffic/traffic.routes';
 import { observabilityRouter } from './modules/observability/observability.routes';
 import { configRouter } from './modules/config/config.routes';
 import { releaseRouter } from './modules/releases/release.routes';
+import { securityRouter } from './modules/security/security.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
 import './modules/provisioning/onboarding.workflow';
@@ -36,6 +37,7 @@ import './modules/provisioning/trafficDeployment.workflow';
 import './modules/provisioning/observabilityDeployment.workflow';
 import './modules/provisioning/configChange.workflow';
 import './modules/provisioning/releaseRequest.workflow';
+import './modules/provisioning/securityDeployment.workflow';
 
 export function createApp() {
   const app = express();
@@ -67,6 +69,7 @@ export function createApp() {
   api.use('/observability', observabilityRouter); // F5 Observability & Logging framework
   api.use('/config', configRouter); // F7 Configuration, Environments & Secrets framework
   api.use('/releases', releaseRouter); // F8 CI/CD & Release Management framework
+  api.use('/security', securityRouter); // F2 API Security Profiles framework
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);
   api.use('/analytics', analyticsRouter);

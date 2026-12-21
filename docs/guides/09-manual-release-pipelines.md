@@ -111,6 +111,13 @@ Before a `…-prod` or `…-branch` job imports a proxy, `ci/scripts/config-chec
 
 Details: [Guide 17](17-cicd-release-framework.md); steps per role: [Guide 18](18-cicd-release-user-guide.md).
 
+### 5.3 Security profiles (F2)
+
+* `apigee-security-platform-prod` applies the production security file `security/environments/prod.json` (settings, the proxies' profiles, approved `NO_PROFILE` exceptions) to the `security-profiles` KVM, and deletes entries of proxies that are no longer in the file. Run it after Security has clicked **Prepare production deployment** in the portal and the PR is merged into the default branch. No parameter is needed: the job applies `security/environments/prod.json` by default. Then check **Security Profiles → Environments → What is live**.
+* The quality gates have a `security` gate: with `securityBaseline: block`, a profile proxy with its own authentication, or a proxy without any authentication, stops the `-prod` / `-branch` build unless Security approved an exception.
+
+Details: [Guide 19](19-security-profiles-framework.md); steps per role: [Guide 20](20-security-profiles-user-guide.md).
+
 ---
 
 ## 6. Typical flows

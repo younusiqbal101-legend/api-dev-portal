@@ -19,7 +19,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
   · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals), `12-traffic-framework-user-guide.md` (F4 per role),
     `13-observability-framework.md` (F5 internals), `14-observability-framework-user-guide.md` (F5 per role),
     `15-config-environments-framework.md` (F7 internals), `16-config-environments-user-guide.md` (F7 per role),
-    `17-cicd-release-framework.md` (F8 internals) and `18-cicd-release-user-guide.md` (F8 per role)
+    `17-cicd-release-framework.md` (F8 internals), `18-cicd-release-user-guide.md` (F8 per role),
+    `19-security-profiles-framework.md` (F2 internals) and `20-security-profiles-user-guide.md` (F2 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -56,6 +57,11 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   never duplicate them. Secret-scan findings hold path / line / rule only, never the matched text. Promotion deploys the existing revision
   (build once); production only through the `-prod` jobs. Only SECURITY relaxes the secret scan or the Security approval of sensitive APIs;
   nobody approves their own release request.
+- Security profiles (F2, `modules/security`): `security.standard.ts` (profiles, rules, KVM entries, AUTH errors) and the JavaScript of
+  `sf-security-baseline-v1` / `sf-authz-claim-match-v1` must stay in step (tested, as is migration 015). A proxy with a profile gets NO
+  authentication policy of its own – the baseline in the Pre-proxy flow hook authenticates and the proxy's `FC-SecurityGuard` fails closed;
+  the Pre-proxy hook stays continueOnError=false. Only SECURITY edits profiles / environment settings, decides exceptions (never their own,
+  at most 180 days) and weakens the `securityBaseline` gate. Security files and KVM entries hold public identifiers only, never secrets.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

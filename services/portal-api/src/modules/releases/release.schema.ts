@@ -33,6 +33,7 @@ export const PolicyInput = z.object({
       secretScan: z.enum(['block', 'warn']),
       spectral: z.enum(['off', 'warn', 'block']),
       apigeelintExcluded: z.string().max(200),
+      securityBaseline: z.enum(['off', 'warn', 'block']).default('warn'),
     }),
   }),
   /** version read – optimistic locking (0 = defaults, never saved) */

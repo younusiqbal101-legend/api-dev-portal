@@ -11,6 +11,8 @@ const STATUS_COLORS: Record<string, string> = {
   ENDED: 'default', AWAITING_MANUAL: 'warning',
   // F8 releases
   PENDING_APPROVAL: 'processing', DEPLOYED: 'success', CANCELLED: 'default', LIVE: 'success', REPLACED: 'default', ROLLED_BACK: 'volcano',
+  // F2 security exceptions
+  REQUESTED: 'processing', EXPIRED: 'default',
 };
 
 export const StatusTag = ({ status }: { status: string }) => <Tag color={STATUS_COLORS[status] ?? 'default'}>{status?.replace(/_/g, ' ')}</Tag>;

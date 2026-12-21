@@ -151,6 +151,10 @@ Everything that differs between environments lives in the APIM repo, one folder 
   is built from the default branch and the portal compares its bundle hash with the tested release. Settings of the gates: `ci/quality-gates.json`
   (published from **Releases → Release policy**). Every deploying job writes one `apim-release …` line into its build description – do not
   change it. Details: [Guide 17](guides/17-cicd-release-framework.md).
+* **Security profiles (F2)**: a proxy with a profile contains no VerifyAPIKey / OAuthV2 / VerifyJWT / SF-AUTH of its own. The baseline in the
+  Pre-proxy flow hook authenticates, and the generated `FC-SecurityGuard` refuses anything else. Do not add or remove these steps by hand:
+  the `security` quality gate reports them, and blocks them once Security sets it to `block`. Object checks (claim = path parameter) and
+  scopes per operation are generated. Details: [Guide 19](guides/19-security-profiles-framework.md).
 * **No secrets in git**: the secret scan blocks private keys, tokens, literal credentials and plain KVM secrets before anything is deployed;
   findings name file, line and rule only.
 

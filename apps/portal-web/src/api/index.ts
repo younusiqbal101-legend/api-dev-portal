@@ -7,6 +7,7 @@ import type {
   ObsApiLinks, ObsDeployment, ObsFindResult, ObsSettings, ObsStandard, ObsStatus,
   CfgApiConfig, CfgChange, CfgDriftDetail, CfgDriftRun, CfgEnvironment, CfgEnvSettings, CfgSecrets, CfgStandard, CfgValues,
   RelApiReleases, RelDora, RelOverview, RelPolicy, RelPolicyView, RelRequest, RelRequestDetail,
+  SecCoverage, SecDeployment, SecException, SecOptions, SecProfile, SecProfileParams, SecSettings, SecStandard, SecStatus,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -189,6 +190,32 @@ export const api = {
     secrets: (env: string) => d<CfgSecrets>(http.get(`/config/secrets/${encodeURIComponent(env)}`)),
   },
   /** F8 CI/CD & Release Management framework */
+  security: {
+    standard: () => d<SecStandard>(http.get('/security/standard')),
+    profiles: () => d<SecProfile[]>(http.get('/security/profiles')),
+    profile: (name: string) => d<SecProfile>(http.get(`/security/profiles/${encodeURIComponent(name)}`)),
+    options: (consumerType?: string) => d<SecOptions>(http.get('/security/profiles/options', { params: { consumerType } })),
+    saveProfile: (name: string, b: { status: SecProfile['status']; params: SecProfileParams; notes?: string | null; comment: string; version: number }) =>
+      d<SecProfile>(http.put(`/security/profiles/${encodeURIComponent(name)}`, b)),
+    settings: () => d<SecSettings[]>(http.get('/security/settings')),
+    saveSettings: (env: string, b: { requireProfile: boolean; unregisteredThreat: boolean; unregisteredMaxPayloadKb: number; version: number }) =>
+      d<SecSettings>(http.put(`/security/settings/${encodeURIComponent(env)}`, b)),
+    coverage: () => d<SecCoverage>(http.get('/security/coverage')),
+    status: (env: string) => d<SecStatus>(http.get(`/security/status/${encodeURIComponent(env)}`)),
+    exceptions: (params: { status?: string; proxy?: string } = {}) => d<SecException[]>(http.get('/security/exceptions', { params })),
+    requestException: (b: { proxyName: string; rule: string; environments: string[]; justification: string; compensatingControls: string; apimTask: string; validTo: string }) =>
+      d<SecException>(http.post('/security/exceptions', b)),
+    decideException: (id: string, b: { decision: 'APPROVED' | 'REJECTED'; comment: string; validTo?: string }) => d<SecException>(http.post(`/security/exceptions/${id}/decision`, b)),
+    revokeException: (id: string, comment: string) => d<SecException>(http.post(`/security/exceptions/${id}/revoke`, { comment })),
+    deployments: (environment?: string) => d<SecDeployment[]>(http.get('/security/deployments', { params: { environment } })),
+    preview: (env: string) =>
+      d<{ environment: string; production: boolean; job: string; files: string[]; registered: string[]; excepted: string[]; skipped: { proxy: string; reason: string }[] }>(
+        http.get(`/security/deployments/preview/${encodeURIComponent(env)}`),
+      ),
+    deploy: (b: { environment: string; comment?: string }) => d<SecDeployment>(http.post('/security/deployments', b)),
+    deployment: (id: string) => d<SecDeployment>(http.get(`/security/deployments/${id}`)),
+    retry: (id: string) => d<SecDeployment>(http.post(`/security/deployments/${id}/retry`)),
+  },
   releases: {
     overview: (days = 30) => d<RelOverview>(http.get('/releases/overview', { params: { days } })),
     dora: (env: string, days = 30) => d<RelDora>(http.get(`/releases/dora/${encodeURIComponent(env)}`, { params: { days } })),
