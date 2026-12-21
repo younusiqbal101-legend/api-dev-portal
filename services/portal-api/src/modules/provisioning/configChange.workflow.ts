@@ -16,6 +16,7 @@ import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { CONFIG_JOB, configJobParams, ConfigChangeRow, configService, scopeOf } from '../config/config.service';
 import { findEnvironment } from '../config/config.standard';
+import { kvmConfigService } from '../kvmconfig/kvmconfig.service';
 
 async function load(ctx: StepContext) {
   const c = await queryOne<ConfigChangeRow>('SELECT * FROM config_changes WHERE id=$1', [ctx.subjectId]);
@@ -48,8 +49,14 @@ registerWorkflow({
         );
         const prUrl = await githubClient.ensurePullRequest(
           branch,
-          c.source === 'DRIFT_TO_GIT' ? `Configuration drift (F7): ${c.environment}` : `Configuration (F7): ${c.proxy_name} in ${c.environment}`,
-          `Environment configuration from the API Developer Portal (F7 Configuration, Environments & Secrets).\n\n` +
+          c.source === 'DRIFT_TO_GIT'
+            ? `Configuration drift (F7): ${c.environment}`
+            : c.source === 'KVM_CATALOGUE'
+              ? `KVM configuration: ${c.environment}`
+              : `Configuration (F7): ${c.proxy_name} in ${c.environment}`,
+          (c.source === 'KVM_CATALOGUE'
+            ? `Approved entries of the KVM configuration catalogue (configuration management framework), merged key by key into the KVM files.\n\n`
+            : `Environment configuration from the API Developer Portal (F7 Configuration, Environments & Secrets).\n\n`) +
             `* Environment: **${c.environment}**\n* Items: ${what}\n` +
             (c.secret_refs.length ? `* Secret Manager references (values are never in git): ${c.secret_refs.map((r) => `\`${r}\``).join(', ')}\n` : '') +
             (c.task_ref ? `* Task: ${c.task_ref}\n` : '') +
@@ -110,6 +117,7 @@ registerWorkflow({
     const { c, e } = await load(ctx);
     const manual = e.production && c.apply;
     await query(`UPDATE config_changes SET status=$2, finished_at=now(), error=NULL WHERE id=$1`, [c.id, manual ? 'AWAITING_MANUAL' : 'SUCCEEDED']);
+    if (c.source === 'KVM_CATALOGUE') await kvmConfigService.onChangeFinished(c.id, manual ? 'AWAITING_MANUAL' : 'SUCCEEDED');
     if (c.drift_finding_id)
       await query(`UPDATE config_drift_findings SET status='RESOLVED', resolution=$2, resolved_at=now() WHERE id=$1 AND status='RESOLVING'`, [
         c.drift_finding_id, c.source === 'DRIFT_TO_GIT' ? 'BROUGHT_INTO_GIT' : 'REVERTED',

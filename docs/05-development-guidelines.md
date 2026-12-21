@@ -120,6 +120,12 @@ portal's **Mediation Patterns** catalogue (`/patterns`). Details: [Guide 25](gui
 * Environment-scoped, **encrypted** KVMs for any secret. Secret values come from Secret Manager at deploy time (Jenkinsfile.kvm).
 * Cache KVM reads (`ExpiryTimeInSecs` 300) to reduce latency.
 * Non-secret, per-environment configuration may live in KVM JSON in git (`kvms/<env>/<name>.json`).
+* **Configuration management:** API configuration values in environment KVMs are maintained on the portal page **KVM Configuration**
+  (environment, APIM task, KVM, key, value; *Secret* → Secret Manager), approved by a second person and deployed per environment on
+  **KVM Deployments**. Read them with one FlowCallout to `sf-config-lookup-v1` (`config.input.kvm`, `config.input.key`, optional
+  `config.input.assignTo` – `private.*` for a secret) instead of KeyValueMapOperations in the proxy; never read a platform KVM
+  (error-catalog, traffic-limits, observability-config, security-profiles, data-governance, target-auth) yourself. The pre-deploy check
+  finds keys a lookup needs that are missing in the target environment. Details: [Guide 31](guides/31-kvm-configuration-framework.md).
 
 ### 7.1 Configuration per environment – what goes where (F7)
 Everything that differs between environments lives in the APIM repo, one folder per environment (`targetservers/<env>/`,
@@ -128,9 +134,9 @@ Everything that differs between environments lives in the APIM repo, one folder 
 | Setting | Where | Read as |
 |---|---|---|
 | Backend host, port, TLS, client certificate | Target server | `<Server name="…"/>` |
-| Secret (password, API key, client secret, private key) | Encrypted KVM entry; git holds only `{"valueFrom":{"secretManager":"projects/<p>/secrets/<s>/versions/<n>"}}` | KVM policy |
+| Secret (password, API key, client secret, private key) | Encrypted KVM entry; git holds only `{"valueFrom":{"secretManager":"projects/<p>/secrets/<s>/versions/<n>"}}` – entered on **KVM Configuration** with *Secret* ticked | `sf-config-lookup-v1` into `private.*` (or a KVM policy) |
 | Non-secret setting per environment (timeouts, feature switches, URLs) | **Property set** `propertysets/<env>/<name>.properties` | `propertyset.<name>.<key>` |
-| Value that must change without redeploying, or shared by several APIs | KVM (plain entry) | KVM policy |
+| Value that must change without redeploying, or shared by several APIs | KVM (plain entry) – entered, approved and deployed on **KVM Configuration** (Guide 32) | FlowCallout to `sf-config-lookup-v1` |
 | Per product / consumer setting | Product or app attribute | `verifyapikey.*` / `oauthv2accesstoken.*` / attribute variables |
 | Traffic limits, error catalogue, observability settings | Platform KVMs (F4, error framework, F5) | their shared flows |
 

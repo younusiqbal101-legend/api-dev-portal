@@ -124,7 +124,7 @@ export interface ConfigChangeRow {
   id: string;
   environment: string;
   proxy_name: string | null;
-  source: 'EDITOR' | 'DRIFT_REVERT' | 'DRIFT_TO_GIT';
+  source: 'EDITOR' | 'DRIFT_REVERT' | 'DRIFT_TO_GIT' | 'KVM_CATALOGUE';
   files: { path: string; content: string }[];
   items: { kind: ConfigKind; name: string }[];
   secret_refs: string[];
@@ -149,7 +149,13 @@ export interface ConfigChangeRow {
 const CHANGE_SELECT = `SELECT c.*, u.name AS requested_by_name FROM config_changes c LEFT JOIN users u ON u.id = c.requested_by`;
 
 export const changeBranch = (c: Pick<ConfigChangeRow, 'source' | 'proxy_name' | 'environment'>) =>
-  c.source === 'DRIFT_REVERT' ? config.github.baseBranch : c.source === 'DRIFT_TO_GIT' ? `portal/config-drift-${c.environment}` : `portal/config-${c.proxy_name}-${c.environment}`;
+  c.source === 'DRIFT_REVERT'
+    ? config.github.baseBranch
+    : c.source === 'DRIFT_TO_GIT'
+      ? `portal/config-drift-${c.environment}`
+      : c.source === 'KVM_CATALOGUE'
+        ? `portal/kvm-config-${c.environment}`
+        : `portal/config-${c.proxy_name}-${c.environment}`;
 
 async function insertChange(c: Omit<Partial<ConfigChangeRow>, 'id'> & Pick<ConfigChangeRow, 'environment' | 'source' | 'items'>, user: AuthUser | null) {
   const row = await queryOne<ConfigChangeRow>(
@@ -163,6 +169,28 @@ async function insertChange(c: Omit<Partial<ConfigChangeRow>, 'id'> & Pick<Confi
   const runId = await createRun('CONFIG_CHANGE', row!.id, { environment: c.environment });
   startRun(runId);
   return row!;
+}
+
+/**
+ * Configuration management framework (modules/kvmconfig): a deployment of approved KVM catalogue entries is an F7
+ * change of source KVM_CATALOGUE – the same commit / pipeline / read-back / production steps as the API editor.
+ */
+export async function createCatalogueChange(
+  c: { environment: string; files: { path: string; content: string }[]; kvms: string[]; secretRefs: string[]; prune: boolean; comment?: string | null; taskRef?: string | null },
+  user: AuthUser,
+): Promise<ConfigChangeRow> {
+  const e = env(c.environment);
+  const running = await queryOne(`SELECT id FROM config_changes WHERE environment=$1 AND source='KVM_CATALOGUE' AND status IN ('PENDING','RUNNING')`, [e.name]);
+  if (running) throw InvalidState(`A KVM configuration deployment to ${e.name} is already running – wait for it to finish`);
+  const items = c.kvms.map((name) => ({ kind: 'kvm' as ConfigKind, name }));
+  const row = await insertChange(
+    { environment: e.name, source: 'KVM_CATALOGUE', files: c.files, items, secret_refs: c.secretRefs, prune: c.prune, apply: true, comment: c.comment ?? null, task_ref: c.taskRef ?? null },
+    user,
+  );
+  await audit(user.id, 'CONFIG_CHANGE_REQUESTED', 'config_change', row.id, { environment: e.name, source: 'KVM_CATALOGUE', items, secretRefs: c.secretRefs.length, prune: c.prune });
+  if (c.secretRefs.length)
+    await notifyRole('SECURITY', `Secret references deployed: KVM configuration (${e.name})`, `${user.name} deploys ${c.secretRefs.length} Secret Manager reference(s) to ${c.kvms.join(', ')}: ${c.secretRefs.join(', ')}. Check that the runtime may read them.`, `/config/changes/${row.id}`).catch(() => undefined);
+  return row;
 }
 
 // ---------------------------------------------------------------- drift

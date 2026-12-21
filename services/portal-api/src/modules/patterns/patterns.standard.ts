@@ -106,6 +106,21 @@ export const PATTERNS: Pattern[] = [
     outputs: ['error response', 'errfw.result.*'], errors: [], kvm: 'error-catalog', sensitive: { credentials: false, data: false }, replaces: ['RaiseFault / AssignMessage error bodies in proxies'],
   },
   {
+    name: 'sf-config-lookup-v1', title: 'Configuration lookup', version: 'v1', status: 'PLATFORM', owner: 'ARCHITECT', attach: 'OPERATION', framework: 'Configuration management',
+    purpose: 'Returns the value of a key of an environment KVM managed on the KVM configuration page (secrets only into private.* variables).',
+    howToUse: 'KVM configuration page → entry → "Use in a proxy" gives the FlowCallout to paste.',
+    inputs: [
+      { name: 'config.input.kvm', description: 'environment KVM name (not a platform KVM)', required: true },
+      { name: 'config.input.key', description: 'key name', required: true },
+      { name: 'config.input.assignTo', description: 'flow variable to set (private.* for a secret)', required: false },
+      { name: 'config.input.required', description: 'false = a missing key is not an error', required: false },
+      { name: 'config.input.default', description: 'value when the key is missing and not required (plain keys only)', required: false },
+    ],
+    outputs: ['config.value (plain)', 'private.config.value (secret)', 'config.found', 'config.secret'],
+    errors: ['CONFIG.CONFIG_LOOKUP_INVALID 500', 'CONFIG.CONFIG_KEY_NOT_FOUND 500'], kvm: 'any environment KVM of the catalogue', sensitive: { credentials: true, data: false },
+    replaces: ['KeyValueMapOperations policies and literal configuration values in proxies'],
+  },
+  {
     name: 'sf-traffic-policy-v1', title: 'Traffic policy', version: 'v1', status: 'PLATFORM', owner: 'ARCHITECT', attach: 'OPERATION', framework: 'F4 Traffic & consumption',
     purpose: 'Per-consumer quota and spike arrest at product, proxy and resource level from the traffic-limits KVM.',
     howToUse: 'Development request → Frameworks → Traffic framework.', inputs: [{ name: 'traffic.input.operation', description: 'operationId', required: true }],

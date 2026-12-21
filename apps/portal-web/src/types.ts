@@ -558,7 +558,7 @@ export interface CfgChange {
   id: string;
   environment: string;
   proxy_name: string | null;
-  source: 'EDITOR' | 'DRIFT_REVERT' | 'DRIFT_TO_GIT';
+  source: 'EDITOR' | 'DRIFT_REVERT' | 'DRIFT_TO_GIT' | 'KVM_CATALOGUE';
   files: { path: string; content: string }[];
   items: { kind: CfgKind; name: string }[];
   secret_refs: string[];
@@ -1409,3 +1409,107 @@ export interface LcKpis {
   openTasks: Record<string, number>;
 }
 export interface LcPlanBody { name: string; title: string; purpose: string; domain?: string; consumerType: string; targetDate?: string }
+
+// ---------------------------------------------------------------- Configuration management (environment KVM entries)
+export type KvcStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'REMOVED';
+export interface KvcSnapshot { version: number; secret: boolean; value: string | null; secretRef: string | null; removed?: boolean }
+export interface KvcEntry {
+  id: string;
+  environment: string;
+  kvm_name: string;
+  key_name: string;
+  description: string | null;
+  apim_task: string;
+  secret: boolean;
+  /** null for a secret – the portal keeps only the Secret Manager reference */
+  value: string | null;
+  secret_ref: string | null;
+  version: number;
+  status: KvcStatus;
+  change_type: 'UPSERT' | 'REMOVE';
+  approved_version: number | null;
+  approved_snapshot: KvcSnapshot | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_by_name?: string | null;
+  updated_by_name?: string | null;
+  reviewed_by_name?: string | null;
+  reviewed_at: string | null;
+  review_comment: string | null;
+  created_at: string;
+  updated_at: string;
+  live_version: number | null;
+  live_at: string | null;
+  pendingChange: boolean;
+  deployable: boolean;
+  liveInSync: boolean;
+  own?: boolean;
+}
+export interface KvcHistory { id: string; version: number; action: string; apim_task: string | null; comment: string | null; snapshot: KvcSnapshot | null; user_name: string | null; created_at: string }
+export interface KvcEntryDetail extends KvcEntry {
+  history: KvcHistory[];
+  deployments: { id: string; environment: string; created_at: string; status: string | null; pr_url: string | null; build_url: string | null }[];
+  otherEnvironments: { id: string; environment: string; status: KvcStatus; version: number; approved_version: number | null }[];
+  snippet: string;
+}
+export interface KvcStandard {
+  environments: { name: string; production: boolean; readable: boolean }[];
+  reservedKvms: string[];
+  maskedKeysEntry: string;
+  roles: { staff: Role[]; authors: Role[]; reviewers: Role[]; deployers: Role[] };
+  lookup: { sharedFlow: string; inputs: { name: string; description: string; required: boolean }[]; outputs: string[]; errors: string[]; cacheSeconds: number; example: string; secretExample: string };
+  paths: { kvm: string };
+  jobs: { nonProduction: string; production: string };
+  baseBranch: string;
+}
+export interface KvcFacets {
+  kvms: { environment: string; kvm_name: string; entries: number; approved: number; pending: number }[];
+  tasks: string[];
+  statuses: Record<string, number>;
+}
+export interface KvcSelection { kvms?: string[]; tasks?: string[]; ids?: string[] }
+export interface KvcPreview {
+  environment: string;
+  production: boolean;
+  kvms: string[];
+  upserts: { id: string; kvm: string; key: string; version: number; secret: boolean; value: string | null; pendingChange: boolean; status: string }[];
+  removals: { id: string; kvm: string; key: string; version: number }[];
+  skipped: { id: string; kvm: string; key: string; status: string; reason: string }[];
+  files: string[];
+  branch: string;
+  jobs: string[];
+  pruneWarning: string | null;
+}
+export interface KvcDeployment {
+  id: string;
+  environment: string;
+  kvms: string[];
+  comment: string | null;
+  created_at: string;
+  entry_count?: number;
+  requested_by_name?: string | null;
+  change_id?: string | null;
+  status: string | null;
+  pr_url?: string | null;
+  build_url?: string | null;
+  error?: string | null;
+  manual_jobs?: string[] | null;
+  finished_at?: string | null;
+}
+export interface KvcDeploymentDetail extends KvcDeployment {
+  selection: KvcSelection;
+  entries: { id: string; kvm: string; key: string; version: number; secret: boolean; removed: boolean }[];
+  config_change_id: string | null;
+  change: Omit<CfgChange, 'files'> | null;
+  run: ProvisioningRun | null;
+}
+export interface KvcLive {
+  environment: string;
+  kvm: string;
+  readable: boolean;
+  reason?: string;
+  kvmExists?: boolean;
+  keys?: { id: string; key: string; secret?: boolean; approvedVersion?: number | null; state: string }[];
+  extra?: string[];
+}
+export interface KvcCopyResult { toEnvironment: string; created: string[]; updated: string[]; needValue: string[]; skipped: { key: string; reason: string }[] }

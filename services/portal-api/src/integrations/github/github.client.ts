@@ -192,6 +192,13 @@ class GitHubClient {
     return { branch, commitSha: commit.sha, url: commit.html_url, filesChanged: files.length + deleted.length };
   }
 
+  /** URL of the open pull request of a branch (null when there is none, or in mock mode). */
+  async openPullRequest(branch: string): Promise<string | null> {
+    if (isMock('github')) return null;
+    const { data: open } = await this.octokit.pulls.list({ ...this.repo, head: `${this.repo.owner}:${branch}`, state: 'open' });
+    return open[0]?.html_url ?? null;
+  }
+
   async ensurePullRequest(branch: string, title: string, body: string): Promise<string> {
     if (isMock('github')) return `https://github.mock/${this.repo.owner}/${this.repo.repo}/pull/1`;
     const { data: open } = await this.octokit.pulls.list({ ...this.repo, head: `${this.repo.owner}:${branch}`, state: 'open' });
