@@ -20,6 +20,7 @@
  *   spectral   Spectral on the proxy's OpenAPI with .spectral.yaml            spectral: off | warn | block
  *   security   F2: a proxy with a security profile has no authentication of its own; every other proxy authenticates;
  *              approved exceptions in security/exceptions.json                securityBaseline: off | warn | block
+ *   (apiTests  F9: generated contract tests after deployment – run by ci/scripts/api-tests.js, not here   apiTests: off | warn | block)
  *
  * The secret scan reports file, line and rule – NEVER the matched text.
  * Node 18+, no dependencies.
@@ -37,12 +38,14 @@ const DEFAULT_SETTINGS = Object.freeze({
   spectral: 'off',
   apigeelintExcluded: 'BN003',
   securityBaseline: 'warn',
+  apiTests: 'warn',
 });
 const ALLOWED = {
   unitTests: ['off', 'when-present', 'required'],
   secretScan: ['block', 'warn'],
   spectral: ['off', 'warn', 'block'],
   securityBaseline: ['off', 'warn', 'block'],
+  apiTests: ['off', 'warn', 'block'],
 };
 
 /** Settings from ci/quality-gates.json text (missing / invalid values fall back to the defaults). */

@@ -1,5 +1,5 @@
-export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER' | 'ARCHITECT' | 'OPS' | 'DATA';
-export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS', 'DATA'];
+export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER' | 'ARCHITECT' | 'OPS' | 'DATA' | 'TESTER';
+export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS', 'DATA', 'TESTER'];
 export type ConsumerType = 'INTERNAL' | 'EXTERNAL' | 'PARTNER' | 'BROWSER_APP';
 
 export interface User {
@@ -627,6 +627,8 @@ export interface RelStageRule {
   changeTicket: boolean;
   evidence: boolean;
   securityForSensitive: boolean;
+  /** F9: promotion INTO this stage needs a passing API test run of the revision in the source environment */
+  tests?: boolean;
 }
 export interface RelGateSettings {
   schema?: string;
@@ -636,6 +638,8 @@ export interface RelGateSettings {
   apigeelintExcluded: string;
   /** F2: the "security" quality gate */
   securityBaseline: 'off' | 'warn' | 'block';
+  /** F9: the generated contract tests after deployment */
+  apiTests?: 'off' | 'warn' | 'block';
 }
 export interface RelPolicy {
   path: string[];
@@ -730,6 +734,8 @@ export interface RelRequest {
   checks: {
     configuration: { complete: boolean | null; problems: string[]; note?: string };
     defaultBranch: { branch: string; hash: string | null; same: boolean | null; note?: string } | null;
+    /** F9: API tests of the revision in the source environment */
+    tests?: { required: boolean; setting: string; result: string | null; runId: string | null; ranAt: string | null; buildUrl: string | null };
   } | null;
   job_name: string | null;
   build_url: string | null;
@@ -1240,4 +1246,61 @@ export interface PatternRequest {
 }
 export interface PatternRequestBody {
   name: string; title: string; problem: string; attachPoint: string; inputs?: string | null; exampleApis?: string | null; touchesCredentials: boolean; touchesData: boolean;
+}
+
+// ---------------------------------------------------------------- F9 API testing & quality
+export type TestKind = 'POSITIVE' | 'AUTH_MISSING' | 'SCOPE_WRONG' | 'NOT_FOUND' | 'BODY_INVALID' | 'STRING_TOO_LONG' | 'PAYLOAD_TOO_LARGE' | 'RATE_LIMIT';
+export interface SuiteTest {
+  id: string; kind: TestKind; category: string; name: string; operationId: string; method: string; path: string; pathTemplate: string;
+  auth: 'primary' | 'limited' | 'none'; expect: { status: number[]; errorModel?: boolean }; skip?: string; note?: string; mutating?: boolean;
+}
+export interface SuiteCoverage { operations: number; withPositive: number; withNegative: number; covered: number; pct: number | null }
+export interface TestSuiteView {
+  proxy: string; title: string; version: string; devRequestId: string; path: string; functionalDir: string; coverage: SuiteCoverage;
+  suite: { schema: string; hash: string; basePath: string; operations: { operationId: string; method: string; path: string; kinds: TestKind[]; positive: boolean; negative: number }[]; tests: SuiteTest[] };
+}
+export interface TestingApi {
+  proxy: string; title: string; version: string; devRequestId: string; status: string; tests: number; coverage: SuiteCoverage | null; missingExamples: number; openDefects: number;
+  latestRuns: { environment: string; result: string; revision: string | null; ranAt: string; failed: number }[];
+}
+export interface TestRun {
+  id: string; proxy_name: string; environment: string; revision: string | null; suite_hash: string | null; profile: string | null; result: 'pass' | 'fail' | 'none' | 'off';
+  passed: number; failed: number; skipped: number; contract_violations: number; security_failures: number; coverage_pct: number | null;
+  failures: { id: string; kind: string; category: string; httpStatus: number | null; reason: string | null; violations: { path: string; rule: string }[] }[];
+  job: string | null; build_url: string | null; ran_at: string;
+}
+export type ScenarioStatus = 'DRAFT' | 'SUBMITTED' | 'ACCEPTED' | 'REJECTED';
+export interface TestScenario {
+  id: string; proxy_name: string; title: string; steps: string; operations: string[]; feature_path: string | null; status: ScenarioStatus;
+  created_by: string | null; created_by_name: string | null; decided_by_name: string | null; decision_comment: string | null; decided_at: string | null; created_at: string; updated_at: string;
+}
+export interface ScenarioBody { proxyName: string; title: string; steps: string; operations: string[]; featurePath?: string }
+export type DefectCategory = 'FUNCTIONAL' | 'CONTRACT' | 'SECURITY' | 'PERFORMANCE' | 'MEDIATION';
+export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+export type DefectStatus = 'OPEN' | 'FIXED' | 'CLOSED' | 'REJECTED';
+export interface Defect {
+  id: string; proxy_name: string; title: string; description: string | null; category: DefectCategory; severity: Severity; found_in: string; escaped: boolean;
+  revision: string | null; test_id: string | null; link: string | null; status: DefectStatus; fixed_revision: string | null; resolution: string | null;
+  reported_by: string | null; reported_by_name: string | null; fixed_by: string | null; fixed_by_name: string | null; fixed_at: string | null;
+  closed_by_name: string | null; closed_at: string | null; created_at: string;
+}
+export interface DefectBody {
+  proxyName: string; title: string; description?: string; category: DefectCategory; severity: Severity; foundIn: string; revision?: string; testId?: string; link?: string;
+}
+export interface TestingStandard {
+  schema: string; kinds: Record<TestKind, { category: string; label: string }>; categories: string[]; profiles: string[]; defectCategories: DefectCategory[]; severities: Severity[];
+  environments: { name: string; production: boolean }[];
+  roles: Record<string, Role[]>;
+}
+export interface TestingKpis {
+  days: number;
+  operationCoverage: { operations: number; covered: number; pct: number | null; apis: number; missingExamples: number };
+  executedCoverageDev: number | null;
+  runs: { total: number; passed: number; failed: number; passRatePct: number | null };
+  contractViolations: { total: number; releases: number; perRelease: number | null };
+  securityTestFailures: number;
+  escapedDefects: { total: number; bySeverity: Record<Severity, number> };
+  securityFindings: Record<Severity, number>;
+  defects: { total: number; open: number; byCategory: Record<DefectCategory, number>; medianDaysToClose: number | null };
+  scenarios: Record<ScenarioStatus, number>;
 }

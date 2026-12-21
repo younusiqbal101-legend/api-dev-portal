@@ -9,7 +9,7 @@ import { ListSkeleton } from '../../components/feedback';
 import type { RelPolicy, RelStageRule, Role } from '../../types';
 import { REL_POLICY_OWNERS, REL_SECURITY_OWNERS } from './releaseCommon';
 
-const NO_RULE: RelStageRule = { approvals: [], changeTicket: false, evidence: false, securityForSensitive: false };
+const NO_RULE: RelStageRule = { approvals: [], changeTicket: false, evidence: false, securityForSensitive: false, tests: false };
 
 /** F8: the release policy – promotion path, what each target environment needs, quality gates (ci/quality-gates.json). */
 export default function ReleasePolicyPage() {
@@ -96,6 +96,7 @@ export default function ReleasePolicyPage() {
             ) },
             { title: 'Change ticket', render: (_: unknown, x) => <Checkbox disabled={!arch} checked={x.rule.changeTicket} onChange={(e) => setRule(x.env, { changeTicket: e.target.checked })} /> },
             { title: 'Test evidence', render: (_: unknown, x) => <Checkbox disabled={!arch} checked={x.rule.evidence} onChange={(e) => setRule(x.env, { evidence: e.target.checked })} /> },
+            { title: 'Passing API tests (F9)', render: (_: unknown, x) => <Checkbox disabled={!arch} checked={!!x.rule.tests} onChange={(e) => setRule(x.env, { tests: e.target.checked })} /> },
             { title: 'Security for sensitive APIs', render: (_: unknown, x) => <Checkbox disabled={!sec || locked(data.policy.stages[x.env]?.securityForSensitive, x.rule.securityForSensitive)} checked={x.rule.securityForSensitive} onChange={(e) => setRule(x.env, { securityForSensitive: e.target.checked })} /> },
           ]} />
         <Space style={{ marginTop: 12 }} wrap>
@@ -124,6 +125,13 @@ export default function ReleasePolicyPage() {
           <Descriptions.Item label="Unit tests (tests/unit/<artifact>/)">
             <Select style={{ width: 200 }} disabled={!arch} value={p.gates.unitTests} onChange={(v) => setP({ ...p, gates: { ...p.gates, unitTests: v } })}
               options={[{ value: 'off', label: 'off' }, { value: 'when-present', label: 'run when present' }, { value: 'required', label: 'required for code' }]} />
+          </Descriptions.Item>
+          <Descriptions.Item label="API tests after deployment (F9, tests/api/<proxy>.json)">
+            <Space wrap>
+              <Select style={{ width: 160 }} disabled={!arch} value={p.gates.apiTests ?? 'warn'} onChange={(v) => setP({ ...p, gates: { ...p.gates, apiTests: v } })}
+                options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn only' }, { value: 'block', label: 'block' }]} />
+              <Typography.Text type="secondary">block: a failed run fails the job and blocks the promotion of that revision</Typography.Text>
+            </Space>
           </Descriptions.Item>
           <Descriptions.Item label="Spectral (.spectral.yaml in the repo)">
             <Select style={{ width: 160 }} disabled={!arch} value={p.gates.spectral} onChange={(v) => setP({ ...p, gates: { ...p.gates, spectral: v } })} options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn' }, { value: 'block', label: 'block' }]} />

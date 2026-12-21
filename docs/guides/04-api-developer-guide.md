@@ -264,7 +264,13 @@ TOKEN=$(curl -s --cert c.crt --key c.key -u $CLIENT_ID:$SECRET -d grant_type=cli
         https://api-dev.example.com/oauth/v1/token | jq -r .access_token)
 curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" https://api-dev.example.com/customer-accounts/v1/accounts
 ```
-Also run the negative tests: no token (401), wrong path (404), oversized body (413), invalid body (400).
+The negative tests – no token (401), wrong scope (403), unknown id (404), invalid body (400), over-long string (400), oversized body (413) – are **generated from the contract** (F9) and run by the pipeline after every deployment (stage *API tests*). Check the result in **Testing & Quality → Runs** or in the second line of the build description, and run the suite yourself while you work:
+
+```bash
+node ci/scripts/api-tests.js run --suite tests/api/<proxy>.json --env eval --base-url https://api-dev.example.com --profile full
+```
+
+A failed run notifies you; fix the API (not the test). Details: [Guide 28](28-testing-quality-user-guide.md), section 2.
 
 ---
 
@@ -277,6 +283,7 @@ Also run the negative tests: no token (401), wrong path (404), oversized body (4
 - [ ] Settings that differ per environment in a property set / KVM / target server, never hard-coded; no secrets in property sets
 - [ ] Only approved platform shared flows, or new ones justified
 - [ ] Backend authentication, caching and idempotency through the catalogue patterns (F6); pattern hints resolved or justified
+- [ ] **Testing & Quality → Tests** of the API: every operation has a positive test (no missing examples) and its negative tests (F9)
 - [ ] Consumers complete (fingerprints for partners)
 - [ ] No secret values anywhere in the request or the branch (the secret scan blocks the commit and the deployment)
 - [ ] **Validate** shows no issues

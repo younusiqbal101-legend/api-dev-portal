@@ -33,6 +33,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E24 | Data governance & privacy framework (F3) | Field classification in the spec (terms, classes, x-pii) with lint DATA-001…004, field catalogue and class policies (DATA role), DATA design review, debug masks per environment, data class in every log entry for retention, cache rule, exposures, coverage KPIs | 63 |
 | E25 | API design governance framework (F1, Next) | Shared standards library (`api-standards`) with `$ref` bundling and lint LIB-001…003, idempotent create (IDEM-001), naming registry (NAME-001/002), rule waivers decided by the rule owner (ARCHITECT / SECURITY / DATA), mandatory review checklist, ruleset version in reports, design KPIs | 70 |
 | E26 | Reusable mediation & integration patterns framework (F6, Next) | Pattern catalogue page with usage index, `sf-target-auth-v1` (OAuth CC with token cache / Basic / API key from Secret Manager), `sf-cache-v1` (private per-consumer response cache), `sf-idempotency-v1` (Idempotency-Key replay / 422), generator inserts FlowCallouts with parameters and the short-circuit RouteRule, pattern hints and review checklist item, pattern proposals with ARCHITECT decision and SECURITY / DATA sign-off, reuse KPIs | 90 |
+| E27 | API testing & quality framework (F9, Next) | Test suites generated from the approved contract (positive from examples, negative 401 / 403 / 404 / 400 / 413 / 429) in `api-tests.js` (pipeline + portal), contract checks (response schemas, error model), stage *API tests* in every deploying pipeline with profiles (full / smoke in production), gate `apiTests`, runs read back into the portal, promotion check and stage rule *Passing API tests*, business scenarios accepted by the product owner, defect register with escaped defects, TESTER role, KPIs | 101 |
 
 ## User stories
 
@@ -98,7 +99,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-604 | Generate KVM, product, app manifest JSON | no secrets in output | M | 3 | ✅ |
 | US-605 | Scaffold new shared flows | bundle + placeholder policy | M | 2 | ✅ |
 | US-606 | Generate README for developers | resources, pipeline, how to call, workflow | M | 2 | ✅ |
-| US-607 | Generate smoke tests per resource | `tests/smoke/<proxy>.sh` | S | 5 | ⬜ |
+| US-607 | Generate smoke tests per resource | `tests/smoke/<proxy>.sh` | S | 5 | ✅ (by E27 / F9: `tests/api/<proxy>.json` generated from the contract per operation, smoke profile in production – US-2701, US-2704) |
 | US-608 | Run apigeelint in the portal before commit | blocking on errors | S | 3 | ⬜ |
 
 ### E7 – Provisioning automation
@@ -327,7 +328,7 @@ Guides: [`docs/guides/17-cicd-release-framework.md`](guides/17-cicd-release-fram
 | US-2209 | As an architect / OPS I want DORA metrics | deployment frequency, lead time, change failure rate, time to restore, % through the pipeline per environment and window; tested formulas | S | 3 | ✅ |
 | US-2210 | As every role I want guides to the CI/CD & release framework | Guide 17 (changes, gates, record, promotion, rollback, setup, IAM) and Guide 18 (step by step per role); role guides, guidelines, go-live and release-pipeline guides updated | M | 2 | ✅ |
 | US-2211 | As a developer I want a breaking-change gate | spec diff against the version live in the target environment blocks a breaking change without a new major version (with F10) | S | 8 | ⬜ |
-| US-2212 | As a tester I want contract and functional test gates | F9 test suites as gates before promotion; results attached as evidence automatically | S | 8 | ⬜ |
+| US-2212 | As a tester I want contract and functional test gates | F9 test suites as gates before promotion; results attached as evidence automatically | S | 8 | 🔶 (contract gate and result as promotion check: US-2705 / US-2707; functional suites as a gate: US-2717) |
 | US-2213 | As a product owner I want release notes generated | from the spec diff, error catalogue changes and task IDs, attached to the release and the Confluence page | S | 5 | ⬜ |
 | US-2214 | As OPS I want canary releases | weighted target routing between revisions with automatic promotion / rollback on error rate | C | 13 | ⬜ |
 | US-2215 | As the platform team I want the pipeline as a Jenkins shared library | `apim-pipeline-lib` repository with versioned stages for proxies, shared flows, configuration and error sets | C | 8 | ⬜ |
@@ -353,7 +354,7 @@ Guides: [`docs/guides/19-security-profiles-framework.md`](guides/19-security-pro
 | US-2313 | As Security I want Advanced API Security scores as a release gate | promotion blocked below a score threshold per environment; abuse detection and security actions (add-on) | S | 8 | ⬜ |
 | US-2314 | As a developer I want a BOLA pattern library | object checks on body fields, lists and hierarchies, beyond claim = path parameter | S | 8 | ⬜ |
 | US-2315 | As OPS I want automatic key and certificate rotation | rotation of consumer keys and client certificates with overlap, driven by the 30 / 14 / 7 day reminders | C | 13 | ⬜ |
-| US-2316 | As a tester I want negative security tests run automatically | the Guide 20 negative tests as an F9 suite per profile, attached as promotion evidence | S | 5 | ⬜ |
+| US-2316 | As a tester I want negative security tests run automatically | the Guide 20 negative tests as an F9 suite per profile, attached as promotion evidence | S | 5 | 🔶 (missing auth and wrong scope generated and run after every deployment: US-2701; the rest with US-2713) |
 
 ### E24 – Data governance & privacy framework (F3)
 Guides: [`docs/guides/21-data-governance-framework.md`](guides/21-data-governance-framework.md) (how it works), [`docs/guides/22-data-governance-user-guide.md`](guides/22-data-governance-user-guide.md) (per role).
@@ -422,6 +423,30 @@ Guides: [`docs/guides/25-mediation-patterns-framework.md`](guides/25-mediation-p
 | US-2615 | As a tester I want regression proxies per pattern version | a test proxy per pattern version with a test suite run on every change of the shared flow (TESTER, F9) | S | 8 | ⬜ |
 | US-2616 | As a developer I want the planned patterns | `sf-transform-json-xml-v1`, `sf-field-mapping-v1`, `sf-routing-v1`, `sf-pagination-map-v1`, `sf-async-callback-v1`, each through a proposal | C | 13 | ⬜ |
 
+### E27 – API testing & quality framework (F9, Next)
+Guides: [`docs/guides/27-testing-quality-framework.md`](guides/27-testing-quality-framework.md) (how it works), [`docs/guides/28-testing-quality-user-guide.md`](guides/28-testing-quality-user-guide.md) (per role). The F9 MVP (smoke-test hook after deployment, test YAMLs and certificates for portal testing) is E7 / E10 / E22.
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-2701 | As a tester I want the test suite generated from the approved contract | `ci/scripts/api-tests.js` `generateSuite`: positive test per operation from the documented examples (skipped with the reason when a path parameter has no example); missing auth → 401 (mTLS: 401 / 403), wrong scope → 403, unknown id → 404 (value matching the pattern), invalid body → 400, over-long string → 400, oversized payload → 413, rate limit → 429; options from the development request; coverage = operations with a positive and a negative test | M | 8 | ✅ |
+| US-2702 | As a tester I want every answer checked against the contract | response validated against the documented schema of its status (types, required, enum, pattern, lengths, ranges, nullable, arrays, oneOf / anyOf / allOf, `$ref`); every 4xx / 5xx against the standard error model (`code`, `message`, `correlationId`); violations as path + rule, never a value | M | 5 | ✅ |
+| US-2703 | As OPS I want one runner for the pipelines and the developers | CLI `api-tests.js run` with profiles full / smoke / traffic, host from `--base-url` / `ci/test-hosts.json` / Apigee environment group, optional credentials (`APIM_TEST_CREDENTIALS` incl. `limited`, client-credentials token once, mTLS files), tests needing a missing credential skipped; report `api-tests-report.json` and record line `apim-tests …`; exit 1 only with gate *block*; no dependencies | M | 8 | ✅ |
+| US-2704 | As OPS I want the tests in every deploying pipeline | stage *API tests* after the deploy in `Jenkinsfile.proxy` (dev, full), `Jenkinsfile.promote` (full) and `Jenkinsfile.release-prod` (smoke); optional Jenkins credential `apim-test-<proxy>` / `-prod`; failure → build fails only with gate *block*, otherwise unstable; record line appended to the build description, report archived | M | 5 | ✅ |
+| US-2705 | As an architect I want an API tests gate | `apiTests` off / warn / block (default warn) in `quality-gates.js` / `ci/quality-gates.json` and the release policy; published with the gates PR | M | 2 | ✅ |
+| US-2706 | As a tester I want the runs in the portal | sync of the jobs' build descriptions (scheduler + *Sync runs*) into `test_runs` (one per build), failures from the archived report (ids, codes, violation paths / rules only); developer and testers notified of a failed run; runs page with filters and build links | M | 5 | ✅ |
+| US-2707 | As a release manager I want promotions to use the test results | promotion refused when the revision's latest run in the source environment failed and the gate blocks, or when the stage rule *Passing API tests* has no passing run; result stored in the promotion's checks (evidence) | M | 5 | ✅ |
+| US-2708 | As a product owner I want to accept business scenarios | scenarios (Given / When / Then, operations, path of the executable feature) written by TESTER / DEVELOPER, submitted, accepted or rejected by the API's product owner (never own); notifications, dashboard task | S | 3 | ✅ |
+| US-2709 | As a tester I want a defect register | report (category FUNCTIONAL / CONTRACT / SECURITY / PERFORMANCE / MEDIATION, severity, found in, revision, test id, link); found in production = escaped; DEVELOPER / TESTER marks fixed; TESTER closes / reopens / rejects (never own fix, never own report); SECURITY notified of security defects; audit | S | 5 | ✅ |
+| US-2710 | As a tester I want quality KPIs | generated and executed coverage, missing examples, pass rate, contract violations per release, security failures, escaped defects and security findings by severity, defects by category, median days to close, scenarios by status | S | 3 | ✅ |
+| US-2711 | As an admin I want a TESTER role | portal role TESTER (demo `tester@example.com`); Testing & Quality page, releases pages and release evidence | M | 2 | ✅ |
+| US-2712 | As every role I want guides to the testing framework | Guide 27 (internals, setup, rollback) and Guide 28 (per role, pilot); development guidelines, role guides (RG06 rewritten), go-live guide, APIM repo README updated | M | 3 | ✅ |
+| US-2713 | As security I want ZAP and auth-matrix tests | OWASP ZAP API scan in uat; auth matrix per profile (mTLS without a certificate, another customer's token / BOLA, expired token); findings into the defect register | S | 13 | ⬜ |
+| US-2714 | As OPS I want performance gates | k6 scripts per tier (F4 baseline) in perf / uat for critical APIs; thresholds on p95 and error rate as a gate | S | 8 | ⬜ |
+| US-2715 | As a tester I want mock backends from the contract | Apigee mock target generated from the OAS examples for early testing and the sandbox (completes US-1003) | C | 8 | ⬜ |
+| US-2716 | As a developer I want JavaScript unit-test coverage as a gate | Mocha / Jest for JavaScript resources and shared flows, ≥ 80 % coverage enforced in the quality gates | S | 5 | ⬜ |
+| US-2717 | As a tester I want the functional suites run in the pipeline | apickli / Newman runner for `tests/functional/<proxy>/` after deployment, results with the runs, accepted scenarios linked to their feature | S | 8 | ⬜ |
+| US-2718 | As a tester I want defects synced with Jira | create / update the Jira issue from the register; status back from Jira | C | 5 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -444,7 +469,8 @@ Guides: [`docs/guides/25-mediation-patterns-framework.md`](guides/25-mediation-p
 | S16 | E24 (US-2401…2411) | Data governance & privacy framework (F3): field catalogue, class policies, field classification and lint, DATA review, debug masks, data class in logs, cache rule, exposures, coverage |
 | S17 | E25 (US-2501…2511) | API design governance framework (F1, Next): standards library and bundling, LIB / IDEM / NAME rules, naming registry, rule waivers, review checklist, KPIs |
 | S18 | E26 (US-2601…2612) | Reusable mediation & integration patterns framework (F6, Next): catalogue, target-auth / cache / idempotency shared flows, generator integration, pattern hints, proposals with sign-off, KPIs |
-| S19+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316, US-2412…2417, US-2512…2516, US-2613…2616 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation, response filtering, data flow register, DLP log scan, residency, API hub sync, re-lint debt report, rule impact simulation, pipeline re-lint, library repository, pattern impact analysis, duplicate-of-pattern lint, pattern regression proxies, planned patterns |
+| S19 | E27 (US-2701…2712) | API testing & quality framework (F9, Next): generated contract tests, pipeline stage and gate, runs in the portal, promotion check, scenarios, defects, TESTER role, KPIs |
+| S20+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316, US-2412…2417, US-2512…2516, US-2613…2616, US-2713…2718 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation, response filtering, data flow register, DLP log scan, residency, API hub sync, re-lint debt report, rule impact simulation, pipeline re-lint, library repository, pattern impact analysis, duplicate-of-pattern lint, pattern regression proxies, planned patterns, ZAP / auth-matrix tests, k6 performance gates, mock backends, JavaScript coverage gate, functional suite runner, Jira defect sync |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

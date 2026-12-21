@@ -19,6 +19,7 @@ const StageRuleInput = z.object({
   changeTicket: z.boolean(),
   evidence: z.boolean(),
   securityForSensitive: z.boolean(),
+  tests: z.boolean().default(false),
 });
 
 export const PolicyInput = z.object({
@@ -34,6 +35,7 @@ export const PolicyInput = z.object({
       spectral: z.enum(['off', 'warn', 'block']),
       apigeelintExcluded: z.string().max(200),
       securityBaseline: z.enum(['off', 'warn', 'block']).default('warn'),
+      apiTests: z.enum(['off', 'warn', 'block']).default('warn'),
     }),
   }),
   /** version read – optimistic locking (0 = defaults, never saved) */

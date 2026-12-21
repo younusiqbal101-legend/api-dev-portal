@@ -6,6 +6,7 @@ import { configService } from './config/config.service';
 import { releaseService } from './releases/release.service';
 import { securityService } from './security/security.service';
 import { designGovService } from './designgov/designgov.service';
+import { testingService } from './testing/testing.service';
 
 /**
  * Background jobs (every 6 hours, first run 1 minute after start). A Postgres advisory lock makes sure only one API
@@ -31,6 +32,8 @@ const JOBS: Job[] = [
   { name: 'security-exception-expiry', run: () => securityService.expireExceptions() },
   // F1: approved rule waivers past their end date become EXPIRED
   { name: 'rule-waiver-expiry', run: () => designGovService.expireWaivers() },
+  // F9: test runs from the "apim-tests" lines of the pipelines' build descriptions
+  { name: 'test-run-sync', run: () => testingService.scheduledSync() },
   { name: 'portal-events-retention', run: () => query(`DELETE FROM portal_events WHERE created_at < now() - interval '180 days'`) },
 ];
 

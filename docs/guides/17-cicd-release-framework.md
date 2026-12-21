@@ -229,7 +229,7 @@ The formulas are in `doraMetrics()` (`release.standard.ts`) and tested. Deployme
 | OPS – owns pipelines, agents, credentials, gates | OPS | requests promotions / rollbacks, approves where the policy says, runs the `-prod` jobs, checks production runs, watches OUTSIDE_PIPELINE |
 | ARCH – defines gates and promotion policy | ARCHITECT | edits the release policy, publishes gate settings, requests and approves |
 | DEV – keeps the build green | DEVELOPER | fixes gate failures, requests promotions and non-production rollbacks, attaches evidence |
-| TEST – test suites and evidence | (REVIEWER today; TESTER from F9) | attaches test evidence; REVIEWER approves uat by default |
+| TEST – test suites and evidence | TESTER (F9; REVIEWER before F9) | attaches test evidence; REVIEWER approves uat by default |
 | SEC – security gates, approves sensitive production | SECURITY | secret-scan setting and *Security for sensitive APIs* (only Security relaxes them), approves production of sensitive APIs |
 | PO / release manager – approves production | PRODUCT_OWNER | approves production of the APIs they own |
 | – | ADMIN | everything (passes every role check) |
@@ -290,7 +290,7 @@ Set `unitTests: off`, `secretScan: warn`, `spectral: off` and publish (lint stil
 ## 12. Not built (F8 Advanced and limits of this version)
 
 * Breaking-change gate (spec diff against the live version) – with F10.
-* Contract and functional test gates – with F9 (the evidence link is the manual bridge until then).
+* Contract test gate: built with F9 (gate `apiTests`, stage rule *Passing API tests*, Guide 27). Functional (scenario) suites as a gate are still F9 Advanced.
 * Automated release notes (spec diff + error catalogue changes + task IDs).
 * Canary releases through weighted target routing.
 * A separate Jenkins shared library repository `apim-pipeline-lib`: the gate stage is one script in the APIM repo instead, used by every Jenkinsfile – same effect, no second repository to version.

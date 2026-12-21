@@ -19,6 +19,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **Data governance & privacy framework (F3) [NOW]**: every API and field carries a **data class** (PUBLIC < INTERNAL < CONFIDENTIAL < RESTRICTED); designers mark fields with catalogue terms (`x-data-term`), `x-data-classification` or `x-pii` (lint DATA-001…004); a new **DATA** role owns the **field catalogue** and the class policies (log retention, DATA review, caching) and reviews CONFIDENTIAL / RESTRICTED designs before approval; sensitive fields are masked in Apigee debug sessions per environment, every log entry carries `dataClass` for retention by class, RESTRICTED APIs are never cached; coverage and exposures ("which APIs expose national ids?"). Manuals: [Guide 21](../guides/21-data-governance-framework.md), [Guide 22](../guides/22-data-governance-user-guide.md).
 > - **API design governance framework (F1, Next) [NOW]**: a shared **standards library** (`api-standards/v1/common.yaml`: `Error`, `Money`, `Address`, `Pagination`, `ProblemDetails`, paging / idempotency / correlation parameters, standard error responses) referenced with `$ref` and bundled at upload (lint LIB-001…003); `Idempotency-Key` on every create (IDEM-001); a **naming registry** that warns about duplicate APIs and base paths (NAME-001/002); time-boxed **rule waivers** (≤ 180 days) requested by designers and decided by the rule owner – ARCHITECT, SECURITY or DATA, never the requester; a mandatory 9-item **review checklist** to approve; the **architect** (portal role ARCHITECT) owns the style guide, the ruleset and the library; design KPIs. Manuals: [Guide 23](../guides/23-design-governance-framework.md), [Guide 24](../guides/24-design-governance-user-guide.md).
 > - **Reusable mediation & integration patterns framework (F6, Next) [NOW]**: a **pattern catalogue** (**Mediation Patterns**) of approved, versioned shared flows; developers select **backend authentication** (`sf-target-auth-v1`: OAuth client credentials with token cache, Basic or API key – credentials go straight to Secret Manager), a per-consumer **response cache** (`sf-cache-v1`) and **Idempotency-Key** handling (`sf-idempotency-v1`) in the development form and the generator inserts the FlowCallouts with their parameters; the development reviewer blocks hand-written equivalents (pattern hints + checklist item); new patterns are proposed in the portal, decided by the **architect** and signed off by SECURITY / DATA when they touch credentials or classified data. Impact analysis, a "duplicate of pattern" lint and regression proxies per pattern are **[TARGET]**.
+> - **API testing & quality framework (F9, Next) [NOW]**: the portal **generates each API's test suite from the approved contract** (`tests/api/<proxy>.json`: a positive test per operation from the examples; missing auth 401, wrong scope 403, unknown id 404, invalid body 400, over-long string 400, oversized payload 413, rate limit 429); every deploying pipeline runs it after the deploy (stage *API tests*, `ci/scripts/api-tests.js`; profile *smoke* in production) and validates every answer against the contract and the standard error model; the results come back to **Testing & Quality**, the gate `apiTests` (off / warn / block) and the stage rule *Passing API tests* make promotions depend on them (F8); a new **TESTER** role writes business scenarios (accepted by the product owner) and runs the **defect register** (escaped defects, segregation of duties) ([Guide 27](../guides/27-testing-quality-framework.md), [Guide 28](../guides/28-testing-quality-user-guide.md)).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -79,7 +80,7 @@ The guides describe two layers:
 | 3 Review | Design checked against standards and enterprise fit; approved and assigned | Design Reviewer | Portal design review **[NOW]** | **G1** |
 | 4 Build | Development form; artifacts generated; branch work | Developer | Portal development form, GitHub `apigee-apim` **[NOW]** | — |
 | 5 Dev review | Configuration and security checked; approval starts provisioning to dev | Dev Reviewer | Portal development review **[NOW]** | **G2** |
-| 6 Test | Mock, functional, contract, negative, E2E, performance tests | Tester | Postman/Newman, Prism, k6 **[TARGET]**; smoke scripts **[NOW]** | — |
+| 6 Test | Mock, functional, contract, negative, E2E, performance tests | Tester | generated contract + negative tests in every pipeline, scenarios and defects in **Testing & Quality** (F9) **[NOW]**; Newman / apickli suites, Prism, k6, ZAP **[TARGET]** | — |
 | 7 Secure | Security tests, data checks, findings closed | Security | SonarQube, ZAP **[TARGET]**; portal security role **[NOW]** | **G3** |
 | 8 Deploy | Promotion through non-prod, preprod and production | DevOps, Release Manager | Jenkins `…-branch` and `…-prod` jobs **[NOW]** | **G4** |
 | 9 Publish | Confluence pages and catalog listing (designer requests, PUBLISHER approves), consumer onboarding | Designer, Publisher, Product Owner, Consumer, Security | Portal API Publishing, catalog and onboarding **[NOW]** | **G5** |
@@ -167,8 +168,10 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Library reuse, registry check, fixing findings (F1) | C (consumer fit) | R | C | C (feasibility) | I | I | I | I | I | I |
 | Rule waivers (F1) | I | R (request) | I | I | I | I | A/R (security rules) | I | I | I |
 | Design review checklist (F1) | C (consumer fit) | I | A/R | I | I | I | C | I | I | I |
-| Pattern library, versions, new patterns (F6) | I | I | I | C (propose, contribute) | C | C (regression tests, [TARGET]) | C (sign-off: credentials) | C (deploy, propose) | I | I |
+| Pattern library, versions, new patterns (F6) | I | I | I | C (propose, contribute) | C | C (regression tests, [TARGET]; generated suites run after every deployment, F9) | C (sign-off: credentials) | C (deploy, propose) | I | I |
 | Pattern use in proxies, no hand-written equivalents (F6) | I | C (idempotency header) | I | R | A/R (review) | I | I | I | I | I |
+| Test strategy, scenarios, evidence (F9) | R (accept scenarios) | I | I | C (scenarios) | I | A/R | C (security test set) | C (test stages, data) | C (evidence) | I |
+| Generated tests green, defects fixed (F9) | I | R (examples) | C (examples) | R | C | A/R (verify) | C (security defects) | C (hosts, credentials) | I | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
@@ -185,7 +188,9 @@ For F3 **data governance** (new portal role DATA, not shown as a column above) i
 
 For F1 the **architect** (portal role ARCHITECT, not shown as a column above) is accountable for the style guide, the ruleset, the standards library and the waivers of design rules; **Security** decides waivers of security rules and **data governance** (DATA) of `DATA-*` rules – never their own request; the **designer** reuses the library, checks the naming registry and fixes findings or requests a waiver; the **design reviewer** confirms the 9-item checklist; the **product owner** confirms consumer fit; the **developer** gives feasibility feedback ([Guide 24](../guides/24-design-governance-user-guide.md)).
 
-For F6 the **architect** (portal role ARCHITECT, not shown as a column above) owns the pattern library, its versions and compatibility, and decides and publishes new patterns (never their own proposal); **Security** signs off patterns that handle credentials and **data governance** (DATA) those that handle classified data; the **developer** selects patterns in the development form and proposes new ones; the **development reviewer** blocks hand-written equivalents; **operations** (OPS) deploy the pattern shared flows and fill the environment KVMs; the **tester** owns regression tests per pattern version once F9 brings the TESTER role ([Guide 26](../guides/26-mediation-patterns-user-guide.md)).
+For F6 the **architect** (portal role ARCHITECT, not shown as a column above) owns the pattern library, its versions and compatibility, and decides and publishes new patterns (never their own proposal); **Security** signs off patterns that handle credentials and **data governance** (DATA) those that handle classified data; the **developer** selects patterns in the development form and proposes new ones; the **development reviewer** blocks hand-written equivalents; **operations** (OPS) deploy the pattern shared flows and fill the environment KVMs; the **tester** (portal role TESTER, F9) owns regression tests per pattern version ([Guide 26](../guides/26-mediation-patterns-user-guide.md)).
+
+For F9 the **tester** (new portal role TESTER) is accountable for the test strategy, the business scenarios, the defect register and the test evidence; the **developer** keeps the generated tests green and fixes defects (a tester never closes a defect they fixed); the **designer** writes the examples the positive tests are generated from; **Security** defines the security test set and reviews security defects; **operations** (OPS) own the test stage, the test hosts and the Jenkins test credentials; the **product owner** accepts business scenarios (never their own); the **architect** sets the `apiTests` gate and the *Passing API tests* stage rule ([Guide 27](../guides/27-testing-quality-framework.md), [Guide 28](../guides/28-testing-quality-user-guide.md)).
 
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
@@ -203,10 +208,11 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3); deployment of the pattern shared flows, environment target-auth KVMs, pattern proposals (F6) |
 | DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8); security profile and object checks in the development form, exception requests (F2); patterns tab (backend authentication, cache, idempotency) and pattern proposals (F6) |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8); pattern hints and the checklist item against hand-written equivalents, pattern proposals (F6) |
+| TESTER | API Tester (QA) | Testing & Quality: generated suites and coverage, runs (sync), business scenarios (write, submit), defect register (report, verify / close / reopen / reject – never their own fix or report), KPIs (F9); release pages and test evidence (F8) |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
 
-Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7), **Releases** (F8), **Security Profiles** (F2), **Data Governance** (F3), **Design Standards & Waivers** (F1) and **Mediation Patterns** (F6). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7), **Releases** (F8), **Security Profiles** (F2), **Data Governance** (F3), **Design Standards & Waivers** (F1) **Mediation Patterns** (F6) and **Testing & Quality** (F9). Testers have their own portal role TESTER (F9).
 
 ## Tool map
 
@@ -220,7 +226,8 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | Apigee X (orgs, environments, products, apps) | Developer, DevOps, Release | Runtime and management | **[NOW]** |
 | Google Secret Manager | Developer, DevOps | KVM secrets and client secrets | **[NOW]** |
 | apigeelint | Developer, Dev Reviewer, pipelines | Proxy static checks | **[NOW]** |
-| Postman / Newman, smoke scripts `tests/smoke/<proxy>.sh` | Tester, Release | Functional and smoke tests | **[NOW]** (smoke) / **[TARGET]** (suites in pipeline) |
+| `ci/scripts/api-tests.js`, `tests/api/<proxy>.json` (generated) | Tester, Developer, DevOps | Contract and negative tests after every deployment (F9) | **[NOW]** |
+| Postman / Newman, apickli, smoke scripts `tests/smoke/<proxy>.sh` | Tester, Release | Functional and smoke tests | **[NOW]** (smoke) / **[TARGET]** (functional suites in pipeline) |
 | Stoplight Prism | Tester, Designer, Consumer | Mock servers from the spec | **[TARGET]** |
 | Spectral, oasdiff | Designer, pipelines | Lint in IDE/CI, breaking-change check | **[NOW]** Spectral ruleset download from the portal, breaking changes shown per version in the catalog; **[TARGET]** Spectral and oasdiff as CI gates |
 | k6 or JMeter | Tester | Performance tests | **[TARGET]** |
@@ -372,6 +379,10 @@ Step by step: [Guide 12, section 1](../guides/12-traffic-framework-user-guide.md
 ## Approving production releases (F8) **[NOW]**
 
 You are the named product owner of your APIs, so production promotions of them wait for **your** approval (notification *Approve: Promotion to prod – <api>*). Open the request: release notes, change ticket, test evidence, and whether the timing suits your consumers. **Approve** or **Reject** with a reason. **Releases** shows which revision of your API runs where. Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 6.
+
+## Accepting business scenarios (F9) **[NOW]**
+
+Testers write the business scenarios of your APIs (Given / When / Then). You are notified (*Scenario to accept*); in **Testing & Quality → Scenarios**, **Accept** or **Reject** with a comment – never a scenario you wrote yourself. **Overview** shows escaped defects (found in production) of your APIs ([Guide 28](../guides/28-testing-quality-user-guide.md), section 6).
 
 ## Operate: measure value
 
@@ -567,9 +578,14 @@ Register the API in API hub with owner, domain, classification and lifecycle sta
 
 `apiName` and `info.version` cannot change on an existing design. If save fails with *"API … version … already exists"*, raise the version or edit the existing design.
 
+## Examples become tests (F9) **[NOW]**
+
+The portal generates the positive test of every operation from your **examples** (path parameters, request body, success response) and the negative tests from `required`, `maxLength` and the security of the API. An operation without an example for a path parameter has no positive test – check **Testing & Quality → APIs → Missing examples** after approval. Use example ids that exist in the test environments (agree them with the tester) and values that match the schema ([Guide 28](../guides/28-testing-quality-user-guide.md), section 3).
+
 ## Designer checklist (before Submit)
 
 - [ ] Catalog searched; no duplicate
+- [ ] Every operation has examples for its path parameters, request body and success response (F9: they become the tests)
 - [ ] `x-api-metadata` complete; correct consumer type and classification
 - [ ] Security scheme matches the consumer type; least-privilege scopes on every operation (they become the operation's required scopes in the gateway, F2); owner ids of single-owner objects in the path so an object check can be added
 - [ ] Nouns, plural, kebab-case paths; camelCase fields; version only in the server URL
@@ -842,10 +858,13 @@ Step by step: [Guide 26](../guides/26-mediation-patterns-user-guide.md), section
 
 | Test | Minimum | Where |
 |---|---|---|
-| Unit | Every JavaScript resource | `tests/unit/` **[TARGET]** in pipeline |
+| Unit | Every JavaScript resource | `tests/unit/<proxy>/` **[NOW]** in the quality gates (F8); ≥ 80 % coverage gate **[TARGET]** |
 | Smoke | Happy path per proxy | `tests/smoke/<proxy>.sh` **[NOW]** — run by branch and prod jobs |
-| Functional | Each operation: one positive, one validation negative, one authorization negative | Postman/Newman collection in `tests/functional/` (with the tester) |
-| Negative checks on dev | No token → 401; wrong path → 404; oversized body → 413; invalid body → 400 | Manual with curl or Newman |
+| Contract + negative (F9) | Each operation: a positive test from the examples and its negatives (401 / 403 / 404 / 400 / 413); every answer valid against the contract | **generated** `tests/api/<proxy>.json`, run after every deployment **[NOW]** – keep it green; never edit it |
+| Functional | Business scenarios accepted by the product owner | `tests/functional/<proxy>/` (with the tester) |
+| Negative checks on dev | Anything the generated suite does not cover (BOLA, backend faults) | Manual with curl or Newman |
+
+Testing & Quality (F9) **[NOW]**: you are notified of a failed run of your API (**Runs**: failed tests with status and violation path / rule); fix the API – or ask the designer for a new contract version – and redeploy. Defects of your APIs: **Mark fixed** with the revision; the tester verifies. Run the suite locally with `node ci/scripts/api-tests.js run --suite tests/api/<proxy>.json --env <env> --base-url https://<host>` ([Guide 28](../guides/28-testing-quality-user-guide.md), section 2).
 
 Example dev call (partner, OAuth + mTLS):
 
@@ -999,6 +1018,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Quality gates (F8): the dev release in **Releases → API → Releases** shows *pass*; a *warn* on unit tests or Spectral is discussed
 - [ ] Security profile (F2): fits the consumer type; audience / service accounts right; object checks on single-owner operations; the proxy has `FC-SecurityGuard` and no own authentication; gate `security` *pass*
 - [ ] Mediation patterns (F6): no hand-written equivalent of a catalogue pattern; cached operations hold no per-request data that must not be reused
+- [ ] Testing (F9): every operation has a positive test (no missing examples – **Testing & Quality → Tests**); a re-submission fixes the failed API test runs of the previous revision
 - [ ] PR: lint and tests green, standards met, release files ready
 
 
@@ -1031,9 +1051,9 @@ You prove that the API does what the contract says, rejects what it should, perf
 | Level | Purpose | Tool | Environment | Status |
 |---|---|---|---|---|
 | Mock | Test consumer flows and spec quality before the backend exists | Prism mock from spec; portal sandbox; example responses on the catalog API page | Local / shared mock | **[TARGET]** Prism, **[NOW]** sandbox and example responses |
-| Contract | Responses match the OpenAPI schema | Newman with schema checks, or Pact | dev | **[TARGET]** in pipeline |
+| Contract | Responses match the OpenAPI schema and the standard error model | generated suite `tests/api/<proxy>.json`, `ci/scripts/api-tests.js` (F9) | every deployment (dev, promotions; smoke in prod) | **[NOW]** |
 | Functional | Each operation behaves as specified | Postman/Newman, apickli | dev, sit | **[NOW]** manual / **[TARGET]** pipeline |
-| Negative | Errors, limits, validation, auth failures | Newman | dev, sit | **[NOW]** |
+| Negative | Errors, limits, validation, auth failures | generated suite (401 / 403 / 404 / 400 / 413; 429 in profile *traffic*) **[NOW]**; Newman for the rest | dev, sit | **[NOW]** |
 | Security | Authorization (BOLA/BFLA), injection, DAST | Newman, OWASP ZAP | uat | **[TARGET]** ZAP |
 | End-to-end | Real consumer journeys through LB, Apigee and backend | Newman / consumer test harness | sit, uat | **[TARGET]** sit/uat |
 | Performance | SLO at 1.5× forecast peak | k6 or JMeter | perf | **[TARGET]** |
@@ -1070,9 +1090,12 @@ Steps for a Prism mock:
 > **Rule:** Mocks prove the contract and consumer flows, not the backend. Every test passed on a mock must be re-run against the real backend in SIT before release.
 
 
-## Step 3 — Build the test collection
+## Step 3 — Generated tests and the test collection
 
-Store tests in the API repository: `tests/functional/<proxy>.postman_collection.json` and environment files per environment (no secrets in them — use variables injected by Jenkins).
+**Generated tests (F9) [NOW].** The portal generates the suite of every API from the approved contract and commits it as `tests/api/<proxy>.json`; the pipeline runs it after each deployment. In **Testing & Quality → APIs & generated tests**, check the coverage (operations with a positive and a negative test) and the **missing examples** – ask the designer to add them; never edit the generated file. The generated suite covers the first seven rows of the table below and the contract check of every answer. Write the rest (BOLA, suspended consumer, backend faults, journeys) as **business scenarios** (**Scenarios → New scenario**, Given / When / Then), submit them to the product owner for acceptance, and keep their executable version in `tests/functional/<proxy>/` ([Guide 28](../guides/28-testing-quality-user-guide.md), section 1).
+
+
+Store your own tests in the API repository: `tests/functional/<proxy>/` (for example `<proxy>.postman_collection.json` or apickli features) and environment files per environment (no secrets in them — use variables injected by Jenkins).
 
 Minimum cases per operation:
 
@@ -1090,16 +1113,17 @@ Minimum cases per operation:
 | Backend timeout or 5xx (mocked) | 502/503/504 with standard error, no backend details |
 | Partner without client certificate (mTLS) | Rejected at the load balancer |
 
-Add schema assertions for every 2xx and error response (contract check).
+The generated suite asserts the schema of every 2xx and error response (contract check); add the same assertions to your own collection.
 
 ## Step 4 — Test in dev
 
 1. Wait for **DEPLOYED_DEV** (developer is notified with run variables and client IDs).
 2. Get dev credentials from the developer or **My Apps & Sandbox**; for partner APIs use the test client certificate.
-3. Run the collection: `newman run tests/functional/<proxy>.postman_collection.json -e env/dev.json`.
-4. Log defects in Jira with request, response, correlation ID and expected result.
-5. Observability (F5) **[NOW]**: the response has `X-Correlation-ID` (your value back when valid); **Observability → Find a call** finds the call; a failed call has exactly one log entry with its error code; no keys, tokens, query strings or personal data in the entry. Full list: [Guide 14, section 9](../guides/14-observability-framework-user-guide.md#9-tester).
-6. Configuration (F7) **[NOW]**: before testing in an environment, **Configuration → API configuration** shows the API complete there; a proxy deployment with a missing or `CHANGE-ME` item stops before import; drift tests in non-production only. Full list: [Guide 16](../guides/16-config-environments-user-guide.md), section 7.
+3. **Testing & Quality → Runs**: the result of the generated suite for the revision in dev (click **Sync runs** to fetch it at once). A failed test shows its status and violations (path + rule). You are notified of every failed run.
+4. Run your collection: `newman run tests/functional/<proxy>/<proxy>.postman_collection.json -e env/dev.json`.
+5. Report defects in **Testing & Quality → Defects → Report a defect** (category, severity, found in, revision, test id, Jira key as link) with the correlation ID – no personal data and no secrets in the description. The developer marks it fixed; you verify and close it, or reopen it.
+6. Observability (F5) **[NOW]**: the response has `X-Correlation-ID` (your value back when valid); **Observability → Find a call** finds the call; a failed call has exactly one log entry with its error code; no keys, tokens, query strings or personal data in the entry. Full list: [Guide 14, section 9](../guides/14-observability-framework-user-guide.md#9-tester).
+7. Configuration (F7) **[NOW]**: before testing in an environment, **Configuration → API configuration** shows the API complete there; a proxy deployment with a missing or `CHANGE-ME` item stops before import; drift tests in non-production only. Full list: [Guide 16](../guides/16-config-environments-user-guide.md), section 7.
 
 ## Step 5 — End-to-end testing (SIT/UAT)
 
@@ -1116,7 +1140,7 @@ E2E tests follow real consumer journeys through every layer:
 
 | Test | How |
 |---|---|
-| Authorization (BOLA, BFLA) | Newman cases with other users' IDs and wrong scopes |
+| Authorization (BOLA, BFLA) | wrong scope generated (F9, needs the `limited` test credential) **[NOW]**; other users' IDs as scenarios / Newman cases |
 | Injection and threat protection | Deep JSON, long strings, large arrays, SQL/script patterns |
 | Security profile negative tests (F2) **[NOW]** | Missing / invalid / expired credentials, wrong audience or algorithm, missing scope, another owner's id in the path, no client certificate, payload too large, injection patterns, forged `X-Apim-*` headers – expected `AUTH.*` codes in [Guide 20](../guides/20-security-profiles-user-guide.md), section 6 |
 | DAST | OWASP ZAP API scan with the spec against uat **[TARGET]** |
@@ -1134,10 +1158,14 @@ Critical and high findings block promotion (gate G3).
 
 ## Step 8 — Regression and smoke
 
-- Keep the collection current; run it on every change in dev/sit.
+- The generated suite runs on every deployment and follows the contract by itself (F9). Keep your collection current; run it on every change in dev/sit.
+- Production runs the generated suite with the **smoke** profile (read-only positives and missing auth) after every release (`Jenkinsfile.release-prod`, credential `apim-test-<proxy>-prod`).
 - Maintain `tests/smoke/<proxy>.sh` with the developer: fast, read-only where possible, safe to run in production.
 
 ## Step 9 — Test summary for release
+
+Before a promotion, check **Runs** for the revision in the source environment: with the stage rule *Passing API tests* or the gate `apiTests: block` (F8 release policy), a missing or failed run blocks the promotion; the result is stored with the request as the **API tests** check **[NOW]**.
+
 
 Attach to the release record – in the portal as **test evidence** on the promotion request (**Releases → Release Requests → Test evidence → Add**, F8 **[NOW]**): scope, environments, pass/fail counts, open defects with severity and agreed workarounds, performance results, security results, recommendation (go / no-go). This is your input to gate G4.
 
@@ -1154,12 +1182,16 @@ For APIs moving from OPDK to Apigee X: replay sanitised production requests to b
 | Medium | Function fails with workaround | Product owner decides |
 | Low | Cosmetic or documentation | Does not block |
 
+In the portal **[NOW]**: the defect register (**Testing & Quality → Defects**) with category FUNCTIONAL / CONTRACT / SECURITY / PERFORMANCE / MEDIATION; a defect found in production is **escaped**; SECURITY is notified of security defects. **Overview** shows coverage, contract violations per release, escaped defects and security findings by severity (the F9 KPIs).
+
 ## Tester checklist
 
 - [ ] Test plan with entry/exit criteria and synthetic data
 - [ ] Mock tests run; spec issues reported to the designer
-- [ ] Collection covers positive, negative, security and error cases per operation
-- [ ] Contract (schema) assertions on every response
+- [ ] Generated suite: no missing examples, coverage 100 %, latest run green in the source environment (F9)
+- [ ] Business scenarios submitted and accepted by the product owner
+- [ ] Own collection covers the cases the generated suite does not (BOLA, faults, journeys)
+- [ ] Defects in the register; fixed ones verified and closed
 - [ ] E2E journeys verified including logs, masking and analytics
 - [ ] Performance within SLO (Tier 1–2)
 - [ ] Security findings closed or accepted
@@ -1271,6 +1303,12 @@ Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 5.
 5. Weekly: **Coverage** (% with a profile, exceptions ending in 14 days, client certificates expiring in 30 days) and **Standard & OWASP** for audits.
 
 Step by step: [Guide 20](../guides/20-security-profiles-user-guide.md), section 1.
+
+## Step by step: security tests and findings (F9) **[NOW]**
+
+1. The generated suite of every API includes *missing auth* (401; 401 / 403 with mTLS) and *wrong scope* (403, needs a `limited` test credential – ask OPS to create one for sensitive APIs). **Runs** shows security failures per run; a failure in production (smoke profile) is an incident.
+2. You are notified of every defect with the category SECURITY; set its severity with the tester and follow the fix. **Overview** shows security findings by severity.
+3. Ask the architect to set *Passing API tests* on the stages before production for sensitive APIs. ZAP and the auth matrix (BOLA, another customer's token) are **[TARGET]** (F9 Advanced) – until then, scenarios with the tester ([Guide 28](../guides/28-testing-quality-user-guide.md), section 4).
 
 ## Step by step: data governance (F3, DATA role) **[NOW]**
 
@@ -1446,7 +1484,7 @@ Before any first production release:
 | Stage | Today **[NOW]** | Target **[TARGET]** |
 |---|---|---|
 | Lint | Quality gates in every build (F8): apigeelint, Spectral (policy) | + oasdiff (F10), ESLint on every PR |
-| Tests | Smoke script after deploy; unit tests `tests/unit/<artifact>/` in the gates (F8) | + functional (Newman), contract on PR/merge (F9) |
+| Tests | Generated contract + negative tests after every deploy (stage *API tests*, `ci/scripts/api-tests.js`, gate `apiTests`; smoke profile in prod – F9); smoke script; unit tests `tests/unit/<artifact>/` in the gates (F8) | + functional suites (Newman / apickli), k6 performance gates, ZAP (F9 Advanced) |
 | Security | Secret scan in the gates and on configuration files (F8) | SonarQube, Trivy/Snyk on PR; ZAP in uat |
 | Environments | dev (auto), sandbox, branch job to any non-prod, portal promotion of the same revision along the path, prod job, one-action rollback (F8) | sit / uat / perf / preprod environments created |
 | Catalog | Portal catalog | API hub registration step after each release |
@@ -1454,6 +1492,13 @@ Before any first production release:
 | Infrastructure | Manual with change record | Terraform with OPA/Conftest policy checks and drift detection |
 
 Plan the target items as a backlog in this order: PR checks (lint, unit, secrets – in the build since F8) → functional tests in pipeline → sit/uat/preprod environments → security scans → API hub step → Terraform.
+
+## API tests in the pipelines (F9) **[NOW]**
+
+1. The stage *API tests* arrives with the bootstrap PR (`ci/scripts/api-tests.js`, `Jenkinsfile.proxy` / `.promote` / `.release-prod`); it runs when `tests/api/<proxy>.json` exists.
+2. Hosts: the first hostname of the environment's environment group (the deployer needs read access to environment groups), or `ci/test-hosts.json`.
+3. Test credentials (with the owner's OK): a test app per API and environment, Jenkins *secret text* `apim-test-<proxy>` / `apim-test-<proxy>-prod` with its JSON (including a `limited` credential for the 403 tests). Values only in Jenkins.
+4. *Unstable – API tests could not run*: no host, invalid credentials JSON or the script missing; the deployment stays ([Guide 28](../guides/28-testing-quality-user-guide.md), section 5).
 
 ## Operate the platform
 

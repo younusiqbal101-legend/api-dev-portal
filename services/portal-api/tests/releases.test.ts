@@ -302,7 +302,7 @@ describe('F8 pipeline files', () => {
     for (const f of ['ci/Jenkinsfile.proxy', 'ci/Jenkinsfile.sharedflow']) {
       expect(read(f)).toContain('quality-gates.js gates');
       expect(read(f)).toContain('apim-release kind=');
-      expect(read(f)).toContain("archiveArtifacts artifacts: 'gates-report.json'");
+      expect(read(f)).toMatch(/archiveArtifacts artifacts: 'gates-report.json(,api-tests-report.json)?'/);
     }
     const proxy = read('ci/Jenkinsfile.proxy');
     expect(proxy.indexOf("stage('Release record')")).toBeLessThan(proxy.indexOf("stage('Smoke test')"));

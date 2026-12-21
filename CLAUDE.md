@@ -23,7 +23,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `19-security-profiles-framework.md` (F2 internals), `20-security-profiles-user-guide.md` (F2 per role),
     `21-data-governance-framework.md` (F3 internals), `22-data-governance-user-guide.md` (F3 per role),
     `23-design-governance-framework.md` (F1 internals), `24-design-governance-user-guide.md` (F1 per role),
-    `25-mediation-patterns-framework.md` (F6 internals) and `26-mediation-patterns-user-guide.md` (F6 per role)
+    `25-mediation-patterns-framework.md` (F6 internals), `26-mediation-patterns-user-guide.md` (F6 per role),
+    `27-testing-quality-framework.md` (F9 internals) and `28-testing-quality-user-guide.md` (F9 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -83,6 +84,12 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   credential without reference) and the shared flow reads them into `private.*` only. The cache is per consumer; never-cached data classes
   (F3) may not use `sf-cache-v1` / `sf-idempotency-v1`. Breaking change = new `-vN`. ARCHITECT decides proposals (never their own);
   SECURITY / DATA sign off those touching credentials / classified data before publication.
+- Testing & quality (F9, `modules/testing`): `templates/apim-repo/ci/scripts/api-tests.js` is the single source of test generation,
+  the contract checks, the runner, the report and the `apim-tests` record line – the portal loads the same file (`testing.standard.ts#apiTests`);
+  never duplicate it. The suite `tests/api/<proxy>.json` is generated from the approved contract with every development request – never
+  hand-edited. Runs, reports, failures and defects hold test ids, status codes and violation paths / rules only – never bodies, field values
+  or credentials (test credentials only as Jenkins credentials `apim-test-<proxy>`). Production runs only the read-only `smoke` profile.
+  The product owner accepts scenarios (never their own); only TESTER verifies defects (never their own fix, never rejects their own report).
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

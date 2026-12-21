@@ -10,7 +10,7 @@ This is the hands-on manual for framework F8: every change goes through one gold
 | Development reviewer | REVIEWER | [4](#4-development-reviewer-reviewer) | approve promotions into uat (default), check gate results at G2 |
 | Security | SECURITY | [5](#5-security-security) | secret-scan gate, approve production of sensitive APIs |
 | API product owner / release manager | PRODUCT_OWNER | [6](#6-api-product-owner--release-manager-product_owner) | approve production releases of your APIs |
-| Tester | – (REVIEWER or DEVELOPER until F9) | [7](#7-tester) | test evidence for each promotion; prove the gates and the rollback |
+| Tester | TESTER | [7](#7-tester) | test evidence for each promotion; prove the gates and the rollback |
 | DevOps / release manager | Jenkins (+ OPS) | [8](#8-devops-and-release-manager) | jobs, production runs, Jenkins approvals |
 | Portal administrator | ADMIN | [9](#9-portal-administrator-admin) | roles, setup |
 
@@ -189,7 +189,7 @@ You approve production releases of **the APIs you own** (the product owner named
 
 ## 7. Tester
 
-Until the TESTER role arrives with F9, testers use a DEVELOPER or REVIEWER account to add evidence.
+Testers have the portal role **TESTER** (F9). The generated API tests run in the pipeline after every deployment, and their result is a check of the release request (**API tests**); see [Guide 28](28-testing-quality-user-guide.md).
 
 ### 7.1 Evidence for each promotion
 

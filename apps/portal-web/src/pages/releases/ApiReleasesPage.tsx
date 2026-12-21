@@ -96,7 +96,7 @@ export default function ApiReleasesPage() {
                   <div style={{ marginTop: 8 }}>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       Promotion needs: {e.requiredApprovals.length ? e.requiredApprovals.join(' + ') : 'no approval'}
-                      {e.rule?.changeTicket ? ' · change ticket' : ''}{e.rule?.evidence ? ' · test evidence' : ''}
+                      {e.rule?.changeTicket ? ' · change ticket' : ''}{e.rule?.evidence ? ' · test evidence' : ''}{e.rule?.tests ? ' · passing API tests' : ''}
                     </Typography.Text>
                   </div>
                 )}
@@ -165,7 +165,7 @@ export default function ApiReleasesPage() {
         {action?.type === 'promote' && (
           <Alert type="info" showIcon style={{ marginBottom: 12 }}
             message={action.env.production ? 'Production is built by the -prod job from the default branch; the portal checks that it is the bundle tested before.' : 'The same revision is deployed – nothing is rebuilt.'}
-            description={<>Needs: {action.env.requiredApprovals.length ? action.env.requiredApprovals.join(' + ') : 'no approval'}{action.env.rule?.changeTicket ? ' · change ticket' : ''}{action.env.rule?.evidence ? ' · test evidence' : ''}. The configuration of {action.env.name} must be complete (F7).</>} />
+            description={<>Needs: {action.env.requiredApprovals.length ? action.env.requiredApprovals.join(' + ') : 'no approval'}{action.env.rule?.changeTicket ? ' · change ticket' : ''}{action.env.rule?.evidence ? ' · test evidence' : ''}{action.env.rule?.tests ? ' · passing API tests in the previous environment (F9)' : ''}. The configuration of {action.env.name} must be complete (F7).</>} />
         )}
         <Form form={form} layout="vertical">
           {action?.type === 'rollback' && (

@@ -204,7 +204,7 @@ The development form has a **Security profile (F2)** card on the Security tab; t
 | DES – consumer type, scopes, security scheme in OAS | DESIGNER | reads the profiles; the spec's `security` gives the operation scopes |
 | DEV – selects the profile, object-level checks | DEVELOPER | picks the profile, audience / service accounts, claim match per operation, requests exceptions |
 | Reviewer | REVIEWER | checks profile and claim matches at G2 |
-| TEST – negative security tests (F9) | (REVIEWER / DEVELOPER until F9) | runs the negative tests of Guide 20 |
+| TEST – negative security tests (F9) | TESTER (F9) – *missing auth* and *wrong scope* run as generated tests | runs the negative tests of Guide 20 |
 | OPS – truststores, certificates, deployments | OPS | deploys, watches certificates and *What is live*, requests exceptions |
 | – | PRODUCT_OWNER, APPROVER | read |
 | – | ADMIN | everything |
@@ -277,7 +277,7 @@ No new secrets: the security files contain issuers, JWKS URLs, audiences and ser
 * A BOLA pattern library beyond claim = path parameter (body fields, lists, hierarchies).
 * Automatic key / certificate rotation (rotation stays the upload flow of US-1613 with the 30 / 14 / 7 day reminders of US-908).
 * IP allow list per `internal-apikey` proxy stays in the proxy (development form), not in the profile.
-* Negative security test suites run automatically – with F9.
+* Negative security test suites: *missing auth* and *wrong scope* run automatically since F9 (Guide 27); the rest of the Guide 20 negative tests and the auth matrix are F9 Advanced.
 
 Backlog: epic E23 in [03 – Product backlog](../03-product-backlog.md).
 

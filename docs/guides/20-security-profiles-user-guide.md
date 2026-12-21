@@ -9,7 +9,7 @@ This is the hands-on manual for framework F2. Every API picks one of five approv
 | API designer | DESIGNER | [3](#3-api-designer-designer) | consumer type, security scheme and scopes per operation in the spec |
 | API developer | DEVELOPER | [4](#4-api-developer-developer) | choose the profile, audience / service accounts, object checks, keep the gate green |
 | Development reviewer | REVIEWER | [5](#5-development-reviewer-reviewer) | check the profile and the object checks at G2 |
-| Tester | – (REVIEWER or DEVELOPER until F9) | [6](#6-tester) | negative security tests |
+| Tester | TESTER | [6](#6-tester) | negative security tests |
 | Operations / SRE | OPS | [7](#7-operations--sre-ops) | deployments, what is live, certificates, truststores |
 | API product owner | PRODUCT_OWNER | [8](#8-api-product-owner-product_owner) | know your APIs' profile and exceptions |
 | Portal administrator | ADMIN | [9](#9-portal-administrator-admin) | roles, setup, health |
@@ -203,7 +203,7 @@ At G2, on the request page (row **Security profile**) and in the generated files
 
 ## 6. Tester
 
-Until F9, run these negative tests by hand (curl / Postman) in dev or sit for every new API, and attach the results as evidence to the promotion (F8):
+Since F9 the pipeline runs *missing auth* and *wrong scope* (with a `limited` test credential) after every deployment ([Guide 28](28-testing-quality-user-guide.md)). Run the other negative tests by hand (curl / Postman) in dev or sit for every new API, and attach the results as evidence to the promotion (F8):
 
 | Test | Expected |
 |---|---|

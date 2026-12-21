@@ -19,6 +19,7 @@ const ACTIONS: QuickAction[] = [
   { title: 'Generate YAML from a document', text: 'Turn a requirement document into a governed OpenAPI draft.', to: '/yaml-generator/new', icon: Sparkles, roles: ['DESIGNER'] },
   { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY', 'DATA'] },
   { title: 'Design standards & waivers', text: 'Standards library, naming registry, rule waivers and design KPIs.', to: '/design-governance', icon: ListChecks, roles: ['ARCHITECT'] },
+  { title: 'Testing & Quality', text: 'Generated contract tests, test runs per environment, business scenarios and the defect register.', to: '/testing', icon: ListChecks, roles: ['TESTER', 'DEVELOPER', 'PRODUCT_OWNER'] },
   { title: 'Mediation patterns', text: 'Approved shared flows: backend authentication, response cache, idempotency, and proposals.', to: '/patterns', icon: ListChecks, roles: ['DEVELOPER', 'ARCHITECT'] },
   { title: 'Field catalogue', text: 'Business terms, their data class and where they are exposed.', to: '/data/catalogue', icon: ListChecks, roles: ['DATA'] },
   { title: 'Review development', text: 'Development requests waiting for your checklist and decision.', to: '/dev-requests?status=SUBMITTED', icon: ListChecks, roles: ['REVIEWER'] },
@@ -39,6 +40,10 @@ export default function DashboardPage() {
   const changeReqs = useQuery({ queryKey: ['consumer-requests', 'dash'], queryFn: api.consumerRequests.list });
   // F1: rule waivers waiting for the role that owns the rule (never the requester)
   const waivers = useQuery({ queryKey: ['design-gov-waivers', 'REQUESTED', ''], queryFn: () => api.designGov.waivers({ status: 'REQUESTED' }), enabled: hasRole('ARCHITECT', 'SECURITY', 'DATA') });
+  // F9: scenarios waiting for the product owner; fixed defects waiting for the tester; failed runs
+  const scenarioReqs = useQuery({ queryKey: ['testing-scenarios', 'dash'], queryFn: () => api.testing.scenarios({ status: 'SUBMITTED' }), enabled: hasRole('PRODUCT_OWNER') });
+  const fixedDefects = useQuery({ queryKey: ['testing-defects', 'dash'], queryFn: () => api.testing.defects({ status: 'FIXED' }), enabled: hasRole('TESTER') });
+  const failedRuns = useQuery({ queryKey: ['testing-apis', 'dash'], queryFn: api.testing.apis, enabled: hasRole('TESTER') });
   // F6: pattern proposals waiting for ARCHITECT, sign-offs waiting for SECURITY / DATA
   const patternReqs = useQuery({ queryKey: ['pattern-requests', 'dash'], queryFn: () => api.patterns.requests(), enabled: hasRole('ARCHITECT', 'SECURITY', 'DATA') });
   const notif = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list });
@@ -50,6 +55,12 @@ export default function DashboardPage() {
   if (hasRole('REVIEWER')) devReqs.data?.filter((r) => r.status === 'SUBMITTED').forEach((r) => tasks.push({ title: `Review development: ${r.proxy_name ?? r.design_title}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('DEVELOPER')) devReqs.data?.filter((r) => ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED', 'FAILED'].includes(r.status)).forEach((r) => tasks.push({ title: `Develop: ${r.design_title} v${r.design_version}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('SECURITY')) designs.data?.filter((d) => d.security_review_pending).forEach((d) => tasks.push({ title: `Security review: ${d.title} v${d.version}`, link: `/designs/${d.id}`, status: d.status, date: d.updated_at }));
+  scenarioReqs.data?.filter((s) => s.created_by !== user?.id)
+    .forEach((s) => tasks.push({ title: `Accept scenario: ${s.title} (${s.proxy_name})`, link: `/testing?tab=scenarios&scenario=${s.id}`, status: s.status, date: s.updated_at }));
+  fixedDefects.data?.filter((x) => x.fixed_by !== user?.id)
+    .forEach((x) => tasks.push({ title: `Verify fixed defect: ${x.title}`, link: `/testing?tab=defects&defect=${x.id}`, status: x.status, date: x.fixed_at ?? x.created_at }));
+  failedRuns.data?.forEach((a) => a.latestRuns.filter((r) => r.result === 'fail')
+    .forEach((r) => tasks.push({ title: `API tests failed: ${a.proxy} in ${r.environment}`, link: `/testing?tab=runs&proxy=${a.proxy}`, status: 'FAILED', date: r.ranAt })));
   patternReqs.data?.filter((r) => r.requested_by !== user?.id && (
     (r.status === 'REQUESTED' && hasRole('ARCHITECT'))
     || (r.status === 'ACCEPTED' && ((r.touches_credentials && !r.security_signoff_at && hasRole('SECURITY')) || (r.touches_data && !r.data_signoff_at && hasRole('DATA'))))))

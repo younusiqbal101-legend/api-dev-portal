@@ -117,6 +117,13 @@ export default function ReleaseRequestPage() {
                     {r.checks.defaultBranch.hash && <Hash h={r.checks.defaultBranch.hash} />}
                   </Descriptions.Item>
                 )}
+                {r.checks.tests && (
+                  <Descriptions.Item label={`API tests in ${r.source_env ?? 'the source'} (F9)`}>
+                    {r.checks.tests.result ? <Tag color={r.checks.tests.result === 'pass' ? 'green' : r.checks.tests.result === 'fail' ? 'red' : 'default'}>{r.checks.tests.result}</Tag> : <Tag>no run recorded</Tag>}
+                    {r.checks.tests.required && <Tag>required</Tag>}
+                    {r.checks.tests.buildUrl && <a href={r.checks.tests.buildUrl} target="_blank" rel="noreferrer">build</a>}
+                  </Descriptions.Item>
+                )}
               </Descriptions>
             </Card>
           )}

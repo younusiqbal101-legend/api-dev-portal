@@ -4,5 +4,6 @@
   "secretScan": "block",
   "spectral": "off",
   "apigeelintExcluded": "BN003",
-  "securityBaseline": "warn"
+  "securityBaseline": "warn",
+  "apiTests": "warn"
 }

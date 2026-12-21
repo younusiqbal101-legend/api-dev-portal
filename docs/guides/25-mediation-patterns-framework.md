@@ -194,7 +194,7 @@ Audit events: `PATTERN_REQUESTED`, `PATTERN_ACCEPTED`, `PATTERN_REJECTED`, `PATT
 | ARCH – owns the library, versioning, compatibility; approves new patterns | ARCHITECT | Decides and publishes proposals; changes the catalogue and shared flows by pull request |
 | DEV – uses patterns, proposes new ones, contributes with tests | DEVELOPER | Patterns tab; proposals |
 | Development reviewer – blocks duplicated logic | REVIEWER | Checklist item, pattern hints |
-| TEST – regression tests per pattern version | TESTER (arrives with F9) | Today the shared-flow tests in `tests/patterns.test.ts` run in CI; regression proxies per pattern are F6 Advanced |
+| TEST – regression tests per pattern version | TESTER (F9) | Today the shared-flow tests in `tests/patterns.test.ts` run in CI, and the F9 suite of every API runs after each deployment (Guide 27); regression proxies per pattern are F6 Advanced |
 | SEC / DATA – review patterns touching credentials / classified data | SECURITY, DATA | Sign-off |
 
 ### 5.3 Data model (`018_mediation_patterns.sql`)

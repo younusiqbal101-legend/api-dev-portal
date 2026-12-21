@@ -113,6 +113,7 @@ Use the PR link in **Run variables** (`pullRequestUrl`):
 * New shared flow requested for something an existing platform flow already does
 * Backend authentication generated into the proxy (`BASIC_FROM_KVM` / `API_KEY_FROM_KVM`), own cache or `Idempotency-Key` handling, when a catalogue pattern fits (F6)
 * Operations enabled that the consumer should not have yet
+* Operations without a positive test (missing examples in the contract – **Testing & Quality → Tests**), or a re-submission that ignores failed API test runs of the previous revision (F9, [Guide 28](28-testing-quality-user-guide.md))
 
 ---
 

@@ -1,4 +1,4 @@
-export const ROLES = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS', 'DATA'] as const;
+export const ROLES = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS', 'DATA', 'TESTER'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const CONSUMER_TYPES = ['INTERNAL', 'EXTERNAL', 'PARTNER', 'BROWSER_APP'] as const;

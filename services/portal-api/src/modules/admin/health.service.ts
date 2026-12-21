@@ -156,7 +156,7 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
     // F8: never FAILs – the golden pipeline files in the APIM repo, the promotion / rollback jobs, published gate settings
     run('Releases (F8)', 'jenkins', async () => {
       const hints: string[] = [];
-      for (const f of ['ci/scripts/quality-gates.js', 'ci/quality-gates.json', 'ci/Jenkinsfile.promote', 'ci/Jenkinsfile.rollback'])
+      for (const f of ['ci/scripts/quality-gates.js', 'ci/quality-gates.json', 'ci/Jenkinsfile.promote', 'ci/Jenkinsfile.rollback', 'ci/scripts/api-tests.js'])
         if (!(await githubClient.fileExists(f, config.github.baseBranch).catch(() => true))) hints.push(`${f} is not on ${config.github.baseBranch} – run npm run bootstrap:apim and merge its pull request`);
       for (const j of [PROMOTE_JOB, ROLLBACK_JOB, ...(config.jenkins.manualPipelines ? [ROLLBACK_PROD_JOB] : [])])
         if (!isMock('jenkins') && !(await jenkinsClient.jobExists(j).catch(() => true))) hints.push(`Jenkins job ${j} is missing – run npm run bootstrap:apim`);

@@ -19,6 +19,8 @@ export interface GateSettings {
   apigeelintExcluded: string;
   /** F2: the "security" gate (profile proxies without own authentication, no proxy without authentication) */
   securityBaseline: 'off' | 'warn' | 'block';
+  /** F9: the generated contract tests after deployment (ci/scripts/api-tests.js); block = a failed run fails the job and blocks promotion */
+  apiTests: 'off' | 'warn' | 'block';
 }
 export interface ReleaseRecord {
   kind?: string;
@@ -37,7 +39,7 @@ export interface SecretFinding {
 }
 interface QualityGatesModule {
   DEFAULT_SETTINGS: GateSettings;
-  ALLOWED: { unitTests: string[]; secretScan: string[]; spectral: string[]; securityBaseline: string[] };
+  ALLOWED: { unitTests: string[]; secretScan: string[]; spectral: string[]; securityBaseline: string[]; apiTests: string[] };
   loadSettings(text: string): GateSettings;
   bundleHash(files: { path: string; content: string | Buffer }[]): string;
   scanSecrets(files: { path: string; content: string | Buffer }[]): SecretFinding[];
@@ -99,7 +101,7 @@ export const proxyJobs = (proxy: string) => [
 ];
 
 // ---------------------------------------------------------------- roles (RACI F8: ARCH accountable, OPS responsible, DEV / TEST / SEC consulted)
-export const REL_STAFF: Role[] = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'];
+export const REL_STAFF: Role[] = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'TESTER'];
 /** request promotions and rollbacks */
 export const REL_REQUESTERS: Role[] = ['DEVELOPER', 'OPS', 'ARCHITECT'];
 /** release policy: promotion path, approvals, gates */
@@ -109,7 +111,7 @@ export const REL_SECURITY_OWNERS: Role[] = ['SECURITY'];
 /** roles a policy may ask to approve a promotion */
 export const APPROVER_ROLES: Role[] = ['REVIEWER', 'OPS', 'ARCHITECT', 'PRODUCT_OWNER', 'SECURITY'];
 /** add test evidence (besides the requester) */
-export const EVIDENCE_ROLES: Role[] = ['DEVELOPER', 'OPS', 'ARCHITECT', 'REVIEWER'];
+export const EVIDENCE_ROLES: Role[] = ['DEVELOPER', 'OPS', 'ARCHITECT', 'REVIEWER', 'TESTER'];
 
 // ---------------------------------------------------------------- release policy
 export interface StageRule {
@@ -117,6 +119,8 @@ export interface StageRule {
   changeTicket: boolean;
   evidence: boolean;
   securityForSensitive: boolean;
+  /** F9: promotion INTO this stage needs a passing API test run of the revision in the source environment */
+  tests: boolean;
 }
 export interface ReleasePolicy {
   /** portal environment names in promotion order; the first is deployed by the development request, production last */
@@ -132,11 +136,11 @@ export interface ReleasePolicy {
 }
 
 export type StageName = Stage;
-const NO_RULE: StageRule = { approvals: [], changeTicket: false, evidence: false, securityForSensitive: false };
+const NO_RULE: StageRule = { approvals: [], changeTicket: false, evidence: false, securityForSensitive: false, tests: false };
 const STAGE_RULES: Partial<Record<StageName, StageRule>> = {
-  uat: { approvals: ['REVIEWER'], changeTicket: false, evidence: true, securityForSensitive: false },
-  preprod: { approvals: ['OPS'], changeTicket: true, evidence: true, securityForSensitive: false },
-  prod: { approvals: ['PRODUCT_OWNER'], changeTicket: true, evidence: true, securityForSensitive: true },
+  uat: { approvals: ['REVIEWER'], changeTicket: false, evidence: true, securityForSensitive: false, tests: false },
+  preprod: { approvals: ['OPS'], changeTicket: true, evidence: true, securityForSensitive: false, tests: false },
+  prod: { approvals: ['PRODUCT_OWNER'], changeTicket: true, evidence: true, securityForSensitive: true, tests: false },
 };
 export const defaultStageRule = (stage: StageName): StageRule => ({ ...(STAGE_RULES[stage] ?? NO_RULE) });
 
@@ -159,7 +163,7 @@ export function normalizePolicy(stored: Partial<ReleasePolicy> | null | undefine
     const s = stored.stages?.[e];
     const fallback = d.stages[e] ?? defaultStageRule(envs.find((x) => x.name === e)?.production ? 'prod' : stageOf(e));
     stages[e] = s
-      ? { approvals: (s.approvals ?? []).filter((r) => APPROVER_ROLES.includes(r)), changeTicket: !!s.changeTicket, evidence: !!s.evidence, securityForSensitive: !!s.securityForSensitive }
+      ? { approvals: (s.approvals ?? []).filter((r) => APPROVER_ROLES.includes(r)), changeTicket: !!s.changeTicket, evidence: !!s.evidence, securityForSensitive: !!s.securityForSensitive, tests: !!s.tests }
       : fallback;
   }
   return {
@@ -194,6 +198,7 @@ export function policyProblems(p: ReleasePolicy, envs: EnvironmentRef[] = config
   if (!g.secretScan.includes(p.gates.secretScan)) out.push(`secretScan must be one of ${g.secretScan.join(', ')}`);
   if (!g.spectral.includes(p.gates.spectral)) out.push(`spectral must be one of ${g.spectral.join(', ')}`);
   if (!g.securityBaseline.includes(p.gates.securityBaseline)) out.push(`securityBaseline must be one of ${g.securityBaseline.join(', ')}`);
+  if (!g.apiTests.includes(p.gates.apiTests)) out.push(`apiTests must be one of ${g.apiTests.join(', ')}`);
   if (!/^([A-Z]{2}[0-9]{3}(,[A-Z]{2}[0-9]{3})*)?$/.test(p.gates.apigeelintExcluded)) out.push('apigeelintExcluded: comma-separated apigeelint rule ids, e.g. BN003');
   return out;
 }

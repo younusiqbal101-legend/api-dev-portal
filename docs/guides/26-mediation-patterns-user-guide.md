@@ -12,7 +12,7 @@ Find your role in the table and follow your section. How it works inside is in [
 | Security | SECURITY | [4](#4-security-and-data-governance-security-data) | sign off patterns that handle credentials |
 | Data governance | DATA | [4](#4-security-and-data-governance-security-data) | sign off patterns that handle classified data |
 | Operations | OPS | [5](#5-operations-ops) | deploy the pattern shared flows; fill the environment KVMs; propose patterns |
-| Tester | TESTER (comes with F9) | [6](#6-tester-tester) | regression tests per pattern version (planned) |
+| Tester | TESTER | [6](#6-tester-tester) | regression tests per pattern version (planned) |
 | Designers, approvers, product owners | DESIGNER, APPROVER, PRODUCT_OWNER | [7](#7-other-roles) | read the catalogue |
 | Portal administrator | ADMIN | [8](#8-portal-administrator-admin) | migration, bootstrap, checks |
 
@@ -197,7 +197,7 @@ When several APIs need the same mediation and no pattern covers it:
 
 ## 6. Tester (TESTER)
 
-The TESTER role arrives with F9. Until then, the shared-flow tests run with the portal tests (`npm test`). Planned for F6 Advanced (backlog E26):
+The shared-flow tests run with the portal tests (`npm test`). The generated F9 suite of every API that uses a pattern runs after each deployment, so a pattern change shows up in the runs of those APIs (**Testing & Quality → Runs**, [Guide 28](28-testing-quality-user-guide.md)). Report a pattern bug as a defect with the category **MEDIATION**. Planned for F6 Advanced (backlog E26):
 
 * a regression proxy per pattern version;
 * a regression run for every API listed in **Used by** when a pattern changes.

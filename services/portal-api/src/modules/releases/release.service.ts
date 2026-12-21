@@ -23,6 +23,7 @@ import { githubClient } from '../../integrations/github/github.client';
 import { BuildInfo, jenkinsClient } from '../../integrations/jenkins/jenkins.client';
 import { configService } from '../config/config.service';
 import { configCheck, configEnvironments, EnvironmentRef, findEnvironment } from '../config/config.standard';
+import { testingService } from '../testing/testing.service';
 import {
   APPROVER_ROLES, changedFields, doraMetrics, EVIDENCE_ROLES, GATES_FILE, isSensitive, nextInPath, normalizePolicy, policyProblems, POLICY_BRANCH, portalEnvOf,
   previousInPath, proxyBundleHash, proxyJobs, qualityGates, REL_POLICY_OWNERS, REL_REQUESTERS, REL_SECURITY_OWNERS, ReleasePolicy, ReleaseRecord, requiredApprovals,
@@ -215,7 +216,7 @@ export const releaseService = {
       POLICY_BRANCH,
       'Release policy (F8): quality gate settings',
       `Quality gate settings from the API Developer Portal release policy (version ${p.version}).\n\n` +
-        `* unit tests: **${p.policy.gates.unitTests}**\n* secret scan: **${p.policy.gates.secretScan}**\n* Spectral: **${p.policy.gates.spectral}**\n* security (F2): **${p.policy.gates.securityBaseline}**\n` +
+        `* unit tests: **${p.policy.gates.unitTests}**\n* secret scan: **${p.policy.gates.secretScan}**\n* Spectral: **${p.policy.gates.spectral}**\n* security (F2): **${p.policy.gates.securityBaseline}**\n* API tests (F9): **${p.policy.gates.apiTests}**\n` +
         `* apigeelint excluded rules: ${p.policy.gates.apigeelintExcluded || 'none'}\n\nEvery pipeline reads \`${GATES_FILE}\` from the branch it builds; merge into the base and the default branch.`,
     );
     await query(`UPDATE release_policy SET published_version=version, published_pr_url=$1, published_at=now() WHERE id=1`, [prUrl]);
@@ -476,6 +477,10 @@ export const releaseService = {
     const checks = await this.promotionChecks(input.proxyName, target, from.bundle_hash, policy);
     if (checks.configuration.complete === false)
       throw BadRequest(`The configuration of ${target.name} is incomplete: ${checks.configuration.problems.join(', ')}. Fill it first (Configuration → API configuration).`);
+    // F9: the API tests of the revision in the source environment (a failed run blocks when the gate is "block")
+    const tests = await testingService.promotionCheck(input.proxyName, source, from.revision, policy.gates.apiTests, !!rule?.tests);
+    if (tests.blocking) throw BadRequest(tests.message!);
+    const allChecks = { ...checks, tests: { required: tests.required, setting: tests.setting, result: tests.result, runId: tests.runId, ranAt: tests.ranAt, buildUrl: tests.buildUrl } };
 
     const evidence = input.evidence.map((x) => ({ ...x, addedBy: user.name, addedAt: new Date().toISOString() }));
     const waits = required.length > 0 || (!!rule?.evidence && evidence.length === 0);
@@ -488,7 +493,7 @@ export const releaseService = {
         [
           input.proxyName, from.release_id, source, target.name, target.production ? null : from.revision, already?.revision ?? null,
           waits ? 'PENDING_APPROVAL' : 'RUNNING', input.changeTicket ?? null, input.notes ?? null, JSON.stringify(evidence), JSON.stringify(required), version, info.sensitive,
-          checks, user.id,
+          allChecks, user.id,
         ],
       );
     } catch (e: any) {

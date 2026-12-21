@@ -29,5 +29,6 @@ Each framework has two guides: **what changed and how it works** (internals, set
 | F3 Data governance & privacy | [Guide 21](21-data-governance-framework.md) | [Guide 22](22-data-governance-user-guide.md) |
 | F1 API design governance | [Guide 23](23-design-governance-framework.md) | [Guide 24](24-design-governance-user-guide.md) |
 | F6 Reusable mediation & integration patterns | [Guide 25](25-mediation-patterns-framework.md) | [Guide 26](26-mediation-patterns-user-guide.md) |
+| F9 API testing & quality | [Guide 27](27-testing-quality-framework.md) | [Guide 28](28-testing-quality-user-guide.md) |
 
 Lifecycle role guides (RG00–RG10): [`../role-guides/`](../role-guides/README.md). Backlog: [`../03-product-backlog.md`](../03-product-backlog.md).
