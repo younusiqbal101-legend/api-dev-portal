@@ -19,6 +19,7 @@ import { jenkinsClient, jobName, PipelineKind, ReleaseKind, releaseJobName } fro
 import { secretService } from '../../integrations/secrets/secret.service';
 import { OBS_JOB, observabilityJobParams } from '../observability/observability.service';
 import { SEC_JOB, securityJobParams, securityService } from '../security/security.service';
+import { DATA_JOB, dataJobParams, dataService } from '../data/data.service';
 import { confluenceService } from '../confluence/confluence.service';
 import { summarizeSpec } from '../designs/specParser';
 import { notify } from '../notifications/notification.service';
@@ -142,6 +143,9 @@ registerWorkflow({
         // F2: the proxy's entry for KVM security-profiles in dev (one file per proxy: no conflicts between branches)
         const registration = await securityService.registrationFor(cfg);
         if (registration) files.push(registration.file);
+        // F3: the API's mask set + data class for dev – only once data governance has been deployed to dev (Data Governance → Deployments)
+        const dataReg = (await dataService.ready(ENV())) ? await dataService.registrationFor(req.id, cfg.proxyName) : null;
+        if (dataReg) files.push(dataReg.file);
         // F8: never commit a secret – the same secret scan as the pipelines' quality gate
         const secrets = qualityGates().scanSecrets(files);
         if (secrets.length)
@@ -151,7 +155,7 @@ registerWorkflow({
           prune: prunePrefixesForProxy(cfg.proxyName),
         });
         const bundleHash = proxyBundleHash(cfg.proxyName, Object.fromEntries(files.map((f) => [f.path, f.content])));
-        return { branch, commitSha: commit.commitSha, commitUrl: commit.url, bundleHash };
+        return { branch, commitSha: commit.commitSha, commitUrl: commit.url, bundleHash, dataRegistration: dataReg?.path ?? null };
       },
     },
     {
@@ -181,6 +185,8 @@ registerWorkflow({
         jobs.push({ job: OBS_JOB, created: await jenkinsClient.upsertJob('observability', OBS_JOB, observabilityJobParams(branch, ENV(), `proxy:${cfg.proxyName}`), repo) });
         // F2: one security job for the whole platform; this API's run writes only its own KVM entry
         if (cfg.security.profile) jobs.push({ job: SEC_JOB, created: await jenkinsClient.upsertJob('security', SEC_JOB, securityJobParams(branch, ENV()), repo) });
+        // F3: one data governance job for the whole platform; this API's run adds only its mask set and A.<proxy> entry
+        if (ctx.vars.dataRegistration) jobs.push({ job: DATA_JOB, created: await jenkinsClient.upsertJob('datagov', DATA_JOB, dataJobParams(branch, ENV()), repo) });
 
         // manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod).
         // Created / refreshed here, but NEVER triggered by the portal.
@@ -275,6 +281,34 @@ registerWorkflow({
           await securityService
             .recordRegistration({ devRequestId: req.id, proxyName: cfg.proxyName, path: reg.path, content: reg.content, branch, commitSha: ctx.vars.commitSha, buildUrl, status: 'FAILED', error: e.message, userId: req.assignee_id })
             .catch(() => null);
+          throw e;
+        }
+      },
+    },
+    {
+      key: 'DATA_REGISTER',
+      title: 'Register the mask set and data class of the API in dev (F3)',
+      // skipped until data governance has been deployed to dev once (the next environment deployment then includes this API)
+      skip: async (ctx) => !ctx.vars.dataRegistration,
+      run: async (ctx) => {
+        const { cfg, branch, req } = await load(ctx);
+        const reg = await dataService.registrationFor(req.id, cfg.proxyName);
+        await githubClient.updateFromBase(branch);
+        if (!(await githubClient.fileExists('ci/Jenkinsfile.datagov', branch)))
+          throw new Error(
+            `ci/Jenkinsfile.datagov is not in the APIM repo branch ${config.github.baseBranch} yet. Run "npm run bootstrap:apim", merge its pull request, then retry.`,
+          );
+        let buildUrl: string | null = null;
+        const base = { devRequestId: req.id, proxyName: cfg.proxyName, path: reg.path, content: reg.content, masked: reg.masked, branch, commitSha: ctx.vars.commitSha, userId: req.assignee_id };
+        try {
+          const r = await jenkinsClient.runAndWait(DATA_JOB, dataJobParams(branch, ENV(), reg.path));
+          buildUrl = r.url;
+          if (r.result !== 'SUCCESS') throw new Error(`Pipeline ${DATA_JOB} #${r.number} finished with ${r.result} (${r.url})`);
+          const readback = await dataService.verify(ENV(), reg.content);
+          await dataService.recordRegistration({ ...base, buildUrl, status: 'SUCCEEDED', readback });
+          return { dataBuild: r.url, dataClass: reg.apiClass, masked: reg.masked };
+        } catch (e: any) {
+          await dataService.recordRegistration({ ...base, buildUrl, status: 'FAILED', error: e.message }).catch(() => null);
           throw e;
         }
       },

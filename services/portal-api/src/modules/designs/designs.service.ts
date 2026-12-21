@@ -73,6 +73,8 @@ async function securityReviewState(d: { id: string; consumer_type: string; data_
   return { required, status, dpoRequired: normalizeClassification(d.data_classification) === 'RESTRICTED', review: current };
 }
 
+import { dataReviewState, reviewRequiredFor } from '../data/data.service';
+
 export const designsService = {
   list: designsRepo.list,
 
@@ -85,6 +87,7 @@ export const designsService = {
       devRequests: await devRequestsRepo.listByDesign(id),
       publications: await publicationsService.forDesign(id),
       security_review: await securityReviewState(d),
+      data_review: await dataReviewState(d),
       lifecycle: await lifecycleInfo(d),
     };
   },
@@ -150,13 +153,23 @@ export const designsService = {
     const report = await lintWithActiveRuleset(d.spec_json);
     if (!report.valid) throw GovernanceViolation(report);
     const row = await designsRepo.setStatus(id, 'SUBMITTED');
-    await audit(user.id, 'DESIGN_SUBMITTED', 'design', id);
+    // F3: snapshot whether the DATA review is needed (class policy + restricted fields at submission)
+    const dataRequired = await reviewRequiredFor(d.spec_json);
+    await query('UPDATE api_designs SET data_review_required=$2 WHERE id=$1', [id, dataRequired]);
+    await audit(user.id, 'DESIGN_SUBMITTED', 'design', id, { dataReviewRequired: dataRequired });
     await notifyRole('APPROVER', `Design review: ${d.title} v${d.version}`, `${user.name} submitted an API design for review.`, `/designs/${id}`);
     if (securityReviewRequired(d.consumer_type, d.data_classification))
       await notifyRole(
         'SECURITY',
         `Security review: ${d.title} v${d.version}`,
         `${d.data_classification ?? 'INTERNAL'} data, ${d.consumer_type} consumers – the design reviewer needs your security review before approving.`,
+        `/designs/${id}`,
+      );
+    if (dataRequired)
+      await notifyRole(
+        'DATA',
+        `Data review: ${d.title} v${d.version}`,
+        `${d.data_classification ?? 'INTERNAL'} data – the design reviewer needs your data review (classification, catalogue terms, masking) before approving.`,
         `/designs/${id}`,
       );
     await notify(d.product_owner_id, `Design submitted: ${d.title} v${d.version}`, 'An API you own was submitted for design review.', `/designs/${id}`);
@@ -173,6 +186,9 @@ export const designsService = {
       const sec = await securityReviewState(d);
       if (sec.status === 'PENDING') throw InvalidState('Security must review this API (confidential / restricted data or partner consumers) before it can be approved');
       if (sec.status === 'CONCERNS') throw InvalidState('Security raised concerns about this API – request changes, or ask Security to review it again');
+      const data = await dataReviewState(d);
+      if (data.status === 'PENDING') throw InvalidState('Data governance (DATA) must review this API (confidential / restricted data) before it can be approved');
+      if (data.status === 'CONCERNS') throw InvalidState('Data governance raised concerns about this API – request changes, or ask DATA to review it again');
     }
     await designsRepo.addReview(id, user.id, decision, comments);
     const row = await designsRepo.setStatus(id, decision, user.id);
@@ -196,6 +212,21 @@ export const designsService = {
     const text = decision === 'SECURITY_OK' ? 'Security cleared this API for design approval.' : `Security concerns: ${comments}`;
     await notifyRole('APPROVER', `Security review done: ${d.title} v${d.version}`, text, `/designs/${id}`);
     await notify(d.owner_id, `Security review: ${d.title} v${d.version}`, text, `/designs/${id}`);
+    return this.get(id);
+  },
+
+  /** F3: the data governance review of a submitted design (classification, catalogue terms, masking). It does not decide G1. */
+  async dataReview(id: string, decision: 'DATA_OK' | 'DATA_CONCERNS', comments: string | undefined, user: AuthUser) {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (d.status !== 'SUBMITTED') throw InvalidState('Only submitted designs can get a data review');
+    if (d.owner_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own design');
+    if (decision === 'DATA_CONCERNS' && !comments) throw BadRequest('Describe the data concerns');
+    await designsRepo.addReview(id, user.id, decision, comments);
+    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments });
+    const text = decision === 'DATA_OK' ? 'Data governance cleared this API for design approval.' : `Data governance concerns: ${comments}`;
+    await notifyRole('APPROVER', `Data review done: ${d.title} v${d.version}`, text, `/designs/${id}`);
+    await notify(d.owner_id, `Data review: ${d.title} v${d.version}`, text, `/designs/${id}`);
     return this.get(id);
   },
 

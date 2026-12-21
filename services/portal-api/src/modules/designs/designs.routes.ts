@@ -53,6 +53,13 @@ designsRouter.post(
 );
 
 designsRouter.post(
+  '/:id/data-review',
+  requireRole('DATA'),
+  validateBody(z.object({ decision: z.enum(['DATA_OK', 'DATA_CONCERNS']), comments: z.string().max(4000).optional() })),
+  asyncHandler(async (req, res) => res.json(await designsService.dataReview(param(req, 'id'), req.body.decision, req.body.comments, req.user!))),
+);
+
+designsRouter.post(
   '/:id/security-review',
   requireRole('SECURITY'),
   validateBody(z.object({ decision: z.enum(['SECURITY_OK', 'SECURITY_CONCERNS']), comments: z.string().max(4000).optional(), dpoReference: z.string().max(200).optional() })),

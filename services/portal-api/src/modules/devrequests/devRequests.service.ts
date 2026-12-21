@@ -16,6 +16,7 @@ import { notify, notifyRole } from '../notifications/notification.service';
 import { trafficService } from '../traffic/traffic.service';
 import { audit } from '../audit/audit.service';
 import { securityService } from '../security/security.service';
+import { dataIssues } from '../data/data.service';
 
 const EDITABLE: DevRequestStatus[] = ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'];
 
@@ -92,6 +93,8 @@ export const devRequestsService = {
     for (const sf of notDeployed) issues.push({ path: 'frameworks', message: `Framework ${sf} is not deployed in ${config.apigee.devEnv}; choose the policy instead or ask the platform team` });
     // F2: the profile must be active, have its IdP for dev, and the security baseline must be deployed to dev
     if (parsed.data.security.profile) issues.push(...(await securityService.profileIssues(parsed.data.security.profile, config.apigee.devEnv)));
+    // F3: the class policy of the API's most sensitive data (RESTRICTED: no response cache)
+    issues.push(...(await dataIssues(design!.spec_json, parsed.data.sharedFlows)));
     if (!issues.length) {
       try {
         generateAll({ config: parsed.data, specJson: design!.spec_json, env: config.apigee.devEnv, meta: { title: '', version: '', designUrl: '', devHost: '', branch: '' } });

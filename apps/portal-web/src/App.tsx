@@ -56,6 +56,8 @@ const ObservabilityPage = lazy(() => import('./pages/observability/Observability
 const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityDeploymentDetailPage })));
 const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
 const SecurityDeploymentDetailPage = lazy(() => import('./pages/security/SecurityPage').then((m) => ({ default: m.SecurityDeploymentDetailPage })));
+const DataGovernancePage = lazy(() => import('./pages/data/DataGovernancePage'));
+const DataDeploymentDetailPage = lazy(() => import('./pages/data/DataGovernancePage').then((m) => ({ default: m.DataDeploymentDetailPage })));
 const EnvironmentsPage = lazy(() => import('./pages/config/EnvironmentsPage'));
 const SecretsPage = lazy(() => import('./pages/config/EnvironmentsPage').then((m) => ({ default: m.SecretsPage })));
 const ApiConfigListPage = lazy(() => import('./pages/config/ApiConfigPage'));
@@ -76,6 +78,8 @@ const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', '
 const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] as const;
 /** F2: everybody on the API team reads security profiles, coverage and exceptions */
 const SEC_STAFF = ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] as const;
+/** F3: everybody on the API team reads the field catalogue, class policies and coverage; DATA owns them (services/portal-api/src/modules/data/data.standard.ts) */
+const DATA_STAFF = ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
 /** F7: every staff role that works with configuration reads; the API checks who changes what */
 const CFG_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] as const;
 /** F8 releases: the same staff roles read (services/portal-api/src/modules/releases/release.standard.ts) */
@@ -150,6 +154,9 @@ export default function App() {
         <Route path="security" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage /></RequireRole>} />
         <Route path="security/exceptions" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage defaultTab="exceptions" /></RequireRole>} />
         <Route path="security/deployments/:id" element={<RequireRole roles={[...SEC_STAFF]}><SecurityDeploymentDetailPage /></RequireRole>} />
+        <Route path="data" element={<RequireRole roles={[...DATA_STAFF]}><DataGovernancePage /></RequireRole>} />
+        <Route path="data/catalogue" element={<RequireRole roles={[...DATA_STAFF]}><DataGovernancePage defaultTab="catalogue" /></RequireRole>} />
+        <Route path="data/deployments/:id" element={<RequireRole roles={[...DATA_STAFF]}><DataDeploymentDetailPage /></RequireRole>} />
         <Route path="config/environments" element={<RequireRole roles={[...CFG_STAFF]}><EnvironmentsPage /></RequireRole>} />
         <Route path="config/apis" element={<RequireRole roles={[...CFG_STAFF]}><ApiConfigListPage /></RequireRole>} />
         <Route path="config/apis/:proxy" element={<RequireRole roles={[...CFG_STAFF]}><ApiConfigPage /></RequireRole>} />

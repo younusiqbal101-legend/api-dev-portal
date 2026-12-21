@@ -7,6 +7,7 @@ import type {
   ObsApiLinks, ObsDeployment, ObsFindResult, ObsSettings, ObsStandard, ObsStatus,
   CfgApiConfig, CfgChange, CfgDriftDetail, CfgDriftRun, CfgEnvironment, CfgEnvSettings, CfgSecrets, CfgStandard, CfgValues,
   RelApiReleases, RelDora, RelOverview, RelPolicy, RelPolicyView, RelRequest, RelRequestDetail,
+  DataCoverage, DataDeployment, DataExposures, DataFileContent, DataPolicy, DataStandard, DataStatus, DataTerm, DataTermDetail, DataTermInput, DesignData,
   SecCoverage, SecDeployment, SecException, SecOptions, SecProfile, SecProfileParams, SecSettings, SecStandard, SecStatus,
 } from '../types';
 
@@ -39,6 +40,7 @@ export const api = {
     review: (id: string, decision: string, comments?: string) => d(http.post(`/designs/${id}/review`, { decision, comments })),
     securityReview: (id: string, body: { decision: 'SECURITY_OK' | 'SECURITY_CONCERNS'; comments?: string; dpoReference?: string }) =>
       d<Design>(http.post(`/designs/${id}/security-review`, body)),
+    dataReview: (id: string, body: { decision: 'DATA_OK' | 'DATA_CONCERNS'; comments?: string }) => d<Design>(http.post(`/designs/${id}/data-review`, body)),
     deprecate: (id: string, body: { sunsetDate: string; replacementDesignId?: string; reason: string }) =>
       d<Design & { notifiedConsumers: number }>(http.post(`/designs/${id}/deprecate`, body)),
     remindConsumers: (id: string) => d<{ notifiedConsumers: number }>(http.post(`/designs/${id}/deprecation-reminder`)),
@@ -215,6 +217,28 @@ export const api = {
     deploy: (b: { environment: string; comment?: string }) => d<SecDeployment>(http.post('/security/deployments', b)),
     deployment: (id: string) => d<SecDeployment>(http.get(`/security/deployments/${id}`)),
     retry: (id: string) => d<SecDeployment>(http.post(`/security/deployments/${id}/retry`)),
+  },
+  data: {
+    standard: () => d<DataStandard>(http.get('/data/standard')),
+    policies: () => d<DataPolicy[]>(http.get('/data/policies')),
+    savePolicy: (cls: string, b: { description: string; logRetentionDays: number; dataReview: boolean; cache: DataPolicy['cache']; comment: string; version: number }) =>
+      d<DataPolicy>(http.put(`/data/policies/${encodeURIComponent(cls)}`, b)),
+    terms: (q?: string) => d<DataTerm[]>(http.get('/data/terms', { params: { q: q || undefined } })),
+    term: (name: string) => d<DataTermDetail>(http.get(`/data/terms/${encodeURIComponent(name)}`)),
+    createTerm: (b: DataTermInput & { name: string }) => d<DataTermDetail>(http.post('/data/terms', b)),
+    saveTerm: (name: string, b: DataTermInput & { version: number }) => d<DataTermDetail>(http.put(`/data/terms/${encodeURIComponent(name)}`, b)),
+    coverage: () => d<DataCoverage>(http.get('/data/coverage')),
+    exposures: (params: { term?: string; class?: string }) => d<DataExposures>(http.get('/data/exposures', { params })),
+    design: (id: string) => d<DesignData>(http.get(`/data/designs/${id}`)),
+    status: (env: string) => d<DataStatus>(http.get(`/data/status/${encodeURIComponent(env)}`)),
+    deployments: (environment?: string) => d<DataDeployment[]>(http.get('/data/deployments', { params: { environment } })),
+    preview: (env: string) =>
+      d<{ environment: string; production: boolean; job: string; files: string[]; apis: string[]; masked: number; content: DataFileContent; retention: { schema: string; logId: string; note: string; classes: { class: string; retentionDays: number; bucket: string; filter: string }[] } }>(
+        http.get(`/data/deployments/preview/${encodeURIComponent(env)}`),
+      ),
+    deploy: (b: { environment: string; comment?: string }) => d<DataDeployment>(http.post('/data/deployments', b)),
+    deployment: (id: string) => d<DataDeployment>(http.get(`/data/deployments/${id}`)),
+    retry: (id: string) => d<DataDeployment>(http.post(`/data/deployments/${id}/retry`)),
   },
   releases: {
     overview: (days = 30) => d<RelOverview>(http.get('/releases/overview', { params: { days } })),

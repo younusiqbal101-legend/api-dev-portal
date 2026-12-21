@@ -121,6 +121,27 @@ Tip: define reusable responses (`components/responses/BadRequest` and so on) onc
 | SEC-006 (warn) | `maxLength` on strings, `maxItems` on arrays | unbounded strings and arrays |
 | PAG-001 (warn) | `limit` + `offset` (or `pageSize` + `pageToken`) on collection GETs | unpaginated lists |
 
+### 3.5 Classify personal and sensitive fields (F3)
+The API's `dataClassification` is the most sensitive data it exposes. Mark each personal or sensitive field, preferably with a term from **Data governance → Field Catalogue**:
+
+```yaml
+email:
+  type: string
+  format: email
+  maxLength: 254
+  x-pii: true
+  x-data-term: customer.email      # CONFIDENTIAL, masked in debug sessions
+```
+
+| Rule | Meaning |
+|---|---|
+| DATA-001 | `x-data-classification` must be PUBLIC / INTERNAL / CONFIDENTIAL / RESTRICTED; term names are lower-case and dotted |
+| DATA-002 | no field above the API class – raise `dataClassification` |
+| DATA-003 | `x-pii` fields are at least CONFIDENTIAL |
+| DATA-004 (warn) | a field named like personal data (email, phone, iban, dateOfBirth, …) has no marker |
+
+Check the design's **Data** tab before you submit. CONFIDENTIAL and RESTRICTED designs also need the **Data review** by Data Governance. Details: [Guide 22, section 2](22-data-governance-user-guide.md#2-api-designer-designer).
+
 ---
 
 ## 3a. Option: generate the YAML from your documents
@@ -175,6 +196,7 @@ To change the YAML, click **Edit YAML**, fix it, and **Save design** again. `api
 2. The portal:
    * re-checks the spec against the **currently active** ruleset (rules may have changed since you saved)
    * sets status **SUBMITTED** and notifies design governance
+   * notifies Security and / or Data Governance (DATA) when their review is required; approval waits for both
 3. No Confluence pages are created yet. The reviewer checks the **Confluence pages** tab, which shows a preview of what the pages will contain. Pages are only created when you publish the approved API to Confluence (section 7a).
 
 If submission fails because of a rule change, the governance report shows what to fix. Edit, save and submit again.
@@ -226,6 +248,8 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 | SEC-002 | `HTTP Basic is not allowed` | Use OAuth2 or JWT bearer |
 | SCHEMA-001 | `Property "account_id" must be camelCase` | `accountId` |
 | OAS-SCHEMA | structural OpenAPI error | Check indentation, required OpenAPI fields and `$ref` targets |
+| DATA-003 | `"email" is personal data (x-pii) but classified INTERNAL` | Raise `dataClassification` to CONFIDENTIAL (section 3.5) |
+| DATA-004 | `"phone" looks like personal data` | Add `x-pii: true` and `x-data-term: customer.phone`, or classify the field |
 
 ---
 
@@ -235,6 +259,7 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 - [ ] Security scheme matches the consumer type; least-privilege scopes per operation
 - [ ] Standard error responses and Error schema everywhere
 - [ ] Pagination on collections; `maxLength`/`maxItems` on inputs
+- [ ] Personal / sensitive fields marked (`x-data-term`, `x-pii`); the **Data** tab shows no *looks personal* hint (F3)
 - [ ] Realistic examples with **no real personal data**
 - [ ] `x-backend` filled in if the backend is known (helps the developer and the Southbound page)
 - [ ] Confluence preview reviewed

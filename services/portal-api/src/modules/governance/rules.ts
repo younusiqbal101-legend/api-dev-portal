@@ -5,6 +5,7 @@
  * A violation with severity "error" BLOCKS upload/submission of the YAML.
  */
 import type { LintViolation, Severity } from '../../types/domain';
+import { apiClassOf, CLASS_MARKER, isSensitive, looksPersonal, markedNodes, rank, TERM_MARKER, TERM_RE } from '../data/data.standard';
 
 export type OpenApiDoc = Record<string, any>;
 
@@ -496,6 +497,58 @@ export const RULES: Rule[] = [
           const missing = ['retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'].filter((h) => !headers.includes(h));
           return missing.length ? [{ message: `429 response of a heavy operation should declare headers: ${missing.join(', ')}`, path: `${opLoc(path, verb)}.responses.429` }] : [];
         }),
+  },
+  // ---------------- F3 data governance: field classification (Security §11)
+  {
+    id: 'DATA-001',
+    category: 'security',
+    description: 'x-data-classification on a property or parameter must be PUBLIC, INTERNAL, CONFIDENTIAL or RESTRICTED; x-data-term must name a catalogue term (e.g. customer.email)',
+    guideline: 'Security §11.1',
+    defaultSeverity: 'error',
+    check: ({ doc }) =>
+      markedNodes(doc).flatMap((n) => [
+        ...(n.rawClass !== undefined && !n.explicitClass ? [{ message: `${CLASS_MARKER} of "${n.name}" must be one of ${DATA_CLASSIFICATION_VALUES.join(', ')}`, path: n.loc }] : []),
+        ...(n.term !== null && !TERM_RE.test(n.term) ? [{ message: `${TERM_MARKER} of "${n.name}" is not a catalogue term name (lower-case dotted, e.g. customer.email)`, path: n.loc }] : []),
+      ]),
+  },
+  {
+    id: 'DATA-002',
+    category: 'security',
+    description: 'No field may be classified higher than the API (x-api-metadata.dataClassification is the most sensitive data the API exposes)',
+    guideline: 'Security §11.1',
+    defaultSeverity: 'error',
+    check: ({ doc }) => {
+      const api = apiClassOf(doc);
+      if (!api) return [];
+      return markedNodes(doc)
+        .filter((n) => n.explicitClass && rank(n.explicitClass) > rank(api))
+        .map((n) => ({ message: `"${n.name}" is ${n.explicitClass} but the API is ${api}: raise x-api-metadata.dataClassification`, path: n.loc }));
+    },
+  },
+  {
+    id: 'DATA-003',
+    category: 'security',
+    description: 'Personal data (x-pii: true) is at least CONFIDENTIAL – explicitly or through the API classification',
+    guideline: 'Security §11.1',
+    defaultSeverity: 'error',
+    check: ({ doc }) => {
+      const api = apiClassOf(doc);
+      if (!api) return [];
+      return markedNodes(doc)
+        .filter((n) => n.pii && !isSensitive(n.explicitClass ?? api))
+        .map((n) => ({ message: `"${n.name}" is personal data (x-pii) but classified ${n.explicitClass ?? `${api} (from the API)`}: use CONFIDENTIAL or RESTRICTED`, path: n.loc }));
+    },
+  },
+  {
+    id: 'DATA-004',
+    category: 'security',
+    description: 'Fields that look like personal data (e-mail, phone, name, date of birth, national id, account / card number, address …) should be marked x-pii or classified',
+    guideline: 'Security §11.2',
+    defaultSeverity: 'warn',
+    check: ({ doc }) =>
+      markedNodes(doc)
+        .filter((n) => looksPersonal(n.name) && !n.pii && !isSensitive(n.explicitClass) && !n.term)
+        .map((n) => ({ message: `"${n.name}" looks like personal data: add x-pii: true (and x-data-term) or classify it`, path: n.loc })),
   },
 ];
 

@@ -196,6 +196,19 @@ class ApigeeClient {
     return data.apiProduct ?? [];
   }
 
+  // ---------------- debug mask (F3 data governance verification) ----------------
+  /** The environment's debug mask (JSON paths and variables masked in debug sessions), or null in mock mode (unknown). */
+  async getDebugMask(env: string): Promise<{ requestJSONPaths?: string[]; responseJSONPaths?: string[]; faultJSONPaths?: string[]; variables?: string[] } | null> {
+    if (isMock('apigee')) return null;
+    try {
+      const { data } = await this.http.get(`/environments/${env}/debugmask`);
+      return data ?? {};
+    } catch (e) {
+      if (isStatus(e, 404)) return {};
+      throw e;
+    }
+  }
+
   // ---------------- KVM (error catalogue verification) ----------------
   /** All entries of an environment KVM, or null in mock mode (unknown). Missing KVM -> []. */
   async listKvmEntries(env: string, map: string): Promise<{ name: string; value: string }[] | null> {

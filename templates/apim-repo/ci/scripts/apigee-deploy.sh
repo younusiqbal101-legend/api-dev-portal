@@ -3,12 +3,13 @@
 # Everything is read from the files in the current checkout, so whatever is on the branch at build time is what
 # gets deployed (changed files, new policies/resources, new KVM entries ...).
 #
-# Required env:  KIND (proxy|sharedflow|targetserver|kvm|propertyset|config|errors|traffic|observability|security|revision)  ARTIFACT_NAME  DEPLOY_ORG  DEPLOY_ENV  CONFIG_FOLDER
+# Required env:  KIND (proxy|sharedflow|targetserver|kvm|propertyset|config|errors|traffic|observability|security|datagov|revision)  ARTIFACT_NAME  DEPLOY_ORG  DEPLOY_ENV  CONFIG_FOLDER
 #                GOOGLE_APPLICATION_CREDENTIALS (service-account key file, bound by Jenkins)
 # Optional env:  DEPLOY_SA (proxy/shared flow runtime service account)  PRUNE_ENTRIES (true = delete KVM entries
 #                that are no longer in the file)  APIGEE_API (default https://apigee.googleapis.com/v1)
 #                OBS_SCOPE (observability only: all | collectors | proxy:<name>, default all)
 #                SEC_FILE (security only, F2: file to apply; default security/environments/<CONFIG_FOLDER>.json)
+#                DATA_FILE (datagov only, F3: file to apply; default data/environments/<CONFIG_FOLDER>.json)
 #                CONFIG_SCOPE (config only, F7: check | comma list of targetserver:<n>, kvm:<n>, propertyset:<n>; default check)
 #                PLATFORM_KVMS (F7 completeness check: KVMs filled by platform pipelines; default error-catalog,traffic-limits,observability-config)
 #                SKIP_CONFIG_CHECK (true = skip the F7 pre-deploy completeness check of a proxy; emergencies only, logged)
@@ -35,6 +36,8 @@
 #                logging/metrics.json, monitoring/alerts/platform.json, monitoring/proxies/<proxy>/{dashboard,alerts}.json
 #   security     security/environments/<CONFIG_FOLDER>.json (F2, artifact "platform": KVM security-profiles) or SEC_FILE
 #                security/registrations/<env>/<proxy>.json (one proxy); security/exceptions.json is read by the quality gate
+#   datagov      data/environments/<CONFIG_FOLDER>.json (F3, artifact "platform": environment debug mask + KVM data-governance)
+#                or DATA_FILE data/registrations/<env>/<proxy>.json (one API: masks added, nothing removed)
 # CONFIG_FOLDER is the environment name for non-prod deployments and "prod" for production.
 set -euo pipefail
 set +x   # never echo commands: KVM values may be secrets
@@ -440,6 +443,87 @@ deploy_security() {
   echo "security profiles ($file) -> KVM $kvm in $DEPLOY_ENV: $added added, $updated updated, $removed removed (live within 5 minutes)"
 }
 
+# Data governance (F3): the environment's Apigee debug mask + KVM data-governance (A.<proxy> = data class of the API, read by
+# sharedflows/sf-logging-v1 for the dataClass log field).
+#   DATA_FILE  default data/environments/<CONFIG_FOLDER>.json (prune = true: the debug mask is REPLACED by the file's mask and
+#              A.* keys not in the file are deleted) or data/registrations/<env>/<proxy>.json (prune = false: the file's
+#              paths / variables are ADDED to the live mask, only that API's key is written).
+#   Format: {schema, environment, kvm, prune, debugMask: {requestJSONPaths, responseJSONPaths, faultJSONPaths, variables},
+#            entries: [{key, value}], apis: [...]}
+# The files hold JSON paths, variable names and classes – never data, never a secret.
+deploy_datagov() {
+  [ "$ARTIFACT_NAME" = "platform" ] || fail "datagov artifact must be 'platform' (got '$ARTIFACT_NAME')"
+  local file="${DATA_FILE:-data/environments/$CONFIG_FOLDER.json}"
+  [[ "$file" =~ ^data/(environments/[a-z0-9-]+|registrations/[a-z0-9-]+/[a-z][a-z0-9-]+)\.json$ ]] || fail "DATA_FILE '$file' is not a data governance file"
+  require_file "$file"
+  jq -e '(.kvm == "data-governance") and (.environment | type == "string") and (.entries | type == "array") and (.prune | type == "boolean") and (.debugMask | type == "object")' "$file" >/dev/null \
+    || fail "$file must contain kvm \"data-governance\", environment, debugMask, entries and prune"
+  local fenv prune
+  fenv=$(jq -r .environment "$file")
+  [ "$fenv" = "$CONFIG_FOLDER" ] || fail "$file is for environment '$fenv', but this run deploys '$CONFIG_FOLDER'"
+  prune=$(jq -r .prune "$file")
+
+  # 1) debug mask: JSON paths must start with $, variables are flow variable names
+  local want current resp
+  want=$(jq -c '.debugMask | {requestJSONPaths: (.requestJSONPaths // []), responseJSONPaths: (.responseJSONPaths // []), faultJSONPaths: (.faultJSONPaths // []), variables: (.variables // [])}' "$file")
+  jq -e '([.requestJSONPaths[], .responseJSONPaths[], .faultJSONPaths[]] | all(test("^\\$[^\\s]*$"))) and (.variables | all(test("^[A-Za-z][A-Za-z0-9_.-]*$")))' <<<"$want" >/dev/null \
+    || fail "$file: debugMask holds an invalid JSON path or variable name"
+  if [ "$prune" != "true" ]; then
+    current=$(curl -sfS "${AUTH[@]}" "$ENV_URL/debugmask" || echo '{}')
+    want=$(jq -cn --argjson a "$current" --argjson b "$want" \
+      '{requestJSONPaths: ((($a.requestJSONPaths // []) + $b.requestJSONPaths) | unique), responseJSONPaths: ((($a.responseJSONPaths // []) + $b.responseJSONPaths) | unique),
+        faultJSONPaths: ((($a.faultJSONPaths // []) + $b.faultJSONPaths) | unique), variables: ((($a.variables // []) + $b.variables) | unique)}')
+  fi
+  resp=$(mktemp)
+  CODE=$(curl -s -o "$resp" -w '%{http_code}' -X PATCH "${AUTH[@]}" -H 'Content-Type: application/json' --data "$want" "$ENV_URL/debugmask?replaceRepeatedFields=true")
+  [[ "$CODE" =~ ^2 ]] || { jq -r '.error.message // empty' "$resp" >&2 2>/dev/null || true; rm -f "$resp"; fail "debug mask of $DEPLOY_ENV: Apigee returned HTTP $CODE"; }
+  rm -f "$resp"
+  echo "debug mask of $DEPLOY_ENV ($([ "$prune" = "true" ] && echo replaced || echo merged)): $(jq -r '"\(.requestJSONPaths|length) request paths, \(.responseJSONPaths|length) response paths, \(.faultJSONPaths|length) fault paths, \(.variables|length) variables"' <<<"$want")"
+
+  # 2) KVM data-governance: A.<proxy> entries (upsert), prune deletes A.* keys not in the file
+  local kvm=data-governance base="$ENV_URL/keyvaluemaps" written=" " added=0 updated=0 removed=0 key value label
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${AUTH[@]}" -H 'Content-Type: application/json' \
+    --data "$(jq -n --arg n "$kvm" '{name:$n, encrypted:true}')" "$base")
+  echo "create KVM $kvm -> $CODE (409 = already exists)"
+  while read -r e; do
+    key=$(jq -r .key <<<"$e")
+    [[ "$key" =~ ^A\.[a-z][a-z0-9-]{2,62}$ ]] || fail "invalid data governance key '$key'"
+    value=$(jq -c .value <<<"$e")
+    label=$(jq -r '"\(.class) (\(.masked) masked, logs \(.retentionDays) days)"' <<<"$value")
+    BODY=$(jq -cn --arg k "$key" --argjson v "$value" '{name: $k, value: ($v | tojson)}')
+    CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PUT "${AUTH[@]}" -H 'Content-Type: application/json' --data "$BODY" "$base/$kvm/entries/$key")
+    if [ "$CODE" = "404" ]; then
+      curl -sfS -o /dev/null -X POST "${AUTH[@]}" -H 'Content-Type: application/json' --data "$BODY" "$base/$kvm/entries"
+      echo "$key $label added"; added=$((added + 1))
+    elif [[ "$CODE" =~ ^2 ]]; then
+      echo "$key $label updated"; updated=$((updated + 1))
+    else
+      fail "$key: Apigee returned HTTP $CODE"
+    fi
+    written="$written$key "
+  done < <(jq -c '.entries[]' "$file")
+  if [ "$prune" = "true" ]; then
+    local token="" page live=""
+    while :; do
+      page=$(curl -sfS "${AUTH[@]}" "$base/$kvm/entries?pageSize=100${token:+&pageToken=$token}")
+      live="$live $(jq -r '.keyValueEntries[]?.name' <<<"$page" | tr '\n' ' ')"
+      token=$(jq -r '.nextPageToken // empty' <<<"$page")
+      [ -n "$token" ] || break
+    done
+    for key in $live; do
+      [[ "$key" == A.* ]] || continue
+      case "$written" in *" $key "*) continue ;; esac
+      CODE=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "${AUTH[@]}" "$base/$kvm/entries/$key")
+      case "$CODE" in
+        2*) echo "$key removed (not in $file)"; removed=$((removed + 1)) ;;
+        404) echo "$key not present (already removed)" ;;
+        *) fail "removing $key: Apigee returned HTTP $CODE" ;;
+      esac
+    done
+  fi
+  echo "data governance ($file) -> $DEPLOY_ENV: debug mask applied; KVM $kvm $added added, $updated updated, $removed removed (log class live within 5 minutes)"
+}
+
 # F5 Observability & Logging (artifact "platform"). Every step checks before it creates, so a run can be repeated.
 #   collectors    org data collectors for the DataCapture dimensions of sf-analytics-dimensions-v1
 #   ip salt       KVM observability-config / ipHashSalt from Secret Manager (the value never touches git or the log)
@@ -619,6 +703,7 @@ case "$KIND" in
   traffic)      deploy_traffic ;;
   observability) deploy_observability ;;
   security)     deploy_security ;;
+  datagov)      deploy_datagov ;;
   revision)     deploy_revision ;;
   *)            fail "unknown KIND '$KIND'" ;;
 esac

@@ -139,6 +139,14 @@ const base = {
 };
 
 describe('sf-logging-v1 (obs-collect.js + obs-build-log.js)', () => {
+  it('F3: writes the data class of the API from KVM data-governance, null when not registered or invalid', () => {
+    expect(logCall({ ...base, 'data.kvm.api': JSON.stringify({ schema: 'apim-data v1', class: 'CONFIDENTIAL', retentionDays: 30 }) }).entry.dataClass).toBe('CONFIDENTIAL');
+    expect(logCall({ ...base, 'data.kvm.api': '{"class":"restricted"}' }).entry.dataClass).toBe('RESTRICTED');
+    expect(logCall(base).entry.dataClass).toBeNull();
+    expect(logCall({ ...base, 'data.kvm.api': '{"class":"TOP-SECRET"}' }).entry.dataClass).toBeNull();
+    expect(logCall({ ...base, 'data.kvm.api': 'not json' }).entry.dataClass).toBeNull();
+  });
+
   it('writes exactly the fields of the log schema, in order', () => {
     const { entry } = logCall({ ...base, 'message.status.code': '200', 'target.sent.start.timestamp': '1750000000100', 'target.received.end.timestamp': '1750000000350' });
     expect(Object.keys(entry)).toEqual(LOG_SCHEMA.map((f) => f.name));

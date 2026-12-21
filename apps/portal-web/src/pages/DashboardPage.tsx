@@ -17,7 +17,8 @@ interface QuickAction { title: string; text: string; to: string; icon: LucideIco
 const ACTIONS: QuickAction[] = [
   { title: 'Design a new API', text: 'Upload or write an OpenAPI YAML; it is checked against the guidelines as you type.', to: '/designs/new', icon: FilePlus2, roles: ['DESIGNER'] },
   { title: 'Generate YAML from a document', text: 'Turn a requirement document into a governed OpenAPI draft.', to: '/yaml-generator/new', icon: Sparkles, roles: ['DESIGNER'] },
-  { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY'] },
+  { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY', 'DATA'] },
+  { title: 'Field catalogue', text: 'Business terms, their data class and where they are exposed.', to: '/data/catalogue', icon: ListChecks, roles: ['DATA'] },
   { title: 'Review development', text: 'Development requests waiting for your checklist and decision.', to: '/dev-requests?status=SUBMITTED', icon: ListChecks, roles: ['REVIEWER'] },
   { title: 'My development requests', text: 'Configure, validate and submit the APIs assigned to you.', to: '/dev-requests', icon: Code, roles: ['DEVELOPER'] },
   { title: 'Publish APIs', text: 'Choose which specifications developers can find in the catalog.', to: '/publishing', icon: Upload, roles: ['PUBLISHER'] },
@@ -29,7 +30,7 @@ const ACTIONS: QuickAction[] = [
 /** Role-aware landing page: quick actions, key numbers (each opens the matching list) and the work waiting for the user. */
 export default function DashboardPage() {
   const { user, hasRole } = useAuth();
-  const designs = useQuery({ queryKey: ['designs', 'dash'], queryFn: () => api.designs.list({}), enabled: hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER') });
+  const designs = useQuery({ queryKey: ['designs', 'dash'], queryFn: () => api.designs.list({}), enabled: hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA') });
   const devReqs = useQuery({ queryKey: ['dev-requests', 'dash'], queryFn: () => api.devRequests.list(), enabled: hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER') });
   const onboarding = useQuery({ queryKey: ['onboarding', 'dash'], queryFn: api.onboarding.list });
   const catalog = useQuery({ queryKey: ['catalog', 'dash'], queryFn: () => api.catalog.list() });
@@ -43,6 +44,7 @@ export default function DashboardPage() {
   if (hasRole('REVIEWER')) devReqs.data?.filter((r) => r.status === 'SUBMITTED').forEach((r) => tasks.push({ title: `Review development: ${r.proxy_name ?? r.design_title}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('DEVELOPER')) devReqs.data?.filter((r) => ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED', 'FAILED'].includes(r.status)).forEach((r) => tasks.push({ title: `Develop: ${r.design_title} v${r.design_version}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('SECURITY')) designs.data?.filter((d) => d.security_review_pending).forEach((d) => tasks.push({ title: `Security review: ${d.title} v${d.version}`, link: `/designs/${d.id}`, status: d.status, date: d.updated_at }));
+  if (hasRole('DATA')) designs.data?.filter((d) => d.data_review_pending).forEach((d) => tasks.push({ title: `Data review: ${d.title} v${d.version}`, link: `/designs/${d.id}?tab=data`, status: d.status, date: d.updated_at }));
   // onboarding: the approval step waiting for this user (Security, product owner or design approver)
   onboarding.data?.filter((o) => o.awaiting_me).forEach((o) => tasks.push({ title: `Approve onboarding: ${o.org_name}`, link: `/onboarding/${o.id}`, status: o.status, date: o.created_at }));
   // quota requests (product owner) and certificate renewals (Security); the consumer finishes a renewal in its overlap
@@ -51,7 +53,7 @@ export default function DashboardPage() {
   const tasksLoading = designs.isLoading || devReqs.isLoading || onboarding.isLoading || changeReqs.isLoading;
 
   const actions = ACTIONS.filter((a) => !a.roles || hasRole(...a.roles)).slice(0, 4);
-  const canDesigns = hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER');
+  const canDesigns = hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA');
   const canDev = hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER');
   const tiles = [
     { label: 'APIs in catalog', value: catalog.data?.length, loading: catalog.isLoading, to: '/catalog', show: true },

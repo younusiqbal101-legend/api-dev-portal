@@ -1,5 +1,5 @@
-export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER' | 'ARCHITECT' | 'OPS';
-export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS'];
+export type Role = 'DESIGNER' | 'DEVELOPER' | 'REVIEWER' | 'APPROVER' | 'SECURITY' | 'ADMIN' | 'CONSUMER' | 'PUBLISHER' | 'PRODUCT_OWNER' | 'ARCHITECT' | 'OPS' | 'DATA';
+export const ALL_ROLES: Role[] = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'ADMIN', 'CONSUMER', 'PUBLISHER', 'PRODUCT_OWNER', 'ARCHITECT', 'OPS', 'DATA'];
 export type ConsumerType = 'INTERNAL' | 'EXTERNAL' | 'PARTNER' | 'BROWSER_APP';
 
 export interface User {
@@ -47,6 +47,8 @@ export interface DesignSummary {
   product_owner_name?: string | null;
   /** submitted confidential / restricted / partner design that Security has not reviewed yet */
   security_review_pending?: boolean;
+  /** F3: submitted design whose data classification needs the DATA review, not given yet */
+  data_review_pending?: boolean;
   updated_at: string;
 }
 
@@ -84,6 +86,8 @@ export interface Design extends DesignSummary {
     dpoRequired: boolean;
     review?: { decision: string; comments?: string | null; dpo_reference?: string | null; reviewer_name: string; created_at: string } | null;
   };
+  /** F3: the DATA review, required by the class policy (CONFIDENTIAL / RESTRICTED) or by restricted fields */
+  data_review?: DataReviewState;
   devRequests: { id: string; status: string; assignee_name: string; created_at: string }[];
 }
 
@@ -924,3 +928,181 @@ export interface SecStatus {
   checks?: { key: string; ok: boolean | null; text: string }[];
   lastDeployment?: SecDeployment | null;
 }
+
+// ---------------------------------------------------------------- F3 data governance & privacy
+export type DataClass = 'PUBLIC' | 'INTERNAL' | 'CONFIDENTIAL' | 'RESTRICTED';
+export const DATA_CLASS_LIST: DataClass[] = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'];
+export interface DataReviewState {
+  required: boolean;
+  status: 'NOT_REQUIRED' | 'PENDING' | 'CLEARED' | 'CONCERNS';
+  review: { decision: string; comments: string | null; reviewer_name: string; created_at: string } | null;
+}
+export interface DataMask { requestJSONPaths: string[]; responseJSONPaths: string[]; faultJSONPaths: string[]; variables: string[] }
+export interface DataPolicy {
+  class: DataClass;
+  title: string;
+  description: string;
+  logRetentionDays: number;
+  dataReview: boolean;
+  cache: 'ALLOWED' | 'PRIVATE' | 'NEVER';
+  version: number;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+export interface DataTerm {
+  name: string;
+  title: string;
+  description: string;
+  class: DataClass;
+  pii: boolean;
+  category: string;
+  purposes: string[];
+  retentionDays: number | null;
+  ownerTeam: string;
+  aliases: string[];
+  status: 'ACTIVE' | 'DEPRECATED';
+  version: number;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+export interface DataExposureRow {
+  designId: string;
+  title: string;
+  version: string;
+  status: string;
+  proxies: string[];
+  operationId: string;
+  direction: 'request' | 'response';
+  location: string;
+  name: string;
+  jsonPath: string | null;
+  term: string | null;
+  match: 'term' | 'alias' | 'class';
+  effectiveClass: DataClass;
+  masked: boolean;
+}
+export interface DataExposures { term: string | null; class: string | null; apis: number; fields: number; rows: DataExposureRow[] }
+export interface DataTermDetail extends DataTerm {
+  history: { version: number; content: any; comment: string | null; created_at: string; actor_name: string | null }[];
+  exposures: DataExposures;
+}
+export interface DataField {
+  operationId: string;
+  verb: string;
+  path: string;
+  direction: 'request' | 'response';
+  location: string;
+  name: string;
+  jsonPath?: string;
+  status?: string;
+  explicitClass: DataClass | null;
+  term: string | null;
+  pii: boolean;
+  effectiveClass: DataClass;
+  explicit: boolean;
+  masked: boolean;
+  unknownTerm: boolean;
+  suspect: boolean;
+  suggestedTerm: string | null;
+}
+export interface DesignData {
+  designId: string;
+  apiClass: DataClass;
+  highestFieldClass: DataClass;
+  policy: DataPolicy | null;
+  counts: { fields: number; explicit: number; masked: number; restricted: number; suspects: number; unknownTerms: number; suggestions: number };
+  fields: DataField[];
+  mask: DataMask;
+  review: DataReviewState;
+}
+export interface DataCoverageApi {
+  designId: string;
+  title: string;
+  version: string;
+  status: string;
+  proxies?: string[];
+  readable: boolean;
+  classified?: boolean;
+  apiClass?: DataClass;
+  fields?: number;
+  explicit?: number;
+  masked?: number;
+  suspects?: number;
+  unknownTerms?: number;
+  restricted?: boolean;
+  dataApproved?: boolean;
+  reviewRequired?: boolean;
+}
+export interface DataCoverage {
+  kpis: {
+    apis: number;
+    apisClassifiedPct: number;
+    fields: number;
+    fieldsExplicitPct: number;
+    suspectedUnmarked: number;
+    restrictedWithoutApproval: number;
+    maskingCoveragePct: number;
+    terms: number;
+    piiLogFindings: number | null;
+  };
+  apis: DataCoverageApi[];
+  masking: { environment: string; deploymentId: string | null; deployedAt: string | null; status: string | null; expected: number; covered: number; pct: number }[];
+}
+export interface DataStandard {
+  schema: string;
+  classes: DataClass[];
+  defaults: Omit<DataPolicy, 'version' | 'updatedBy' | 'updatedAt'>[];
+  markers: { name: string; where: string; meaning: string }[];
+  rules: { id: string; severity: string; text: string }[];
+  baselineMask: DataMask;
+  runtime: { kvm: string; keys: string; logField: string; debugMask: string; cache: string };
+  files: { environment: string; registration: string; retention: string };
+  jenkins: { job: string; prod: string };
+  roles: { owners: string[]; deployers: string[] };
+  environments: { nonProduction: string[]; production: string; dev: string };
+}
+export interface DataFileContent {
+  schema: string;
+  environment: string;
+  kvm: string;
+  prune: boolean;
+  debugMask: DataMask;
+  entries: { key: string; value: Record<string, any> }[];
+  apis: { proxy: string; design: string; version: string; class: DataClass; masked: number }[];
+}
+export interface DataDeployment {
+  id: string;
+  environment: string;
+  scope: string;
+  file_path: string;
+  content: DataFileContent;
+  apis: string[];
+  masked: number;
+  dev_request_id: string | null;
+  status: string;
+  branch: string | null;
+  commit_sha: string | null;
+  pr_url: string | null;
+  job_name: string | null;
+  build_url: string | null;
+  manual_job: string | null;
+  readback: any;
+  error: string | null;
+  comment: string | null;
+  requested_by_name?: string | null;
+  created_at: string;
+  finished_at: string | null;
+  run?: ProvisioningRun | null;
+}
+export interface DataStatus {
+  environment: string;
+  production: boolean;
+  mocked: boolean;
+  expected: { apis: string[]; masked: number };
+  missing?: DataMask | null;
+  kvm?: { diff: { missing: string[]; stale: string[]; extra: string[] } | null; error: string | null };
+  checks: { key: string; ok: boolean | null; text: string }[];
+  lastDeployment: DataDeployment | null;
+  note?: string;
+}
+export type DataTermInput = Omit<DataTerm, 'name' | 'version' | 'updatedBy' | 'updatedAt'> & { comment: string };

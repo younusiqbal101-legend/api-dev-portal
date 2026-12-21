@@ -9,7 +9,7 @@ import { loadJourneys } from './journey.service';
  * Staff roles only – it shows internal reviews, comments and consumer requests (ADMIN is always allowed).
  */
 export const journeyRouter = Router();
-journeyRouter.use(requireRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'));
+journeyRouter.use(requireRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'DATA'));
 
 /** One summary per API design (no graph nodes), newest activity first. */
 journeyRouter.get(

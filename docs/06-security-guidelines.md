@@ -104,7 +104,8 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 * Log metadata (correlation id, client_id, proxy, status, latency); never full payloads of CONFIDENTIAL/RESTRICTED APIs, tokens, keys, or certificates.
 * Mask PII via `sf-pii-masking-v1` when logging is required for troubleshooting.
 * Errors use the standard model; backend 5xx are masked as 502 `BACKEND_ERROR`; no stack traces, server headers removed (`AM-SecurityHeaders`).
-* Apigee debug sessions on prod only with approval; data masking configured for `Authorization`, `x-api-key`, `client_secret`, `password`.
+* Apigee debug sessions on prod only with approval. The debug mask of every environment hides credentials and tokens (baseline) and every field marked personal / CONFIDENTIAL / RESTRICTED (F3, §11).
+* Every structured log entry carries the API's `dataClass`; log retention follows the class (§11.3).
 
 ## 7. Onboarding & lifecycle controls
 | Control | Implementation |
@@ -152,3 +153,32 @@ The portal's control matrix with owners is on **Security Profiles → Standard &
 - [ ] Rate limits defined and justified
 - [ ] Backend connectivity private and TLS; credentials in encrypted KVM / Google auth
 - [ ] Logging excludes PII/secrets
+- [ ] Personal / sensitive fields marked (`x-pii`, `x-data-term`); DATA review cleared for CONFIDENTIAL / RESTRICTED (§11)
+
+## 11. Data classification & privacy (F3)
+Rules DATA-001…004 of the governance lint reference this section. Internals: [Guide 21](guides/21-data-governance-framework.md); per role: [Guide 22](guides/22-data-governance-user-guide.md).
+
+### 11.1 Classes and markers
+| Class | Examples | Log retention (default) | DATA review | Caching |
+|---|---|---|---|---|
+| PUBLIC | reference data, product catalogue | 365 days | – | allowed |
+| INTERNAL | ids, statuses, amounts without a person | 90 days | – | allowed |
+| CONFIDENTIAL | name, e-mail, phone, address, date of birth, IBAN, balance, IP address | 30 days | required | private caches only |
+| RESTRICTED | national id, passport, card number, CVV, passwords, special categories | 30 days | always | never |
+
+* The API's class (`info.x-api-metadata.dataClassification`) is the most sensitive data it exposes; no field may be classified above it (**DATA-002**).
+* Mark fields with `x-data-term` (a term of the portal's field catalogue – preferred), `x-data-classification` or `x-pii: true`. Valid values only (**DATA-001**).
+* Personal data (`x-pii`) is at least CONFIDENTIAL (**DATA-003**).
+* Unmarked fields inherit the API class.
+
+### 11.2 Personal data
+* Fields named like personal data (e-mail, phone, name, date of birth, national id, account / card number, address, IP) must be marked or consciously classified (**DATA-004**, warning).
+* Never in paths or query strings where avoidable (SEC-005); path parameters cannot be masked.
+* Return only what the purpose needs (data minimisation, OWASP API3); the purposes of a term are listed in the field catalogue.
+
+### 11.3 Controls derived from the class
+* **Debug masks**: per environment, credentials baseline + JSON paths / headers / query parameters of every field marked `x-pii` or classified CONFIDENTIAL / RESTRICTED (explicitly or by term). Inherited classes are not masked.
+* **Logs**: no payloads (F5); `dataClass` in every entry; Cloud Logging bucket per class with the class retention; read access to CONFIDENTIAL / RESTRICTED buckets for the on-call group only.
+* **Caching**: every generated proxy sends `Cache-Control: no-store`; RESTRICTED APIs may not use a response-cache shared flow.
+* **Review**: Data Governance reviews CONFIDENTIAL / RESTRICTED designs (per class policy) and every design with a RESTRICTED field; Security's review (§10) stays; RESTRICTED also needs the DPO agreement reference.
+

@@ -148,13 +148,13 @@ components:
         accountId: { type: string, maxLength: 32 }
         status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
         displayName: { type: string, maxLength: 120 }
-        email: { type: string, format: email }
+        email: { type: string, format: email, maxLength: 254, x-pii: true, x-data-term: customer.email }
     AccountCreate:
       type: object
       required: [displayName]
       properties:
         displayName: { type: string, maxLength: 120 }
-        email: { type: string, format: email }
+        email: { type: string, format: email, maxLength: 254, x-pii: true, x-data-term: customer.email }
     AccountList:
       type: object
       required: [items, total]

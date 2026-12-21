@@ -2,7 +2,7 @@ import { Breadcrumb, Dropdown, Modal, Tag, Tooltip, type TooltipProps } from 'an
 import {
   AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle, Info, Keyboard, Palette, Code, Files, FileText, GitBranch, History,
   LayoutDashboard, Library, Menu, MoreVertical, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Upload, UserPlus,
-  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, Boxes, Settings2, GitCompareArrows, KeyRound, PackageCheck, GitPullRequestArrow, ScrollText, ShieldHalf, ShieldAlert, type LucideIcon,
+  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, Boxes, Settings2, GitCompareArrows, KeyRound, PackageCheck, GitPullRequestArrow, ScrollText, ShieldHalf, ShieldAlert, Database, BookMarked, type LucideIcon,
 } from 'lucide-react';
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -37,7 +37,7 @@ const NAV: NavGroup[] = [
   ] },
   { label: 'Design governance', items: [
     { key: '/yaml-generator', label: 'YAML Generator', icon: Sparkles, roles: ['DESIGNER'] },
-    { key: '/designs', label: 'API Designs', icon: FileText, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER'] },
+    { key: '/designs', label: 'API Designs', icon: FileText, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA'] },
     { key: '/publishing', label: 'API Publishing', icon: Upload, roles: ['DESIGNER', 'PUBLISHER'] },
   ] },
   { label: 'Development governance', items: [
@@ -58,6 +58,10 @@ const NAV: NavGroup[] = [
   { label: 'Security', items: [
     { key: '/security', label: 'Security Profiles', icon: ShieldHalf, roles: ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] },
     { key: '/security/exceptions', label: 'Security Exceptions', icon: ShieldAlert, roles: ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] },
+  ] },
+  { label: 'Data governance', items: [
+    { key: '/data', label: 'Data Governance', icon: Database, roles: ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
+    { key: '/data/catalogue', label: 'Field Catalogue', icon: BookMarked, roles: ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
   ] },
   { label: 'Observability', items: [
     { key: '/observability', label: 'Observability', icon: Activity, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] },

@@ -15,6 +15,7 @@ ci/                      Jenkinsfile.proxy | .sharedflow | .targetserver | .kvm 
                          Jenkinsfile.rollback (F8: apigee-rollback-platform, and apigee-rollback-platform-prod with approval + CHANGE_TICKET)
                          quality-gates.json   (F8: gate settings, published by the portal – Releases → Release policy; F2: securityBaseline)
                          Jenkinsfile.security (F2: apigee-security-platform – apply a security file to the security-profiles KVM; non-prod)
+                         Jenkinsfile.datagov  (F3: apigee-datagov-platform – apply a data file: debug mask + data-governance KVM; non-prod)
 ci/scripts/              apigee-deploy.sh – shared deploy logic of the manual release jobs
                          config-check.js – F7 completeness check: every target server, environment KVM (+ keys) and property set a
                          proxy uses must exist (file without CHANGE-ME, and live) before the proxy is deployed; also used by the portal
@@ -35,6 +36,9 @@ observability/           F5 monitoring as code (portal Guide 13): environments/<
 security/                F2 security profiles (portal Guide 19): environments/<env|prod>.json (SETTINGS + every proxy's profile +
                          NO_PROFILE exceptions, prune), registrations/<env>/<proxy>.json (one proxy, written by its development request),
                          exceptions.json (approved exceptions, read by the security quality gate) – public identifiers only, no secrets
+data/                    F3 data governance (portal Guide 21): environments/<env|prod>.json (debug mask = baseline + every API's
+                         masked fields, A.<proxy> class entries, prune), registrations/<env>/<proxy>.json (one API, added by its
+                         development request), logging/retention.json (bucket + sink filter per class, applied by OPS) – no values
 products/<name>.json
 apps/<env>/<app>.json    app metadata – never credentials
 truststore/<env>/*.pem   partner client certificates for northbound mTLS
@@ -50,7 +54,7 @@ Platform shared flows that the portal references (deploy once per environment):
 | `sf-mtls-cert-binding-v1` | Verifies the client certificate fingerprint forwarded by the LB matches the `certFingerprint` app attribute | ✅ included |
 | `sf-trace-context-v1` | F5: W3C `traceparent` + `X-Correlation-ID` (pre-proxy flow hook, see portal Guide 13) | ✅ included |
 | `sf-analytics-dimensions-v1` | F5: DataCapture of tenant, tier, consumer, operation, error code / system / source, latency bucket, F4 level (needs the data collectors in `observability/datacollectors.json` first) | ✅ included |
-| `sf-logging-v1` | F5: one structured JSON entry per call to Cloud Logging (log standard `apim-log v1`, allow list, salted IP hash) | ✅ included |
+| `sf-logging-v1` | F5: one structured JSON entry per call to Cloud Logging (log standard `apim-log v1`, allow list, salted IP hash); F3: `dataClass` of the API from the `data-governance` KVM | ✅ included |
 | `sf-security-baseline-v1` | F2: security profiles – header hygiene, threat protection and the profile's authentication from the `security-profiles` KVM (called by the pre-proxy hook; portal Guide 19) | ✅ included |
 | `sf-authz-claim-match-v1` | F2: required scopes and token claim = path parameter per operation (called from generated `FC-Authz-<operation>`) | ✅ included |
 | `sf-hook-preproxy-v1` / `sf-hook-postproxy-v1` | F5: the shared flows attached to the Pre- / Post-proxy flow hooks (wrap the flows above; the post-proxy one is also called from the `DefaultFaultRule`). The pre-proxy hook also calls `sf-security-baseline-v1` (F2) and is attached with continueOnError=false | ✅ included |
@@ -115,3 +119,13 @@ and answers `503 AUTH.BASELINE_NOT_APPLIED` until the baseline runs and its `P.<
 
 The `security` quality gate (setting `securityBaseline` in `ci/quality-gates.json`: off / warn / block) reports a profile proxy with its
 own authentication policy and a proxy without any authentication; approved exceptions are read from `security/exceptions.json`.
+
+## Data governance (F3)
+
+| Job | What it does |
+|---|---|
+| `apigee-datagov-platform` | run by the portal: applies `DATA_FILE` (`data/environments/<env>.json` replaces the environment's debug mask and prunes `A.*` keys; `data/registrations/<env>/<proxy>.json` adds to the live mask); never production |
+| `apigee-datagov-platform-prod` | started by a person after the portal's PR is merged: applies `data/environments/prod.json` |
+
+`sf-logging-v1` reads `A.<proxy>` from the `data-governance` KVM and writes `dataClass` into every log entry (continueOnError – a missing
+key gives `null`). OPS routes entries per class to Cloud Logging buckets with the retention in `data/logging/retention.json`.

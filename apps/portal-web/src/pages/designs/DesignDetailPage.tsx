@@ -1,7 +1,7 @@
 import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import SwaggerUI from 'swagger-ui-react';
 import 'swagger-ui-react/swagger-ui.css';
 import { api } from '../../api';
@@ -10,6 +10,8 @@ import { useAuth } from '../../auth/AuthContext';
 import dayjs from 'dayjs';
 import SpecEditor from '../../components/SpecEditor';
 import JourneyView from '../../components/journey/JourneyView';
+import DesignDataTab from '../data/DesignDataTab';
+import { DATA_STAFF } from '../data/DataGovernancePage';
 import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
 
 const TARGET_LABEL = { DEV_PORTAL: 'Developer portal', CONFLUENCE: 'Confluence' } as const;
@@ -26,6 +28,8 @@ export default function DesignDetailPage() {
   const productOwners = useQuery({ queryKey: ['users', 'PRODUCT_OWNER'], queryFn: () => api.users.list('PRODUCT_OWNER'), enabled: hasRole('DESIGNER', 'APPROVER') });
   const [reviewOpen, setReviewOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [dataOpen, setDataOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
   const [deprecateOpen, setDeprecateOpen] = useState(false);
   const approvedApis = useQuery({ queryKey: ['designs', 'APPROVED'], queryFn: () => api.designs.list({ status: 'APPROVED' }), enabled: deprecateOpen });
   const [assignOpen, setAssignOpen] = useState(false);
@@ -37,6 +41,7 @@ export default function DesignDetailPage() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['design', id] });
     qc.invalidateQueries({ queryKey: ['journey'] });
+    qc.invalidateQueries({ queryKey: ['design-data', id] });
   };
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -66,6 +71,10 @@ export default function DesignDetailPage() {
   const canSetOwner = hasRole('APPROVER') || (isOwner && ['DRAFT', 'CHANGES_REQUESTED', 'SUBMITTED'].includes(d.status));
   const sec = d.security_review;
   const securityBlocksApproval = sec?.required && sec.status !== 'CLEARED';
+  // F3: Data Governance reviews CONFIDENTIAL / RESTRICTED designs (per class policy) before approval
+  const dr = d.data_review;
+  const dataBlocksApproval = !!dr?.required && dr.status !== 'CLEARED';
+  const blocksApproval = securityBlocksApproval || dataBlocksApproval;
   // lifecycle (RG01): the API's product owner or a design reviewer deprecates and retires it
   const canManageLifecycle = hasRole('APPROVER') || (hasRole('PRODUCT_OWNER') && d.product_owner_id === user?.id);
   const life = d.lifecycle;
@@ -93,6 +102,7 @@ export default function DesignDetailPage() {
       },
     });
   const SEC_TAG = { PENDING: ['gold', 'Waiting for Security'], CLEARED: ['green', 'Cleared by Security'], CONCERNS: ['red', 'Security raised concerns'] } as const;
+  const DATA_TAG = { PENDING: ['gold', 'Waiting for Data Governance'], CLEARED: ['green', 'Cleared by Data Governance'], CONCERNS: ['red', 'Data Governance raised concerns'] } as const;
 
   return (
     <>
@@ -112,6 +122,9 @@ export default function DesignDetailPage() {
             {hasRole('SECURITY') && sec?.required && d.status === 'SUBMITTED' && !isOwner && (
               <Button type={sec.status === 'PENDING' ? 'primary' : 'default'} onClick={() => setSecurityOpen(true)}>Security review</Button>
             )}
+            {hasRole('DATA') && dr?.required && d.status === 'SUBMITTED' && !isOwner && (
+              <Button type={dr.status === 'PENDING' ? 'primary' : 'default'} onClick={() => setDataOpen(true)}>Data review</Button>
+            )}
             {hasRole('APPROVER') && d.status === 'SUBMITTED' && !isOwner && <Button type="primary" onClick={() => setReviewOpen(true)}>Review design</Button>}
             {hasRole('APPROVER') && d.status === 'APPROVED' && <Button type="primary" onClick={() => setAssignOpen(true)}>Assign to developer</Button>}
             {canPublish && canPublishMore && <Button type="primary" onClick={() => setPublishOpen(true)}>Publish</Button>}
@@ -128,6 +141,8 @@ export default function DesignDetailPage() {
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={17}>
           <Tabs
+            activeKey={params.get('tab') ?? 'overview'}
+            onChange={(k) => { const p = new URLSearchParams(params); p.set('tab', k); setParams(p, { replace: true }); }}
             items={[
               { key: 'overview', label: 'Overview', children: (
                 <Card>
@@ -148,6 +163,13 @@ export default function DesignDetailPage() {
                         {sec.status === 'NOT_REQUIRED' || d.status === 'DRAFT' ? <Tag>Needed after submit</Tag> : <Tag color={SEC_TAG[sec.status as keyof typeof SEC_TAG][0]}>{SEC_TAG[sec.status as keyof typeof SEC_TAG][1]}</Tag>}
                         {sec.review && <small> {sec.review.reviewer_name}, {fmtDate(sec.review.created_at)}</small>}
                         {sec.review?.dpo_reference && <div><small>DPO agreement: {sec.review.dpo_reference}</small></div>}
+                      </Descriptions.Item>
+                    )}
+                    {dr?.required && (
+                      <Descriptions.Item label="Data review">
+                        {d.status === 'DRAFT' || dr.status === 'NOT_REQUIRED' ? <Tag>Needed after submit</Tag> : <Tag color={DATA_TAG[dr.status][0]}>{DATA_TAG[dr.status][1]}</Tag>}
+                        {dr.review && <small> {dr.review.reviewer_name}, {fmtDate(dr.review.created_at)}</small>}
+                        {dr.review?.comments && dr.status === 'CONCERNS' && <div><small>{dr.review.comments}</small></div>}
                       </Descriptions.Item>
                     )}
                     <Descriptions.Item label="Description" span="filled">{d.description}</Descriptions.Item>
@@ -178,8 +200,9 @@ export default function DesignDetailPage() {
                       { title: 'Operation', dataIndex: 'operationId' }, { title: 'Summary', dataIndex: 'summary', render: (t) => <span className="cell-title">{t}</span> }, { title: 'Scopes', dataIndex: 'scopes', render: (s: string[]) => s.join(', ') }]} />
                 </Card>
               ) },
-              ...(hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER')
+              ...(hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER')
                 ? [{ key: 'journey', label: 'Journey', children: <Card><JourneyView designId={d.id} hideLink={`/designs/${d.id}`} /></Card> }] : []),
+              ...(hasRole(...DATA_STAFF) ? [{ key: 'data', label: 'Data', children: <DesignDataTab designId={d.id} /> }] : []),
               { key: 'spec', label: 'Specification', children: <Card><SwaggerUI spec={d.spec_json} supportedSubmitMethods={[]} /></Card> },
               { key: 'yaml', label: 'YAML', children: <SpecEditor value={d.spec_yaml} readOnly /> },
               { key: 'lint', label: `Governance report (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} /></Card> },
@@ -217,8 +240,13 @@ export default function DesignDetailPage() {
               message={sec.status === 'CONCERNS' ? 'Security raised concerns about this API' : 'Waiting for the security review'}
               description="Confidential, restricted and partner / external APIs need Security's review before they can be approved. You can still request changes or reject." />
           )}
-          <Form.Item name="decision" label="Decision" initialValue={securityBlocksApproval ? 'CHANGES_REQUESTED' : 'APPROVED'}>
-            <Radio.Group options={[{ value: 'APPROVED', label: 'Approve', disabled: securityBlocksApproval }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }, { value: 'REJECTED', label: 'Reject' }]} />
+          {dataBlocksApproval && (
+            <Alert showIcon type={dr?.status === 'CONCERNS' ? 'error' : 'warning'} style={{ marginBottom: 12 }}
+              message={dr?.status === 'CONCERNS' ? 'Data Governance raised concerns about this API' : 'Waiting for the data review'}
+              description="The class policy (or a restricted field) needs Data Governance's review before approval. You can still request changes or reject." />
+          )}
+          <Form.Item name="decision" label="Decision" initialValue={blocksApproval ? 'CHANGES_REQUESTED' : 'APPROVED'}>
+            <Radio.Group options={[{ value: 'APPROVED', label: 'Approve', disabled: blocksApproval }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }, { value: 'REJECTED', label: 'Reject' }]} />
           </Form.Item>
           <Form.Item name="comments" label="Comments" dependencies={['decision']}
             rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') !== 'APPROVED', message: 'Comments are required' })]}>
@@ -274,6 +302,23 @@ export default function DesignDetailPage() {
             <Input.TextArea rows={4} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Record security review</Button>
+        </Form>
+      </Modal>
+
+      <Modal title="Data review" open={dataOpen} onCancel={() => setDataOpen(false)} footer={null} destroyOnClose width={640}>
+        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+          message={`${d.data_classification ?? 'INTERNAL'} data · ${d.consumer_type} consumers`}
+          description="Check on the Data tab: every personal or sensitive field is marked (x-pii / x-data-term) and masked, nothing is classified above the API, the API returns only the data its purpose needs, restricted data is not cached, and the retention of the class fits. The design reviewer decides approval." />
+        <Form layout="vertical" initialValues={{ decision: 'DATA_OK' }}
+          onFinish={async (v) => (await run(() => api.designs.dataReview(d.id, v), 'Data review recorded')) && setDataOpen(false)}>
+          <Form.Item name="decision" label="Result">
+            <Radio.Group options={[{ value: 'DATA_OK', label: 'Cleared' }, { value: 'DATA_CONCERNS', label: 'Concerns – needs changes' }]} />
+          </Form.Item>
+          <Form.Item name="comments" label="Comments" dependencies={['decision']}
+            rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') === 'DATA_CONCERNS', message: 'Describe the concerns' })]}>
+            <Input.TextArea rows={4} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={busy}>Record data review</Button>
         </Form>
       </Modal>
 

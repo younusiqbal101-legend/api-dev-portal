@@ -73,6 +73,8 @@ The automated rules cover syntax and conventions. Your review covers what a tool
 
 The designer is notified immediately and the decision is written to the audit log.
 
+**Approve** is disabled while a required Security review or **Data review** (F3: CONFIDENTIAL / RESTRICTED designs and designs with a RESTRICTED field) is open or has concerns. The Overview shows both states; the **Data** tab shows the class and masking of every field ([Guide 22, section 3](22-data-governance-user-guide.md#3-design-reviewer-approver)).
+
 ---
 
 ## 4. Assign an approved design to a developer

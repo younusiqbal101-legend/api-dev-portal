@@ -16,6 +16,7 @@ import { PLATFORM } from '../platform/platform.artifacts';
 import { DATA_COLLECTORS, FLOW_HOOKS } from '../observability/observability.standard';
 import { PROMOTE_JOB, ROLLBACK_JOB, ROLLBACK_PROD_JOB } from '../releases/release.standard';
 import { BASELINE_FLOW, SECURITY_KVM } from '../security/security.standard';
+import { DATA_KVM } from '../data/data.standard';
 
 export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'MOCK';
 
@@ -114,6 +115,24 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       if (missing.length) hints.push(`No successful security deployment yet for ${missing.join(', ')} – developers cannot choose a security profile until dev has one`);
       return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to complete` : `baseline live in ${envs.join(', ')}`, hints };
     }, () => ['See docs/guides/19-security-profiles-framework.md, section 10 (setup checklist)']),
+
+    // F3: never FAILs – a data governance deployment per environment, the KVM, and approved designs without the DATA review
+    run('Data governance (F3)', 'apigee', async () => {
+      const hints: string[] = [];
+      for (const env of envs) {
+        const kvms = await apigeeClient.listKvms(env).catch(() => null);
+        if (kvms && !kvms.includes(DATA_KVM)) hints.push(`${env}: KVM ${DATA_KVM} does not exist yet – run a data governance deployment (Data Governance → Deployments)`);
+        const mask = await apigeeClient.getDebugMask(env).catch((e) => {
+          hints.push(`${env}: cannot read the debug mask (${describeError(e)}) – grant the portal SA apigee.environments.getDebugmask (roles/apigee.readOnlyAdmin)`);
+          return null;
+        });
+        if (mask && !(mask.variables ?? []).includes('request.header.authorization')) hints.push(`${env}: the debug mask does not hide credentials yet – run a data governance deployment`);
+      }
+      const done = await query<{ environment: string }>(`SELECT DISTINCT environment FROM data_deployments WHERE scope='all' AND status='SUCCEEDED'`).catch(() => []);
+      const missing = envs.filter((e) => !done.some((d) => d.environment === e));
+      if (missing.length) hints.push(`No successful data governance deployment yet for ${missing.join(', ')} – development requests register their masks only after dev has one`);
+      return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to complete` : `masks live in ${envs.join(', ')}`, hints };
+    }, () => ['See docs/guides/21-data-governance-framework.md, section 10 (setup checklist)']),
 
     // F7: never FAILs – reports read access for the drift check and the result of the latest drift checks
     run('Configuration (F7)', 'apigee', async () => {

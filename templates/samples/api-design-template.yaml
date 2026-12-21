@@ -324,6 +324,10 @@ components:
       properties:
         name: { type: string, maxLength: 120 }   # CHANGE / add fields
         description: { type: string, maxLength: 500 }
+        # Personal or sensitive data (F3 data governance): mark it, pick the term from Data Governance → Field catalogue.
+        # Marked fields are masked in Apigee debug sessions; no field may be classified above x-api-metadata.dataClassification.
+        # contactEmail: { type: string, format: email, maxLength: 254, x-pii: true, x-data-term: customer.email }
+        # internalNote: { type: string, maxLength: 500, x-data-classification: CONFIDENTIAL }
     ItemUpdate:                                  # fields that may be changed with PATCH
       type: object
       properties:

@@ -16,6 +16,7 @@ export const ROLE_LABEL: Record<string, string> = {
   DESIGNER: 'Designer',
   APPROVER: 'Design approver',
   SECURITY: 'Security',
+  DATA: 'Data governance',
   DEVELOPER: 'Developer',
   REVIEWER: 'Development reviewer',
   PUBLISHER: 'Publisher',

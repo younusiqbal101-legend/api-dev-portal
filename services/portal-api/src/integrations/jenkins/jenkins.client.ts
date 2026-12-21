@@ -13,6 +13,8 @@ export type PipelineKind =
   | 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'propertyset' | 'truststore' | 'errors' | 'traffic' | 'observability' | 'config'
   // F2: apigee-security-platform (KVM security-profiles)
   | 'security'
+  // F3: apigee-datagov-platform (environment debug mask + KVM data-governance)
+  | 'datagov'
   // F8: deploy an existing revision (apigee-promote-platform, apigee-rollback-platform)
   | 'promote' | 'rollback';
 

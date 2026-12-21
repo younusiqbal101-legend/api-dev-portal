@@ -30,6 +30,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E21 | Configuration, environments & secrets framework (F7) | Environment matrix, property sets, pre-deploy completeness check (`config-check.js`, pipeline + portal), API configuration editor, drift check with revert / bring into git / accept, secrets inventory and rotation policy | 72 |
 | E22 | CI/CD & release management framework (F8) | Golden quality-gate stage (`quality-gates.js`, pipeline + portal), secret scan, bundle hash and release record, promotion of the same revision with approvals, production check, one-action rollback, release policy, DORA metrics | 62 |
 | E23 | API security profiles framework (F2) | Five approved profiles enforced by `sf-security-baseline-v1` in the Pre-proxy flow hook, proxy guard, scopes and object checks per operation (`sf-authz-claim-match-v1`), registration + environment deployments (KVM `security-profiles`), security quality gate, time-limited exceptions, coverage KPIs, OWASP API Top 10 matrix | 70 |
+| E24 | Data governance & privacy framework (F3) | Field classification in the spec (terms, classes, x-pii) with lint DATA-001…004, field catalogue and class policies (DATA role), DATA design review, debug masks per environment, data class in every log entry for retention, cache rule, exposures, coverage KPIs | 63 |
 
 ## User stories
 
@@ -352,6 +353,29 @@ Guides: [`docs/guides/19-security-profiles-framework.md`](guides/19-security-pro
 | US-2315 | As OPS I want automatic key and certificate rotation | rotation of consumer keys and client certificates with overlap, driven by the 30 / 14 / 7 day reminders | C | 13 | ⬜ |
 | US-2316 | As a tester I want negative security tests run automatically | the Guide 20 negative tests as an F9 suite per profile, attached as promotion evidence | S | 5 | ⬜ |
 
+### E24 – Data governance & privacy framework (F3)
+Guides: [`docs/guides/21-data-governance-framework.md`](guides/21-data-governance-framework.md) (how it works), [`docs/guides/22-data-governance-user-guide.md`](guides/22-data-governance-user-guide.md) (per role).
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-2401 | As data governance I want a field catalogue | business terms with class, personal-data flag, category, purposes, record retention, owner, aliases, status; 15 terms seeded (migration 016, in step with `DEFAULT_TERMS`, tested); DATA adds / edits with reason, optimistic locking and history; term details show exposures | M | 5 | ✅ |
+| US-2402 | As data governance I want class policies | PUBLIC / INTERNAL / CONFIDENTIAL / RESTRICTED with log retention, DATA review, caching; RESTRICTED always reviewed and never cached, CONFIDENTIAL never in shared caches; versioned | M | 3 | ✅ |
+| US-2403 | As a designer I want to classify fields in the spec | `x-data-term`, `x-data-classification`, `x-pii`; lint DATA-001 (invalid), DATA-002 (above the API), DATA-003 (personal data below CONFIDENTIAL) as errors, DATA-004 (unmarked personal-looking field) as warning; reference spec and template updated; YAML generator raises the API to CONFIDENTIAL when it marks personal data | M | 5 | ✅ |
+| US-2404 | As a designer / DATA I want the data view of a design | Data tab: effective class per field (parameters, bodies with JSONPath, headers; $ref resolved), markers, masked, *looks personal*, catalogue suggestions, unknown terms, the API's mask set | M | 5 | ✅ |
+| US-2405 | As data governance I want to review confidential and restricted designs | DATA review (`DATA_OK` / `DATA_CONCERNS`) required by class policy or restricted fields, snapshotted at submit; approval blocked until cleared; no self-review; notifications, journey step, dashboard task | M | 5 | ✅ |
+| US-2406 | As Security / DATA I want sensitive fields masked in debug sessions | mask set per API from explicitly sensitive fields; baseline mask for credentials and tokens; environment file (replace mask, prune `A.*`) and registration file (add to mask) via kind `datagov` (`apigee-datagov-platform`, `-prod`); preview; read-back; resumable `DATA_DEPLOYMENT` run | M | 8 | ✅ |
+| US-2407 | As OPS I want log retention by data class | KVM `data-governance` `A.<proxy>` = class + retention; `sf-logging-v1` writes `dataClass` (continueOnError, tested in a VM); `data/logging/retention.json` with bucket and sink filter per class | M | 5 | ✅ |
+| US-2408 | As a developer I want the development request to register the API's data | `GIT_COMMIT` adds the registration once dev has a data deployment; `DATA_REGISTER` step before `DEPLOY_PROXY`; cache rule: no cache shared flow for data whose class is never cached | M | 5 | ✅ |
+| US-2409 | As DATA I want to find where data is exposed | exposures by term (marked fields + unmarked alias matches) or class over submitted / approved / deprecated APIs with proxies | S | 3 | ✅ |
+| US-2410 | As DATA / OPS I want coverage and what is live | KPIs (% APIs classified, % fields explicit, suspected unmarked, restricted without approval, mask coverage per environment); what is live per environment (mask missing, KVM missing / outdated / extra); health check *Data governance (F3)* | M | 3 | ✅ |
+| US-2411 | As every role I want guides to the data governance framework | Guide 21 (internals, setup, IAM, rollback) and Guide 22 (per role, pilot); security guidelines §11, role guides and go-live guide updated | M | 3 | ✅ |
+| US-2412 | As a product owner I want responses filtered by consumer entitlement | `sf-response-filter` in the target PostFlow removes field groups by the product attribute `data.entitlements`; field groups chosen at onboarding | S | 13 | ⬜ |
+| US-2413 | As DATA I want a full data flow register | which API / proxy exposes which classified field to which consumer apps, exportable | S | 8 | ⬜ |
+| US-2414 | As DATA / Security I want log samples scanned for personal data | scheduled Cloud DLP scan of log samples; findings feed the *PII in log scans* KPI (target 0) | S | 8 | ⬜ |
+| US-2415 | As DATA I want residency rules | restricted data served only from approved regions (environment groups per region), checked at deployment | C | 8 | ⬜ |
+| US-2416 | As OPS I want log buckets and sinks managed by the pipeline | buckets, sinks and `_Default` exclusions created from `retention.json` by a job | S | 5 | ⬜ |
+| US-2417 | As DATA I want field entries closed when an API is retired | retire closes the API's exposures and checks the log retention | C | 3 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -371,7 +395,8 @@ Guides: [`docs/guides/19-security-profiles-framework.md`](guides/19-security-pro
 | S13 | E21 (US-2101…2112) | Configuration, environments & secrets framework (F7): property sets, completeness check, API configuration, drift check, secrets inventory |
 | S14 | E22 (US-2201…2210) | CI/CD & release management framework (F8): golden quality gates, secret scan, release record, promotion with approvals, rollback, release policy, DORA metrics |
 | S15 | E23 (US-2301…2312) | API security profiles framework (F2): profiles, baseline flow hook, proxy guard, scopes and object checks, deployments, security gate, exceptions, coverage |
-| S16+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation |
+| S16 | E24 (US-2401…2411) | Data governance & privacy framework (F3): field catalogue, class policies, field classification and lint, DATA review, debug masks, data class in logs, cache rule, exposures, coverage |
+| S17+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316, US-2412…2417 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation, response filtering, data flow register, DLP log scan, residency |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

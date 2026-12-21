@@ -20,7 +20,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `13-observability-framework.md` (F5 internals), `14-observability-framework-user-guide.md` (F5 per role),
     `15-config-environments-framework.md` (F7 internals), `16-config-environments-user-guide.md` (F7 per role),
     `17-cicd-release-framework.md` (F8 internals), `18-cicd-release-user-guide.md` (F8 per role),
-    `19-security-profiles-framework.md` (F2 internals) and `20-security-profiles-user-guide.md` (F2 per role)
+    `19-security-profiles-framework.md` (F2 internals), `20-security-profiles-user-guide.md` (F2 per role),
+    `21-data-governance-framework.md` (F3 internals) and `22-data-governance-user-guide.md` (F3 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -62,6 +63,11 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   authentication policy of its own – the baseline in the Pre-proxy flow hook authenticates and the proxy's `FC-SecurityGuard` fails closed;
   the Pre-proxy hook stays continueOnError=false. Only SECURITY edits profiles / environment settings, decides exceptions (never their own,
   at most 180 days) and weakens the `securityBaseline` gate. Security files and KVM entries hold public identifiers only, never secrets.
+- Data governance (F3, `modules/data`): `data.standard.ts` (classes, policies, terms, markers, mask sets) stays in step with migration 016
+  and with `sf-logging-v1` (`dataClass`, KVM `data-governance` `A.<proxy>`) – tested. Only fields marked `x-pii` or classified
+  CONFIDENTIAL / RESTRICTED explicitly or by term are masked (the debug mask is per environment); never remove the credentials baseline
+  (`BASELINE_MASK`). Only DATA edits terms / class policies and does the data review (never their own design); RESTRICTED always needs it
+  and is never cached. Data files and KVM entries hold class names, paths and API names only – never field values or secrets.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

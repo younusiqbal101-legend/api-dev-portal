@@ -23,6 +23,8 @@ export interface DesignRow {
   owner_id: string;
   product_owner_id: string | null;
   submitted_at: string | null;
+  /** F3: DATA review needed (snapshot at submission) */
+  data_review_required: boolean;
   approved_by: string | null;
   approved_at: string | null;
   sunset_date: string | null;
@@ -40,7 +42,11 @@ const LIST_COLS = `d.id, d.name, d.version, d.title, d.domain, d.consumer_type, 
   -- same rule as securityReviewRequired(): submitted confidential / restricted / partner designs without a security review yet
   (d.status = 'SUBMITTED' AND (d.consumer_type IN ('PARTNER','EXTERNAL') OR upper(coalesce(d.data_classification,'')) IN ('CONFIDENTIAL','RESTRICTED'))
      AND NOT EXISTS (SELECT 1 FROM design_reviews r WHERE r.design_id = d.id AND r.decision IN ('SECURITY_OK','SECURITY_CONCERNS')
-                     AND r.created_at >= coalesce(d.submitted_at, '-infinity'))) AS security_review_pending`;
+                     AND r.created_at >= coalesce(d.submitted_at, '-infinity'))) AS security_review_pending,
+  -- F3: submitted designs that need the DATA review (snapshot at submission) and have none yet
+  (d.status = 'SUBMITTED' AND d.data_review_required
+     AND NOT EXISTS (SELECT 1 FROM design_reviews r WHERE r.design_id = d.id AND r.decision IN ('DATA_OK','DATA_CONCERNS')
+                     AND r.created_at >= coalesce(d.submitted_at, '-infinity'))) AS data_review_pending`;
 
 export const designsRepo = {
   async list(filter: { status?: string; ownerId?: string; q?: string }) {

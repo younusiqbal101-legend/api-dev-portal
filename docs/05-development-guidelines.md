@@ -155,6 +155,10 @@ Everything that differs between environments lives in the APIM repo, one folder 
   Pre-proxy flow hook authenticates, and the generated `FC-SecurityGuard` refuses anything else. Do not add or remove these steps by hand:
   the `security` quality gate reports them, and blocks them once Security sets it to `block`. Object checks (claim = path parameter) and
   scopes per operation are generated. Details: [Guide 19](guides/19-security-profiles-framework.md).
+* **Data classification (F3)**: never log payloads, headers or query strings (F5 logs metadata and `dataClass` only); never add a
+  response-cache shared flow to an API with RESTRICTED data (validation refuses it); keep personal data out of paths. Fields the designer marked
+  are masked in debug sessions per environment; the development request registers the API's mask set in dev (`DATA_REGISTER`). Details:
+  [Guide 21](guides/21-data-governance-framework.md).
 * **No secrets in git**: the secret scan blocks private keys, tokens, literal credentials and plain KVM secrets before anything is deployed;
   findings name file, line and rule only.
 

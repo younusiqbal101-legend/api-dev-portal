@@ -196,6 +196,14 @@ and only creates the jobs. The order of the first production release is in Guide
 
 IAM: the Jenkins deployer SA needs KVM entry create / update / delete / list (included in the Apigee admin roles it already has), and the portal SA needs KVM entry list for the read-back. Full checklist: Guide 19, section 10; steps per role: Guide 20.
 
+**Data governance & privacy framework (F3).** Bootstrapped before it existed? Back up the database, restart the API (migration `016_data_governance.sql`), run `npm run bootstrap:apim` again and merge the PR into `develop` **and** the default branch. The PR adds `ci/Jenkinsfile.datagov`, kind `datagov` in `apigee-deploy.sh` and the updated `sf-logging-v1` (it writes the data class into each log entry). Bootstrap also creates `apigee-datagov-platform` (and `-prod` / `-branch`). Then:
+1. Redeploy `sf-logging-v1` (`npm run bootstrap:apim -- --deploy`).
+2. Give the DATA role to the data governance team (Admin → Users & Roles). DATA checks the field catalogue and the class policies.
+3. DATA or OPS deploys each environment (**Data Governance → Deployments**); production through `apigee-datagov-platform-prod`.
+4. OPS creates one Cloud Logging bucket and sink per class from `data/logging/retention.json`.
+
+IAM: the Jenkins deployer SA needs `apigee.environments.getDebugmask` / `updateDebugmask` and KVM entry rights (in *Apigee Environment Admin*). The portal SA needs `getDebugmask` and KVM entry list (*Apigee Read-only Admin*) for the read-back. OPS needs *Logs Configuration Writer* for the buckets. Full checklist: Guide 21, section 10; steps per role: Guide 22.
+
 **Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.
 
 ---
