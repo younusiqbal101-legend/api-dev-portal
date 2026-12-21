@@ -75,6 +75,8 @@ const NAV: NavGroup[] = [
     { key: '/config/apis', label: 'API Configuration', icon: Settings2, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
     { key: '/config/drift', label: 'Drift Check', icon: GitCompareArrows, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
     { key: '/config/secrets', label: 'Secrets', icon: KeyRound, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+    { key: '/kvm-config', label: 'KVM Configuration', icon: SlidersHorizontal, roles: ['DEVELOPER', 'OPS', 'ARCHITECT', 'REVIEWER', 'SECURITY', 'TESTER'] },
+    { key: '/kvm-config/deployments', label: 'KVM Deployments', icon: CloudUpload, roles: ['DEVELOPER', 'OPS', 'ARCHITECT', 'REVIEWER', 'SECURITY', 'TESTER'] },
   ] },
   { label: 'Releases', items: [
     { key: '/releases', label: 'Releases', icon: PackageCheck, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'TESTER'] },

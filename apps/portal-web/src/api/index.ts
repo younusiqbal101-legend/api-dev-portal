@@ -12,6 +12,7 @@ import type {
   Defect, DefectBody, ScenarioBody, TestingApi, TestingKpis, TestingStandard, TestRun, TestScenario, TestSuiteView, MediationPattern, PatternKpis, PatternRequest, PatternRequestBody,
   DesignGovKpis, DesignGovStandard, NamingRegistry, RuleWaiver, StandardsLibrary, WaiverRequestBody,
   LcApiDetail, LcComparison, LcImpact, LcInventory, LcKpis, LcPlan, LcPlanBody, LcStandard, LcTask,
+  KvcCopyResult, KvcDeployment, KvcDeploymentDetail, KvcEntry, KvcEntryDetail, KvcFacets, KvcLive, KvcPreview, KvcSelection, KvcStandard,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -193,6 +194,27 @@ export const api = {
     startDrift: (b: { environment: string; gitRef?: string }) => d<CfgDriftRun>(http.post('/config/drift', b)),
     resolve: (findingId: string, b: { action: 'REVERT' | 'TO_GIT' | 'ACCEPT'; note?: string; taskRef?: string }) => d<CfgDriftDetail>(http.post(`/config/drift/findings/${findingId}/resolve`, b)),
     secrets: (env: string) => d<CfgSecrets>(http.get(`/config/secrets/${encodeURIComponent(env)}`)),
+  },
+  /** Configuration management: environment KVM entries (approved per change) and their deployments */
+  kvmConfig: {
+    standard: () => d<KvcStandard>(http.get('/kvm-config/standard')),
+    facets: () => d<KvcFacets>(http.get('/kvm-config/facets')),
+    entries: (params: { environment?: string; kvm?: string; task?: string; status?: string; q?: string } = {}) => d<KvcEntry[]>(http.get('/kvm-config/entries', { params })),
+    entry: (id: string) => d<KvcEntryDetail>(http.get(`/kvm-config/entries/${id}`)),
+    create: (b: { environment: string; kvmName: string; keyName: string; value?: string; secret: boolean; apimTask: string; description?: string }) => d<KvcEntryDetail>(http.post('/kvm-config/entries', b)),
+    update: (id: string, b: { value?: string; secret: boolean; apimTask: string; description?: string }) => d<KvcEntryDetail>(http.put(`/kvm-config/entries/${id}`, b)),
+    submit: (id: string) => d<KvcEntryDetail>(http.post(`/kvm-config/entries/${id}/submit`)),
+    approve: (id: string, comment?: string) => d<KvcEntryDetail>(http.post(`/kvm-config/entries/${id}/approve`, { comment })),
+    reject: (id: string, comment: string) => d<KvcEntryDetail>(http.post(`/kvm-config/entries/${id}/reject`, { comment })),
+    remove: (id: string, apimTask: string, comment: string) => d<KvcEntryDetail | { id: string; discarded: true }>(http.post(`/kvm-config/entries/${id}/remove`, { apimTask, comment })),
+    copy: (b: { ids: string[]; toEnvironment: string; apimTask: string }) => d<KvcCopyResult>(http.post('/kvm-config/copy', b)),
+    reviewQueue: () => d<KvcEntry[]>(http.get('/kvm-config/review-queue')),
+    live: (environment: string, kvm: string) => d<KvcLive>(http.get('/kvm-config/live', { params: { environment, kvm } })),
+    preview: (environment: string, selection: KvcSelection) => d<KvcPreview>(http.post('/kvm-config/deployments/preview', { environment, selection })),
+    deploy: (b: { environment: string; selection: KvcSelection; comment?: string }) => d<KvcDeploymentDetail>(http.post('/kvm-config/deployments', b)),
+    deployments: (environment?: string) => d<KvcDeployment[]>(http.get('/kvm-config/deployments', { params: { environment } })),
+    deployment: (id: string) => d<KvcDeploymentDetail>(http.get(`/kvm-config/deployments/${id}`)),
+    retry: (id: string) => d<KvcDeploymentDetail>(http.post(`/kvm-config/deployments/${id}/retry`)),
   },
   /** F8 CI/CD & Release Management framework */
   security: {

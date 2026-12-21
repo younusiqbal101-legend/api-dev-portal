@@ -25,7 +25,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `23-design-governance-framework.md` (F1 internals), `24-design-governance-user-guide.md` (F1 per role),
     `25-mediation-patterns-framework.md` (F6 internals), `26-mediation-patterns-user-guide.md` (F6 per role),
     `27-testing-quality-framework.md` (F9 internals), `28-testing-quality-user-guide.md` (F9 per role),
-    `29-api-lifecycle-framework.md` (F10 internals) and `30-api-lifecycle-user-guide.md` (F10 per role)
+    `29-api-lifecycle-framework.md` (F10 internals), `30-api-lifecycle-user-guide.md` (F10 per role),
+    `31-kvm-configuration-framework.md` (configuration management internals) and `32-kvm-configuration-user-guide.md` (per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -98,6 +99,14 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   development request – never hand-edited. The lifecycle state is derived from the journey phase (`stateOfPhase`), never stored.
   Only the PRODUCT_OWNER plans APIs (own plans; ADMIN for others); deprecate / retire stay with the API's PO, APPROVER or ADMIN; retirement
   tasks are completed only by their role (OPS / DATA). Impact traffic holds app names and counts only.
+- Configuration management (`modules/kvmconfig`, pages KVM Configuration / KVM Deployments): environment KVM entries (environment, APIM task,
+  KVM, key, value) – every change (and removal) approved by another person (never `updated_by`), deployments use the approved snapshot only.
+  Secrets go to Secret Manager on save (`kvm-<env>-<kvm>-<key>`); the DB, API, history and git hold the reference only. Deployments merge
+  key by key into the F7 file `kvms/<env>/<kvm>.json` (`mergeKvmFile`: other keys kept, `config.maskedKeys` recomputed, deployed keys
+  outside the selection never dropped) and run as an F7 change (source `KVM_CATALOGUE`, branch `portal/kvm-config-<env>`); production
+  only via `apigee-kvm-<kvm>-prod`. Platform KVMs are refused – `RESERVED_KVM_DEFAULTS` stays in step with `sf-config-lookup-v1`'s
+  `config-input.js` (tested); the flow returns secrets into `private.*` only. Proxies read values with a FlowCallout to
+  `sf-config-lookup-v1`, never their own KeyValueMapOperations; `config-check.js` counts those FlowCallouts.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

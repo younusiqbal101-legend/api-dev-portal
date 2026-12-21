@@ -70,6 +70,9 @@ const ApiConfigPage = lazy(() => import('./pages/config/ApiConfigPage').then((m)
 const ConfigChangeDetailPage = lazy(() => import('./pages/config/ApiConfigPage').then((m) => ({ default: m.ConfigChangeDetailPage })));
 const DriftPage = lazy(() => import('./pages/config/DriftPage'));
 const DriftDetailPage = lazy(() => import('./pages/config/DriftPage').then((m) => ({ default: m.DriftDetailPage })));
+const KvmConfigPage = lazy(() => import('./pages/kvmconfig/KvmConfigPage'));
+const KvmDeploymentsPage = lazy(() => import('./pages/kvmconfig/KvmDeploymentsPage'));
+const KvmDeploymentDetailPage = lazy(() => import('./pages/kvmconfig/KvmDeploymentsPage').then((m) => ({ default: m.KvmDeploymentDetailPage })));
 const ReleasesPage = lazy(() => import('./pages/releases/ReleasesPage'));
 const ReleaseRequestsPage = lazy(() => import('./pages/releases/ReleasesPage').then((m) => ({ default: m.ReleaseRequestsPage })));
 const ApiReleasesPage = lazy(() => import('./pages/releases/ApiReleasesPage'));
@@ -94,6 +97,8 @@ const CFG_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRO
 /** F8 releases: the same staff roles read (services/portal-api/src/modules/releases/release.standard.ts) */
 const REL_STAFF = [...CFG_STAFF, 'TESTER'] as const;
 const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
+/** Configuration management: environment KVM entries (services/portal-api/src/modules/kvmconfig/kvmconfig.standard.ts) */
+const KVC_STAFF = ['DEVELOPER', 'OPS', 'ARCHITECT', 'REVIEWER', 'SECURITY', 'TESTER'] as const;
 const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'DATA'] as const;
 
 const PageLoading = () => <div style={{ display: 'grid', placeItems: 'center', padding: 64 }}><Spin /></div>;
@@ -178,6 +183,9 @@ export default function App() {
         <Route path="config/drift" element={<RequireRole roles={[...CFG_STAFF]}><DriftPage /></RequireRole>} />
         <Route path="config/drift/:id" element={<RequireRole roles={[...CFG_STAFF]}><DriftDetailPage /></RequireRole>} />
         <Route path="config/secrets" element={<RequireRole roles={[...CFG_STAFF]}><SecretsPage /></RequireRole>} />
+        <Route path="kvm-config" element={<RequireRole roles={[...KVC_STAFF]}><KvmConfigPage /></RequireRole>} />
+        <Route path="kvm-config/deployments" element={<RequireRole roles={[...KVC_STAFF]}><KvmDeploymentsPage /></RequireRole>} />
+        <Route path="kvm-config/deployments/:id" element={<RequireRole roles={[...KVC_STAFF]}><KvmDeploymentDetailPage /></RequireRole>} />
         <Route path="releases" element={<RequireRole roles={[...REL_STAFF]}><ReleasesPage /></RequireRole>} />
         <Route path="releases/requests" element={<RequireRole roles={[...REL_STAFF]}><ReleaseRequestsPage /></RequireRole>} />
         <Route path="releases/requests/:id" element={<RequireRole roles={[...REL_STAFF]}><ReleaseRequestPage /></RequireRole>} />

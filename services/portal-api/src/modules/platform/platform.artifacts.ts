@@ -16,6 +16,8 @@ export interface PlatformArtifact {
 export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
   { kind: 'sharedflow', name: 'sf-mtls-cert-binding-v1', path: 'sharedflows/sf-mtls-cert-binding-v1/sharedflowbundle', description: 'Binds the partner client certificate to the app (mTLS)' },
   { kind: 'sharedflow', name: 'sf-error-handler-v1', path: 'sharedflows/sf-error-handler-v1/sharedflowbundle', description: 'Error framework: standard, localised errors from the error-catalog KVM' },
+  // Configuration management: reads a key of an environment KVM; raises through sf-error-handler-v1, so it is deployed after it
+  { kind: 'sharedflow', name: 'sf-config-lookup-v1', path: 'sharedflows/sf-config-lookup-v1/sharedflowbundle', description: 'Configuration management: returns the value of a key of an environment KVM (secrets into private.*)' },
   // calls sf-error-handler-v1, so it is deployed after it
   // F6 mediation patterns: call sf-error-handler-v1 (target auth, idempotency), so they are deployed after it
   { kind: 'sharedflow', name: 'sf-target-auth-v1', path: 'sharedflows/sf-target-auth-v1/sharedflowbundle', description: 'Mediation patterns (F6): backend authentication – OAuth client credentials with token cache, Basic or API key, from the target-auth KVM' },
