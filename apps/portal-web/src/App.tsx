@@ -61,6 +61,11 @@ const ApiConfigPage = lazy(() => import('./pages/config/ApiConfigPage').then((m)
 const ConfigChangeDetailPage = lazy(() => import('./pages/config/ApiConfigPage').then((m) => ({ default: m.ConfigChangeDetailPage })));
 const DriftPage = lazy(() => import('./pages/config/DriftPage'));
 const DriftDetailPage = lazy(() => import('./pages/config/DriftPage').then((m) => ({ default: m.DriftDetailPage })));
+const ReleasesPage = lazy(() => import('./pages/releases/ReleasesPage'));
+const ReleaseRequestsPage = lazy(() => import('./pages/releases/ReleasesPage').then((m) => ({ default: m.ReleaseRequestsPage })));
+const ApiReleasesPage = lazy(() => import('./pages/releases/ApiReleasesPage'));
+const ReleaseRequestPage = lazy(() => import('./pages/releases/ReleaseRequestPage'));
+const ReleasePolicyPage = lazy(() => import('./pages/releases/ReleasePolicyPage'));
 /** F4 traffic framework roles (mirror services/portal-api/src/modules/traffic/traffic.service.ts) */
 const TRF_STAFF = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] as const;
 const TRF_LIMIT_EDIT = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'SECURITY'] as const;
@@ -69,6 +74,8 @@ const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', '
 const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] as const;
 /** F7: every staff role that works with configuration reads; the API checks who changes what */
 const CFG_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] as const;
+/** F8 releases: the same staff roles read (services/portal-api/src/modules/releases/release.standard.ts) */
+const REL_STAFF = CFG_STAFF;
 const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
 const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
 
@@ -143,6 +150,11 @@ export default function App() {
         <Route path="config/drift" element={<RequireRole roles={[...CFG_STAFF]}><DriftPage /></RequireRole>} />
         <Route path="config/drift/:id" element={<RequireRole roles={[...CFG_STAFF]}><DriftDetailPage /></RequireRole>} />
         <Route path="config/secrets" element={<RequireRole roles={[...CFG_STAFF]}><SecretsPage /></RequireRole>} />
+        <Route path="releases" element={<RequireRole roles={[...REL_STAFF]}><ReleasesPage /></RequireRole>} />
+        <Route path="releases/requests" element={<RequireRole roles={[...REL_STAFF]}><ReleaseRequestsPage /></RequireRole>} />
+        <Route path="releases/requests/:id" element={<RequireRole roles={[...REL_STAFF]}><ReleaseRequestPage /></RequireRole>} />
+        <Route path="releases/apis/:proxy" element={<RequireRole roles={[...REL_STAFF]}><ApiReleasesPage /></RequireRole>} />
+        <Route path="releases/policy" element={<RequireRole roles={[...REL_STAFF]}><ReleasePolicyPage /></RequireRole>} />
         <Route path="admin/rulesets" element={<RequireRole roles={['APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
         <Route path="admin/templates" element={<RequireRole roles={['APPROVER']}><TemplatesPage /></RequireRole>} />
         <Route path="admin/users" element={<RequireRole roles={['ADMIN']}><UsersPage /></RequireRole>} />

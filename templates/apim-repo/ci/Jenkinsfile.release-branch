@@ -14,7 +14,7 @@
 //                                    PRUNE_ENTRIES (kvm only)
 // Optional Jenkins global property APIGEE_PROD_ENV: when set, that environment is refused as well.
 //
-// Agent requirements: git, gcloud, jq, zip, curl, node (apigeelint)
+// Agent requirements: git, gcloud, jq, zip, unzip, curl, node 18+ (apigeelint, quality gates)
 
 @NonCPS
 def parseJobName(String name) {
@@ -90,7 +90,15 @@ pipeline {
     }
   }
   post {
-    success { echo "Released ${env.KIND} ${env.ARTIFACT_NAME} from ${env.WANTED_BRANCH} @ ${env.DEPLOY_COMMIT} to ${env.DEPLOY_ENV}" }
-    always { sh 'rm -f bundle.zip' }
+    success {
+      echo "Released ${env.KIND} ${env.ARTIFACT_NAME} from ${env.WANTED_BRANCH} @ ${env.DEPLOY_COMMIT} to ${env.DEPLOY_ENV}"
+    }
+    always {
+      // F8: the release record line (revision, bundle hash, gates) becomes the build description, also when the smoke test
+      // failed (the revision is live then); the portal reads it
+      script { if (fileExists('.release-record')) currentBuild.description = readFile('.release-record').trim() }
+      archiveArtifacts artifacts: 'gates-report.json', allowEmptyArchive: true
+      sh 'rm -f bundle.zip'
+    }
   }
 }

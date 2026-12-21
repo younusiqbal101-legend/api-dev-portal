@@ -14,6 +14,7 @@ import { secretService } from '../../integrations/secrets/secret.service';
 import { verifyMail } from '../notifications/notification.service';
 import { PLATFORM } from '../platform/platform.artifacts';
 import { DATA_COLLECTORS, FLOW_HOOKS } from '../observability/observability.standard';
+import { PROMOTE_JOB, ROLLBACK_JOB, ROLLBACK_PROD_JOB } from '../releases/release.standard';
 
 export type CheckStatus = 'OK' | 'WARN' | 'FAIL' | 'MOCK';
 
@@ -112,6 +113,20 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       if (notChecked.length) hints.push(`No drift check yet for ${notChecked.join(', ')} – run one (Configuration → Drift check)`);
       return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to look at` : `drift checks clean in ${envs.join(', ')}`, hints };
     }, () => ['See docs/guides/15-config-environments-framework.md, section 10 (setup checklist)']),
+
+    // F8: never FAILs – the golden pipeline files in the APIM repo, the promotion / rollback jobs, published gate settings
+    run('Releases (F8)', 'jenkins', async () => {
+      const hints: string[] = [];
+      for (const f of ['ci/scripts/quality-gates.js', 'ci/quality-gates.json', 'ci/Jenkinsfile.promote', 'ci/Jenkinsfile.rollback'])
+        if (!(await githubClient.fileExists(f, config.github.baseBranch).catch(() => true))) hints.push(`${f} is not on ${config.github.baseBranch} – run npm run bootstrap:apim and merge its pull request`);
+      for (const j of [PROMOTE_JOB, ROLLBACK_JOB, ...(config.jenkins.manualPipelines ? [ROLLBACK_PROD_JOB] : [])])
+        if (!isMock('jenkins') && !(await jenkinsClient.jobExists(j).catch(() => true))) hints.push(`Jenkins job ${j} is missing – run npm run bootstrap:apim`);
+      const p = await query<{ version: number; published_version: number | null }>('SELECT version, published_version FROM release_policy WHERE id=1').catch(() => []);
+      if (p[0] && p[0].published_version !== p[0].version) hints.push('The quality gate settings changed since they were last published – Releases → Release policy → Publish gate settings');
+      const outside = await query<{ n: number }>(`SELECT count(*)::int AS n FROM release_deployments WHERE status='LIVE' AND source='OUTSIDE_PIPELINE'`).catch(() => [{ n: 0 }]);
+      if (outside[0]?.n) hints.push(`${outside[0].n} live deployment(s) were made outside the pipelines – Releases`);
+      return { status: hints.length ? 'WARN' : 'OK', message: hints.length ? `${hints.length} item(s) to look at` : 'golden pipeline files, jobs and gate settings in place', hints };
+    }, () => ['See docs/guides/17-cicd-release-framework.md, section 10 (setup checklist)']),
 
     run('Secret Manager', 'secrets', async () => {
       const h = await secretService.health();

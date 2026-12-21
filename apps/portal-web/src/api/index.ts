@@ -6,6 +6,7 @@ import type {
   TrafficSetPreview, TrafficTier,
   ObsApiLinks, ObsDeployment, ObsFindResult, ObsSettings, ObsStandard, ObsStatus,
   CfgApiConfig, CfgChange, CfgDriftDetail, CfgDriftRun, CfgEnvironment, CfgEnvSettings, CfgSecrets, CfgStandard, CfgValues,
+  RelApiReleases, RelDora, RelOverview, RelPolicy, RelPolicyView, RelRequest, RelRequestDetail,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -186,6 +187,25 @@ export const api = {
     startDrift: (b: { environment: string; gitRef?: string }) => d<CfgDriftRun>(http.post('/config/drift', b)),
     resolve: (findingId: string, b: { action: 'REVERT' | 'TO_GIT' | 'ACCEPT'; note?: string; taskRef?: string }) => d<CfgDriftDetail>(http.post(`/config/drift/findings/${findingId}/resolve`, b)),
     secrets: (env: string) => d<CfgSecrets>(http.get(`/config/secrets/${encodeURIComponent(env)}`)),
+  },
+  /** F8 CI/CD & Release Management framework */
+  releases: {
+    overview: (days = 30) => d<RelOverview>(http.get('/releases/overview', { params: { days } })),
+    dora: (env: string, days = 30) => d<RelDora>(http.get(`/releases/dora/${encodeURIComponent(env)}`, { params: { days } })),
+    policy: () => d<RelPolicyView>(http.get('/releases/policy')),
+    savePolicy: (policy: RelPolicy, version: number) => d<RelPolicyView>(http.put('/releases/policy', { policy, version })),
+    publishGates: () => d<{ prUrl: string; commitSha: string; version: number }>(http.post('/releases/policy/publish')),
+    api: (proxy: string) => d<RelApiReleases>(http.get(`/releases/apis/${encodeURIComponent(proxy)}`)),
+    sync: (proxy: string) => d<{ records: number; outside: number; notes: string[] }>(http.post(`/releases/apis/${encodeURIComponent(proxy)}/sync`)),
+    requests: (params: { status?: string; proxy?: string; awaiting?: 'me' } = {}) => d<RelRequest[]>(http.get('/releases/requests', { params })),
+    request: (id: string) => d<RelRequestDetail>(http.get(`/releases/requests/${id}`)),
+    promote: (b: { proxyName: string; targetEnv: string; changeTicket?: string; notes?: string; evidence?: { label: string; url: string }[] }) => d<RelRequestDetail>(http.post('/releases/promotions', b)),
+    rollback: (b: { proxyName: string; environment: string; revision: string; changeTicket?: string; notes?: string }) => d<RelRequestDetail>(http.post('/releases/rollbacks', b)),
+    decide: (id: string, b: { decision: 'APPROVED' | 'REJECTED'; role?: string; comment?: string }) => d<RelRequestDetail>(http.post(`/releases/requests/${id}/decision`, b)),
+    addEvidence: (id: string, b: { label: string; url: string }) => d<RelRequestDetail>(http.post(`/releases/requests/${id}/evidence`, b)),
+    cancel: (id: string) => d<RelRequestDetail>(http.post(`/releases/requests/${id}/cancel`)),
+    retry: (id: string) => d<RelRequestDetail>(http.post(`/releases/requests/${id}/retry`)),
+    checkProduction: (id: string) => d<{ found: boolean; message?: string }>(http.post(`/releases/requests/${id}/check-production`)),
   },
   errorDeployments: {
     environments: () => d<{ nonProduction: string[]; production: string; kvm: string }>(http.get('/error-deployments/environments')),

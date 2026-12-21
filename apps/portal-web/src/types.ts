@@ -609,3 +609,155 @@ export interface CfgSecrets {
   maxAgeDays: number;
   secrets: { ref: string; usedBy: string[]; exists: boolean | null; state: string | null; createdAt: string | null; ageDays: number | null; overdue: boolean; error: string | null }[];
 }
+
+// ---------------------------------------------------------------- F8 CI/CD & Release Management
+export interface RelStageRule {
+  approvals: Role[];
+  changeTicket: boolean;
+  evidence: boolean;
+  securityForSensitive: boolean;
+}
+export interface RelGateSettings {
+  schema?: string;
+  unitTests: 'off' | 'when-present' | 'required';
+  secretScan: 'block' | 'warn';
+  spectral: 'off' | 'warn' | 'block';
+  apigeelintExcluded: string;
+}
+export interface RelPolicy {
+  path: string[];
+  stages: Record<string, RelStageRule>;
+  rollbackApprovals: Role[];
+  requireSameBundle: boolean;
+  gates: RelGateSettings;
+}
+export interface RelPolicyView {
+  policy: RelPolicy;
+  version: number;
+  saved: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  published: { version: number; prUrl: string; at: string; current: boolean } | null;
+  environments: { name: string; production: boolean; apigeeEnv: string | null }[];
+  approverRoles: Role[];
+}
+export interface RelDora {
+  environment: string;
+  days: number;
+  deployments: number;
+  rollbacks: number;
+  deploymentsPerWeek: number;
+  leadTimeHours: number | null;
+  changeFailureRate: number | null;
+  timeToRestoreHours: number | null;
+  throughPipeline: number | null;
+}
+export interface RelLiveCell {
+  revision: string;
+  release: string | null;
+  specVersion: string | null;
+  source: string;
+  deployedAt: string;
+}
+export interface RelOverview {
+  path: string[];
+  apis: { proxy: string; openRequests: number; environments: Record<string, RelLiveCell | null> }[];
+  dora: RelDora;
+  doraEnvironment: string;
+}
+export interface RelDeployment {
+  id: string;
+  release_id: string | null;
+  proxy_name: string;
+  environment: string;
+  revision: string;
+  source: string;
+  action: string | null;
+  build_url: string | null;
+  gates: string | null;
+  request_id: string | null;
+  status: 'LIVE' | 'REPLACED' | 'ROLLED_BACK';
+  deployed_at: string;
+  replaced_at: string | null;
+  bundle_hash: string | null;
+  spec_version: string | null;
+  git_commit: string | null;
+  deployed_by_name: string | null;
+}
+export interface RelRelease {
+  id: string;
+  proxy_name: string;
+  bundle_hash: string;
+  spec_version: string | null;
+  git_commit: string | null;
+  gates: { result: string; gates?: { name: string; status: string; detail: string }[] } | null;
+  created_at: string;
+}
+export interface RelEvidence {
+  label: string;
+  url: string;
+  addedBy: string;
+  addedAt: string;
+}
+export interface RelRequest {
+  id: string;
+  type: 'PROMOTION' | 'ROLLBACK';
+  proxy_name: string;
+  release_id: string | null;
+  source_env: string | null;
+  target_env: string;
+  revision: string | null;
+  from_revision: string | null;
+  status: string;
+  change_ticket: string | null;
+  notes: string | null;
+  evidence: RelEvidence[];
+  required_approvals: Role[];
+  sensitive: boolean;
+  checks: {
+    configuration: { complete: boolean | null; problems: string[]; note?: string };
+    defaultBranch: { branch: string; hash: string | null; same: boolean | null; note?: string } | null;
+  } | null;
+  job_name: string | null;
+  build_url: string | null;
+  manual_job: string | null;
+  manual_params: Record<string, string> | null;
+  readback: any;
+  error: string | null;
+  requested_by: string | null;
+  requested_by_name?: string;
+  bundle_hash?: string | null;
+  created_at: string;
+  approved_at: string | null;
+  finished_at: string | null;
+}
+export interface RelRequestDetail extends RelRequest {
+  approvals: { id: string; role: Role; user_name: string; decision: 'APPROVED' | 'REJECTED'; comment: string | null; created_at: string }[];
+  release: RelRelease | null;
+  run: ProvisioningRun | null;
+  canDecide: Role[];
+}
+export interface RelApiEnvironment {
+  name: string;
+  production: boolean;
+  readable: boolean;
+  inPath: boolean;
+  previous: string | null;
+  next: string | null;
+  rule: RelStageRule | null;
+  requiredApprovals: Role[];
+  current: RelDeployment | null;
+  liveInApigee: string[] | null;
+  liveError: string | null;
+  inStep: boolean | null;
+  rollbackCandidates: string[];
+}
+export interface RelApiReleases {
+  api: { proxy: string; title: string | null; specVersion: string | null; consumerType: string | null; classification: string | null; sensitive: boolean; devRequestId: string | null };
+  policyVersion: number;
+  path: string[];
+  environments: RelApiEnvironment[];
+  deployments: RelDeployment[];
+  releases: RelRelease[];
+  requests: RelRequest[];
+}

@@ -28,6 +28,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E19 | Traffic & consumption framework (F4) | Shared flow `sf-traffic-policy-v1` + tiers, proxy defaults with ceilings, consumer limits (raise / lower / suspend, temporary), approvals per role, KVM deployments, My Limits | 68 |
 | E20 | Observability & logging framework (F5) | Flow hooks with `sf-trace-context-v1`, extended `sf-logging-v1` (log standard), `sf-analytics-dimensions-v1`; dashboards and alerts as code per proxy; OPS role, settings, deployments, Find a call, runbooks | 66 |
 | E21 | Configuration, environments & secrets framework (F7) | Environment matrix, property sets, pre-deploy completeness check (`config-check.js`, pipeline + portal), API configuration editor, drift check with revert / bring into git / accept, secrets inventory and rotation policy | 72 |
+| E22 | CI/CD & release management framework (F8) | Golden quality-gate stage (`quality-gates.js`, pipeline + portal), secret scan, bundle hash and release record, promotion of the same revision with approvals, production check, one-action rollback, release policy, DORA metrics | 62 |
 
 ## User stories
 
@@ -148,7 +149,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 ### E12 – Promotion & lifecycle (next release)
 | ID | Story | P | SP |
 |---|---|---|---|
-| US-1201 | Promotion request dev → test → prod with approvals and change ticket | M | 13 |
+| US-1201 | Promotion request dev → test → prod with approvals and change ticket (done in E22, US-2206/2207) | M | 13 |
 | US-1202 | Production onboarding (separate from sandbox) with stricter approval | M | 8 |
 | US-1203 | API deprecation & sunset workflow (headers, consumer notices) | S | 8 |
 | US-1204 | Breaking-change detection between spec versions (catalog "Versions & changes" tab shows added/removed/changed operations and breaking changes – done) | S | 8 |
@@ -306,6 +307,28 @@ Guides: [`docs/guides/15-config-environments-framework.md`](guides/15-config-env
 | US-2115 | As the platform team I want environments, environment groups and flow hooks as Terraform | Terraform module per org; plan in the PR; the portal reads the matrix from it | S | 13 | ⬜ |
 | US-2116 | As OPS I want drift checks for production in another org | portal credentials for the production org (read-only) or a scheduled `-prod` check job reporting to the portal | S | 5 | ⬜ |
 
+### E22 – CI/CD & release management framework (F8)
+Guides: [`docs/guides/17-cicd-release-framework.md`](guides/17-cicd-release-framework.md) (how it works), [`docs/guides/18-cicd-release-user-guide.md`](guides/18-cicd-release-user-guide.md) (per role).
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-2201 | As the platform team I want one golden quality-gate stage for every proxy and shared flow pipeline | `ci/scripts/quality-gates.js` (single source, no dependencies, also loaded by the portal): spec, apigeelint (blocks), secret scan, unit tests `tests/unit/<artifact>/`, Spectral; settings in `ci/quality-gates.json`; replaces the lint stage in `Jenkinsfile.proxy` / `.sharedflow` and in `apigee-deploy.sh`; `gates-report.json` archived; tested | M | 8 | ✅ |
+| US-2202 | As Security I want secrets found before anything is deployed | secret scan rules (private keys, SA keys, provider tokens, JWT, credentials in URLs and policies, hard-coded secrets, plain KVM secrets); findings with file / line / rule, never the matched text; configuration files scanned in `apigee-deploy.sh`; generated files scanned before the portal commits them | M | 5 | ✅ |
+| US-2203 | As the platform team I want a release record of every deployment | bundle hash (sha256, order / location independent) as release identity; one `apim-release` line in the build description of every deploying job (also when the smoke test fails); portal records provisioning, promotion, rollback and manual builds; one LIVE row per API and environment; REPLACED / ROLLED_BACK | M | 8 | ✅ |
+| US-2204 | As OPS I want to see what is deployed where, including changes outside the pipeline | Releases overview (API × path), API page per environment (live revision, in step with Apigee); scheduled and on-demand sync of Jenkins records and live revisions; OUTSIDE_PIPELINE rows; health warning | M | 5 | ✅ |
+| US-2205 | As an architect I want a release policy | path from the F7 environment matrix; per stage approvals, change ticket, evidence, Security for sensitive APIs; production rollback approvals; same-bundle rule; gate settings published with a PR; optimistic locking; Security owns the security settings and only Security relaxes them; audit | M | 5 | ✅ |
+| US-2206 | As a developer I want to promote the same revision to the next environment | promotion request with ticket / evidence / notes; checks: previous environment live, same org, F7 configuration complete, one open request; approvals with segregation of duties (no self-approval, named product owner, reason for rejection); `apigee-promote-platform` deploys the existing revision (kind `revision`, F7 check, override, wait READY, record); read-back; resumable `RELEASE_REQUEST` run; next step notified | M | 13 | ✅ |
+| US-2207 | As a release manager I want production releases tied to the tested release | production promotion approved in the portal → AWAITING_MANUAL with `apigee-proxy-<p>-prod`; Check production run records the build, compares the bundle hash with the tested release (mismatch notifies OPS / ARCHITECT); default-branch bundle check at request time | M | 8 | ✅ |
+| US-2208 | As OPS I want rollback in one action | non-production: `apigee-rollback-platform` run by the portal at once; production: `apigee-rollback-platform-prod` with Jenkins approval and required CHANGE_TICKET, only to a revision production ran before, optional portal approvals; OPS notified | M | 5 | ✅ |
+| US-2209 | As an architect / OPS I want DORA metrics | deployment frequency, lead time, change failure rate, time to restore, % through the pipeline per environment and window; tested formulas | S | 3 | ✅ |
+| US-2210 | As every role I want guides to the CI/CD & release framework | Guide 17 (changes, gates, record, promotion, rollback, setup, IAM) and Guide 18 (step by step per role); role guides, guidelines, go-live and release-pipeline guides updated | M | 2 | ✅ |
+| US-2211 | As a developer I want a breaking-change gate | spec diff against the version live in the target environment blocks a breaking change without a new major version (with F10) | S | 8 | ⬜ |
+| US-2212 | As a tester I want contract and functional test gates | F9 test suites as gates before promotion; results attached as evidence automatically | S | 8 | ⬜ |
+| US-2213 | As a product owner I want release notes generated | from the spec diff, error catalogue changes and task IDs, attached to the release and the Confluence page | S | 5 | ⬜ |
+| US-2214 | As OPS I want canary releases | weighted target routing between revisions with automatic promotion / rollback on error rate | C | 13 | ⬜ |
+| US-2215 | As the platform team I want the pipeline as a Jenkins shared library | `apim-pipeline-lib` repository with versioned stages for proxies, shared flows, configuration and error sets | C | 8 | ⬜ |
+| US-2216 | As a developer I want shared flows promoted from the portal | promote / roll back shared flows like proxies (the jobs and script already support `ARTIFACT_KIND=sharedflow`) | S | 3 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -323,7 +346,8 @@ Guides: [`docs/guides/15-config-environments-framework.md`](guides/15-config-env
 | S11 | E19 (US-1901…1914) | Traffic & consumption framework (F4): shared flow, tiers, limits, approvals, deployments |
 | S12 | E20 (US-2001…2009) | Observability & logging framework (F5): flow hooks, log standard, dimensions, dashboards and alerts as code |
 | S13 | E21 (US-2101…2112) | Configuration, environments & secrets framework (F7): property sets, completeness check, API configuration, drift check, secrets inventory |
-| S14+ | E12, E13, US-1915/1916, US-2010…2012, US-2113…2116 | Promotion, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift |
+| S14 | E22 (US-2201…2210) | CI/CD & release management framework (F8): golden quality gates, secret scan, release record, promotion with approvals, rollback, release policy, DORA metrics |
+| S15+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

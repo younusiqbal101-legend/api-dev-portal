@@ -3,6 +3,7 @@ import { logger } from '../common/logger';
 import { sendCertificateReminders } from './credentials/certReminders';
 import { trafficService } from './traffic/traffic.service';
 import { configService } from './config/config.service';
+import { releaseService } from './releases/release.service';
 
 /**
  * Background jobs (every 6 hours, first run 1 minute after start). A Postgres advisory lock makes sure only one API
@@ -22,6 +23,8 @@ const JOBS: Job[] = [
   { name: 'traffic-limit-expiry-notices', run: () => trafficService.expiryNotices() },
   // F7: daily drift check (git vs live) of the environments with the check enabled
   { name: 'config-drift-check', run: () => configService.scheduledDrift() },
+  // F8: release records from the pipelines' build descriptions and what is live (deployments outside the pipelines)
+  { name: 'release-sync', run: () => releaseService.scheduledSync() },
   { name: 'portal-events-retention', run: () => query(`DELETE FROM portal_events WHERE created_at < now() - interval '180 days'`) },
 ];
 

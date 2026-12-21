@@ -1,7 +1,7 @@
-// Apigee X proxy pipeline – lint, bundle, import, deploy, wait, smoke test.
+// Apigee X proxy pipeline – quality gates (F8), configuration check (F7), bundle, import, deploy, wait, smoke test, release record (F8).
 // Parameters (set by the portal-generated job): BRANCH, ARTIFACT_NAME, ARTIFACT_PATH, APIGEE_ENV, APIGEE_ORG,
 // PROXY_SERVICE_ACCOUNT (optional – needed for Google-authenticated backends and Cloud Logging)
-// Agent requirements: gcloud, jq, zip, curl, node (apigeelint)
+// Agent requirements: gcloud, jq, zip, curl, git, node 18+ (apigeelint, quality gates)
 pipeline {
   agent { label 'apigee' }
   options { timestamps(); timeout(time: 30, unit: 'MINUTES'); disableConcurrentBuilds() }
@@ -18,10 +18,15 @@ pipeline {
         '''
       }
     }
-    stage('Lint') {
+    stage('Quality gates') {
+      // F8 golden pipeline: lint, secret scan, unit tests, Spectral (settings: ci/quality-gates.json) – same script as the release jobs
       steps {
         sh '''
-          npx --yes apigeelint@2 -s "$ARTIFACT_PATH" -f table.js --profile apigeex --excluded BN003
+          if [ -f ci/scripts/quality-gates.js ]; then
+            node ci/scripts/quality-gates.js gates --kind proxy --artifact "$ARTIFACT_NAME" --bundle "$ARTIFACT_PATH" --report gates-report.json
+          else
+            npx --yes apigeelint@2 -s "$ARTIFACT_PATH" -f table.js --profile apigeex --excluded BN003
+          fi
         '''
       }
     }
@@ -71,10 +76,27 @@ pipeline {
         '''
       }
     }
+    stage('Release record') {
+      // F8: one line the portal reads back (revision per environment, bundle hash, gate result); written before the smoke
+      // test because the revision is live from here on
+      steps {
+        sh '''
+          HASH=""; GATES=""
+          if [ -f gates-report.json ]; then HASH=$(jq -r .bundleHash gates-report.json); GATES=$(jq -r '.result | ascii_downcase' gates-report.json); fi
+          echo "apim-release kind=proxy artifact=$ARTIFACT_NAME env=$APIGEE_ENV rev=$(cat .revision)${HASH:+ bundle=$HASH} commit=$(git rev-parse --short=12 HEAD) action=deploy${GATES:+ gates=$GATES}" | tee .release-record
+        '''
+        script { currentBuild.description = readFile('.release-record').trim() }
+      }
+    }
     stage('Smoke test') {
       when { expression { fileExists("tests/smoke/${params.ARTIFACT_NAME}.sh") } }
       steps { sh 'bash "tests/smoke/$ARTIFACT_NAME.sh" "$APIGEE_ENV"' }
     }
   }
-  post { always { sh 'rm -f .token' } }
+  post {
+    always {
+      archiveArtifacts artifacts: 'gates-report.json', allowEmptyArchive: true
+      sh 'rm -f .token'
+    }
+  }
 }

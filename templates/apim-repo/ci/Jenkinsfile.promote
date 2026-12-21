@@ -1,0 +1,50 @@
+// PROMOTION of an existing revision to the next NON-PRODUCTION environment (F8 – build once, deploy many).
+// Job name: apigee-promote-platform (one job for the platform). Run by the API Developer Portal after a promotion
+// request is approved (Releases → API → Request promotion); it can be run by hand with the same parameters.
+//  - Nothing is rebuilt: REVISION is the revision that was tested in the previous environment of the promotion path.
+//  - Proxies are checked against the target environment's configuration first (F7, ci/scripts/config-check.js).
+//  - Production is refused: production is released by apigee-<kind>-<name>-prod from the default branch with approval.
+// Parameters: BRANCH (scripts and smoke tests; the base branch), ARTIFACT_KIND (proxy|sharedflow), ARTIFACT_NAME, REVISION,
+//             APIGEE_ENV (target), APIGEE_ORG, PROXY_SERVICE_ACCOUNT, REQUEST_ID (portal request, for the build description)
+// Agent requirements: git, gcloud, jq, unzip, curl, node 18+
+pipeline {
+  agent { label 'apigee' }
+  options { timestamps(); timeout(time: 30, unit: 'MINUTES'); disableConcurrentBuilds(); skipDefaultCheckout() }
+  environment { APIGEE_API = 'https://apigee.googleapis.com/v1' }
+  stages {
+    stage('Checks') {
+      steps {
+        script {
+          deleteDir()
+          def scmVars = checkout scm
+          env.DEPLOY_COMMIT = scmVars.GIT_COMMIT
+          def target = (params.APIGEE_ENV ?: '').trim()
+          def prodEnv = env.APIGEE_PROD_ENV?.trim()
+          if (!target) error 'APIGEE_ENV is required'
+          if (target.toLowerCase() in ['prod', 'production', 'prd'] || (prodEnv && target == prodEnv)) {
+            error 'Promotion to production is done by apigee-<kind>-<name>-prod from the default branch (with approval), not by this job'
+          }
+          if (!(params.REVISION ?: '').trim().isInteger()) error 'REVISION must be a revision number'
+          currentBuild.description = "promote ${params.ARTIFACT_KIND} ${params.ARTIFACT_NAME} r${params.REVISION} -> ${target}" + (params.REQUEST_ID ? " (${params.REQUEST_ID})" : '')
+        }
+      }
+    }
+    stage('Deploy revision') {
+      steps {
+        withCredentials([file(credentialsId: 'apigee-deployer-sa', variable: 'GOOGLE_APPLICATION_CREDENTIALS')]) {
+          sh '''
+            KIND=revision ACTION=promote DEPLOY_ENV="$APIGEE_ENV" DEPLOY_ORG="$APIGEE_ORG" CONFIG_FOLDER="$APIGEE_ENV" \
+              DEPLOY_SA="${PROXY_SERVICE_ACCOUNT:-}" bash ci/scripts/apigee-deploy.sh
+          '''
+        }
+      }
+    }
+    stage('Smoke test') {
+      when { expression { params.ARTIFACT_KIND == 'proxy' && fileExists("tests/smoke/${params.ARTIFACT_NAME}.sh") } }
+      steps { sh 'bash "tests/smoke/$ARTIFACT_NAME.sh" "$APIGEE_ENV"' }
+    }
+  }
+  post {
+    always { script { if (fileExists('.release-record')) currentBuild.description = readFile('.release-record').trim() } }
+  }
+}

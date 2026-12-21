@@ -190,13 +190,13 @@ Open the request → **Provisioning** tab. Each step shows status, time, attempt
 | 2 | Create developers / AppGroups in Apigee | Consumers exist |
 | 3 | Create Developer / AppGroup apps and store client IDs | Client IDs in the run variables and the credential store; secrets in Secret Manager |
 | 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, property sets, product, README |
-| 5 | Commit to the APIM GitHub repository | One commit on branch `portal/<proxy-name>` |
+| 5 | Commit to the APIM GitHub repository | Generated files secret-scanned (F8), then one commit on branch `portal/<proxy-name>` |
 | 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-propertyset-…`, `apigee-sharedflow-…`, `apigee-proxy-…` |
-| 7–11 | Deploy target server → KVMs → property sets → shared flows → proxy to dev | Each waits for its Jenkins build; the proxy build first checks the environment's configuration is complete (F7) |
+| 7–11 | Deploy target server → KVMs → property sets → shared flows → proxy to dev | Each waits for its Jenkins build; the proxy build runs the quality gates (F8) and checks the environment's configuration is complete (F7) |
 | 11 | Create / update API product | Operations from the enabled resources |
 | 12 | Grant apps access to the API product | |
 | 13 | Update Confluence pages | Southbound and Mediation pages show the real configuration |
-| 14 | Record deployment & open pull request | API appears in the catalog; PR to `develop` |
+| 14 | Record deployment & open pull request | API appears in the catalog and in **Releases** (first release, bundle hash, gate results); PR to `develop` |
 
 You receive **"Deployed to dev: <proxy>"** with the PR link. Expand **Run variables** to see the commit, the Jenkins build URLs, the revision, the PR, the Confluence URL and the client IDs.
 
@@ -217,9 +217,12 @@ proxies/customer-accounts-v1/README.md   generated developer README – read thi
 targetservers/dev/…json   kvms/dev/…json   propertysets/dev/…properties   products/…json   apps/dev/…json
 ```
 
-1. Lint locally: `npx apigeelint -s proxies/<proxy>/apiproxy -f table.js --profile apigeex`.
-2. Push, then start **`apigee-proxy-<proxy>-branch`** in Jenkins with your branch and a non-prod environment. It deploys the latest commit of that branch (lint, import, deploy, smoke test).
-3. Review the PR the portal opened to `develop` with your team. Once the change reaches the default branch, a release manager runs the **`…-prod`** jobs.
+1. Run the quality gates locally (the same script as the pipelines – lint, secret scan, unit tests, Spectral):
+   `node ci/scripts/quality-gates.js gates --kind proxy --artifact <proxy> --bundle proxies/<proxy>/apiproxy`.
+   JavaScript resources need tests in `tests/unit/<proxy>/*.test.js` (`node --test`). Guide 18, section 3.1.
+2. Push, then start **`apigee-proxy-<proxy>-branch`** in Jenkins with your branch and a non-prod environment. It deploys the latest commit of that branch (quality gates, import, deploy, smoke test).
+3. Review the PR the portal opened to `develop` with your team.
+4. Take the tested revision to the next environments with **Releases → your API → Promote from …** (approvals, change ticket and test evidence as the release policy says). Production: after the approvals, merge into the default branch; the release manager runs the **`…-prod`** job and checks the run in the portal. Something wrong in a non-production environment? **Roll back** there in one action. Guide 18, sections 3.2–3.4.
 
 See **Guide 09 – Manual release pipelines** for both manual jobs, the CHANGE-ME placeholder files for other environments, and KVM pruning.
 Fill the configuration of each environment before the API goes there: **Configuration → API configuration** (Guide 16, section 3). A proxy is
@@ -254,4 +257,5 @@ Also run the negative tests: no token (401), wrong path (404), oversized body (4
 - [ ] Settings that differ per environment in a property set / KVM / target server, never hard-coded; no secrets in property sets
 - [ ] Only approved platform shared flows, or new ones justified
 - [ ] Consumers complete (fingerprints for partners)
+- [ ] No secret values anywhere in the request or the branch (the secret scan blocks the commit and the deployment)
 - [ ] **Validate** shows no issues

@@ -11,9 +11,14 @@ ci/                      Jenkinsfile.proxy | .sharedflow | .targetserver | .kvm 
                          Jenkinsfile.propertyset  (F7: property sets per environment)
                          Jenkinsfile.config  (F7: apigee-config-platform – check an environment's configuration or apply named items; non-prod)
                          Jenkinsfile.release-prod | .release-branch   (manual release jobs)
+                         Jenkinsfile.promote  (F8: apigee-promote-platform – deploy an existing revision to the next non-prod environment)
+                         Jenkinsfile.rollback (F8: apigee-rollback-platform, and apigee-rollback-platform-prod with approval + CHANGE_TICKET)
+                         quality-gates.json   (F8: gate settings, published by the portal – Releases → Release policy)
 ci/scripts/              apigee-deploy.sh – shared deploy logic of the manual release jobs
                          config-check.js – F7 completeness check: every target server, environment KVM (+ keys) and property set a
                          proxy uses must exist (file without CHANGE-ME, and live) before the proxy is deployed; also used by the portal
+                         quality-gates.js – F8 golden pipeline gates (spec, apigeelint, secret scan, unit tests, Spectral), bundle hash
+                         and the release record line written into every deploying build's description; also used by the portal
 proxies/<name>/apiproxy  generated proxy bundles (+ README.md per proxy)
 sharedflows/<name>/sharedflowbundle
 targetservers/<env>/<name>.json   production: targetservers/prod/
@@ -30,6 +35,8 @@ products/<name>.json
 apps/<env>/<app>.json    app metadata – never credentials
 truststore/<env>/*.pem   partner client certificates for northbound mTLS
 tests/smoke/<proxy>.sh   optional smoke tests executed after deployment
+tests/unit/<artifact>/*.test.js   F8: JavaScript unit tests (node --test), run by the quality gates
+.spectral.yaml           optional: the portal's governance ruleset (Governance Rulesets → Export) for the Spectral gate
 ```
 
 Platform shared flows that the portal references (deploy once per environment):
@@ -64,3 +71,27 @@ Each run checks out the **latest commit** of the branch into a clean workspace a
 so edited and newly added files are always included. Files the portal creates for other environments contain
 `CHANGE-ME` placeholders and are refused until real values are filled in. KVM jobs update existing entries, add new
 ones and, with `PRUNE_ENTRIES` ticked, delete entries that are no longer in the file.
+
+## Golden pipeline, promotion and rollback (F8)
+
+Every proxy and shared flow build – the dev job, `-branch` and `-prod` – runs `ci/scripts/quality-gates.js` before the import:
+spec present, apigeelint (blocks), secret scan, unit tests in `tests/unit/<artifact>/`, Spectral (settings in `ci/quality-gates.json`).
+A failed gate stops the build before anything is deployed. Target server, KVM and property set jobs secret-scan their file first.
+Run the same gates locally:
+
+```
+node ci/scripts/quality-gates.js gates --kind proxy --artifact <name> --bundle proxies/<name>/apiproxy
+node ci/scripts/quality-gates.js scan kvms targetservers propertysets
+```
+
+Every deploying build writes one release record line into its description, e.g.
+`apim-release kind=proxy artifact=orders-v1 env=uat rev=7 bundle=sha256:… commit=… action=promote gates=pass` – the portal
+reads it; do not edit it.
+
+| Job | What it does |
+|---|---|
+| `apigee-promote-platform` | run by the portal after the approvals: deploys an **existing** revision to the next non-production environment (never production) |
+| `apigee-rollback-platform` | run by the portal: deploys an earlier revision in a non-production environment |
+| `apigee-rollback-platform-prod` | started by a person: production rollback with approval and a required `CHANGE_TICKET` |
+
+Production promotions use the normal `apigee-<kind>-<name>-prod` job; the portal compares its bundle hash with the tested release.

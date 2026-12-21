@@ -2,7 +2,7 @@ import { Breadcrumb, Dropdown, Modal, Tag, Tooltip, type TooltipProps } from 'an
 import {
   AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle, Info, Keyboard, Palette, Code, Files, FileText, GitBranch, History,
   LayoutDashboard, Library, Menu, MoreVertical, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Upload, UserPlus,
-  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, Boxes, Settings2, GitCompareArrows, KeyRound, type LucideIcon,
+  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, Boxes, Settings2, GitCompareArrows, KeyRound, PackageCheck, GitPullRequestArrow, ScrollText, type LucideIcon,
 } from 'lucide-react';
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -63,6 +63,11 @@ const NAV: NavGroup[] = [
     { key: '/config/apis', label: 'API Configuration', icon: Settings2, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
     { key: '/config/drift', label: 'Drift Check', icon: GitCompareArrows, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
     { key: '/config/secrets', label: 'Secrets', icon: KeyRound, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+  ] },
+  { label: 'Releases', items: [
+    { key: '/releases', label: 'Releases', icon: PackageCheck, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+    { key: '/releases/requests', label: 'Release Requests', icon: GitPullRequestArrow, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
+    { key: '/releases/policy', label: 'Release Policy', icon: ScrollText, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },
   ] },
   { label: 'Consumers', items: [
     { key: '/onboarding', label: 'Onboarding', icon: UserPlus },

@@ -11,8 +11,10 @@ Part B covers development of the portal code base itself.
 ## 1. Workflow
 1. Design approved → development request assigned in the portal.
 2. Developer completes the request; reviewer approves → portal generates artifacts, commits to `portal/<proxy>`, creates Jenkins jobs, deploys to **dev**.
-3. Developer continues on the branch for custom logic; every push runs `apigee-proxy-<proxy>` (lint → import → deploy → smoke test).
-4. PR to `develop` (opened by the portal) → code review → merge → release pipeline promotes.
+3. Developer continues on the branch for custom logic; every push runs `apigee-proxy-<proxy>` (quality gates → import → deploy → release record → smoke test).
+4. PR to `develop` (opened by the portal) → code review → merge.
+5. **Releases → API → Promote** takes the same revision to the next environment with the approvals of the release policy; production via the
+   `-prod` job from the default branch, then *Check production run* (F8, [Guide 18](guides/18-cicd-release-user-guide.md)).
 
 > **Regeneration rule:** re-running provisioning overwrites generated files. Put custom logic in **shared flows** or in policies prefixed `X-`
 > referenced from a dedicated `X-` conditional flow, and document it in the proxy README.
@@ -134,8 +136,9 @@ Everything that differs between environments lives in the APIM repo, one folder 
 
 | Pipeline | Stages |
 |---|---|
-| proxy | auth → apigeelint (`--profile apigeex`, 0 errors) → zip/import → deploy (override) → wait READY → smoke tests |
-| sharedflow | auth → lint → import → deploy → wait |
+| proxy | auth → quality gates (`ci/scripts/quality-gates.js`: spec, apigeelint `--profile apigeex` 0 errors, secret scan, unit tests, Spectral) → config check → zip/import → deploy (override) → wait READY → release record → smoke tests |
+| sharedflow | auth → quality gates → import → deploy → wait → release record |
+| promote / rollback | `apigee-promote-platform` / `apigee-rollback-platform` (+ `-prod`): deploy an **existing** revision (config check, override, wait READY, release record); production rollback with approval and change ticket |
 | targetserver | validate JSON → create or update |
 | kvm | create (idempotent) → upsert entries (secrets from Secret Manager) |
 | truststore | validate cert → rebuild TrustConfig from `truststore/<env>` |
@@ -144,12 +147,18 @@ Everything that differs between environments lives in the APIM repo, one folder 
 
 * Promotion: same artifact, environment-specific config files (`targetservers/<env>`, `kvms/<env>`, `propertysets/<env>`); never edit in the Apigee UI.
   Every proxy deployment first checks the environment's configuration is complete (`ci/scripts/config-check.js`).
+* **Build once, deploy many (F8)**: an environment after dev gets the revision that was tested before it (promotion), not a new build; production
+  is built from the default branch and the portal compares its bundle hash with the tested release. Settings of the gates: `ci/quality-gates.json`
+  (published from **Releases → Release policy**). Every deploying job writes one `apim-release …` line into its build description – do not
+  change it. Details: [Guide 17](guides/17-cicd-release-framework.md).
+* **No secrets in git**: the secret scan blocks private keys, tokens, literal credentials and plain KVM secrets before anything is deployed;
+  findings name file, line and rule only.
 
 ## 10. Testing
 | Level | Tool | Minimum |
 |---|---|---|
-| Static | apigeelint | 0 errors |
-| Unit (JS policies) | mocha / jest with apigee-mock context | every JS resource |
+| Static | apigeelint (+ Spectral on the spec when the policy switches it on) | 0 errors |
+| Unit (JS policies) | `node --test` in `tests/unit/<proxy>/*.test.js` (run by the quality gates; mocha / jest with an apigee-mock context inside the test is fine) | every JS resource (`required for code` in the release policy makes it blocking) |
 | Smoke | `tests/smoke/<proxy>.sh` (curl) | each resource happy path + 401 + 404 |
 | Contract | spec-driven (e.g. Schemathesis / Dredd) against dev | all operations |
 | Performance | k6 / JMeter on test env | SLA load + 2× spike |

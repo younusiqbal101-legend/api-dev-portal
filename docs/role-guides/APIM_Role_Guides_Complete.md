@@ -14,6 +14,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **Traffic & consumption framework (F4) [NOW]**: tiers (product owner), proxy and operation defaults with ceilings (developer, new **ARCHITECT** role), consumer limits that raise, lower or suspend one app (approved by the API's product owner, plus an architect above a ceiling), temporary limits (max 90 days, reminders), emergency suspension by Security, deployment of limit sets through Jenkins, **My Limits** for consumers. Approved quota requests become consumer limits. Manuals: [Guide 11](../guides/11-traffic-framework.md), [Guide 12](../guides/12-traffic-framework-user-guide.md).
 > - **Observability & logging framework (F5) [NOW]**: flow hooks apply trace context (`X-Correlation-ID`, W3C `traceparent`), analytics dimensions and one structured log entry per call (log standard `apim-log v1`, no keys, tokens, payloads or raw IPs) to every proxy; dashboards and alerts as code per API; new **OPS** role with **Observability** (What is live, Settings, Deployments, Log standard, Find a call); runbook links per error code. Manuals: [Guide 13](../guides/13-observability-framework.md), [Guide 14](../guides/14-observability-framework-user-guide.md).
 > - **Configuration, environments & secrets framework (F7) [NOW]**: every environment's target servers, KVMs and new **property sets** in git (`targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/`), secrets only as Secret Manager references; no proxy is deployed while its configuration is missing or still `CHANGE-ME` (`ci/scripts/config-check.js`); **Configuration & environments** pages: Environments (matrix), API configuration (completeness and editor, changes applied through git), Drift check (git vs Apigee: revert, bring into git, accept), Secrets (age against the rotation policy, set by Security). Manuals: [Guide 15](../guides/15-config-environments-framework.md), [Guide 16](../guides/16-config-environments-user-guide.md).
+> - **CI/CD & release management framework (F8) [NOW]**: one golden quality-gate stage in every proxy and shared flow pipeline (`ci/scripts/quality-gates.js`: spec, apigeelint, **secret scan**, JavaScript unit tests, Spectral; settings published from the portal); every deployment writes a **release record** (revision, bundle hash, commit, gate result) that the portal reads; **Releases** pages: overview with DORA metrics, per API what runs where (also deployments made outside the pipeline), **promotion** of the *same revision* to the next environment with the approvals, change ticket and test evidence of the **release policy** (architect; Security owns the security settings), production through the `-prod` job with a bundle comparison, **rollback** in one action (production: `apigee-rollback-platform-prod` with approval and ticket). Manuals: [Guide 17](../guides/17-cicd-release-framework.md), [Guide 18](../guides/18-cicd-release-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -106,11 +107,13 @@ The guides describe two layers:
 |---|---|---|---|
 | dev | Portal automation | Automatically after development review (G2) | Dev Reviewer |
 | sandbox | Portal automation / `…-branch` job | Consumer onboarding; branch job | Release Manager for branch runs |
-| sit, uat, perf | `…-branch` job | BRANCH = `develop` (or feature branch for sit), TARGET_ENV = env | Tester (entry), Release Manager |
-| preprod | `…-branch` job from the default branch | BRANCH = `main`, TARGET_ENV = preprod | Release Manager + change record |
-| prod | `…-prod` job | Default branch only; approval step in Jenkins | Prod approver group + change approval |
+| sit, uat, perf | Portal promotion (`apigee-promote-platform`) **[NOW]** | **Releases → API → Promote**: the revision tested in the previous environment (build once, deploy many) | Release policy (default: uat REVIEWER + test evidence) |
+| preprod | Portal promotion **[NOW]** | same, same Apigee org only | Release policy (default: OPS + change ticket + evidence) |
+| prod | `…-prod` job after an approved portal promotion **[NOW]** | Default branch only; approval step in Jenkins; the portal compares the bundle with the tested one | Release policy (default: API product owner + change ticket + evidence; Security for sensitive APIs) + Jenkins approver group |
 
 Production values for target servers, KVMs and property sets live in `targetservers/prod/`, `kvms/prod/` and `propertysets/prod/`; the deploy script refuses any file still containing `CHANGE-ME`, and every proxy deployment first checks that the configuration the proxy uses exists in the target environment (F7) **[NOW]**. Fill the values in **Configuration → API configuration**; the daily **drift check** reports changes made in the Apigee console.
+
+The **promotion path** and its approvals are the architect's **release policy** (**Releases → Release Policy**, F8). The `…-branch` job stays for trying a branch in a non-production environment; promotions use the portal so the tested revision is what moves on **[NOW]**.
 
 ## RACI across the lifecycle
 
@@ -146,6 +149,9 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Configuration per environment, property sets (F7) | I | I | I | R | C | I | C (secret references) | R (OPS) | I | I |
 | Environment matrix, drift check and resolution (F7) | I | I | I | C | I | I | C | R (OPS) | I | I |
 | Secret handling and rotation policy (F7) | I | I | I | R (references) | I | I | A/R | C | I | I |
+| Release policy and quality gates (F8) | C | I | I | I | C | C | R (security gates) | R (agents, jobs) | C | I |
+| Promotion and production approval (F8) | A (production, own APIs) | I | I | R (request) | R (uat by default) | R (evidence) | R (sensitive APIs) | R (OPS: preprod, production run) | A | I |
+| Rollback (F8) | I | I | I | R (non-prod) | I | I | I | R (OPS) | A | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
@@ -153,6 +159,8 @@ For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and
 For F5 the **architect** is accountable for the log standard, the F5 shared flows and the flow-hook configuration; **operations / SRE** (portal role OPS, part of the DevOps column) run dashboards, alerts, alert routing and retention; the **DPO / data governance** approves the logged fields and retention outside the portal ([Guide 14](../guides/14-observability-framework-user-guide.md)).
 
 For F7 **Security** is accountable for secret handling (references only, rotation policy, secret findings); **operations** (OPS) run the environment matrix and the drift check; **developers** own their API's configuration per environment; the **architect** is consulted on what goes in a property set, a KVM or a product attribute ([Guide 16](../guides/16-config-environments-user-guide.md)).
+
+For F8 the **architect** is accountable for the release policy (promotion path, approvals, gates – not shown as a column above); **Security** owns the secret-scan gate and the Security approval of sensitive APIs (only Security relaxes them); **operations** (OPS) own agents and jobs, run production promotions and rollbacks and watch deployments made outside the pipeline; the **product owner** approves production releases of their own APIs; nobody approves their own request ([Guide 18](../guides/18-cicd-release-user-guide.md)).
 
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
@@ -163,16 +171,16 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), My Limits, sandbox |
 | DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal) |
 | APPROVER | API Design Reviewer (Design Authority) | Design review (G1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
-| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7) |
-| PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4) |
-| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7) |
-| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7) |
-| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7) |
-| REVIEWER | API Development Reviewer | Development review (G2), retry provisioning |
+| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8) |
+| PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4); approval of production releases of their APIs (F8) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8) |
+| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8) |
+| DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8) |
+| REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8) |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
 
-Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5) and **Configuration & environments** (F7).
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7) and **Releases** (F8). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
 
 ## Tool map
 
@@ -334,6 +342,10 @@ The API team (or you) can raise, lower or suspend the limit of one app at produc
 4. When Security suspended an app during an incident you are informed; end the suspension when the incident is closed.
 
 Step by step: [Guide 12, section 1](../guides/12-traffic-framework-user-guide.md#1-api-product-owner-product_owner).
+
+## Approving production releases (F8) **[NOW]**
+
+You are the named product owner of your APIs, so production promotions of them wait for **your** approval (notification *Approve: Promotion to prod – <api>*). Open the request: release notes, change ticket, test evidence, and whether the timing suits your consumers. **Approve** or **Reject** with a reason. **Releases** shows which revision of your API runs where. Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 6.
 
 ## Operate: measure value
 
@@ -734,6 +746,15 @@ Step by step: [Guide 14, section 3](../guides/14-observability-framework-user-gu
 
 Step by step: [Guide 16](../guides/16-config-environments-user-guide.md), section 3.
 
+## Quality gates, promotion and rollback (F8) **[NOW]**
+
+1. Every build of your proxy runs the quality gates (spec, apigeelint, secret scan, unit tests, Spectral). Run them locally before you push: `node ci/scripts/quality-gates.js gates --kind proxy --artifact <proxy> --bundle proxies/<proxy>/apiproxy`. JavaScript resources need tests in `tests/unit/<proxy>/*.test.js`.
+2. A secret finding stops the build and names file, line and rule: move the value to Secret Manager and tell Security.
+3. Take the tested revision to the next environment with **Releases → <API> → Promote from …** (change ticket and test evidence as the release policy asks). You cannot approve your own request.
+4. A bad revision in a non-production environment: **Roll back** there; it runs at once.
+
+Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 3.
+
 ## Step by step: work on the branch
 
 1. Clone and check out the branch:
@@ -787,7 +808,7 @@ curl --cert c.crt --key c.key -H "Authorization: Bearer $TOKEN" \
 1. Fill in production files: `targetservers/prod/<name>.json`, `kvms/prod/<name>.json` and `propertysets/prod/<name>.properties` – easiest in **Configuration → API configuration → prod** (F7). Replace every `CHANGE-ME`; create the production Secret Manager secrets first and reference them.
 2. Do the same for any non-prod environment you will deploy to (sit, uat, perf, preprod) **[TARGET]**.
 3. Write release notes in the PR: changes, new configuration, run order (target server → KVMs → property sets → shared flows → proxy), smoke test, rollback revision.
-4. Merge to `develop` after review; the Release Manager takes it to the default branch and production (RG09).
+4. Merge to `develop` after review; promote the revision through the non-production environments in **Releases** (F8); the Release Manager takes it to the default branch and production (RG09).
 
 ## Changing an existing API
 
@@ -920,6 +941,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Configuration (F7): per-environment settings in property sets / KVMs / target servers, no secret in a property set, reused target servers / KVMs exist in dev, next environment's configuration complete
 - [ ] Observability (F5): `AM-Op-<op>` in every operation flow, `FC-sf-hook-postproxy-v1` last in the `DefaultFaultRule`, no hand-made logging, dashboard and alerts in the commit
 - [ ] Provisioning reached DEPLOYED_DEV
+- [ ] Quality gates (F8): the dev release in **Releases → API → Releases** shows *pass*; a *warn* on unit tests or Spectral is discussed
 - [ ] PR: lint and tests green, standards met, release files ready
 
 
@@ -1028,7 +1050,7 @@ E2E tests follow real consumer journeys through every layer:
 
 **Flow:** Consumer app → Load balancer (TLS / mTLS, WAF) → Apigee proxy (auth, quota, mediation) → Backend (real system) → Side effects (DB, events, logs)
 
-1. Ask the Release Manager to deploy the `develop` build to **sit** via the `…-branch` job **[TARGET]** (until sit exists, use dev).
+1. The developer promotes the revision tested in dev to **sit** in **Releases** (F8) **[NOW]** (until sit exists, use dev).
 2. Run journey tests that chain operations (for example create account → get account → update contact → list accounts) and verify backend side effects.
 3. Verify cross-cutting behaviour: correlation ID appears in logs; masked fields are masked in logs and debug sessions; analytics records the call.
 4. In **uat**, run consumer acceptance with the product owner and, for partner APIs, the partner's certification suite.
@@ -1059,7 +1081,7 @@ Critical and high findings block promotion (gate G3).
 
 ## Step 9 — Test summary for release
 
-Attach to the release record: scope, environments, pass/fail counts, open defects with severity and agreed workarounds, performance results, security results, recommendation (go / no-go). This is your input to gate G4.
+Attach to the release record – in the portal as **test evidence** on the promotion request (**Releases → Release Requests → Test evidence → Add**, F8 **[NOW]**): scope, environments, pass/fail counts, open defects with severity and agreed workarounds, performance results, security results, recommendation (go / no-go). This is your input to gate G4.
 
 ## Migration parity testing **[TARGET]**
 
@@ -1159,7 +1181,7 @@ Triggered when a CONFIDENTIAL or RESTRICTED design, or a design for EXTERNAL/PAR
 
 ## Step by step: gate G3 — Security cleared
 
-1. Confirm pipeline security results **[TARGET]**: SonarQube quality gate, Gitleaks (no secrets), Trivy/Snyk (no critical/high dependencies).
+1. Confirm pipeline security results: the release's **secret scan** passed (F8 quality gates, **[NOW]**; findings name file, line and rule only); SonarQube quality gate and Trivy/Snyk (no critical/high dependencies) **[TARGET]**.
 2. Review the tester's authorization and threat tests (BOLA, BFLA, injection, oversized payloads).
 3. Run or review **OWASP ZAP** API scan against uat **[TARGET]**.
 4. Classify findings and set due dates:
@@ -1172,6 +1194,14 @@ Triggered when a CONFIDENTIAL or RESTRICTED design, or a design for EXTERNAL/PAR
 | Low | Next release | May proceed |
 
 5. Sign off G3 in the release record, or block with reasons.
+
+## Step by step: security gates and production approval (F8) **[NOW]**
+
+1. **Releases → Release Policy**: keep the **secret scan** on *block* and **Security for sensitive APIs** on for production. Only Security can relax either.
+2. Production promotions of partner / external APIs and of Confidential / Restricted data wait for your approval: check the gate results (secret scan *pass*), the security test evidence and that production secrets are Secret Manager references; **Approve** or **Reject** with the reason.
+3. A secret finding in a pipeline means the value reached a branch: rotate it, have it replaced with a reference.
+
+Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 5.
 
 ## Step by step: approve consumer onboarding **[NOW]**
 
@@ -1252,6 +1282,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
 | Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
 | Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
+| CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `-prod`, `-branch`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |
@@ -1265,7 +1296,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Repository | `apigee-apim`; base branch `develop`; default branch `main`; portal pushes `portal/<proxy>` branches |
 | Layout | `proxies/<name>/apiproxy/`, `sharedflows/<name>/sharedflowbundle/`, `targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/`, `products/`, `apps/<env>/`, `tests/smoke/`, `ci/` |
 | Jenkins jobs per artifact | Auto job (used by portal provisioning to dev), `…-branch` (any branch → any non-prod env), `…-prod` (default branch → production, approval) |
-| Kinds | `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset`; plus `apigee-truststore` for partner certificates and `apigee-config-platform` (F7, non-prod) |
+| Kinds | `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset`; plus `apigee-truststore` for partner certificates, `apigee-config-platform` (F7, non-prod) and `apigee-promote-platform` / `apigee-rollback-platform` (+ `-prod`) (F8, kind `revision`) |
 | Service accounts | `portal-api`, `apigee-deployer`, `apigee-network`, `apigee-proxy-runtime` |
 | Jenkins credentials | `apigee-deployer-sa`, `apigee-network-sa`, `github-apim` |
 | Global properties | `APIGEE_PROD_ENV` (required for prod jobs), `APIGEE_PROD_ORG`, `APIGEE_PROD_CREDENTIALS_ID`, `APIGEE_PROD_PROXY_SERVICE_ACCOUNT`, `APIGEE_PROD_APPROVERS` |
@@ -1331,15 +1362,15 @@ Before any first production release:
 
 | Stage | Today **[NOW]** | Target **[TARGET]** |
 |---|---|---|
-| Lint | apigeelint in deploy jobs | + Spectral, oasdiff, ESLint on every PR |
-| Tests | Smoke script after deploy | + unit, functional (Newman), contract on PR/merge |
-| Security | — | SonarQube, Gitleaks, Trivy/Snyk on PR; ZAP in uat |
-| Environments | dev (auto), sandbox, branch job to any non-prod, prod job | dev → sit → uat → perf → preprod → prod with gates |
+| Lint | Quality gates in every build (F8): apigeelint, Spectral (policy) | + oasdiff (F10), ESLint on every PR |
+| Tests | Smoke script after deploy; unit tests `tests/unit/<artifact>/` in the gates (F8) | + functional (Newman), contract on PR/merge (F9) |
+| Security | Secret scan in the gates and on configuration files (F8) | SonarQube, Trivy/Snyk on PR; ZAP in uat |
+| Environments | dev (auto), sandbox, branch job to any non-prod, portal promotion of the same revision along the path, prod job, one-action rollback (F8) | sit / uat / perf / preprod environments created |
 | Catalog | Portal catalog | API hub registration step after each release |
 | Evidence | Jenkins logs, portal audit | Evidence bucket per run (KSA) |
 | Infrastructure | Manual with change record | Terraform with OPA/Conftest policy checks and drift detection |
 
-Plan the target items as a backlog in this order: PR checks (lint, unit, secrets) → functional tests in pipeline → sit/uat/preprod environments → security scans → API hub step → Terraform.
+Plan the target items as a backlog in this order: PR checks (lint, unit, secrets – in the build since F8) → functional tests in pipeline → sit/uat/preprod environments → security scans → API hub step → Terraform.
 
 ## Operate the platform
 
@@ -1351,6 +1382,7 @@ Plan the target items as a backlog in this order: PR checks (lint, unit, secrets
 | Certificate expiry (LB, keystores, partner trust) | Alerts at 60/30/7 days |
 | Platform dashboards (traffic, errors, latency, quota) | Continuous; weekly review. Per-API dashboards `APIM – <proxy>` and alerts come from F5 (OPS) **[NOW]** |
 | Drift between git and Apigee (F7) | Daily (automated); OPS resolves or accepts every finding **[NOW]** |
+| Deployments outside the pipeline, DORA metrics (F8) | Daily check of **Releases** (OUTSIDE_PIPELINE rows); DORA review monthly with the architect **[NOW]** |
 | Portal database backups and restore test | Daily backups; quarterly restore test |
 | Capacity vs entitlements | Monthly |
 
@@ -1391,13 +1423,15 @@ The Release Manager owns **gate G4 — Release ready** and runs promotions beyon
 
 | Target | Job | Branch | Entry criteria | Approver |
 |---|---|---|---|---|
-| sit **[TARGET]** | `apigee-<kind>-<name>-branch` | `develop` | DEPLOYED_DEV; PR merged; dev tests green | Tester |
-| uat **[TARGET]** | `…-branch` | `develop` | SIT tests green; no open critical/high | Tester + Product owner |
-| perf **[TARGET]** | `…-branch` | `develop` | Tier 1–2, new or changed | Tester |
-| preprod **[TARGET]** | `…-branch` | `main` (default branch) | UAT accepted; G3 cleared; release PR merged to `main` | Release Manager |
-| prod **[NOW]** | `apigee-<kind>-<name>-prod` | default branch only | G4 met; change approved | `APIGEE_PROD_APPROVERS` group |
+| sit | portal promotion (`apigee-promote-platform`) **[NOW]** | – (the dev revision) | DEPLOYED_DEV; PR merged; dev tests green | release policy (default: none) |
+| uat | portal promotion **[NOW]** | – (the sit revision) | SIT tests green; no open critical/high; test evidence | release policy (default: REVIEWER) |
+| perf | portal promotion **[NOW]** | – | Tier 1–2, new or changed | release policy |
+| preprod | portal promotion **[NOW]** (same Apigee org) | – | UAT accepted; G3 cleared; change ticket; evidence | release policy (default: OPS) |
+| prod **[NOW]** | approved portal promotion, then `apigee-<kind>-<name>-prod` | default branch only | G4 met; change approved; release merged to the default branch | release policy (default: API product owner, + Security for sensitive APIs) and the `APIGEE_PROD_APPROVERS` group |
 
-Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent checks and record that in the release record.
+The environments sit, uat, perf and preprod are **[TARGET]** until they exist in the environment matrix; the promotion path follows whatever environments exist.
+
+Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent checks and record that in the release record. The portal keeps the release record itself (F8): revision, bundle hash, commit, gate result, approvers and evidence per environment.
 
 > **Preprod note.** In the target topology preprod lives in the production Apigee organization. The current `…-branch` job deploys to environments listed in `APIGEE_NONPROD_ENVS` within the job's org. Running preprod in the prod org needs an org parameter or a dedicated preprod job — raise this with DevOps (RG08) before the first preprod release.
 
@@ -1417,20 +1451,21 @@ Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent
 
 ## Step by step: deploy to a non-prod environment (sit, uat, perf, preprod)
 
-1. Confirm entry criteria for the target environment.
-2. In Jenkins open `apigee-<kind>-<name>-branch` → **Build with Parameters**.
-3. Choose **BRANCH** (`develop` for sit/uat/perf, `main` for preprod) and **TARGET_ENV**. Production names are always refused by this job.
-4. Run in order for a new API: **target server → KVMs → shared flows → proxy**. For a change, run only the changed artifacts.
-5. Check the build description (for example `proxy orders-v1 -> uat @ 3f2a9c1d`) and the smoke test result.
-6. Hand over to the tester; record the environment, commit and build URLs in the release record.
+1. Confirm entry criteria for the target environment; the target's configuration must be complete (**Configuration → API configuration**, F7) – otherwise the request is refused.
+2. **Releases → <API> → Promote from <previous>** (or the developer requests it): change ticket and test evidence as the policy asks.
+3. Approvers approve in the portal; the run deploys the **same revision** that was tested before (`apigee-promote-platform`), checks Apigee and records it **[NOW]**.
+4. Shared flows, target servers and KVMs of a new API are still deployed with their `…-branch` jobs first (target server → KVMs → property sets → shared flows).
+5. Hand over to the tester; the portal keeps environment, revision, build URL and approvers in the release record.
+
+The `…-branch` job (any branch → a non-production environment) stays for trying a branch.
 
 ## Step by step: production release **[NOW]**
 
 ### Before the window
 
-1. Verify G4 checklist and approved change.
+1. Verify G4 checklist and approved change; the production promotion request in **Releases** is approved (status *AWAITING MANUAL*, F8).
 2. Confirm `APIGEE_PROD_ENV` is set (otherwise the prod jobs stop with *"production environment is not configured yet"*).
-3. Note the **current production revision** of each artifact (Apigee UI or `apigeecli`) — this is your rollback target.
+3. Note the **current production revision** of each artifact — the API's page in **Releases** shows it (F8); this is your rollback target.
 4. Brief the on-call engineer and product owner.
 
 ### During the window
@@ -1440,11 +1475,12 @@ Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent
 3. **Approval step**: check artifact, org, environment and commit hash against the change record; an approver from `APIGEE_PROD_APPROVERS` approves (30-minute timeout).
 4. Run order for a new API: **target server → KVMs → shared flows → proxy**. For KVMs leave **PRUNE_ENTRIES** off unless deleting keys is intended (the approval step warns when on).
 5. The job deploys and runs `tests/smoke/<proxy>.sh <env>`.
-6. Verify for 15 minutes: error rate, latency, 401/403 spikes, backend errors on the API's dashboard `APIM – <proxy>` (F5) and in Apigee Analytics; quote correlation ids from **Observability → Find a call** in the release record when something fails.
+6. In the portal press **Check production run** on the request: it records the deployment and compares the bundle with the tested release (F8).
+7. Verify for 15 minutes: error rate, latency, 401/403 spikes, backend errors on the API's dashboard `APIM – <proxy>` (F5) and in Apigee Analytics; quote correlation ids from **Observability → Find a call** in the release record when something fails.
 
 ### After the window
 
-1. Update the release record: commit, revisions, build URLs, smoke result.
+1. The portal holds the release record (commit, revision, bundle, build URL, approvers); add the smoke result to the change record.
 2. Update the product's environments to include production (developer or portal) and grant production apps.
 3. Publish (G5): catalog entry and docs updated; API hub lifecycle state *Production* **[TARGET]**; consumers notified.
 4. Close the change record; start hyper-care (Tier 1: 2 weeks of daily checks).
@@ -1457,7 +1493,7 @@ Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent
 | Error rate or latency above threshold in the first 15 minutes | Roll back immediately; then investigate |
 | Wrong configuration value | Fix the `prod` file on `main` and re-run the KVM/target job, or roll back |
 
-**How:** redeploy the previous proxy revision (Apigee UI → Deployments, or `apigeecli apis deploy --rev <previous>`), or revert the commit on `main` and re-run the `…-prod` job. Restore previous target server/KVM values from the previous commit. Record the rollback in the change and open a problem ticket.
+**How (F8) [NOW]:** **Releases → <API> → Roll back** in the environment, pick the previous revision. Non-production runs at once. Production: give the change / incident ticket, then run `apigee-rollback-platform-prod` with the parameters shown on the request (Jenkins approval, `CHANGE_TICKET` required) and press **Check production run**. Never roll back in the Apigee console – it shows up as a deployment outside the pipeline. Alternatively revert the commit on `main` and re-run the `…-prod` job. Restore previous target server/KVM values from the previous commit. Record the rollback in the change and open a problem ticket.
 
 ## Emergency changes
 
@@ -1477,7 +1513,8 @@ Security or outage fixes follow the same pipeline with an emergency change appro
 - [ ] Entry criteria met for each environment
 - [ ] Correct branch per environment (`develop` non-prod, `main` preprod/prod)
 - [ ] Run order followed; KVM prune decided deliberately
-- [ ] Rollback revision recorded before prod
+- [ ] Rollback revision recorded before prod (Releases shows it)
+- [ ] Production promotion approved in the portal; **Check production run** done (same bundle as tested)
 - [ ] Smoke and 15-minute verification passed
 - [ ] Product, catalog and consumer communication updated
 - [ ] Change closed; hyper-care started

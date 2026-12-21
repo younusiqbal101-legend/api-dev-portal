@@ -3,7 +3,7 @@
 # Everything is read from the files in the current checkout, so whatever is on the branch at build time is what
 # gets deployed (changed files, new policies/resources, new KVM entries ...).
 #
-# Required env:  KIND (proxy|sharedflow|targetserver|kvm|propertyset|config|errors|traffic|observability)  ARTIFACT_NAME  DEPLOY_ORG  DEPLOY_ENV  CONFIG_FOLDER
+# Required env:  KIND (proxy|sharedflow|targetserver|kvm|propertyset|config|errors|traffic|observability|revision)  ARTIFACT_NAME  DEPLOY_ORG  DEPLOY_ENV  CONFIG_FOLDER
 #                GOOGLE_APPLICATION_CREDENTIALS (service-account key file, bound by Jenkins)
 # Optional env:  DEPLOY_SA (proxy/shared flow runtime service account)  PRUNE_ENTRIES (true = delete KVM entries
 #                that are no longer in the file)  APIGEE_API (default https://apigee.googleapis.com/v1)
@@ -11,6 +11,13 @@
 #                CONFIG_SCOPE (config only, F7: check | comma list of targetserver:<n>, kvm:<n>, propertyset:<n>; default check)
 #                PLATFORM_KVMS (F7 completeness check: KVMs filled by platform pipelines; default error-catalog,traffic-limits,observability-config)
 #                SKIP_CONFIG_CHECK (true = skip the F7 pre-deploy completeness check of a proxy; emergencies only, logged)
+#                ARTIFACT_KIND, REVISION, ACTION (revision only, F8: deploy an EXISTING revision of a proxy / shared flow –
+#                promote = build once, deploy many; rollback = back to an earlier revision)
+#
+# F8 golden pipeline: proxies and shared flows pass ci/scripts/quality-gates.js (lint, secret scan, unit tests, Spectral;
+# settings in ci/quality-gates.json) before import; configuration files are secret-scanned. Every deployment writes one
+# release record line to $WORKSPACE/.release-record (the Jenkinsfile puts it into the build description) and the gate
+# report to $WORKSPACE/gates-report.json; the portal reads both to keep the release record.
 #
 # File conventions (relative to the repo root):
 #   proxy        proxies/<name>/apiproxy
@@ -22,6 +29,7 @@
 #                report of placeholders and of files that are not live in the environment
 #   errors       errors/sets/<name>.json   (error catalogue set from the portal; same file for every environment)
 #   traffic      traffic/sets/<name>.json  (traffic limit set from the portal, F4; same file for every environment)
+#   revision     ARTIFACT_KIND (proxy|sharedflow) ARTIFACT_NAME REVISION: no files – the revision already exists in the org
 #   observability observability/  (F5, artifact "platform"): environments/<CONFIG_FOLDER>.json (settings), datacollectors.json,
 #                logging/metrics.json, monitoring/alerts/platform.json, monitoring/proxies/<proxy>/{dashboard,alerts}.json
 # CONFIG_FOLDER is the environment name for non-prod deployments and "prod" for production.
@@ -35,12 +43,27 @@ ORG_URL="$APIGEE_API/organizations/$DEPLOY_ORG"
 ENV_URL="$ORG_URL/environments/$DEPLOY_ENV"
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
+WORKSPACE="${WORKSPACE:-$PWD}"
+rm -f "$WORKSPACE/.release-record"
+
+# F8: secret scan of configuration files (ci/scripts/quality-gates.js; prints file:line and rule, never the value)
+scan_config() {
+  [ -f ci/scripts/quality-gates.js ] || return 0
+  node ci/scripts/quality-gates.js scan "$@" || fail "secret scan failed for $* – secrets belong in Secret Manager (valueFrom.secretManager). Nothing was deployed."
+}
+
+# F8: one release record line per deployment (kind, artifact, env, revision, bundle hash, commit, action, gate result)
+release_record() {  # $1 = kind  $2 = revision  $3 = action  [$4 = bundle hash]  [$5 = gate result]
+  local commit; commit=$(git rev-parse --short=12 HEAD 2>/dev/null || true)
+  echo "apim-release kind=$1 artifact=$ARTIFACT_NAME env=$DEPLOY_ENV rev=$2${4:+ bundle=$4}${commit:+ commit=$commit} action=$3${5:+ gates=$5}" | tee "$WORKSPACE/.release-record"
+}
 
 require_file() {
   [ -e "$1" ] || fail "$1 not found on this branch. Add it (values for environment '$DEPLOY_ENV') and run the pipeline again."
   if grep -rq 'CHANGE-ME' "$1"; then
     fail "$1 still contains CHANGE-ME placeholders. Fill in the values for environment '$DEPLOY_ENV', merge, and run again."
   fi
+  if [ -f "$1" ] && [[ "$1" =~ ^(targetservers|kvms|propertysets)/ ]]; then scan_config "$1"; fi
 }
 
 gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet >/dev/null
@@ -79,7 +102,15 @@ deploy_bundle() {  # $1 = apis|sharedflows  $2 = bundle folder (apiproxy|sharedf
   local coll=$1 folder=$2 dir=$3
   require_file "$dir/$folder"
   [ "$coll" = "apis" ] && config_check "$dir/$folder"
-  npx --yes apigeelint@2 -s "$dir/$folder" -f table.js --profile apigeex --excluded BN003   # exits non-zero on any lint error
+  local kind=proxy hash="" gates=""; [ "$coll" = "sharedflows" ] && kind=sharedflow
+  if [ -f ci/scripts/quality-gates.js ]; then
+    # F8 golden pipeline: the same gates as the portal's dev pipeline (ci/quality-gates.json)
+    node ci/scripts/quality-gates.js gates --kind "$kind" --artifact "$ARTIFACT_NAME" --bundle "$dir/$folder" --report "$WORKSPACE/gates-report.json" \
+      || fail "quality gates failed for $ARTIFACT_NAME (see above). Nothing was deployed."
+    hash=$(jq -r .bundleHash "$WORKSPACE/gates-report.json"); gates=$(jq -r '.result | ascii_downcase' "$WORKSPACE/gates-report.json")
+  else
+    npx --yes apigeelint@2 -s "$dir/$folder" -f table.js --profile apigeex --excluded BN003   # exits non-zero on any lint error
+  fi
   rm -f "$WORKSPACE/bundle.zip"
   (cd "$dir" && zip -qr "$WORKSPACE/bundle.zip" "$folder")
   REV=$(curl -sfS -X POST "${AUTH[@]}" -F "file=@$WORKSPACE/bundle.zip" "$ORG_URL/$coll?name=$ARTIFACT_NAME&action=import" | jq -r .revision)
@@ -88,6 +119,34 @@ deploy_bundle() {  # $1 = apis|sharedflows  $2 = bundle folder (apiproxy|sharedf
   curl -sfS -o /dev/null -X POST "${AUTH[@]}" "$ENV_URL/$coll/$ARTIFACT_NAME/revisions/$REV/deployments?override=true$(sa_param)"
   wait_ready "$coll" "$REV"
   echo "$ARTIFACT_NAME revision $REV is live in $DEPLOY_ORG/$DEPLOY_ENV"
+  release_record "$kind" "$REV" deploy "$hash" "$gates"
+}
+
+# F8: deploy an EXISTING revision (promotion: the revision tested in the previous environment; rollback: an earlier
+# revision). Nothing is rebuilt. Proxies are checked against the target environment's configuration first (F7).
+deploy_revision() {
+  local kind="${ARTIFACT_KIND:-proxy}" rev="${REVISION:-}" action="${ACTION:-promote}"
+  [[ "$kind" =~ ^(proxy|sharedflow)$ ]] || fail "ARTIFACT_KIND must be proxy or sharedflow"
+  [[ "$rev" =~ ^[0-9]+$ ]] || fail "REVISION must be a revision number"
+  [[ "$action" =~ ^(promote|rollback)$ ]] || fail "ACTION must be promote or rollback"
+  [[ "$ARTIFACT_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,254}$ ]] || fail "invalid artifact name '$ARTIFACT_NAME'"
+  local coll=apis; [ "$kind" = "sharedflow" ] && coll=sharedflows
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' "${AUTH[@]}" "$ORG_URL/$coll/$ARTIFACT_NAME/revisions/$rev")
+  [ "$CODE" = "200" ] || fail "revision $rev of $ARTIFACT_NAME does not exist in $DEPLOY_ORG (HTTP $CODE)"
+  CURRENT=$(curl -s "${AUTH[@]}" "$ENV_URL/$coll/$ARTIFACT_NAME/deployments" | jq -r '[(.deployments // [])[].revision] | join(",")')
+  echo "deployed in $DEPLOY_ENV now: ${CURRENT:-none}; $action to revision $rev"
+  if [ "$kind" = "proxy" ]; then
+    local work="$WORKSPACE/revision-$rev"
+    rm -rf "$work" && mkdir -p "$work"
+    curl -sfS "${AUTH[@]}" -o "$work/bundle.zip" "$ORG_URL/apis/$ARTIFACT_NAME/revisions/$rev?format=bundle"
+    (cd "$work" && unzip -qo bundle.zip) || fail "cannot unpack revision $rev of $ARTIFACT_NAME"
+    config_check "$work/apiproxy"
+    rm -rf "$work"
+  fi
+  curl -sfS -o /dev/null -X POST "${AUTH[@]}" "$ENV_URL/$coll/$ARTIFACT_NAME/revisions/$rev/deployments?override=true$(sa_param)"
+  wait_ready "$coll" "$rev"
+  echo "$ARTIFACT_NAME revision $rev is live in $DEPLOY_ORG/$DEPLOY_ENV (before: ${CURRENT:-none})"
+  release_record "$kind" "$rev" "$action"
 }
 
 deploy_targetserver() {
@@ -494,5 +553,6 @@ case "$KIND" in
   errors)       deploy_errors ;;
   traffic)      deploy_traffic ;;
   observability) deploy_observability ;;
+  revision)     deploy_revision ;;
   *)            fail "unknown KIND '$KIND'" ;;
 esac

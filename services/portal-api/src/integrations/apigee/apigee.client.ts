@@ -240,6 +240,19 @@ class ApigeeClient {
     }
   }
 
+  /** F8: revisions of a proxy / shared flow in the org (numbers, ascending), [] when it does not exist, null in mock mode. */
+  async listRevisions(kind: 'proxy' | 'sharedflow', name: string): Promise<string[] | null> {
+    if (isMock('apigee')) return null;
+    const collection = kind === 'proxy' ? 'apis' : 'sharedflows';
+    try {
+      const { data } = await this.http.get(`/${collection}/${encodeURIComponent(name)}/revisions`);
+      return ((data ?? []) as (string | number)[]).map(String).sort((a, b) => Number(a) - Number(b));
+    } catch (e) {
+      if (isStatus(e, 404)) return [];
+      throw e;
+    }
+  }
+
   // ---------------- Observability (F5) read-back ----------------
   /** Shared flow attached to each flow hook of the environment ('' = none), or null in mock mode. */
   async flowHooks(env: string): Promise<Record<string, { sharedFlow: string; continueOnError: boolean }> | null> {

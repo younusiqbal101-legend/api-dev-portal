@@ -20,7 +20,7 @@
 //   APIGEE_PROD_PROXY_SERVICE_ACCOUNT  optional  runtime SA for proxies/shared flows in prod
 //   APIGEE_PROD_APPROVERS              optional  comma-separated Jenkins users/groups allowed to approve
 //
-// Agent requirements: git, gcloud, jq, zip, curl, node (apigeelint)
+// Agent requirements: git, gcloud, jq, zip, unzip, curl, node 18+ (apigeelint, quality gates)
 
 @NonCPS
 def parseJobName(String name) {
@@ -115,7 +115,15 @@ pipeline {
     }
   }
   post {
-    success { echo "PROD release OK: ${env.KIND} ${env.ARTIFACT_NAME} @ ${env.DEPLOY_COMMIT}" }
-    always { sh 'rm -f bundle.zip' }
+    success {
+      echo "PROD release OK: ${env.KIND} ${env.ARTIFACT_NAME} @ ${env.DEPLOY_COMMIT}"
+    }
+    always {
+      // F8: the release record line (revision, bundle hash, gates) becomes the build description, also when the smoke test
+      // failed (the revision is live then); the portal reads it
+      script { if (fileExists('.release-record')) currentBuild.description = readFile('.release-record').trim() }
+      archiveArtifacts artifacts: 'gates-report.json', allowEmptyArchive: true
+      sh 'rm -f bundle.zip'
+    }
   }
 }

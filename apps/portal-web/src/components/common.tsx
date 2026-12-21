@@ -9,6 +9,8 @@ const STATUS_COLORS: Record<string, string> = {
   FAILED: 'error', ACTIVE: 'success', PENDING: 'default', SUPERSEDED: 'default', RUNNING: 'processing', SUCCEEDED: 'success', SKIPPED: 'default',
   SECURITY_OK: 'success', SECURITY_CONCERNS: 'error', REVOKED: 'error', OVERLAP: 'warning', FINISHING: 'processing', COMPLETED: 'success',
   ENDED: 'default', AWAITING_MANUAL: 'warning',
+  // F8 releases
+  PENDING_APPROVAL: 'processing', DEPLOYED: 'success', CANCELLED: 'default', LIVE: 'success', REPLACED: 'default', ROLLED_BACK: 'volcano',
 };
 
 export const StatusTag = ({ status }: { status: string }) => <Tag color={STATUS_COLORS[status] ?? 'default'}>{status?.replace(/_/g, ' ')}</Tag>;

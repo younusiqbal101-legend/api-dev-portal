@@ -109,7 +109,7 @@ class GitHubClient {
       baseBranch = false;
     }
     const pipelines: string[] = [];
-    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'propertyset', 'config', 'truststore', 'errors', 'release-prod', 'release-branch']) {
+    for (const kind of ['proxy', 'sharedflow', 'targetserver', 'kvm', 'propertyset', 'config', 'truststore', 'errors', 'release-prod', 'release-branch', 'promote', 'rollback']) {
       try {
         if (baseBranch) await this.octokit.repos.getContent({ ...this.repo, path: `ci/Jenkinsfile.${kind}`, ref: config.github.baseBranch });
         else pipelines.push(kind);

@@ -18,7 +18,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
 - `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` portal manuals per role, code walkthrough, **08-go-live-guide.md**
   · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals), `12-traffic-framework-user-guide.md` (F4 per role),
     `13-observability-framework.md` (F5 internals), `14-observability-framework-user-guide.md` (F5 per role),
-    `15-config-environments-framework.md` (F7 internals) and `16-config-environments-user-guide.md` (F7 per role)
+    `15-config-environments-framework.md` (F7 internals), `16-config-environments-user-guide.md` (F7 per role),
+    `17-cicd-release-framework.md` (F8 internals) and `18-cicd-release-user-guide.md` (F8 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -50,6 +51,11 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   check – the portal loads the same file (`config.standard.ts#configCheck`); never duplicate its rules. Per-environment config only in
   `targetservers|kvms|propertysets/<env>/`; secrets only as Secret Manager references – never read, compare, log or commit a secret value
   (drift findings hold names only). Production is changed only by the `-prod` jobs (no revert from the portal).
+- CI/CD & releases (F8, `modules/releases`): `templates/apim-repo/ci/scripts/quality-gates.js` is the single source of the quality gates,
+  the secret scan, the bundle hash and the `apim-release` record line – the portal loads the same file (`release.standard.ts#qualityGates`);
+  never duplicate them. Secret-scan findings hold path / line / rule only, never the matched text. Promotion deploys the existing revision
+  (build once); production only through the `-prod` jobs. Only SECURITY relaxes the secret scan or the Security approval of sensitive APIs;
+  nobody approves their own release request.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 
