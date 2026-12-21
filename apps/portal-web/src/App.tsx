@@ -56,6 +56,7 @@ const ObservabilityPage = lazy(() => import('./pages/observability/Observability
 const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityDeploymentDetailPage })));
 const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
 const SecurityDeploymentDetailPage = lazy(() => import('./pages/security/SecurityPage').then((m) => ({ default: m.SecurityDeploymentDetailPage })));
+const DesignGovernancePage = lazy(() => import('./pages/designgov/DesignGovernancePage'));
 const DataGovernancePage = lazy(() => import('./pages/data/DataGovernancePage'));
 const DataDeploymentDetailPage = lazy(() => import('./pages/data/DataGovernancePage').then((m) => ({ default: m.DataDeploymentDetailPage })));
 const EnvironmentsPage = lazy(() => import('./pages/config/EnvironmentsPage'));
@@ -79,13 +80,14 @@ const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRO
 /** F2: everybody on the API team reads security profiles, coverage and exceptions */
 const SEC_STAFF = ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] as const;
 /** F3: everybody on the API team reads the field catalogue, class policies and coverage; DATA owns them (services/portal-api/src/modules/data/data.standard.ts) */
+const DG_STAFF = ['DESIGNER', 'APPROVER', 'ARCHITECT', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'OPS'] as const;
 const DATA_STAFF = ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
 /** F7: every staff role that works with configuration reads; the API checks who changes what */
 const CFG_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] as const;
 /** F8 releases: the same staff roles read (services/portal-api/src/modules/releases/release.standard.ts) */
 const REL_STAFF = CFG_STAFF;
 const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
-const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] as const;
+const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'DATA'] as const;
 
 const PageLoading = () => <div style={{ display: 'grid', placeItems: 'center', padding: 64 }}><Spin /></div>;
 
@@ -154,6 +156,7 @@ export default function App() {
         <Route path="security" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage /></RequireRole>} />
         <Route path="security/exceptions" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage defaultTab="exceptions" /></RequireRole>} />
         <Route path="security/deployments/:id" element={<RequireRole roles={[...SEC_STAFF]}><SecurityDeploymentDetailPage /></RequireRole>} />
+        <Route path="design-governance" element={<RequireRole roles={[...DG_STAFF]}><DesignGovernancePage /></RequireRole>} />
         <Route path="data" element={<RequireRole roles={[...DATA_STAFF]}><DataGovernancePage /></RequireRole>} />
         <Route path="data/catalogue" element={<RequireRole roles={[...DATA_STAFF]}><DataGovernancePage defaultTab="catalogue" /></RequireRole>} />
         <Route path="data/deployments/:id" element={<RequireRole roles={[...DATA_STAFF]}><DataDeploymentDetailPage /></RequireRole>} />
@@ -169,7 +172,7 @@ export default function App() {
         <Route path="releases/requests/:id" element={<RequireRole roles={[...REL_STAFF]}><ReleaseRequestPage /></RequireRole>} />
         <Route path="releases/apis/:proxy" element={<RequireRole roles={[...REL_STAFF]}><ApiReleasesPage /></RequireRole>} />
         <Route path="releases/policy" element={<RequireRole roles={[...REL_STAFF]}><ReleasePolicyPage /></RequireRole>} />
-        <Route path="admin/rulesets" element={<RequireRole roles={['APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
+        <Route path="admin/rulesets" element={<RequireRole roles={['ARCHITECT', 'APPROVER', 'SECURITY']}><RulesetPage /></RequireRole>} />
         <Route path="admin/templates" element={<RequireRole roles={['APPROVER']}><TemplatesPage /></RequireRole>} />
         <Route path="admin/users" element={<RequireRole roles={['ADMIN']}><UsersPage /></RequireRole>} />
         <Route path="admin/integrations" element={<RequireRole roles={['ADMIN']}><IntegrationHealthPage /></RequireRole>} />

@@ -142,6 +142,34 @@ email:
 
 Check the design's **Data** tab before you submit. CONFIDENTIAL and RESTRICTED designs also need the **Data review** by Data Governance. Details: [Guide 22, section 2](22-data-governance-user-guide.md#2-api-designer-designer).
 
+### 3.6 Reuse the standards library; avoid duplicates (F1)
+
+Shared building blocks are never redefined: refer to the **standards library** with `$ref`.
+
+```yaml
+parameters:
+  - $ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'   # every create (POST → 201)
+responses:
+  '400': { $ref: 'api-standards/v1/common.yaml#/components/responses/BadRequest' }
+properties:
+  price: { $ref: 'api-standards/v1/common.yaml#/components/schemas/Money' }
+```
+
+* The editor's **Standards library** button lists the components with **Copy $ref**; **Download** the file and keep it as `api-standards/v1/common.yaml` next to your spec when you work in an IDE.
+* On save the portal copies the components into your spec (marked `x-standard`) – leave those copies unchanged.
+* Search **Design Standards & Waivers → Naming registry** before you start; the lint warns about similar APIs and reused base paths.
+* A finding you cannot fix now: **Request waiver** under the finding in the governance report; the rule owner decides (at most 180 days).
+
+| Rule | Severity | Meaning |
+|---|---|---|
+| LIB-001 | warn | your schema re-invents `Money`, `Address` or `ProblemDetails` |
+| LIB-002 | warn | a library copy was changed |
+| LIB-003 | error | a library `$ref` does not exist, or your component has a library name with different content |
+| IDEM-001 | warn | create operation without `Idempotency-Key` |
+| NAME-001 / NAME-002 | warn | similar API exists / base path already used |
+
+Details: [Guide 24, section 2](24-design-governance-user-guide.md#2-api-designer-designer).
+
 ---
 
 ## 3a. Option: generate the YAML from your documents
@@ -250,6 +278,9 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 | OAS-SCHEMA | structural OpenAPI error | Check indentation, required OpenAPI fields and `$ref` targets |
 | DATA-003 | `"email" is personal data (x-pii) but classified INTERNAL` | Raise `dataClassification` to CONFIDENTIAL (section 3.5) |
 | DATA-004 | `"phone" looks like personal data` | Add `x-pii: true` and `x-data-term: customer.phone`, or classify the field |
+| IDEM-001 | `Create operation without an Idempotency-Key header` | Add `$ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'` (section 3.6) |
+| LIB-001 | `Schema "Price" looks like the library schema Money` | Replace it with the library `$ref` |
+| LIB-003 | `components.schemas.Money already exists and differs…` | Rename your schema or use the library one |
 
 ---
 
@@ -257,7 +288,8 @@ The **Overview** tab shows **Published to**, the developer-portal audience, and 
 - [ ] Consumer-centric resource names (nouns, plural, kebab-case) with no backend terms
 - [ ] `x-api-metadata` complete; correct `consumerType` and `dataClassification`
 - [ ] Security scheme matches the consumer type; least-privilege scopes per operation
-- [ ] Standard error responses and Error schema everywhere
+- [ ] Standard error responses and Error schema everywhere – from the standards library, unchanged (F1)
+- [ ] `Idempotency-Key` on every create; naming registry checked; findings you keep are covered by an approved waiver (F1)
 - [ ] Pagination on collections; `maxLength`/`maxItems` on inputs
 - [ ] Personal / sensitive fields marked (`x-data-term`, `x-pii`); the **Data** tab shows no *looks personal* hint (F3)
 - [ ] Realistic examples with **no real personal data**

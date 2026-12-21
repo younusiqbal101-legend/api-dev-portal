@@ -31,6 +31,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E22 | CI/CD & release management framework (F8) | Golden quality-gate stage (`quality-gates.js`, pipeline + portal), secret scan, bundle hash and release record, promotion of the same revision with approvals, production check, one-action rollback, release policy, DORA metrics | 62 |
 | E23 | API security profiles framework (F2) | Five approved profiles enforced by `sf-security-baseline-v1` in the Pre-proxy flow hook, proxy guard, scopes and object checks per operation (`sf-authz-claim-match-v1`), registration + environment deployments (KVM `security-profiles`), security quality gate, time-limited exceptions, coverage KPIs, OWASP API Top 10 matrix | 70 |
 | E24 | Data governance & privacy framework (F3) | Field classification in the spec (terms, classes, x-pii) with lint DATA-001…004, field catalogue and class policies (DATA role), DATA design review, debug masks per environment, data class in every log entry for retention, cache rule, exposures, coverage KPIs | 63 |
+| E25 | API design governance framework (F1, Next) | Shared standards library (`api-standards`) with `$ref` bundling and lint LIB-001…003, idempotent create (IDEM-001), naming registry (NAME-001/002), rule waivers decided by the rule owner (ARCHITECT / SECURITY / DATA), mandatory review checklist, ruleset version in reports, design KPIs | 70 |
 
 ## User stories
 
@@ -376,6 +377,28 @@ Guides: [`docs/guides/21-data-governance-framework.md`](guides/21-data-governanc
 | US-2416 | As OPS I want log buckets and sinks managed by the pipeline | buckets, sinks and `_Default` exclusions created from `retention.json` by a job | S | 5 | ⬜ |
 | US-2417 | As DATA I want field entries closed when an API is retired | retire closes the API's exposures and checks the log retention | C | 3 | ⬜ |
 
+### E25 – API design governance framework (F1, Next)
+Guides: [`docs/guides/23-design-governance-framework.md`](guides/23-design-governance-framework.md) (how it works), [`docs/guides/24-design-governance-user-guide.md`](guides/24-design-governance-user-guide.md) (per role). The F1 MVP (rule engine, blocking upload, review, templates, YAML generator) is E2 / E14; the Spectral export is US-209.
+
+| ID | Story | Acceptance criteria | P | SP | Status |
+|---|---|---|---|---|---|
+| US-2501 | As an architect I want a shared standards library | `templates/api-standards/v1/common.yaml` (valid OAS): `Error`, `ProblemDetails`, `Money`, `Address`, `Pagination`, `limit` / `offset` / `idempotencyKey` / `correlationId`, 9 error responses, 5 headers; owned by ARCHITECT, changed by PR, breaking change = new version folder | M | 3 | ✅ |
+| US-2502 | As a designer I want to reference the library with `$ref` | `api-standards/<v>/<file>.yaml#/components/<kind>/<name>` (any path prefix) bundled at lint and upload into `components` with `x-standard`, transitive components included; stored spec is the bundled one; LIB-003 (error, not waivable) for unknown refs, wrong kind and name clashes; idempotent | M | 8 | ✅ |
+| US-2503 | As an architect I want re-invented and modified library components reported | LIB-001 (Money / Address / ProblemDetails look-alikes) and LIB-002 (modified copy, unknown marker) as warnings; DATA-004 and the F3 field extraction skip library components | M | 3 | ✅ |
+| US-2504 | As a consumer I want idempotent create operations | IDEM-001 (warn) for POST → 201 without `Idempotency-Key`; library parameter; reference spec, template and YAML generator use it | M | 2 | ✅ |
+| US-2505 | As a designer I want a naming registry | latest version of every API (not rejected / retired) by domain with base path, versions and resources, searchable; lint NAME-001 (similar name / same title) and NAME-002 (same base path) as warnings | M | 5 | ✅ |
+| US-2506 | As an architect I want an exceptions register of rule waivers | per API + rule + optional location, justification, compensating controls, end date ≤ 180 days; decided by the rule owner (DATA for `DATA-*`, SECURITY for security rules, ARCHITECT otherwise), never the requester, end date only shortened; one open waiver per scope; revoke; expiry job; notifications; audit | M | 8 | ✅ |
+| US-2507 | As a reviewer I want waived findings visible but not counted | lint marks waived findings (id, end date), counts and validity exclude them; `PARSE`, `OAS-SCHEMA`, `LIB-003` never waived; submit stores the re-lint report; report shows ruleset version, waived count, library components; **Request waiver** link prefilled | M | 3 | ✅ |
+| US-2508 | As a design reviewer I want a mandatory review checklist | 9 items (design guidelines §11) all required to approve, stored with the review (version + items), shown in the history | M | 3 | ✅ |
+| US-2509 | As an architect I want design governance KPIs | first-time-right, median review lead time, findings per spec, library use, waivers requested / active / ending / past expiry, top findings, period selectable | S | 3 | ✅ |
+| US-2510 | As an architect I want to own the ruleset | ARCHITECT views and publishes ruleset versions (with APPROVER, SECURITY) | M | 1 | ✅ |
+| US-2511 | As every role I want guides to the design governance framework | Guide 23 (internals, setup, rollback) and Guide 24 (per role, pilot); design guidelines §11–13, role guides and go-live guide updated | M | 3 | ✅ |
+| US-2512 | As an architect I want approved specs registered in Apigee API hub | approved spec and version published to API hub on approval / publication, kept in sync on deprecation | S | 8 | ⬜ |
+| US-2513 | As an architect I want a nightly re-lint debt report | all approved specs re-linted against the newest ruleset; new findings per API and rule; trend | S | 5 | ⬜ |
+| US-2514 | As an architect I want a rule impact simulation | before publishing a ruleset, show how many APIs (and which) would fail or get new warnings | S | 5 | ⬜ |
+| US-2515 | As a developer I want the pipeline to re-lint with the same ruleset version | the proxy pipeline lints the embedded spec with the ruleset version recorded at approval and fails on errors | S | 5 | ⬜ |
+| US-2516 | As an architect I want the library in its own repository | `api-standards` Git repository with releases, published to the portal; consumers pin a release | C | 5 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -396,7 +419,8 @@ Guides: [`docs/guides/21-data-governance-framework.md`](guides/21-data-governanc
 | S14 | E22 (US-2201…2210) | CI/CD & release management framework (F8): golden quality gates, secret scan, release record, promotion with approvals, rollback, release policy, DORA metrics |
 | S15 | E23 (US-2301…2312) | API security profiles framework (F2): profiles, baseline flow hook, proxy guard, scopes and object checks, deployments, security gate, exceptions, coverage |
 | S16 | E24 (US-2401…2411) | Data governance & privacy framework (F3): field catalogue, class policies, field classification and lint, DATA review, debug masks, data class in logs, cache rule, exposures, coverage |
-| S17+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316, US-2412…2417 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation, response filtering, data flow register, DLP log scan, residency |
+| S17 | E25 (US-2501…2511) | API design governance framework (F1, Next): standards library and bundling, LIB / IDEM / NAME rules, naming registry, rule waivers, review checklist, KPIs |
+| S18+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316, US-2412…2417, US-2512…2516 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation, response filtering, data flow register, DLP log scan, residency, API hub sync, re-lint debt report, rule impact simulation, pipeline re-lint, library repository |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

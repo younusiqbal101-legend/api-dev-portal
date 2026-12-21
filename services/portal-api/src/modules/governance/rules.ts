@@ -6,6 +6,7 @@
  */
 import type { LintViolation, Severity } from '../../types/domain';
 import { apiClassOf, CLASS_MARKER, isSensitive, looksPersonal, markedNodes, rank, TERM_MARKER, TERM_RE } from '../data/data.standard';
+import { inLibraryComponent, lookalike, modifiedStandards, STANDARD_MARKER } from './standards';
 
 export type OpenApiDoc = Record<string, any>;
 
@@ -547,8 +548,50 @@ export const RULES: Rule[] = [
     defaultSeverity: 'warn',
     check: ({ doc }) =>
       markedNodes(doc)
-        .filter((n) => looksPersonal(n.name) && !n.pii && !isSensitive(n.explicitClass) && !n.term)
+        // a field classified explicitly (any class) or carrying a term is a decision; library schemas are marked where they are used
+        .filter((n) => looksPersonal(n.name) && !n.pii && !n.explicitClass && !n.term && !inLibraryComponent(doc, n.loc))
         .map((n) => ({ message: `"${n.name}" looks like personal data: add x-pii: true (and x-data-term) or classify it`, path: n.loc })),
+  },
+  // ---------------- F1 design governance: shared schema library and create operations (API design guidelines §12)
+  {
+    id: 'LIB-001',
+    category: 'design',
+    description: 'Use the library schema instead of re-inventing it (Money, Address, ProblemDetails from api-standards/v1/common.yaml)',
+    guideline: 'Design §12.1',
+    defaultSeverity: 'warn',
+    check: ({ doc }) =>
+      Object.entries<any>(doc.components?.schemas ?? {})
+        .filter(([, s]) => typeof s?.[STANDARD_MARKER] !== 'string')
+        .map(([name, s]) => ({ name, like: lookalike(s) }))
+        .filter((x) => x.like)
+        .map((x) => ({ message: `Schema "${x.name}" looks like the library schema ${x.like}: $ref: 'api-standards/v1/common.yaml#/components/schemas/${x.like}'`, path: `components.schemas.${x.name}` })),
+  },
+  {
+    id: 'LIB-002',
+    category: 'design',
+    description: 'Library components (x-standard) are used unchanged; change the library instead (pull request to api-standards)',
+    guideline: 'Design §12.1',
+    defaultSeverity: 'warn',
+    check: ({ doc }) =>
+      modifiedStandards(doc).map((m) => ({
+        message: m.reason === 'unknown' ? `${m.path} names ${m.ref}, which is not in the library` : `${m.path} differs from the library component ${m.ref} – use it unchanged or remove x-standard`,
+        path: m.path,
+      })),
+  },
+  {
+    id: 'IDEM-001',
+    category: 'design',
+    description: 'Create operations (POST answering 201) accept an Idempotency-Key header so that a retry does not create a duplicate',
+    guideline: 'Design §12.2',
+    defaultSeverity: 'warn',
+    check: ({ doc, operations }) =>
+      operations
+        .filter(({ verb, op }) => verb === 'post' && op?.responses?.['201'])
+        .filter(({ path, op }) => {
+          const params = [...(doc.paths?.[path]?.parameters ?? []), ...(op.parameters ?? [])].map((p: any) => resolveRef(doc, p));
+          return !params.some((p: any) => p?.in === 'header' && String(p?.name ?? '').toLowerCase() === 'idempotency-key');
+        })
+        .map(({ path, verb }) => ({ message: `Create operation without an Idempotency-Key header: add $ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'`, path: opLoc(path, verb) })),
   },
 ];
 

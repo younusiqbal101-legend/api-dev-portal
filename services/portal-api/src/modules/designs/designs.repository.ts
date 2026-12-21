@@ -120,9 +120,9 @@ export const designsRepo = {
     ),
   setConfluence: (id: string, confluence: unknown) =>
     query('UPDATE api_designs SET confluence=$2, updated_at=now() WHERE id=$1', [id, confluence]),
-  addReview: (designId: string, reviewerId: string, decision: string, comments?: string, dpoReference?: string) =>
-    query('INSERT INTO design_reviews(design_id, reviewer_id, decision, comments, dpo_reference) VALUES ($1,$2,$3,$4,$5)', [
-      designId, reviewerId, decision, comments ?? null, dpoReference ?? null,
+  addReview: (designId: string, reviewerId: string, decision: string, comments?: string, dpoReference?: string, checklist?: { version: number; items: string[] }) =>
+    query('INSERT INTO design_reviews(design_id, reviewer_id, decision, comments, dpo_reference, checklist) VALUES ($1,$2,$3,$4,$5,$6)', [
+      designId, reviewerId, decision, comments ?? null, dpoReference ?? null, checklist ? JSON.stringify(checklist) : null,
     ]),
   setProductOwner: (id: string, productOwnerId: string) =>
     queryOne<DesignRow>('UPDATE api_designs SET product_owner_id=$2, updated_at=now() WHERE id=$1 RETURNING *', [id, productOwnerId]),

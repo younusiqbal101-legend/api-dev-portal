@@ -1,6 +1,7 @@
 import YAML from 'yaml';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { RULES, buildContext, OpenApiDoc } from './rules';
+import { bundleStandards } from './standards';
 import type { LintReport, LintViolation, Severity } from '../../types/domain';
 
 export type RuleOverrides = Record<string, { enabled?: boolean; severity?: Severity }>;
@@ -33,8 +34,27 @@ export function parseSpec(text: string): ParsedSpec {
  * Runs (1) OpenAPI schema validation and (2) the governance ruleset.
  * Any error-severity violation makes the report invalid => upload/submit is blocked.
  */
-export async function lintSpec(doc: OpenApiDoc, overrides: RuleOverrides = {}, rulesetId?: string): Promise<LintReport> {
+/** F1: an approved rule waiver as the lint needs it. */
+export interface WaiverMatch {
+  id: string;
+  ruleId: string;
+  pathPrefix: string | null;
+  validTo: string;
+}
+/** Rules that can never be waived: a broken document, an unresolvable library reference. */
+export const NOT_WAIVABLE = ['PARSE', 'OAS-SCHEMA', 'LIB-003'];
+
+export async function lintSpec(
+  input: OpenApiDoc,
+  overrides: RuleOverrides = {},
+  rulesetId?: string,
+  opts: { waivers?: WaiverMatch[]; rulesetVersion?: number; extra?: LintViolation[] } = {},
+): Promise<LintReport> {
   const violations: LintViolation[] = [];
+  // F1: library $refs (api-standards/v1/…) are bundled first – the rules and the OpenAPI validation see the self-contained document
+  const bundle = bundleStandards(input);
+  const doc = bundle.doc as OpenApiDoc;
+  for (const p of bundle.problems) violations.push(p);
 
   // 1) Structural validation against the OpenAPI meta-schema (clone: the parser mutates input)
   try {
@@ -58,7 +78,15 @@ export async function lintSpec(doc: OpenApiDoc, overrides: RuleOverrides = {}, r
     for (const f of found) violations.push({ ruleId: rule.id, severity, ...f });
   }
 
-  const count = (s: Severity) => violations.filter((v) => v.severity === s).length;
+  for (const v of opts.extra ?? []) violations.push({ ...v });
+  // F1: approved waivers (rule + optional path prefix) cover a violation; it is shown but neither counted nor blocking
+  for (const v of violations) {
+    if (NOT_WAIVABLE.includes(v.ruleId)) continue;
+    const w = (opts.waivers ?? []).find((x) => x.ruleId === v.ruleId && (!x.pathPrefix || v.path.startsWith(x.pathPrefix)));
+    if (w) v.waived = { id: w.id, validTo: w.validTo };
+  }
+  const open = violations.filter((v) => !v.waived);
+  const count = (s: Severity) => open.filter((v) => v.severity === s).length;
   return {
     valid: count('error') === 0,
     errorCount: count('error'),
@@ -66,6 +94,9 @@ export async function lintSpec(doc: OpenApiDoc, overrides: RuleOverrides = {}, r
     infoCount: count('info'),
     violations,
     rulesetId,
+    ...(opts.rulesetVersion ? { rulesetVersion: opts.rulesetVersion } : {}),
+    ...(violations.length - open.length ? { waivedCount: violations.length - open.length } : {}),
+    standards: bundle.used,
     checkedAt: new Date().toISOString(),
   };
 }

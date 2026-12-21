@@ -9,6 +9,7 @@ import type {
   RelApiReleases, RelDora, RelOverview, RelPolicy, RelPolicyView, RelRequest, RelRequestDetail,
   DataCoverage, DataDeployment, DataExposures, DataFileContent, DataPolicy, DataStandard, DataStatus, DataTerm, DataTermDetail, DataTermInput, DesignData,
   SecCoverage, SecDeployment, SecException, SecOptions, SecProfile, SecProfileParams, SecSettings, SecStandard, SecStatus,
+  DesignGovKpis, DesignGovStandard, NamingRegistry, RuleWaiver, StandardsLibrary, WaiverRequestBody,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -37,7 +38,7 @@ export const api = {
     create: (spec: string) => d<Design>(http.post('/designs', { spec })),
     updateSpec: (id: string, spec: string) => d<Design>(http.put(`/designs/${id}/spec`, { spec })),
     submit: (id: string) => d<Design>(http.post(`/designs/${id}/submit`)),
-    review: (id: string, decision: string, comments?: string) => d(http.post(`/designs/${id}/review`, { decision, comments })),
+    review: (id: string, decision: string, comments?: string, checklist?: string[]) => d(http.post(`/designs/${id}/review`, { decision, comments, checklist })),
     securityReview: (id: string, body: { decision: 'SECURITY_OK' | 'SECURITY_CONCERNS'; comments?: string; dpoReference?: string }) =>
       d<Design>(http.post(`/designs/${id}/security-review`, body)),
     dataReview: (id: string, body: { decision: 'DATA_OK' | 'DATA_CONCERNS'; comments?: string }) => d<Design>(http.post(`/designs/${id}/data-review`, body)),
@@ -217,6 +218,18 @@ export const api = {
     deploy: (b: { environment: string; comment?: string }) => d<SecDeployment>(http.post('/security/deployments', b)),
     deployment: (id: string) => d<SecDeployment>(http.get(`/security/deployments/${id}`)),
     retry: (id: string) => d<SecDeployment>(http.post(`/security/deployments/${id}/retry`)),
+  },
+  designGov: {
+    standard: () => d<DesignGovStandard>(http.get('/design-governance/standard')),
+    kpis: (days = 90) => d<DesignGovKpis>(http.get('/design-governance/kpis', { params: { days } })),
+    library: () => d<StandardsLibrary>(http.get('/design-governance/library')),
+    libraryFile: (version: string, file: string) => d<string>(http.get(`/design-governance/standards/${version}/${file}.yaml`, { responseType: 'text' })),
+    registry: (q?: string) => d<NamingRegistry>(http.get('/design-governance/registry', { params: { q: q || undefined } })),
+    waivers: (params: { status?: string; api?: string } = {}) => d<RuleWaiver[]>(http.get('/design-governance/waivers', { params })),
+    waiver: (id: string) => d<RuleWaiver>(http.get(`/design-governance/waivers/${id}`)),
+    requestWaiver: (b: WaiverRequestBody) => d<RuleWaiver>(http.post('/design-governance/waivers', b)),
+    decideWaiver: (id: string, b: { decision: 'APPROVED' | 'REJECTED'; comment: string; validTo?: string }) => d<RuleWaiver>(http.post(`/design-governance/waivers/${id}/decision`, b)),
+    revokeWaiver: (id: string, comment: string) => d<RuleWaiver>(http.post(`/design-governance/waivers/${id}/revoke`, { comment })),
   },
   data: {
     standard: () => d<DataStandard>(http.get('/data/standard')),

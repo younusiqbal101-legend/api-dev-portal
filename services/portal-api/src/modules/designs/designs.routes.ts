@@ -48,8 +48,12 @@ designsRouter.post('/:id/submit', requireRole('DESIGNER'), asyncHandler(async (r
 designsRouter.post(
   '/:id/review',
   requireRole('APPROVER'),
-  validateBody(z.object({ decision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REJECTED']), comments: z.string().max(4000).optional() })),
-  asyncHandler(async (req, res) => res.json(await designsService.review(param(req, 'id'), req.body.decision, req.body.comments, req.user!))),
+  validateBody(z.object({
+    decision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REJECTED']),
+    comments: z.string().max(4000).optional(),
+    checklist: z.array(z.string().max(40)).max(30).optional(),
+  })),
+  asyncHandler(async (req, res) => res.json(await designsService.review(param(req, 'id'), req.body.decision, req.body.comments, req.user!, req.body.checklist))),
 );
 
 designsRouter.post(

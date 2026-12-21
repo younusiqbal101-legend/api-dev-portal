@@ -36,11 +36,12 @@ governanceRouter.get(
 
 governanceRouter.get('/rules', asyncHandler(async (req, res) => res.json(await svc.getRulesetWithRules(req.query.rulesetId as string | undefined))));
 
-governanceRouter.get('/rulesets', requireRole('APPROVER', 'SECURITY'), asyncHandler(async (_req, res) => res.json(await svc.listRulesets())));
+governanceRouter.get('/rulesets', requireRole('ARCHITECT', 'APPROVER', 'SECURITY'), asyncHandler(async (_req, res) => res.json(await svc.listRulesets())));
 
 governanceRouter.post(
   '/rulesets',
-  requireRole('APPROVER', 'SECURITY'),
+  // F1: the architects own the style guide and the ruleset; APPROVER / SECURITY keep publishing rights
+  requireRole('ARCHITECT', 'APPROVER', 'SECURITY'),
   validateBody(
     z.object({
       name: z.string().min(1).default('enterprise-default'),

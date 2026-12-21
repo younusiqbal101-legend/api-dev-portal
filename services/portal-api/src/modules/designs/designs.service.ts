@@ -1,7 +1,10 @@
 import { BadRequest, Conflict, Forbidden, GovernanceViolation, InvalidState, NotFound } from '../../common/errors';
 import { hasRole } from '../../middleware/auth';
 import type { AuthUser, DesignStatus } from '../../types/domain';
+import YAML from 'yaml';
 import { parseSpec } from '../governance/ruleEngine';
+import { bundleStandards } from '../governance/standards';
+import { checklistProblems, CHECKLIST_VERSION } from '../designgov/designgov.standard';
 import { lintWithActiveRuleset } from '../governance/governance.service';
 import { summarizeSpec } from './specParser';
 import { designsRepo } from './designs.repository';
@@ -32,7 +35,14 @@ async function governSpec(specText: string) {
   }
   const report = await lintWithActiveRuleset(parsed.doc);
   if (!report.valid) throw GovernanceViolation(report);
-  return { doc: parsed.doc, report, summary: summarizeSpec(parsed.doc) };
+  // F1: library $refs (api-standards/v1/...) are bundled into the stored spec so every consumer of it is self-contained.
+  const b = bundleStandards(parsed.doc);
+  const text = b.bundled.length
+    ? `# Bundled by the API developer portal: ${b.bundled.length} component(s) copied from the shared standards library (x-standard).\n` +
+      `# Edit the design with $ref: 'api-standards/<version>/<file>.yaml#/components/...' or keep the copies unchanged.\n` +
+      YAML.stringify(b.doc, { lineWidth: 0 })
+    : specText;
+  return { doc: b.doc, text, report, summary: summarizeSpec(b.doc) };
 }
 
 const EDITABLE: DesignStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
@@ -93,7 +103,7 @@ export const designsService = {
   },
 
   async create(specText: string, user: AuthUser) {
-    const { doc, report, summary } = await governSpec(specText);
+    const { doc, text, report, summary } = await governSpec(specText);
     if (await designsRepo.findByNameVersion(summary.name, summary.version))
       throw Conflict(`API ${summary.name} version ${summary.version} already exists – bump info.version or edit the existing design`);
     const row = await designsRepo.insert({
@@ -104,7 +114,7 @@ export const designsService = {
       domain: summary.domain ?? null,
       consumer_type: summary.consumerType,
       data_classification: summary.dataClassification ?? null,
-      spec_yaml: specText,
+      spec_yaml: text,
       spec_json: doc,
       resources: summary.resources,
       lint_report: report,
@@ -120,7 +130,7 @@ export const designsService = {
     if (!existing) throw NotFound('API design');
     if (existing.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the design owner can edit');
     if (!EDITABLE.includes(existing.status)) throw InvalidState(`Design in status ${existing.status} cannot be edited`);
-    const { doc, report, summary } = await governSpec(specText);
+    const { doc, text, report, summary } = await governSpec(specText);
     if (summary.name !== existing.name || summary.version !== existing.version)
       throw BadRequest('apiName and info.version cannot change on an existing design; create a new design for a new version');
     const row = await designsRepo.updateSpec(id, {
@@ -129,7 +139,7 @@ export const designsService = {
       domain: summary.domain ?? null,
       consumer_type: summary.consumerType,
       data_classification: summary.dataClassification ?? null,
-      spec_yaml: specText,
+      spec_yaml: text,
       spec_json: doc,
       resources: summary.resources,
       lint_report: report,
@@ -152,6 +162,8 @@ export const designsService = {
     // Re-lint: the active ruleset may have changed since the upload.
     const report = await lintWithActiveRuleset(d.spec_json);
     if (!report.valid) throw GovernanceViolation(report);
+    // F1: keep the report the reviewer sees current (waivers decided since the upload, ruleset version)
+    await query('UPDATE api_designs SET lint_report=$2, ruleset_id=$3 WHERE id=$1', [id, JSON.stringify(report), report.rulesetId ?? null]);
     const row = await designsRepo.setStatus(id, 'SUBMITTED');
     // F3: snapshot whether the DATA review is needed (class policy + restricted fields at submission)
     const dataRequired = await reviewRequiredFor(d.spec_json);
@@ -176,12 +188,14 @@ export const designsService = {
     return row;
   },
 
-  async review(id: string, decision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED', comments: string | undefined, user: AuthUser) {
+  async review(id: string, decision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED', comments: string | undefined, user: AuthUser, checklist?: string[]) {
     const d = await designsRepo.get(id);
     if (!d) throw NotFound('API design');
     if (d.status !== 'SUBMITTED') throw InvalidState('Only submitted designs can be reviewed');
     if (d.owner_id === user.id) throw Forbidden('Segregation of duties: you cannot review your own design');
     if (decision !== 'APPROVED' && !comments) throw BadRequest('Comments are mandatory when requesting changes or rejecting');
+    const missing = checklistProblems(decision, checklist);
+    if (missing.length) throw BadRequest(missing[0]);
     if (decision === 'APPROVED') {
       const sec = await securityReviewState(d);
       if (sec.status === 'PENDING') throw InvalidState('Security must review this API (confidential / restricted data or partner consumers) before it can be approved');
@@ -190,9 +204,10 @@ export const designsService = {
       if (data.status === 'PENDING') throw InvalidState('Data governance (DATA) must review this API (confidential / restricted data) before it can be approved');
       if (data.status === 'CONCERNS') throw InvalidState('Data governance raised concerns about this API – request changes, or ask DATA to review it again');
     }
-    await designsRepo.addReview(id, user.id, decision, comments);
+    const list = checklist?.length ? { version: CHECKLIST_VERSION, items: [...new Set(checklist)] } : undefined;
+    await designsRepo.addReview(id, user.id, decision, comments, undefined, list);
     const row = await designsRepo.setStatus(id, decision, user.id);
-    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments });
+    await audit(user.id, `DESIGN_${decision}`, 'design', id, { comments, checklist: list?.items.length });
     await notify(d.owner_id, `Design ${decision.replace('_', ' ').toLowerCase()}: ${d.title}`, comments ?? 'Your API design was approved.', `/designs/${id}`);
     return row;
   },

@@ -1,4 +1,4 @@
-import { App, Button, Card, Col, Row, Space, Typography, Upload } from 'antd';
+import { App, Button, Card, Col, Drawer, Row, Space, Typography, Upload } from 'antd';
 import { CloudUploadOutlined, FileAddOutlined, SaveOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { errorBody } from '../../api/client';
 import SpecEditor from '../../components/SpecEditor';
 import { LintReportView, PageHeader } from '../../components/common';
 import type { LintReport } from '../../types';
+import { LibraryBrowser } from '../designgov/DesignGovernancePage';
 
 /**
  * YAML authoring with live governance feedback. Saving (upload) is blocked server-side
@@ -20,6 +21,7 @@ export default function DesignEditorPage() {
   const [report, setReport] = useState<LintReport | null>(null);
   const [linting, setLinting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [libOpen, setLibOpen] = useState(false);
   const timer = useRef<number>();
 
   useEffect(() => {
@@ -71,6 +73,7 @@ export default function DesignEditorPage() {
             {!id && <Button icon={<FileAddOutlined />} onClick={loadTemplate}>Load blank template</Button>}
             {!id && <Button icon={<FileAddOutlined />} onClick={loadSample}>Load reference sample</Button>}
             {!id && <Button onClick={() => nav('/yaml-generator/new')}>Generate from documents</Button>}
+            <Button onClick={() => setLibOpen(true)}>Standards library</Button>
             <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!report?.valid || linting} onClick={save}>Save design</Button>
           </>
         }
@@ -83,6 +86,9 @@ export default function DesignEditorPage() {
           </Card>
         </Col>
       </Row>
+      <Drawer title="Standards library – copy a $ref into your spec" width={720} open={libOpen} onClose={() => setLibOpen(false)}>
+        <LibraryBrowser compact />
+      </Drawer>
     </>
   );
 }

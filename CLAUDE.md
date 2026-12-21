@@ -14,14 +14,15 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
   External systems only via `src/integrations/*` (apigee, github, jenkins, confluence, secrets); each supports mock mode.
 - `apps/portal-web` – React 18 + Vite + Ant Design + TanStack Query. Pages in `src/pages/<area>/`, all HTTP in `src/api/index.ts`.
 - `templates/confluence` – Handlebars page templates · `templates/apim-repo` – Jenkinsfiles + platform proxy/shared flows (bootstrap)
-- `templates/samples` – reference spec, blank design template, sample requirement documents + expected generated YAML
+- `templates/api-standards` – shared standards library (F1, `v1/common.yaml`) · `templates/samples` – reference spec, blank design template, sample requirement documents + expected generated YAML
 - `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` portal manuals per role, code walkthrough, **08-go-live-guide.md**
   · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals), `12-traffic-framework-user-guide.md` (F4 per role),
     `13-observability-framework.md` (F5 internals), `14-observability-framework-user-guide.md` (F5 per role),
     `15-config-environments-framework.md` (F7 internals), `16-config-environments-user-guide.md` (F7 per role),
     `17-cicd-release-framework.md` (F8 internals), `18-cicd-release-user-guide.md` (F8 per role),
     `19-security-profiles-framework.md` (F2 internals), `20-security-profiles-user-guide.md` (F2 per role),
-    `21-data-governance-framework.md` (F3 internals) and `22-data-governance-user-guide.md` (F3 per role)
+    `21-data-governance-framework.md` (F3 internals), `22-data-governance-user-guide.md` (F3 per role),
+    `23-design-governance-framework.md` (F1 internals) and `24-design-governance-user-guide.md` (F1 per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -68,6 +69,12 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   CONFIDENTIAL / RESTRICTED explicitly or by term are masked (the debug mask is per environment); never remove the credentials baseline
   (`BASELINE_MASK`). Only DATA edits terms / class policies and does the data review (never their own design); RESTRICTED always needs it
   and is never cached. Data files and KVM entries hold class names, paths and API names only – never field values or secrets.
+- Design governance (F1, `modules/designgov`, `governance/standards.ts`): `templates/api-standards/<v>/*.yaml` is the single source of
+  shared components – specs `$ref` it and the lint / upload bundle it (`x-standard`); `specBuilder` and the samples take components from it
+  (`standardCopy`) – never copy library content into code. The two sample copies (`templates/samples`, `apps/portal-web/public/samples`)
+  stay identical (tested). `PARSE`, `OAS-SCHEMA`, `LIB-003` are never waivable; a waiver is decided by the rule owner (DATA for DATA-*,
+  SECURITY for security rules, ARCHITECT otherwise), never the requester, at most 180 days, end date only shortened. Approving a design
+  requires every `REVIEW_CHECKLIST` item.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

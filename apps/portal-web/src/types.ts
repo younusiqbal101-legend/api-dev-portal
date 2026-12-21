@@ -16,6 +16,8 @@ export interface LintViolation {
   severity: 'error' | 'warn' | 'info';
   message: string;
   path: string;
+  /** F1: covered by an approved rule waiver – shown, not counted */
+  waived?: { id: string; validTo: string };
 }
 export interface LintReport {
   valid: boolean;
@@ -24,6 +26,11 @@ export interface LintReport {
   infoCount: number;
   violations: LintViolation[];
   checkedAt: string;
+  rulesetId?: string;
+  rulesetVersion?: number;
+  waivedCount?: number;
+  /** F1: canonical refs of the shared library components in the spec */
+  standards?: string[];
 }
 
 export interface ApiResource {
@@ -66,7 +73,7 @@ export interface Design extends DesignSummary {
   published_at?: string | null;
   /** developer-portal publication of this API major version: the live one (APPROVED) and/or a request waiting for a publisher (PENDING) */
   publications?: { id: string; version: string; audience: 'INTERNAL' | 'PUBLIC' | 'BOTH'; status: 'APPROVED' | 'PENDING'; published_at?: string | null }[];
-  reviews:{ id: string; decision: string; comments?: string; dpo_reference?: string | null; reviewer_name: string; created_at: string }[];
+  reviews:{ id: string; decision: string; comments?: string; dpo_reference?: string | null; reviewer_name: string; created_at: string; checklist?: { version: number; items: string[] } | null }[];
   /** deprecation / retirement (role guide RG01) */
   sunset_date?: string | null;
   replacement_design_id?: string | null;
@@ -1106,3 +1113,71 @@ export interface DataStatus {
   note?: string;
 }
 export type DataTermInput = Omit<DataTerm, 'name' | 'version' | 'updatedBy' | 'updatedAt'> & { comment: string };
+
+// ---------------------------------------------------------------- F1 API design governance
+export type WaiverStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REVOKED' | 'EXPIRED';
+export type WaiverOwner = 'ARCHITECT' | 'SECURITY' | 'DATA';
+export interface RuleWaiver {
+  id: string;
+  api_name: string;
+  rule_id: string;
+  path_prefix: string | null;
+  justification: string;
+  compensating_controls: string | null;
+  status: WaiverStatus;
+  owner_role: WaiverOwner;
+  valid_to: string;
+  requested_by: string | null;
+  requested_by_name: string | null;
+  decided_by: string | null;
+  decided_by_name: string | null;
+  decision_comment: string | null;
+  decided_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+export interface ChecklistItem { id: string; label: string; hint: string }
+export interface DesignGovStandard {
+  checklist: { version: number; items: ChecklistItem[] };
+  rules: { id: string; category: string; description: string; guideline: string; defaultSeverity: string; waiverOwner: WaiverOwner }[];
+  waivable: string[];
+  maxWaiverDays: number;
+  roles: { staff: Role[]; rulesetOwners: Role[]; waiverRequesters: Role[] };
+  library: { dir: string; refExample: string };
+}
+export interface DesignGovKpis {
+  days: number;
+  firstTimeRightPct: number | null;
+  designsDecided: number;
+  reviewLeadTimeHours: number | null;
+  reviews: number;
+  specs: number;
+  violationsPerSpec: number;
+  libraryUsePct: number | null;
+  waivers: { requested: number; active: number; endingIn14Days: number; pastExpiry: number };
+  topRules: { ruleId: string; count: number; description: string }[];
+}
+export interface LibraryComponent {
+  version: string;
+  file: string;
+  kind: 'schemas' | 'parameters' | 'responses' | 'headers';
+  name: string;
+  ref: string;
+  description: string | null;
+  content: any;
+  usedBy: string[];
+}
+export interface StandardsLibrary {
+  files: { version: string; file: string; release: string; path: string; components: number }[];
+  components: LibraryComponent[];
+  apis: number;
+  apisUsingLibrary: number;
+}
+export interface RegistryApi {
+  id: string; name: string; title: string; version: string; status: string; domain: string | null; owner_name: string | null; consumer_type: string;
+  versions: string[]; basePath: string; resources: string[];
+}
+export interface NamingRegistry { apis: number; domains: { domain: string; apis: RegistryApi[] }[] }
+export interface WaiverRequestBody {
+  apiName: string; ruleId: string; pathPrefix?: string | null; justification: string; compensatingControls?: string | null; validTo: string;
+}

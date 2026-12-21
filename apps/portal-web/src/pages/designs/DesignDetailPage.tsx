@@ -27,6 +27,9 @@ export default function DesignDetailPage() {
   const developers = useQuery({ queryKey: ['users', 'DEVELOPER'], queryFn: () => api.users.list('DEVELOPER'), enabled: hasRole('APPROVER') });
   const productOwners = useQuery({ queryKey: ['users', 'PRODUCT_OWNER'], queryFn: () => api.users.list('PRODUCT_OWNER'), enabled: hasRole('DESIGNER', 'APPROVER') });
   const [reviewOpen, setReviewOpen] = useState(false);
+  // F1: the mandatory review checklist (every item confirmed to approve)
+  const dgStandard = useQuery({ queryKey: ['design-gov-standard'], queryFn: api.designGov.standard, enabled: hasRole('APPROVER') && reviewOpen, staleTime: 300_000 });
+  const checklist = dgStandard.data?.checklist.items ?? [];
   const [securityOpen, setSecurityOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -205,7 +208,7 @@ export default function DesignDetailPage() {
               ...(hasRole(...DATA_STAFF) ? [{ key: 'data', label: 'Data', children: <DesignDataTab designId={d.id} /> }] : []),
               { key: 'spec', label: 'Specification', children: <Card><SwaggerUI spec={d.spec_json} supportedSubmitMethods={[]} /></Card> },
               { key: 'yaml', label: 'YAML', children: <SpecEditor value={d.spec_yaml} readOnly /> },
-              { key: 'lint', label: `Governance report (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} /></Card> },
+              { key: 'lint', label: `Governance report (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} apiName={(isOwner || hasRole('ARCHITECT', 'SECURITY', 'DATA')) ? d.name : undefined} /></Card> },
               { key: 'confluence', label: 'Confluence pages', children: (
                 <Card extra={d.confluence?.url && <a href={d.confluence.url} target="_blank" rel="noreferrer">Open in Confluence</a>}>
                   {!d.confluence && <Alert showIcon type="info" message="No Confluence pages yet. They are created when the approved API is published to Confluence. Below is a preview of what they will contain." />}
@@ -223,7 +226,7 @@ export default function DesignDetailPage() {
         <Col xs={24} xl={7}>
           <Card title="Review history" size="small">
             <List size="small" dataSource={d.reviews} locale={{ emptyText: 'No reviews yet' }}
-              renderItem={(r) => <List.Item><List.Item.Meta title={<><StatusTag status={r.decision} /> {r.reviewer_name}</>} description={<>{r.comments}<br /><small>{fmtDate(r.created_at)}</small></>} /></List.Item>} />
+              renderItem={(r) => <List.Item><List.Item.Meta title={<><StatusTag status={r.decision} /> {r.reviewer_name}</>} description={<>{r.comments}{r.checklist && <div><small>Checklist v{r.checklist.version}: {r.checklist.items.length} item(s) confirmed</small></div>}<br /><small>{fmtDate(r.created_at)}</small></>} /></List.Item>} />
           </Card>
           <Card title="Development requests" size="small" style={{ marginTop: 16 }}>
             <List size="small" dataSource={d.devRequests} locale={{ emptyText: 'Not assigned yet' }}
@@ -234,7 +237,7 @@ export default function DesignDetailPage() {
 
       <Modal title="Design governance review" open={reviewOpen} onCancel={() => setReviewOpen(false)} footer={null} destroyOnClose>
         <Form layout="vertical"
-          onFinish={async (v) => (await run(() => api.designs.review(d.id, v.decision, v.comments), 'Review recorded')) && setReviewOpen(false)}>
+          onFinish={async (v) => (await run(() => api.designs.review(d.id, v.decision, v.comments, v.checklist ?? []), 'Review recorded')) && setReviewOpen(false)}>
           {securityBlocksApproval && (
             <Alert showIcon type={sec.status === 'CONCERNS' ? 'error' : 'warning'} style={{ marginBottom: 12 }}
               message={sec.status === 'CONCERNS' ? 'Security raised concerns about this API' : 'Waiting for the security review'}
@@ -247,6 +250,20 @@ export default function DesignDetailPage() {
           )}
           <Form.Item name="decision" label="Decision" initialValue={blocksApproval ? 'CHANGES_REQUESTED' : 'APPROVED'}>
             <Radio.Group options={[{ value: 'APPROVED', label: 'Approve', disabled: blocksApproval }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }, { value: 'REJECTED', label: 'Reject' }]} />
+          </Form.Item>
+          <Form.Item name="checklist" label="Review checklist (every item is needed to approve)" dependencies={['decision']}
+            extra={<>Findings you accept for a while need a rule waiver – see <Link to="/design-governance?tab=waivers">Rule waivers</Link>.</>}
+            rules={[({ getFieldValue }) => ({
+              validator: (_r, v: string[] | undefined) =>
+                getFieldValue('decision') !== 'APPROVED' || checklist.every((i) => v?.includes(i.id)) ? Promise.resolve() : Promise.reject(new Error('Confirm every item before approving')),
+            })]}>
+            <Checkbox.Group style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {checklist.map((i) => (
+                <Checkbox key={i.id} value={i.id}>
+                  <b>{i.label}</b> <Typography.Text type="secondary" style={{ fontSize: 12 }}>– {i.hint}</Typography.Text>
+                </Checkbox>
+              ))}
+            </Checkbox.Group>
           </Form.Item>
           <Form.Item name="comments" label="Comments" dependencies={['decision']}
             rules={[({ getFieldValue }) => ({ required: getFieldValue('decision') !== 'APPROVED', message: 'Comments are required' })]}>

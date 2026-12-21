@@ -204,6 +204,8 @@ IAM: the Jenkins deployer SA needs KVM entry create / update / delete / list (in
 
 IAM: the Jenkins deployer SA needs `apigee.environments.getDebugmask` / `updateDebugmask` and KVM entry rights (in *Apigee Environment Admin*). The portal SA needs `getDebugmask` and KVM entry list (*Apigee Read-only Admin*) for the read-back. OPS needs *Logs Configuration Writer* for the buckets. Full checklist: Guide 21, section 10; steps per role: Guide 22.
 
+**API design governance framework (F1).** No cloud, Jenkins or secret change. Back up the database and restart the API (migration `017_design_governance.sql`: rule waivers, review checklist). Give the ARCHITECT role to the architects who own the style guide (Admin → Users & Roles); they check the shared standards library `templates/api-standards/v1/common.yaml` (shipped with the portal under `TEMPLATES_DIR`) and the severities of the new rules LIB-001 / LIB-002 / IDEM-001 in **Governance Rulesets**. Design reviewers now confirm a 9-item checklist to approve. Full checklist: Guide 23, section 9; steps per role: Guide 24.
+
 **Already bootstrapped before the manual release pipelines existed?** Run `npm run bootstrap:apim` again. It opens a PR that adds `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch` and `ci/scripts/apigee-deploy.sh`; merge it into **both** `develop` and the default branch. The `…-prod` / `…-branch` jobs are created or refreshed at the next provisioning of each proxy.
 
 ---

@@ -17,6 +17,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **CI/CD & release management framework (F8) [NOW]**: one golden quality-gate stage in every proxy and shared flow pipeline (`ci/scripts/quality-gates.js`: spec, apigeelint, **secret scan**, JavaScript unit tests, Spectral; settings published from the portal); every deployment writes a **release record** (revision, bundle hash, commit, gate result) that the portal reads; **Releases** pages: overview with DORA metrics, per API what runs where (also deployments made outside the pipeline), **promotion** of the *same revision* to the next environment with the approvals, change ticket and test evidence of the **release policy** (architect; Security owns the security settings), production through the `-prod` job with a bundle comparison, **rollback** in one action (production: `apigee-rollback-platform-prod` with approval and ticket). Manuals: [Guide 17](../guides/17-cicd-release-framework.md), [Guide 18](../guides/18-cicd-release-user-guide.md).
 > - **API security profiles framework (F2) [NOW]**: every new API picks one of five approved **security profiles** (`internal-apikey`, `internal-jwt`, `partner-mtls-oauth`, `public-pkce`, `system-gcp`); `sf-security-baseline-v1` applies it to every call from the Pre-proxy flow hook (threat protection + authentication), the proxy has no authentication of its own and refuses calls the baseline did not authenticate; scopes and object checks (token claim = path parameter) per operation are generated; **Security Profiles** pages (Security owns profiles, environment settings and exceptions of at most 180 days; coverage KPIs; OWASP API Top 10 matrix) and a `security` quality gate. Manuals: [Guide 19](../guides/19-security-profiles-framework.md), [Guide 20](../guides/20-security-profiles-user-guide.md).
 > - **Data governance & privacy framework (F3) [NOW]**: every API and field carries a **data class** (PUBLIC < INTERNAL < CONFIDENTIAL < RESTRICTED); designers mark fields with catalogue terms (`x-data-term`), `x-data-classification` or `x-pii` (lint DATA-001…004); a new **DATA** role owns the **field catalogue** and the class policies (log retention, DATA review, caching) and reviews CONFIDENTIAL / RESTRICTED designs before approval; sensitive fields are masked in Apigee debug sessions per environment, every log entry carries `dataClass` for retention by class, RESTRICTED APIs are never cached; coverage and exposures ("which APIs expose national ids?"). Manuals: [Guide 21](../guides/21-data-governance-framework.md), [Guide 22](../guides/22-data-governance-user-guide.md).
+> - **API design governance framework (F1, Next) [NOW]**: a shared **standards library** (`api-standards/v1/common.yaml`: `Error`, `Money`, `Address`, `Pagination`, `ProblemDetails`, paging / idempotency / correlation parameters, standard error responses) referenced with `$ref` and bundled at upload (lint LIB-001…003); `Idempotency-Key` on every create (IDEM-001); a **naming registry** that warns about duplicate APIs and base paths (NAME-001/002); time-boxed **rule waivers** (≤ 180 days) requested by designers and decided by the rule owner – ARCHITECT, SECURITY or DATA, never the requester; a mandatory 9-item **review checklist** to approve; the **architect** (portal role ARCHITECT) owns the style guide, the ruleset and the library; design KPIs. Manuals: [Guide 23](../guides/23-design-governance-framework.md), [Guide 24](../guides/24-design-governance-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -161,6 +162,10 @@ R = Responsible, A = Accountable, C = Consulted, I = Informed.
 | Field classification in the spec (F3) | I | R | C | I | I | I | C | I | I | I |
 | Data review of Confidential / Restricted designs (F3) | I | R (fixes) | C (approval waits) | I | I | I | C | I | I | I |
 | Mask sets and log retention per environment (F3) | I | I | I | R (registration in dev) | C | I | C | R (deploy, buckets) | I | I |
+| Style guide, ruleset, standards library (F1) | I | C | C | C | I | I | C (security rules) | I | I | I |
+| Library reuse, registry check, fixing findings (F1) | C (consumer fit) | R | C | C (feasibility) | I | I | I | I | I | I |
+| Rule waivers (F1) | I | R (request) | I | I | I | I | A/R (security rules) | I | I | I |
+| Design review checklist (F1) | C (consumer fit) | I | A/R | I | I | I | C | I | I | I |
 | Versioning and deprecation | A | R | C | R | C | C | I | C | C | I |
 
 For F4 the **architect** (portal role ARCHITECT) is accountable for ceilings and approves proxy defaults and every consumer limit above a ceiling; that column is not shown above.
@@ -175,6 +180,8 @@ For F2 **Security** is accountable for the profiles, the environment settings, t
 
 For F3 **data governance** (new portal role DATA, not shown as a column above) is accountable for the field catalogue, the class policies (log retention, DATA review, caching), the data review of CONFIDENTIAL / RESTRICTED designs and approval of every restricted exposure; the **designer** classifies fields in the spec; **Security** aligns masking with its controls and keeps its own review; **operations** (OPS) deploy mask sets and run the log buckets per class; the **developer** keeps cache shared flows off restricted data and never logs payloads ([Guide 22](../guides/22-data-governance-user-guide.md)).
 
+For F1 the **architect** (portal role ARCHITECT, not shown as a column above) is accountable for the style guide, the ruleset, the standards library and the waivers of design rules; **Security** decides waivers of security rules and **data governance** (DATA) of `DATA-*` rules – never their own request; the **designer** reuses the library, checks the naming registry and fixes findings or requests a waiver; the **design reviewer** confirms the 9-item checklist; the **product owner** confirms consumer fit; the **developer** gives feasibility feedback ([Guide 24](../guides/24-design-governance-user-guide.md)).
+
 In the portal the **designer requests publishing** and a user with the **PUBLISHER** role approves the catalog listing (G5). The DPO is consulted outside the portal; Security records the DPO agreement in the portal.
 
 ## Portal roles
@@ -182,19 +189,19 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | Portal role | Who | Main actions in the portal |
 |---|---|---|
 | CONSUMER | Consumer teams, partners | Catalog, onboarding requests, My Apps (credentials, rotate, revoke, delete app, quota and certificate requests), My Limits, sandbox |
-| DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal) |
-| APPROVER | API Design Reviewer (Design Authority) | Design review (G1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
-| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8); security profiles, environment settings, decision on security exceptions, security gate setting (F2) |
-| DATA | Data governance | Field catalogue (terms, classes, purposes, retention, aliases), class policies, data review of designs (cleared / concerns – approval waits for it), data deployments, coverage and exposures (F3) |
+| DESIGNER | API Designer | Designs, YAML Generator, choose the product owner, submit, publish (Confluence and developer portal); standards library, naming registry, rule waiver requests (F1) |
+| APPROVER | API Design Reviewer (Design Authority) | Design review (G1) with the mandatory checklist (F1), change the product owner, assign developer, deprecate and retire, rulesets, templates |
+| SECURITY | Security reviewer / approver | Security review of designs, onboarding approvals, DPO confirmation, certificate renewals, revoke any credential, emergency suspension of a consumer (F4), audit log; secret rotation policy and secret drift findings (F7); secret-scan gate and production approval of sensitive APIs (F8); security profiles, environment settings, decision on security exceptions, security gate setting (F2); decision on waivers of security rules, rulesets (F1) |
+| DATA | Data governance | Field catalogue (terms, classes, purposes, retention, aliases), class policies, data review of designs (cleared / concerns – approval waits for it), data deployments, coverage and exposures (F3); decision on waivers of `DATA-*` rules (F1) |
 | PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4); approval of production releases of their APIs (F8) |
-| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2); data deployments (F3) |
+| ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2); data deployments (F3); style guide and rulesets, standards library, decision on waivers of design rules, design KPIs (F1) |
 | OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3) |
 | DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8); security profile and object checks in the development form, exception requests (F2) |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8) |
 | PUBLISHER | Catalog publisher | Approve or reject publishing requests to the developer portal |
 | ADMIN | Portal administrators | Users and roles, integration health, everything above |
 
-Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7), **Releases** (F8), **Security Profiles** (F2) and **Data Governance** (F3). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
+Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; give them portal roles only where they need them. Every staff role can read **Observability** (F5), **Configuration & environments** (F7), **Releases** (F8), **Security Profiles** (F2), **Data Governance** (F3) and **Design Standards & Waivers** (F1). Testers add test evidence with a DEVELOPER or REVIEWER account until the TESTER role arrives with F9.
 
 ## Tool map
 
@@ -434,8 +441,9 @@ You own the **API contract**: an OpenAPI specification that follows the enterpri
 
 1. Read the product brief: consumers, consumer type, data classification, tier, backend.
 2. Read **Discover → Guidelines & Rules** in the portal: every active rule, category and severity.
-3. Check the catalog once more for an API you should extend instead (RG01 step 2).
-4. Check the domain model: TM Forum Open API for the domain if one exists, or the stc canonical model.
+3. Check the catalog once more for an API you should extend instead (RG01 step 2), and search **Design Standards & Waivers → Naming registry** by business object; the lint warns about similar names and reused base paths (NAME-001/002) **[NOW]**.
+4. Open the **Standards library** (button in the editor): `Error`, `Money`, `Address`, `Pagination`, the paging / idempotency / correlation parameters and the standard error responses are reused with `$ref`, never redefined (F1, design guidelines §12) **[NOW]**.
+5. Check the domain model: TM Forum Open API for the domain if one exists, or the stc canonical model.
 
 ## Step by step
 
@@ -563,6 +571,8 @@ Register the API in API hub with owner, domain, classification and lifecycle sta
 - [ ] Standard errors on every operation; pagination on collections; limits on strings and arrays
 - [ ] Sensitive fields identified and marked (`x-data-term` from the field catalogue, `x-pii`, `x-data-classification`); no field above the API class; **Data** tab without *looks personal* hints (F3) **[NOW]**; minimum data returned; no personal data in URLs
 - [ ] Synthetic, realistic examples for every request and response
+- [ ] Library components used by `$ref` and left unchanged (no LIB-001 / LIB-002); `Idempotency-Key` on every create (IDEM-001) (F1) **[NOW]**
+- [ ] Findings you cannot fix now covered by an approved rule waiver, not left for the reviewer (F1) **[NOW]**
 - [ ] `x-backend` filled in if known
 - [ ] `X-Correlation-ID` documented as optional request header and as response header (F5)
 - [ ] Product owner chosen on the design
@@ -625,7 +635,7 @@ Click **Review design** and choose:
 
 | Decision | Use when | Comment must contain |
 |---|---|---|
-| **Approve** | All checklist items pass | Any conditions to carry into development |
+| **Approve** | All checklist items pass – the portal requires every item of the 9-item checklist to be ticked (F1) **[NOW]** | Any conditions to carry into development |
 | **Request changes** | Fixable issues | Numbered list of changes, each linked to a rule or guideline |
 | **Reject** | Wrong approach, duplicate, or not justified | Reason and the recommended alternative |
 
@@ -654,7 +664,8 @@ Patch and minor versions that do not change the security scheme or classificatio
 1. Collect recurring findings each month; if the same human finding appears three times, propose an automated rule.
 2. Ruleset changes are versioned; announce them two weeks before activation because submitted designs are re-checked against the **active** ruleset.
 3. Keep the alignment items between the portal ruleset and D6 on the agenda until resolved (error body format, pagination style, OpenAPI version, base path pattern — see RG00).
-4. Design exceptions: approve only with reason, risk, compensating control, owner and expiry (max 6 months), recorded in the exceptions register.
+4. Design exceptions are **rule waivers** in the portal (**Design Standards & Waivers → Rule waivers**) **[NOW]**: one rule, one API, optional location, justification, compensating controls, end date at most 180 days; decided by the rule owner (ARCHITECT, SECURITY for security rules, DATA for `DATA-*`), never the requester. A waived finding shows as *waived* in the report and does not count. Do not approve around an unwaived finding.
+5. The **Overview** tab shows first-time-right, review lead time, findings per spec, library use and waivers (F1).
 
 ## Metrics you watch
 
@@ -667,7 +678,8 @@ Patch and minor versions that do not change the security scheme or classificatio
 
 ## Reviewer checklist
 
-- [ ] Brief read; reuse confirmed
+- [ ] Brief read; reuse confirmed (naming registry, product owner)
+- [ ] Library components reused unchanged; idempotent creates (F1)
 - [ ] Domain and names meaningful
 - [ ] Security scheme and scopes correct for the consumer type
 - [ ] Data minimised; sensitive fields known; Security/DPO consulted where required
@@ -1329,6 +1341,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`, the F2 shared flows `sf-security-baseline-v1`, `sf-authz-claim-match-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
 | Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
 | Security profiles (F2) | `sf-security-baseline-v1`, `sf-authz-claim-match-v1` before `sf-hook-preproxy-v1` (Pre-proxy hook with continueOnError=false), `apigee-security-platform` (+ `-prod`), KVM `security-profiles`, AUTH error set, IAM for KVM entries ([Guide 19, section 10](../guides/19-security-profiles-framework.md#10-setup-checklist-go-live)) **[NOW]** |
+| Design governance (F1) | No cloud or Jenkins change: migration `017_design_governance.sql`, the standards library `templates/api-standards/` shipped with the portal under `TEMPLATES_DIR` ([Guide 23, section 9](../guides/23-design-governance-framework.md#9-setup-checklist-go-live)) **[NOW]** |
 | Data governance (F3) | `sf-logging-v1` with `AM-DataKey` / `KVM-DataGetClass` (redeploy), `apigee-datagov-platform` (+ `-prod`), KVM `data-governance`, debug mask per environment, Cloud Logging bucket + sink per class from `data/logging/retention.json`, IAM for the debug mask ([Guide 21, section 10](../guides/21-data-governance-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `-prod`, `-branch`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |

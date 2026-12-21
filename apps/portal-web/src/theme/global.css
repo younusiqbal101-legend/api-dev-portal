@@ -153,3 +153,6 @@ a.ant-tag,
     max-width: 100%;
   }
 }
+
+/* F1: lint findings covered by an approved rule waiver */
+.row-muted td { opacity: 0.6; }

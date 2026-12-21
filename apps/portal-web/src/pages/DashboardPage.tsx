@@ -18,6 +18,7 @@ const ACTIONS: QuickAction[] = [
   { title: 'Design a new API', text: 'Upload or write an OpenAPI YAML; it is checked against the guidelines as you type.', to: '/designs/new', icon: FilePlus2, roles: ['DESIGNER'] },
   { title: 'Generate YAML from a document', text: 'Turn a requirement document into a governed OpenAPI draft.', to: '/yaml-generator/new', icon: Sparkles, roles: ['DESIGNER'] },
   { title: 'Review designs', text: 'Designs submitted and waiting for a decision.', to: '/designs?status=SUBMITTED', icon: ListChecks, roles: ['APPROVER', 'SECURITY', 'DATA'] },
+  { title: 'Design standards & waivers', text: 'Standards library, naming registry, rule waivers and design KPIs.', to: '/design-governance', icon: ListChecks, roles: ['ARCHITECT'] },
   { title: 'Field catalogue', text: 'Business terms, their data class and where they are exposed.', to: '/data/catalogue', icon: ListChecks, roles: ['DATA'] },
   { title: 'Review development', text: 'Development requests waiting for your checklist and decision.', to: '/dev-requests?status=SUBMITTED', icon: ListChecks, roles: ['REVIEWER'] },
   { title: 'My development requests', text: 'Configure, validate and submit the APIs assigned to you.', to: '/dev-requests', icon: Code, roles: ['DEVELOPER'] },
@@ -35,6 +36,8 @@ export default function DashboardPage() {
   const onboarding = useQuery({ queryKey: ['onboarding', 'dash'], queryFn: api.onboarding.list });
   const catalog = useQuery({ queryKey: ['catalog', 'dash'], queryFn: () => api.catalog.list() });
   const changeReqs = useQuery({ queryKey: ['consumer-requests', 'dash'], queryFn: api.consumerRequests.list });
+  // F1: rule waivers waiting for the role that owns the rule (never the requester)
+  const waivers = useQuery({ queryKey: ['design-gov-waivers', 'REQUESTED', ''], queryFn: () => api.designGov.waivers({ status: 'REQUESTED' }), enabled: hasRole('ARCHITECT', 'SECURITY', 'DATA') });
   const notif = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list });
 
   const count = (arr: any[] | undefined, status: string) => arr?.filter((x) => x.status === status).length ?? 0;
@@ -44,6 +47,8 @@ export default function DashboardPage() {
   if (hasRole('REVIEWER')) devReqs.data?.filter((r) => r.status === 'SUBMITTED').forEach((r) => tasks.push({ title: `Review development: ${r.proxy_name ?? r.design_title}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('DEVELOPER')) devReqs.data?.filter((r) => ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED', 'FAILED'].includes(r.status)).forEach((r) => tasks.push({ title: `Develop: ${r.design_title} v${r.design_version}`, link: `/dev-requests/${r.id}`, status: r.status, date: r.updated_at }));
   if (hasRole('SECURITY')) designs.data?.filter((d) => d.security_review_pending).forEach((d) => tasks.push({ title: `Security review: ${d.title} v${d.version}`, link: `/designs/${d.id}`, status: d.status, date: d.updated_at }));
+  waivers.data?.filter((w) => hasRole(w.owner_role) && w.requested_by !== user?.id)
+    .forEach((w) => tasks.push({ title: `Rule waiver: ${w.rule_id} on ${w.api_name}`, link: `/design-governance?tab=waivers&waiver=${w.id}`, status: w.status, date: w.created_at }));
   if (hasRole('DATA')) designs.data?.filter((d) => d.data_review_pending).forEach((d) => tasks.push({ title: `Data review: ${d.title} v${d.version}`, link: `/designs/${d.id}?tab=data`, status: d.status, date: d.updated_at }));
   // onboarding: the approval step waiting for this user (Security, product owner or design approver)
   onboarding.data?.filter((o) => o.awaiting_me).forEach((o) => tasks.push({ title: `Approve onboarding: ${o.org_name}`, link: `/onboarding/${o.id}`, status: o.status, date: o.created_at }));

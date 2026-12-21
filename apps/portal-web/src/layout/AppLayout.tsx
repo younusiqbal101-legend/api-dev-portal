@@ -2,7 +2,7 @@ import { Breadcrumb, Dropdown, Modal, Tag, Tooltip, type TooltipProps } from 'an
 import {
   AppWindow, ArrowLeftRight, Bell, BookOpen, ChartColumn, Check, CheckCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle, Info, Keyboard, Palette, Code, Files, FileText, GitBranch, History,
   LayoutDashboard, Library, Menu, MoreVertical, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Search, Server, ShieldCheck, Sparkles, Star, Upload, UserPlus,
-  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, Boxes, Settings2, GitCompareArrows, KeyRound, PackageCheck, GitPullRequestArrow, ScrollText, ShieldHalf, ShieldAlert, Database, BookMarked, type LucideIcon,
+  Users, X, Network, Rocket, ListChecks, TriangleAlert, Gauge, Layers, SlidersHorizontal, CloudUpload, Activity, Boxes, Settings2, GitCompareArrows, KeyRound, PackageCheck, GitPullRequestArrow, ScrollText, ShieldHalf, ShieldAlert, Database, BookMarked, Ruler, type LucideIcon,
 } from 'lucide-react';
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -31,7 +31,7 @@ interface NavGroup { label: string; items: NavItem[] }
 const NAV: NavGroup[] = [
   { label: 'Discover', items: [
     { key: '/', label: 'Dashboard', icon: LayoutDashboard },
-    { key: '/lifecycle', label: 'API Lifecycle', icon: GitBranch, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
+    { key: '/lifecycle', label: 'API Lifecycle', icon: GitBranch, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
     { key: '/catalog', label: 'API Catalog', icon: Library },
     { key: '/guidelines', label: 'Guidelines & Rules', icon: BookOpen },
   ] },
@@ -39,6 +39,7 @@ const NAV: NavGroup[] = [
     { key: '/yaml-generator', label: 'YAML Generator', icon: Sparkles, roles: ['DESIGNER'] },
     { key: '/designs', label: 'API Designs', icon: FileText, roles: ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA'] },
     { key: '/publishing', label: 'API Publishing', icon: Upload, roles: ['DESIGNER', 'PUBLISHER'] },
+    { key: '/design-governance', label: 'Design Standards & Waivers', icon: Ruler, roles: ['DESIGNER', 'APPROVER', 'ARCHITECT', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'OPS'] },
   ] },
   { label: 'Development governance', items: [
     { key: '/dev-requests', label: 'Development Requests', icon: Code, roles: ['DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER'] },
@@ -84,7 +85,7 @@ const NAV: NavGroup[] = [
     { key: '/traffic/my-limits', label: 'My Limits', icon: Gauge, roles: ['CONSUMER'] },
   ] },
   { label: 'Administration', items: [
-    { key: '/admin/rulesets', label: 'Governance Rulesets', icon: ShieldCheck, roles: ['APPROVER', 'SECURITY'] },
+    { key: '/admin/rulesets', label: 'Governance Rulesets', icon: ShieldCheck, roles: ['ARCHITECT', 'APPROVER', 'SECURITY'] },
     { key: '/admin/templates', label: 'Doc Templates', icon: Files, roles: ['APPROVER'] },
     { key: '/admin/users', label: 'Users & Roles', icon: Users, roles: ['ADMIN'] },
     { key: '/admin/integrations', label: 'Integration Health', icon: Server, roles: ['ADMIN'] },

@@ -211,6 +211,8 @@ export interface FieldInfo {
   explicitClass: DataClass | null;
   term: string | null;
   pii: boolean;
+  /** inside a marked parent field (the parent's mask covers it) or inside a library schema (F1 api-standards, x-standard) */
+  covered?: boolean;
 }
 export type TermIndex = Map<string, { class: DataClass; pii: boolean; status?: string }>;
 
@@ -226,21 +228,27 @@ const resolve = (doc: any, o: any): any => {
 };
 export const jsonSeg = (name: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? `.${name}` : `['${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`);
 
-function walkBody(doc: any, schema: any, jp: string, depth: number, stack: any[], emit: (name: string, jp: string, node: any, resolved: any) => void) {
+type Emit = (name: string, jp: string, node: any, resolved: any, covered: boolean) => void;
+const isMarked = (node: any, r: any) => {
+  const m = markerOf(node, r);
+  return m.pii || m.rawClass !== undefined || m.term !== null;
+};
+function walkBody(doc: any, schema: any, jp: string, depth: number, stack: any[], emit: Emit, covered = false) {
   if (!schema || depth > MAX_DEPTH) return;
   const s = resolve(doc, schema);
   if (!s || typeof s !== 'object' || stack.includes(s)) return;
   const next = [...stack, s];
-  for (const k of ['allOf', 'oneOf', 'anyOf']) if (Array.isArray(s[k])) for (const sub of s[k]) walkBody(doc, sub, jp, depth, next, emit);
+  const inside = covered || typeof s['x-standard'] === 'string';
+  for (const k of ['allOf', 'oneOf', 'anyOf']) if (Array.isArray(s[k])) for (const sub of s[k]) walkBody(doc, sub, jp, depth, next, emit, inside);
   if (s.type === 'array' || s.items) {
-    if (s.items) walkBody(doc, s.items, `${jp}[*]`, depth + 1, next, emit);
+    if (s.items) walkBody(doc, s.items, `${jp}[*]`, depth + 1, next, emit, inside);
   }
   if (s.properties && typeof s.properties === 'object')
     for (const [name, child] of Object.entries<any>(s.properties)) {
       const r = resolve(doc, child);
       const childJp = `${jp}${jsonSeg(name)}`;
-      emit(name, childJp, child, r);
-      walkBody(doc, child, childJp, depth + 1, next, emit);
+      emit(name, childJp, child, r, inside);
+      walkBody(doc, child, childJp, depth + 1, next, emit, inside || isMarked(child, r));
     }
 }
 
@@ -262,9 +270,9 @@ export function operationFields(doc: any): FieldInfo[] {
       const body = resolve(doc, op.requestBody);
       for (const [ct, media] of Object.entries<any>(body?.content ?? {}))
         if (/json/i.test(ct))
-          walkBody(doc, media?.schema, '$', 0, [], (name, jp, node, r) => {
+          walkBody(doc, media?.schema, '$', 0, [], (name, jp, node, r, covered) => {
             const m = markerOf(node, r);
-            out.push({ ...base, direction: 'request', location: 'body', name, jsonPath: jp, explicitClass: normClass(m.rawClass), term: m.term, pii: m.pii });
+            out.push({ ...base, direction: 'request', location: 'body', name, jsonPath: jp, explicitClass: normClass(m.rawClass), term: m.term, pii: m.pii, ...(covered ? { covered } : {}) });
           });
       for (const [status, resp0] of Object.entries<any>(op.responses ?? {})) {
         const resp = resolve(doc, resp0);
@@ -275,9 +283,9 @@ export function operationFields(doc: any): FieldInfo[] {
         }
         for (const [ct, media] of Object.entries<any>(resp?.content ?? {}))
           if (/json/i.test(ct))
-            walkBody(doc, media?.schema, '$', 0, [], (name, jp, node, r) => {
+            walkBody(doc, media?.schema, '$', 0, [], (name, jp, node, r, covered) => {
               const m = markerOf(node, r);
-              out.push({ ...base, direction: 'response', location: 'body', status, name, jsonPath: jp, explicitClass: normClass(m.rawClass), term: m.term, pii: m.pii });
+              out.push({ ...base, direction: 'response', location: 'body', status, name, jsonPath: jp, explicitClass: normClass(m.rawClass), term: m.term, pii: m.pii, ...(covered ? { covered } : {}) });
             });
       }
     }
@@ -364,7 +372,8 @@ export function classifyApi(doc: any, terms: TermIndex = new Map()) {
     explicit: !!(f.explicitClass || f.term || f.pii),
     masked: isMaskedField(f, terms),
     unknownTerm: !!f.term && !terms.has(f.term),
-    suspect: !f.pii && !isSensitive(f.explicitClass) && !(f.term && terms.get(f.term) && isSensitive(terms.get(f.term)!.class)) && looksPersonal(f.name),
+    // same decision as lint DATA-004: a field classified explicitly, with a term, under a marked parent or in a library schema is decided
+    suspect: !f.pii && !f.explicitClass && !f.term && !f.covered && looksPersonal(f.name),
   }));
   const highest = maxClass(apiClass, ...fields.map((f) => f.effectiveClass));
   return {

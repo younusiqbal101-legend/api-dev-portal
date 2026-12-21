@@ -259,59 +259,30 @@ components:
     #   name: x-api-key
 
   # ---------------------------------------------------------------------------------
-  #  REUSABLE PARAMETERS
+  #  REUSABLE PARAMETERS AND STANDARD ERROR RESPONSES – from the API standards library (F1)
+  #  The portal bundles them into your spec at upload (marked x-standard). Keep them unchanged (LIB-002).
+  #  For IDE / Spectral checks keep a copy of api-standards/v1/common.yaml next to this file
+  #  (download: Design governance -> Standards library).
   # ---------------------------------------------------------------------------------
   parameters:
-    limit:
-      name: limit
-      in: query
-      required: false
-      description: Maximum number of items to return.
-      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-    offset:
-      name: offset
-      in: query
-      required: false
-      description: Number of items to skip.
-      schema: { type: integer, minimum: 0, default: 0 }
-    idempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: false
-      description: Unique key so that a retried create does not produce a duplicate.
-      schema: { type: string, maxLength: 64 }
+    limit: { $ref: 'api-standards/v1/common.yaml#/components/parameters/limit' }                     # PAG-001
+    offset: { $ref: 'api-standards/v1/common.yaml#/components/parameters/offset' }
+    idempotencyKey: { $ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey' }   # IDEM-001 on create operations
 
-  # ---------------------------------------------------------------------------------
-  #  STANDARD ERROR RESPONSES (RESP-002 / RESP-003) – keep as-is
-  # ---------------------------------------------------------------------------------
-  responses:
-    BadRequest:
-      description: Invalid request
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-    Unauthorized:
-      description: Missing or invalid credentials
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-    Forbidden:
-      description: Not allowed (scope or permission)
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-    NotFound:
-      description: Resource not found
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-    Conflict:
-      description: Conflict with the current state of the resource
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-    TooManyRequests:
-      description: Rate limit exceeded
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-    ServerError:
-      description: Unexpected error
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  responses:                                     # RESP-002 / RESP-003
+    BadRequest: { $ref: 'api-standards/v1/common.yaml#/components/responses/BadRequest' }
+    Unauthorized: { $ref: 'api-standards/v1/common.yaml#/components/responses/Unauthorized' }
+    Forbidden: { $ref: 'api-standards/v1/common.yaml#/components/responses/Forbidden' }
+    NotFound: { $ref: 'api-standards/v1/common.yaml#/components/responses/NotFound' }
+    Conflict: { $ref: 'api-standards/v1/common.yaml#/components/responses/Conflict' }
+    TooManyRequests: { $ref: 'api-standards/v1/common.yaml#/components/responses/TooManyRequests' }
+    ServerError: { $ref: 'api-standards/v1/common.yaml#/components/responses/ServerError' }
 
   # ---------------------------------------------------------------------------------
   #  SCHEMAS – rename Item* to your resource. Rules:
   #   - property names camelCase (SCHEMA-001); enum values UPPER_SNAKE_CASE
   #   - every string: maxLength, enum or format; every array: maxItems (SEC-006)
-  #   - dates ISO-8601 (format: date / date-time); money as { amount: string, currency: ISO-4217 }
+  #   - dates ISO-8601 (format: date / date-time); money and addresses: the library schemas Money / Address (LIB-001)
   #   - never put passwords, tokens, card numbers in query/path parameters (SEC-005)
   # ---------------------------------------------------------------------------------
   schemas:
@@ -354,19 +325,6 @@ components:
           items: { $ref: '#/components/schemas/Item' }
         total: { type: integer, minimum: 0 }
 
-    # Standard error model – keep as-is (RESP-003)
-    Error:
-      type: object
-      required: [code, message, correlationId]
-      properties:
-        code: { type: string, maxLength: 64 }
-        message: { type: string, maxLength: 512 }
-        correlationId: { type: string, maxLength: 64 }
-        details:
-          type: array
-          maxItems: 50
-          items:
-            type: object
-            properties:
-              field: { type: string, maxLength: 128 }
-              issue: { type: string, maxLength: 256 }
+    # Standard error model from the library (RESP-003). Money, Address, Pagination, ProblemDetails are there too:
+    #   price: { $ref: 'api-standards/v1/common.yaml#/components/schemas/Money' }
+    Error: { $ref: 'api-standards/v1/common.yaml#/components/schemas/Error' }

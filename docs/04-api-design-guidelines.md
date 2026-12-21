@@ -194,15 +194,79 @@ Return **202 Accepted** with `Location: /operations/{operationId}`; poll the ope
 | Environments | dev → test → prod; sandbox for consumer testing |
 
 ## 11. Review checklist (design governance)
-- [ ] Resource model is consumer-centric and consistent with the domain
-- [ ] No backend/technology leakage in names or payloads
-- [ ] Error model, pagination and naming follow this guideline
-- [ ] Data classification correct; sensitive fields minimised
-- [ ] Security scheme matches consumer type (06-security-guidelines §2)
-- [ ] Breaking-change assessment done for new versions
-- [ ] Examples are realistic and contain no real personal data
+The design reviewer (APPROVER) confirms **every** item in the portal before approving (the review is refused otherwise);
+request changes or reject needs no checklist. The confirmed items are stored with the review (checklist version 1).
 
-## 12. Rule index
+| Item | What the reviewer checks |
+|---|---|
+| Consumer need and product fit | the product owner confirmed the consumers and the scope; no duplicate API in the naming registry (§12.3) |
+| Resource model | consumer-centric nouns, sensible granularity, no backend or table names, no technology leakage |
+| Naming and versioning | kebab-case plural paths, camelCase fields, major version only in the server URL, breaking-change assessment for new versions |
+| Error model | standard error responses and the library `Error` schema on every operation (§5) |
+| Limits, pagination, idempotency | `maxLength` / `maxItems` everywhere, pagination on collections, `Idempotency-Key` on create (§12.2) |
+| Security scheme and scopes | scheme fits the consumer type (06-security-guidelines §2), least-privilege scopes per operation |
+| Data classification | API class plausible, personal and sensitive fields marked (`x-pii`, `x-data-term`) – 06-security-guidelines §11 |
+| Library reuse | `Error`, `Money`, `Address`, pagination and headers from `api-standards`, used unchanged (§12.1) |
+| Examples | realistic examples on every response, no real personal data |
+
+Findings the team accepts for a while are not "approved around": they need a **rule waiver** (§12.4).
+
+## 12. Shared standards, idempotency, naming registry and waivers (F1)
+
+### 12.1 Shared standards library — `LIB-001`, `LIB-002`, `LIB-003`
+Common building blocks live once, in `templates/api-standards/v1/common.yaml` (owned by the architects, changed only by
+pull request; a breaking change is a new folder `v2`). Download it from **Design Standards & Waivers → Standards library**
+and keep it next to your spec as `api-standards/v1/common.yaml` so your IDE and Spectral resolve it.
+
+| Kind | Components |
+|---|---|
+| schemas | `Error`, `ProblemDetails`, `Money` (decimal string + ISO 4217 currency), `Address` (ISO 3166 country), `Pagination` |
+| parameters | `limit`, `offset`, `idempotencyKey` (header `Idempotency-Key`), `correlationId` (header `X-Correlation-ID`) |
+| responses | `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `UnprocessableEntity`, `TooManyRequests`, `TooManyRequestsWithLimits`, `ServerError` |
+| headers | `XCorrelationId`, `RetryAfter`, `XRateLimitLimit`, `XRateLimitRemaining`, `XRateLimitReset` |
+
+Refer to a component wherever a `$ref` is allowed, or as a component entry:
+```yaml
+responses:
+  '400': { $ref: 'api-standards/v1/common.yaml#/components/responses/BadRequest' }
+components:
+  schemas:
+    Error: { $ref: 'api-standards/v1/common.yaml#/components/schemas/Error' }
+```
+At lint and upload the portal **bundles** every referenced component (and the components it refers to, e.g. `Error` for
+`BadRequest`) into `components`, marked `x-standard: <ref>`. The stored spec is self-contained.
+
+* `LIB-001` (warn) – a schema re-invents a library schema (looks like `Money`, `Address` or `ProblemDetails`): use the `$ref`.
+* `LIB-002` (warn) – a component marked `x-standard` differs from the library or names an unknown component: keep copies
+  unchanged; propose changes to the library instead.
+* `LIB-003` (error, **not waivable**) – a library `$ref` that does not resolve, or a local component with the same name
+  and different content.
+
+`Address` carries no data markers: mark the property that uses it (`x-pii: true`, `x-data-term`). Fields inside library
+components are not reported by DATA-004.
+
+### 12.2 Idempotent create — `IDEM-001`
+Every `POST` that answers `201` accepts the `Idempotency-Key` header
+(`$ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'`). The backend stores the key with the result
+for at least 24 hours and answers a repeated request with the same key with the first result, without creating a second
+resource. `IDEM-001` (warn) reports create operations without it.
+
+### 12.3 Naming registry — `NAME-001`, `NAME-002`
+Before designing a new API, search **Design Standards & Waivers → Naming registry** (every API by domain with base path and
+resources). The lint compares a new API with the registry (latest version of every API that is not rejected or retired):
+* `NAME-001` (warn) – an API with a similar name (word overlap ≥ 60 %, ignoring words like *api*, *service*, *management*
+  and plurals) or the same title exists: extend it or publish a new version of it instead.
+* `NAME-002` (warn) – the base path (server URL path) is already used by another API.
+
+### 12.4 Rule waivers (exceptions register)
+A finding that cannot be fixed now is accepted only by a **rule waiver**: one rule on one API (all versions), optionally
+only at or below a location (`paths./orders.post`), with a justification, compensating controls and an end date
+(at most **180 days**). The rule's owner decides: **DATA** for `DATA-*`, **SECURITY** for the other security rules,
+**ARCHITECT** for all other rules – never the person who asked; the decider may shorten the end date, never extend it.
+A waived finding is still shown (marked *waived*) but neither counts nor blocks. Waivers end automatically (`EXPIRED`) and
+can be revoked. `PARSE`, `OAS-SCHEMA` and `LIB-003` can never be waived.
+
+## 13. Rule index
 | Rule | Section | Default |
 |---|---|---|
 | OAS-001 / OAS-SCHEMA | 2.1 | error |
@@ -223,5 +287,10 @@ Return **202 Accepted** with `Location: /operations/{operationId}`; poll the ope
 | SCHEMA-002 | 6.2 | warn |
 | PAG-001 | 7.1 | warn |
 | SEC-001 … SEC-006 | see 06-security-guidelines | error (SEC-006 warn) |
+| DATA-001 … DATA-004 | 06-security-guidelines §11 | error (DATA-004 warn) |
+| LIB-001, LIB-002 | 12.1 | warn |
+| LIB-003 | 12.1 | error, not waivable |
+| IDEM-001 | 12.2 | warn |
+| NAME-001, NAME-002 | 12.3 | warn (from the naming registry) |
 
 A complete compliant example: `templates/samples/customer-accounts-v1.yaml`.

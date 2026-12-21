@@ -5,6 +5,7 @@ import { trafficService } from './traffic/traffic.service';
 import { configService } from './config/config.service';
 import { releaseService } from './releases/release.service';
 import { securityService } from './security/security.service';
+import { designGovService } from './designgov/designgov.service';
 
 /**
  * Background jobs (every 6 hours, first run 1 minute after start). A Postgres advisory lock makes sure only one API
@@ -28,6 +29,8 @@ const JOBS: Job[] = [
   { name: 'release-sync', run: () => releaseService.scheduledSync() },
   // F2: approved security exceptions past their end date become EXPIRED
   { name: 'security-exception-expiry', run: () => securityService.expireExceptions() },
+  // F1: approved rule waivers past their end date become EXPIRED
+  { name: 'rule-waiver-expiry', run: () => designGovService.expireWaivers() },
   { name: 'portal-events-retention', run: () => query(`DELETE FROM portal_events WHERE created_at < now() - interval '180 days'`) },
 ];
 
