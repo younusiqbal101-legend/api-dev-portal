@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react';
@@ -9,12 +9,13 @@ import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
-import type { ObsDeployment, ObsFindResult, ObsSettings, Role } from '../../types';
+import type { ObsDeployment, ObsFindResult, ObsLogField, ObsOperatorSettings, ObsSettings, Role } from '../../types';
 import '../errors/errors.css';
 
-/** Who does what (F5 RACI): ARCH accountable, OPS responsible; the API team reads. ADMIN passes every check. */
+/** Who does what (F5 RACI): ARCH accountable, OPS responsible; SECURITY / DATA decide payload logging; the API team reads. ADMIN passes every check. */
 export const OBS_OPERATORS: Role[] = ['OPS', 'ARCHITECT'];
-export const OBS_STAFF: Role[] = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'];
+export const PAYLOAD_DECIDERS: Role[] = ['SECURITY', 'DATA'];
+export const OBS_STAFF: Role[] = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DATA', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'];
 
 const Ok = ({ ok }: { ok: boolean | null }) =>
   ok === null ? <CircleHelp size={16} color="#8c8c8c" /> : ok ? <CheckCircle2 size={16} color="#389e0d" /> : <XCircle size={16} color="#cf1322" />;
@@ -103,7 +104,7 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
     const v = await form.validateFields();
     setBusy(true);
     try {
-      const body: Omit<ObsSettings, 'environment' | 'saved' | 'updatedBy' | 'updatedAt'> = {
+      const body: ObsOperatorSettings = {
         flowHookMode: v.flowHookMode,
         traceSamplingRate: v.traceSamplingPct === null || v.traceSamplingPct === undefined ? null : v.traceSamplingPct / 100,
         ipSaltSecret: v.ipSaltSecret?.trim() || null,
@@ -127,6 +128,7 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
   };
 
   return (
+    <>
     <Form form={form} layout="vertical" disabled={!canEdit}>
       {!s.saved && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`No settings saved for ${env} yet: these are the defaults. Save them before the first deployment.`} />}
       {env === prod && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Production: saved settings are applied by the manual -prod Jenkins job after the pull request is merged." />}
@@ -170,6 +172,80 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
         {!canEdit && <Typography.Text type="secondary">Changing settings needs the OPS or architect role.</Typography.Text>}
       </Space>
     </Form>
+    {/* outside the form: its disabled state (OPS / ARCHITECT) must not apply to the SECURITY / DATA decision */}
+    <PayloadLoggingCard env={env} s={s} production={env === prod} />
+    </>
+  );
+}
+
+/** Payload logging of the target / service callout entries – SECURITY or DATA decide (own endpoint, audited). */
+function PayloadLoggingCard({ env, s, production }: { env: string; s: ObsSettings; production: boolean }) {
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const { hasRole } = useAuth();
+  const canDecide = hasRole(...PAYLOAD_DECIDERS);
+  const [enabled, setEnabled] = useState(s.payloadLogging);
+  const [maxBytes, setMaxBytes] = useState<number>(s.payloadMaxBytes);
+  const [reason, setReason] = useState(s.payloadReason ?? '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setEnabled(s.payloadLogging);
+    setMaxBytes(s.payloadMaxBytes);
+    setReason(s.payloadReason ?? '');
+  }, [s]);
+  const changed = enabled !== s.payloadLogging || maxBytes !== s.payloadMaxBytes || reason !== (s.payloadReason ?? '');
+  const needsReason = production && enabled;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.observability.savePayloadLogging(env, { enabled, maxBytes, reason: reason.trim() || null, version: s.version });
+      message.success(`Payload logging of ${env} saved. It takes effect with the next observability deployment (Deployments tab, OPS / architect).`);
+      qc.invalidateQueries({ queryKey: ['obs-settings'] });
+    } catch (e) {
+      message.error(errorBody(e).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card size="small" title="Target and service callout logging – payloads" style={{ marginTop: 16 }}
+      extra={<Tag color={s.payloadLogging ? 'orange' : 'default'}>{s.payloadLogging ? 'payloads logged' : 'payloads not logged'}</Tag>}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+        Every backend call and every service callout gets its own log entry with the call's correlation id (endpoint, status, latency, header
+        names). With payload logging on, request and response bodies and non-technical header values are added – masked with the credentials
+        baseline and the API's data governance mask set, cut at the limit below, and never for RESTRICTED APIs. Authorization, cookies, API keys
+        and tokens are always <code>***</code>.
+      </Typography.Paragraph>
+      <Space wrap align="center">
+        <Switch disabled={!canDecide} checked={enabled} onChange={setEnabled} checkedChildren="on" unCheckedChildren="off" />
+        <Typography.Text>Limit per body</Typography.Text>
+        <InputNumber disabled={!canDecide} min={256} max={32768} step={1024} value={maxBytes} onChange={(v) => setMaxBytes(Number(v ?? 8192))} addonAfter="characters" style={{ width: 200 }} />
+      </Space>
+      {(needsReason || reason) && (
+        <Input.TextArea disabled={!canDecide} style={{ marginTop: 8 }} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)}
+          placeholder={needsReason ? 'Production: why payloads are needed (incident, agreed pilot) – required, audited' : 'Reason (optional)'} />
+      )}
+      <Space style={{ marginTop: 8 }}>
+        <Button disabled={!canDecide || !changed || (needsReason && reason.trim().length < 10)} loading={busy} onClick={save}>Save payload logging</Button>
+        {s.payloadUpdatedAt && <Typography.Text type="secondary">Changed {fmtDate(s.payloadUpdatedAt)} by {s.payloadUpdatedBy ?? '–'}</Typography.Text>}
+        {!canDecide && <Typography.Text type="secondary">Only Security or Data governance decide payload logging.</Typography.Text>}
+      </Space>
+    </Card>
+  );
+}
+
+function SchemaTable({ fields }: { fields: ObsLogField[] }) {
+  return (
+    <Table size="small" rowKey="name" pagination={false} dataSource={fields}
+      columns={[
+        { title: 'Field', dataIndex: 'name', render: (n: string) => <code>{n}</code> },
+        { title: 'Type', dataIndex: 'type', width: 110 },
+        { title: 'Meaning', dataIndex: 'description' },
+        { title: 'Source', dataIndex: 'source', render: (t: string) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t}</Typography.Text> },
+        { title: 'Class', dataIndex: 'classification', width: 110, render: (c: string) => <Tag color={c === 'Confidential' ? 'orange' : c === 'Public' ? 'green' : 'blue'}>{c}</Tag> },
+      ]} />
   );
 }
 
@@ -237,20 +313,34 @@ function StandardTab() {
   return (
     <Row gutter={16}>
       <Col xs={24} xl={16}>
-        <Card size="small" title={`Log schema apim-log v${s.logSchemaVersion}`} extra={<code>{s.logName}</code>} style={{ marginBottom: 16 }}>
-          <Table size="small" rowKey="name" pagination={false} dataSource={s.logSchema}
-            columns={[
-              { title: 'Field', dataIndex: 'name', render: (n: string) => <code>{n}</code> },
-              { title: 'Type', dataIndex: 'type', width: 110 },
-              { title: 'Meaning', dataIndex: 'description' },
-              { title: 'Source', dataIndex: 'source', render: (t: string) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t}</Typography.Text> },
-              { title: 'Class', dataIndex: 'classification', width: 110, render: (c: string) => <Tag color={c === 'Confidential' ? 'orange' : c === 'Public' ? 'green' : 'blue'}>{c}</Tag> },
-            ]} />
+        <Card size="small" title="Log entries" extra={<code>{s.logName}</code>} style={{ marginBottom: 16 }}>
+          <Typography.Paragraph type="secondary">
+            One log, three kinds of entries – all with the same <code>correlationId</code>: search Find a call (or <code>jsonPayload.correlationId</code>) to see
+            the call, each backend call and each service callout together. Label <code>schema</code>: {Object.values(s.logLabels).map((l) => <Tag key={l}>{l}</Tag>)}
+          </Typography.Paragraph>
+          <Tabs size="small" items={[
+            { key: 'tx', label: `Transaction (apim-log v${s.logSchemaVersion})`, children: <SchemaTable fields={s.logSchema} /> },
+            { key: 'target', label: 'Backend call (apim-target v1)', children: <><Typography.Paragraph type="secondary">Written by <code>{s.targetLogFlow}</code> from the Post-target flow hook, the TargetEndpoint fault rules of generated proxies and, for older proxies, the proxy fault path (no messages there).</Typography.Paragraph><SchemaTable fields={s.targetLogSchema} /></> },
+            { key: 'callout', label: 'Service callout (apim-callout v1)', children: <SchemaTable fields={s.calloutLogSchema} /> },
+          ]} />
+        </Card>
+        <Card size="small" title="Service callouts – add the log step" style={{ marginBottom: 16 }}>
+          <Typography.Paragraph>
+            Add this FlowCallout <b>right after every ServiceCallout</b>, in the same flow, with the policy's name and its request / response variables.
+            The quality gate <code>calloutLogging</code> blocks a bundle without it. Never pass a <code>private.*</code> variable.
+          </Typography.Paragraph>
+          <Typography.Paragraph copyable={{ text: s.calloutSnippet }}><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{s.calloutSnippet}</pre></Typography.Paragraph>
         </Card>
       </Col>
       <Col xs={24} xl={8}>
         <Card size="small" title="Never logged" style={{ marginBottom: 16 }}>
           <List size="small" dataSource={s.neverLogged} renderItem={(x) => <List.Item>{x}</List.Item>} />
+        </Card>
+        <Card size="small" title="Always redacted (***)" style={{ marginBottom: 16 }}>
+          {s.alwaysRedacted.map((x) => <Tag key={x} style={{ marginBottom: 4 }}>{x}</Tag>)}
+          <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+            Payloads (when switched on per environment): masked, cut at {s.payloadMaxBytes.default} characters by default ({s.payloadMaxBytes.min}–{s.payloadMaxBytes.max}), never for RESTRICTED APIs.
+          </Typography.Paragraph>
         </Card>
         <Card size="small" title="Analytics dimensions (data collectors)" style={{ marginBottom: 16 }}>
           <Table size="small" rowKey="name" pagination={false} dataSource={s.dataCollectors}

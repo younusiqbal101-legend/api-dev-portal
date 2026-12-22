@@ -105,7 +105,7 @@ the \`security\` quality gate blocks it. Registered for each environment by a se
     : ''
 }## Observability (F5)
 
-Applied to every proxy, no code in this bundle except two generated parts:
+Applied to every proxy, no code in this bundle except three generated parts:
 
 | Where | What |
 |---|---|
@@ -113,9 +113,14 @@ Applied to every proxy, no code in this bundle except two generated parts:
 | Each operation flow (\`AM-Op-<operationId>\`) | marks the operation and path template for the log (the raw path is never logged) |
 | Post-proxy flow hook (\`${plan.platformPostProxy.map((s) => s.policy).join(', ')}\`) | \`X-Correlation-ID\` response header, analytics dimensions, one structured log entry (schema apim-log v1) |
 | DefaultFaultRule (\`${plan.faultPath.map((s) => s.policy).join(', ')}\`) | the same for failed calls (flow hooks do not run on the fault path) |
+| Pre-target flow hook (\`${plan.platformPreTarget.map((s) => s.policy).join(', ')}\`) | marks the backend call; \`X-Correlation-ID\` and \`traceparent\` stay on the request to the backend |
+| Post-target flow hook (\`${plan.platformPostTarget.map((s) => s.policy).join(', ')}\`) | one target log entry per backend call (schema apim-target v1): endpoint, target server, URL, redacted headers, masked payloads when payload logging is on, status, latency |
+| TargetEndpoint fault rules (\`${plan.targetFaultPath.map((s) => s.policy).join(', ')}\`) | the target log entry of a failed backend call (5xx, timeout, connection failure) |
 
 Dashboard: **APIM – ${c.proxyName}** (Cloud Monitoring), alerts per environment. Files: \`observability/monitoring/proxies/${c.proxyName}/\`.
 Do not add MessageLogging, DataCapture or correlation-id policies to this bundle; pass \`X-Correlation-ID\` on to anything the backend calls.
+Every ServiceCallout you add needs a FlowCallout to \`sf-callout-log-v1\` right after it (quality gate \`calloutLogging\`; snippet in the portal under
+**Observability → Log standard → Service callouts**).
 
 ## Configuration per environment (F7)
 

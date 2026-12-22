@@ -7,7 +7,7 @@ import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { DEFAULT_CORS_HEADERS, DEFAULT_CORS_METHODS } from '../devrequests/devRequest.schema';
 import type { ConsumerType } from '../../types/domain';
 import { FRAMEWORKS, TRAFFIC_SHARED_FLOW } from './frameworks';
-import { FLOW_HOOKS, POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
+import { FLOW_HOOKS, POST_PROXY_HOOK_FLOW, TARGET_LOG_FLOW } from '../observability/observability.standard';
 import { AUTHZ_FLOW, BASELINE_FLOW } from '../security/security.standard';
 import {
   CACHE_FLOW, CACHE_RESPOND_CONDITION, CACHE_RESPOND_STEP, cacheOps, IDEM_RESPOND_CONDITION, IDEM_RESPOND_STEP, IDEMPOTENCY_FLOW, idempotencyOps, TARGET_AUTH_FLOW, TARGET_AUTH_STEP,
@@ -28,8 +28,12 @@ export interface FlowPlan {
   /** F5: platform shared flows run by the environment flow hooks (not part of the bundle; documentation only) */
   platformPreProxy: PlannedStep[];
   platformPostProxy: PlannedStep[];
+  platformPreTarget: PlannedStep[];
+  platformPostTarget: PlannedStep[];
   /** steps of the ProxyEndpoint DefaultFaultRule that the plan owns (F5 fault-path logging) */
   faultPath: PlannedStep[];
+  /** first step of every TargetEndpoint fault rule (F5 target log of a failed backend call) */
+  targetFaultPath: PlannedStep[];
   proxyPreFlowResponse: PlannedStep[];
   proxyPostFlowResponse: PlannedStep[];
   targetPreFlowRequest: PlannedStep[];
@@ -43,11 +47,14 @@ export const opMarkerName = (operationId: string) => `AM-Op-${operationId}`;
 /** F5: the generated DefaultFaultRule logs failed calls (flow hooks do not run on the fault path); obs.logged prevents double logging. */
 export const OBS_FAULT_STEP = fc(POST_PROXY_HOOK_FLOW);
 export const OBS_FAULT_CONDITION = 'obs.logged != "true"';
+/** F5: the TargetEndpoint fault rules log the failed backend call (the Post-target hook does not run on the fault path). */
+export const TARGET_FAULT_STEP = 'FC-TargetLogFault';
+export const TARGET_FAULT_CONDITION = 'obs.target.logged != "true"';
 /**
  * F5 shared flows that run from the flow hooks in every proxy. Selecting them by hand in the development form would only
  * duplicate the hook (sf-logging-v1 was the documented PostFlow choice before F5), so the plan drops them.
  */
-export const HOOK_PROVIDED_FLOWS = ['sf-logging-v1', 'sf-trace-context-v1', 'sf-analytics-dimensions-v1', ...Object.values(FLOW_HOOKS)];
+export const HOOK_PROVIDED_FLOWS = ['sf-logging-v1', 'sf-trace-context-v1', 'sf-analytics-dimensions-v1', TARGET_LOG_FLOW, ...Object.values(FLOW_HOOKS)];
 const notHookProvided = (sf: string) => !HOOK_PROVIDED_FLOWS.includes(sf);
 
 /** F2: re-raises the baseline's error (when the Pre-proxy hook was attached with continueOnError) – before the guard. */
@@ -215,8 +222,17 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
     platformPostProxy: [
       { policy: FLOW_HOOKS.PostProxyFlowHook, type: 'Flow hook (PostProxyFlowHook)', purpose: 'F5 platform: X-Correlation-ID response header, analytics dimensions (sf-analytics-dimensions-v1), one structured log entry (sf-logging-v1)' },
     ],
+    platformPreTarget: [
+      { policy: FLOW_HOOKS.PreTargetFlowHook, type: 'Flow hook (PreTargetFlowHook)', purpose: 'F5 platform: marks the backend call and keeps X-Correlation-ID / traceparent on the request to the backend' },
+    ],
+    platformPostTarget: [
+      { policy: FLOW_HOOKS.PostTargetFlowHook, type: 'Flow hook (PostTargetFlowHook)', purpose: `F5 platform: one target log entry per backend call (${TARGET_LOG_FLOW}): endpoint, server, URL, redacted headers, masked payloads when switched on, status, latency` },
+    ],
     faultPath: [
       { policy: OBS_FAULT_STEP, type: 'FlowCallout', purpose: 'F5: log and capture failed calls too (flow hooks do not run on the fault path)', condition: OBS_FAULT_CONDITION },
+    ],
+    targetFaultPath: [
+      { policy: TARGET_FAULT_STEP, type: 'FlowCallout', purpose: `F5: target log entry of a failed backend call (5xx, timeout, connection failure) through ${TARGET_LOG_FLOW}`, condition: TARGET_FAULT_CONDITION },
     ],
   };
 }

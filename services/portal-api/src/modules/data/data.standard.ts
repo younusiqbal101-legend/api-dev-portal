@@ -406,8 +406,30 @@ export interface ApiEntry {
   retentionDays: number;
   masked: number;
   version: string;
+  /** F5 target / callout logging: NAMES of the fields masked in logged payloads and headers (JSON keys, header and
+   *  query names of the API's mask set). Names only – never values. Missing = registered before F5 payload logging. */
+  maskFields?: string[];
 }
-export const apiEntry = (cls: DataClass, retentionDays: number, masked: number, version: string): ApiEntry => ({ schema: DATA_SCHEMA, class: cls, retentionDays, masked, version });
+/** At most this many names in one A.<proxy> entry (KVM value size; a longer list still masks the baseline). */
+export const MASK_FIELDS_MAX = 200;
+
+/** Field names of a mask set for the payload logging of sf-target-logging-v1 / sf-callout-log-v1 (obs-payload.js):
+ *  the last segment of each JSON path ($.customer.email → email, $.items[*].card → card), header and query names. */
+export function maskFieldsOf(mask: DebugMask): string[] {
+  const names = new Set<string>();
+  for (const p of [...mask.requestJSONPaths, ...mask.responseJSONPaths, ...mask.faultJSONPaths]) {
+    const last = p.replace(/\[[^\]]*\]/g, '').split('.').pop() ?? '';
+    if (/^[A-Za-z0-9_\-]{1,64}$/.test(last)) names.add(last.toLowerCase());
+  }
+  for (const v of mask.variables) {
+    const m = /^(?:request|response)\.(?:header|queryparam|formparam)\.([A-Za-z0-9_\-]{1,64})$/.exec(v);
+    if (m) names.add(m[1].toLowerCase());
+  }
+  return [...names].sort().slice(0, MASK_FIELDS_MAX);
+}
+
+export const apiEntry = (cls: DataClass, retentionDays: number, masked: number, version: string, maskFields: string[] = []): ApiEntry =>
+  ({ schema: DATA_SCHEMA, class: cls, retentionDays, masked, version, maskFields });
 
 /** DATA review of a design: required when its class policy says so, or when any field is RESTRICTED. */
 export const dataReviewRequired = (apiClass: DataClass, highestFieldClass: DataClass, policies: Pick<ClassPolicy, 'class' | 'dataReview'>[]) =>

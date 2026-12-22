@@ -442,6 +442,16 @@ export interface ObsStandard {
   logSchemaVersion: number;
   logName: string;
   logSchema: ObsLogField[];
+  /** apim-target v1 – one entry per backend call */
+  targetLogSchema: ObsLogField[];
+  /** apim-callout v1 – one entry per ServiceCallout */
+  calloutLogSchema: ObsLogField[];
+  logLabels: { transaction: string; target: string; callout: string };
+  targetLogFlow: string;
+  calloutLogFlow: string;
+  calloutSnippet: string;
+  alwaysRedacted: string[];
+  payloadMaxBytes: { min: number; max: number; default: number };
   neverLogged: string[];
   dataCollectors: { name: string; type: string; variable: string; description: string }[];
   latencyBuckets: { label: string; maxMs: number | null }[];
@@ -462,11 +472,19 @@ export interface ObsSettings {
   latencyP95Ms: number;
   authFailuresPerMin: number;
   traffic429PerMin: number;
+  /** target / callout entries with masked payloads – SECURITY / DATA decide */
+  payloadLogging: boolean;
+  payloadMaxBytes: number;
+  payloadReason?: string | null;
+  payloadUpdatedBy?: string | null;
+  payloadUpdatedAt?: string | null;
   version: number;
   saved: boolean;
   updatedBy?: string | null;
   updatedAt?: string;
 }
+/** Fields of ObsSettings only OPS / ARCHITECT save (payload logging has its own endpoint). */
+export type ObsOperatorSettings = Omit<ObsSettings, 'environment' | 'saved' | 'updatedBy' | 'updatedAt' | 'payloadLogging' | 'payloadMaxBytes' | 'payloadReason' | 'payloadUpdatedBy' | 'payloadUpdatedAt'>;
 export interface ObsStatus {
   environment: string;
   production: boolean;
@@ -644,6 +662,8 @@ export interface RelGateSettings {
   apiTests?: 'off' | 'warn' | 'block';
   /** F10: breaking contract changes without a new major version */
   breakingChanges?: 'off' | 'warn' | 'block';
+  /** F5: every ServiceCallout logged by sf-callout-log-v1 */
+  calloutLogging?: 'off' | 'warn' | 'block';
 }
 export interface RelPolicy {
   path: string[];

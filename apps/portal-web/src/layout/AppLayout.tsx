@@ -68,7 +68,7 @@ const NAV: NavGroup[] = [
     { key: '/data/catalogue', label: 'Field Catalogue', icon: BookMarked, roles: ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },
   ] },
   { label: 'Observability', items: [
-    { key: '/observability', label: 'Observability', icon: Activity, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] },
+    { key: '/observability', label: 'Observability', icon: Activity, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DATA', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] },
   ] },
   { label: 'Configuration & environments', items: [
     { key: '/config/environments', label: 'Environments', icon: Boxes, roles: ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'] },

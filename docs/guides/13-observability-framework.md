@@ -2,6 +2,13 @@
 
 This guide describes how framework **F5 Observability & Logging** (Apigee X Platform Frameworks v1.1) is built into the portal, the generated proxies, the APIM repository and the pipelines. It is for the people who run, maintain and roll out the portal: platform engineers, architects, operations (OPS / SRE), DevOps and developers of the portal. The step-by-step manual for each role is [Guide 14](14-observability-framework-user-guide.md).
 
+> **Update – target and service callout logging:** the Pre- and Post-target flow hooks (`sf-hook-pretarget-v1`,
+> `sf-hook-posttarget-v1`) now write one `apim-target v1` entry per backend call, and `sf-callout-log-v1` one
+> `apim-callout v1` entry per ServiceCallout, with the same correlation id. Payloads are logged per environment
+> (SECURITY / DATA), masked and capped, never for RESTRICTED APIs. Gate `calloutLogging`. See
+> [Guide 35](35-target-callout-logging-framework.md) / [Guide 36](36-target-callout-logging-user-guide.md); the
+> "never logged" list below is superseded by Guide 35, section 4 for target and callout entries.
+
 ```
  Consumer ──traceparent / X-Correlation-ID──▶ Apigee X (each environment)                                  ──▶ Backend
                                               PreProxyFlowHook  ─▶ sf-hook-preproxy-v1 ─▶ sf-trace-context-v1   (same correlation id,

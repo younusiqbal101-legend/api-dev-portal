@@ -131,7 +131,8 @@ describe('F6 shared-flow bundles', () => {
         const xml = fs.readFileSync(path.join(policyDir, `${p}.xml`), 'utf8');
         const res = xml.match(/<ResourceURL>jsc:\/\/([^<]+)<\/ResourceURL>/);
         if (res) expect(fs.existsSync(path.join(SF, flow, 'sharedflowbundle/resources/jsc', res[1])), res[1]).toBe(true);
-        if (/<FlowCallout/.test(xml)) expect(xml, p).toContain('sf-error-handler-v1');
+        // a pattern calls the error framework, and the F5 service callout log after each ServiceCallout
+        if (/<FlowCallout/.test(xml)) expect(xml, p).toMatch(/<SharedFlowBundle>(sf-error-handler-v1|sf-callout-log-v1)<\/SharedFlowBundle>/);
       }
       expect(fs.existsSync(path.join(SF, flow, `${flow}.xml`)) || fs.existsSync(path.join(SF, flow, 'sharedflowbundle', `${flow}.xml`))).toBe(true);
     });

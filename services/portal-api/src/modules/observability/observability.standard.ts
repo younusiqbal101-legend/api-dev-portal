@@ -2,10 +2,12 @@
  * F5 Observability & Logging – the platform standard in one place:
  *   - the shared flows and the flow hooks they are attached to
  *   - the log schema (apim-log v1) written by sf-logging-v1 (allow list: nothing else is ever logged)
+ *   - the target log schema (apim-target v1, sf-target-logging-v1) and the service callout log schema (apim-callout v1,
+ *     sf-callout-log-v1), with the payload logging rules (masked, capped, per environment, never RESTRICTED)
  *   - the custom analytics dimensions captured by sf-analytics-dimensions-v1 (DataCapture → data collectors)
  *   - the Cloud Monitoring / Logging names used by the generated dashboards and alerts
- * Tests keep this file in step with the shared flows in templates/apim-repo (obs-build-log.js, DC-ObsDimensions.xml,
- * obs-collect.js latency buckets).
+ * Tests keep this file in step with the shared flows in templates/apim-repo (obs-build-log.js, obs-target-log.js,
+ * obs-callout-log.js, obs-payload.js, DC-ObsDimensions.xml, obs-collect.js latency buckets).
  */
 
 export const LOG_SCHEMA_VERSION = 1;
@@ -14,23 +16,55 @@ export const LOG_ID = 'apigee-api-transactions';
 /** KVM (environment, encrypted) holding the salt of the client IP hash; written by the observability pipeline. */
 export const OBS_CONFIG_KVM = 'observability-config';
 export const IP_SALT_KEY = 'ipHashSalt';
+/** Entry of OBS_CONFIG_KVM with the payload logging of the environment {"enabled":bool,"maxBytes":n} (obs-payload.js). */
+export const PAYLOAD_LOGGING_KEY = 'payloadLogging';
+/** Payload cap per logged body (characters, after masking). Same bounds as config() in obs-payload.js (tested). */
+export const PAYLOAD_MAX_BYTES = { min: 256, max: 32768, default: 8192 } as const;
+/** Cloud Logging label schema=… of each entry kind (same log id). */
+export const LOG_LABELS = { transaction: 'apim-log-v1', target: 'apim-target-v1', callout: 'apim-callout-v1' } as const;
 
 /** Shared flows of the framework, in deploy order (a shared flow is deployed after the ones it calls). */
-export const OBS_SHARED_FLOWS = ['sf-trace-context-v1', 'sf-analytics-dimensions-v1', 'sf-logging-v1', 'sf-hook-preproxy-v1', 'sf-hook-postproxy-v1'] as const;
+export const OBS_SHARED_FLOWS = [
+  'sf-trace-context-v1', 'sf-analytics-dimensions-v1', 'sf-logging-v1', 'sf-target-logging-v1', 'sf-callout-log-v1',
+  'sf-hook-preproxy-v1', 'sf-hook-postproxy-v1', 'sf-hook-pretarget-v1', 'sf-hook-posttarget-v1',
+] as const;
 export const PRE_PROXY_HOOK_FLOW = 'sf-hook-preproxy-v1';
 export const POST_PROXY_HOOK_FLOW = 'sf-hook-postproxy-v1';
-/** Shared flows a generated proxy calls directly (fault path) – must be deployed before the proxy. */
-export const PROXY_FAULT_PATH_FLOWS = ['sf-analytics-dimensions-v1', 'sf-logging-v1', POST_PROXY_HOOK_FLOW];
+export const PRE_TARGET_HOOK_FLOW = 'sf-hook-pretarget-v1';
+export const POST_TARGET_HOOK_FLOW = 'sf-hook-posttarget-v1';
+/** Target log: Post-target hook, TargetEndpoint fault rules of generated proxies, proxy fault path fallback. */
+export const TARGET_LOG_FLOW = 'sf-target-logging-v1';
+/** Service callout log: a FlowCallout right after every ServiceCallout (quality gate calloutLogging). */
+export const CALLOUT_LOG_FLOW = 'sf-callout-log-v1';
+export const CALLOUT_LOG_INPUTS = { name: 'callout.input.name', request: 'callout.input.request', response: 'callout.input.response', endpoint: 'callout.input.endpoint' } as const;
+/** Shared flows a generated proxy calls directly (fault paths) – must be deployed before the proxy. */
+export const PROXY_FAULT_PATH_FLOWS = ['sf-analytics-dimensions-v1', 'sf-logging-v1', TARGET_LOG_FLOW, POST_PROXY_HOOK_FLOW];
 
-export type FlowHookName = 'PreProxyFlowHook' | 'PostProxyFlowHook';
+export type FlowHookName = 'PreProxyFlowHook' | 'PostProxyFlowHook' | 'PreTargetFlowHook' | 'PostTargetFlowHook';
 export const FLOW_HOOKS: Record<FlowHookName, string> = {
   PreProxyFlowHook: PRE_PROXY_HOOK_FLOW,
   PostProxyFlowHook: POST_PROXY_HOOK_FLOW,
+  PreTargetFlowHook: PRE_TARGET_HOOK_FLOW,
+  PostTargetFlowHook: POST_TARGET_HOOK_FLOW,
 };
+/** Only the Pre-proxy hook fails closed (F2 security baseline); observability hooks never break a call. */
+export const hookContinueOnError = (hook: string) => hook !== 'PreProxyFlowHook';
+
+/** The service callout snippet a developer pastes right after a ServiceCallout (shown in the portal and Guide 36). */
+export function calloutLogSnippet(policy: string, requestVar = 'calloutRequest', responseVar = 'calloutResponse') {
+  return `<FlowCallout continueOnError="true" enabled="true" name="FC-CalloutLog-${policy}">
+  <SharedFlowBundle>${CALLOUT_LOG_FLOW}</SharedFlowBundle>
+  <Parameters>
+    <Parameter name="${CALLOUT_LOG_INPUTS.name}">${policy}</Parameter>
+    <Parameter name="${CALLOUT_LOG_INPUTS.request}">${requestVar}</Parameter>
+    <Parameter name="${CALLOUT_LOG_INPUTS.response}">${responseVar}</Parameter>
+  </Parameters>
+</FlowCallout>`;
+}
 
 export interface LogField {
   name: string;
-  type: 'string' | 'integer' | 'boolean' | 'string|null' | 'integer|null';
+  type: 'string' | 'integer' | 'boolean' | 'string|null' | 'integer|null' | 'object|null';
   source: string;
   description: string;
   /** F3 data class of the field itself */
@@ -69,13 +103,68 @@ export const LOG_SCHEMA: LogField[] = [
   { name: 'dataClass', type: 'string|null', source: 'KVM data-governance A.<proxy> (F3)', description: 'Data class of the API (PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED); Cloud Logging routes the entry to the log retention of the class. null until the API is registered by a data governance deployment', classification: 'Internal' },
 ];
 
-/** Never logged, whatever a proxy does (documented in the log standard and enforced by the allow list). */
+const COMMON_FIELDS = (kind: string): LogField[] => [
+  { name: 'schemaVersion', type: 'integer', source: 'constant 1', description: 'Version of this log schema', classification: 'Public' },
+  { name: 'logType', type: 'string', source: `constant ${kind}`, description: 'Kind of entry', classification: 'Public' },
+  { name: 'timestamp', type: 'string', source: 'system.timestamp', description: 'Time the entry was written (ISO 8601, UTC)', classification: 'Internal' },
+  { name: 'correlationId', type: 'string', source: 'sf-trace-context-v1', description: 'Same X-Correlation-ID as the transaction entry of the call – search by it to see the whole call', classification: 'Internal' },
+  { name: 'traceId', type: 'string|null', source: 'sf-trace-context-v1', description: 'W3C trace id of the call', classification: 'Internal' },
+  { name: 'messageId', type: 'string|null', source: 'messageid', description: 'Apigee message id', classification: 'Internal' },
+  { name: 'apiName', type: 'string', source: 'apiproxy.name', description: 'Proxy name', classification: 'Internal' },
+  { name: 'proxyRevision', type: 'string', source: 'apiproxy.revision', description: 'Deployed proxy revision', classification: 'Internal' },
+  { name: 'env', type: 'string', source: 'environment.name', description: 'Apigee environment', classification: 'Internal' },
+  { name: 'operation', type: 'string|null', source: 'AM-Op-<operationId> / traffic.input.operation', description: 'OpenAPI operationId of the call', classification: 'Internal' },
+];
+const MESSAGE_FIELDS: LogField[] = [
+  { name: 'requestHeaders', type: 'object|null', source: 'request headers (redacted)', description: 'Header name → value; Authorization, cookies, API keys, every credential-like name and the API\'s masked headers (F3) are always "***"; without payload logging only technical values (content type, accept, caching, correlation / trace ids, rate limits) are logged, others "[not logged]"; at most 50, values cut at 512 characters', classification: 'Confidential' },
+  { name: 'responseHeaders', type: 'object|null', source: 'response headers (redacted)', description: 'As requestHeaders; null when there was no response', classification: 'Confidential' },
+  { name: 'requestBody', type: 'string|null', source: 'request.content (masked, capped)', description: 'Only when payload logging is on for the environment and the API is not RESTRICTED. JSON / form / XML with credentials and the API\'s masked fields (F3) as "***"; other content types "[not logged: …]"', classification: 'Confidential' },
+  { name: 'requestBodyBytes', type: 'integer|null', source: 'request.content', description: 'Size of the original body (characters); null when not logged', classification: 'Internal' },
+  { name: 'requestBodyTruncated', type: 'boolean', source: 'payload cap', description: 'The masked body was cut at maxBytes', classification: 'Internal' },
+  { name: 'responseBody', type: 'string|null', source: 'response.content (masked, capped)', description: 'As requestBody', classification: 'Confidential' },
+  { name: 'responseBodyBytes', type: 'integer|null', source: 'response.content', description: 'Size of the original body (characters); null when not logged', classification: 'Internal' },
+  { name: 'responseBodyTruncated', type: 'boolean', source: 'payload cap', description: 'The masked body was cut at maxBytes', classification: 'Internal' },
+  { name: 'payloadLogged', type: 'boolean', source: 'KVM observability-config payloadLogging + F3 class', description: 'Whether payloads were logged for this entry', classification: 'Internal' },
+  { name: 'payloadNote', type: 'string|null', source: 'obs-payload.js decide()', description: 'Why payloads were not logged (off in the environment, RESTRICTED, mask set not deployed, proxy fault path)', classification: 'Internal' },
+  { name: 'dataClass', type: 'string|null', source: 'KVM data-governance A.<proxy> (F3)', description: 'Data class of the API – the entry goes to the log retention of the class', classification: 'Internal' },
+];
+
+/** apim-target v1 (sf-target-logging-v1, obs-target-log.js): one entry per backend call. Order = order in the JSON entry. */
+export const TARGET_LOG_SCHEMA: LogField[] = [
+  ...COMMON_FIELDS('apim.target'),
+  { name: 'targetEndpoint', type: 'string|null', source: 'target.name', description: 'TargetEndpoint of the call (one per resource in generated proxies)', classification: 'Internal' },
+  { name: 'targetServer', type: 'string|null', source: 'loadbalancing.targetserver', description: 'Target server chosen by the load balancer', classification: 'Internal' },
+  { name: 'targetUrl', type: 'string|null', source: 'target.scheme / host / port + target.basepath (request.path when payload logging is on)', description: 'Backend URL, never with query string; the full path only when payload logging is on', classification: 'Internal' },
+  { name: 'verb', type: 'string|null', source: 'request.verb', description: 'HTTP method sent to the backend', classification: 'Internal' },
+  { name: 'status', type: 'integer|null', source: 'response.status.code', description: 'Backend status; null when the backend did not answer (timeout, connection failure) or in the proxy fault path', classification: 'Internal' },
+  { name: 'latencyMs', type: 'integer|null', source: 'target.received.end − target.sent.start', description: 'Backend time', classification: 'Internal' },
+  { name: 'faultName', type: 'string|null', source: 'fault.name', description: 'Gateway fault of the backend call (e.g. ErrorResponseCode, GatewayTimeout)', classification: 'Internal' },
+  ...MESSAGE_FIELDS,
+];
+
+/** apim-callout v1 (sf-callout-log-v1, obs-callout-log.js): one entry per ServiceCallout. Order = order in the JSON entry. */
+export const CALLOUT_LOG_SCHEMA: LogField[] = [
+  ...COMMON_FIELDS('apim.callout'),
+  { name: 'calloutName', type: 'string|null', source: 'callout.input.name', description: 'ServiceCallout policy name', classification: 'Internal' },
+  { name: 'endpoint', type: 'string|null', source: 'callout.input.endpoint / servicecallout.<name>.target.url', description: 'Called URL, never with query string or user info', classification: 'Internal' },
+  { name: 'verb', type: 'string|null', source: '<request variable>.verb', description: 'HTTP method of the callout', classification: 'Internal' },
+  { name: 'status', type: 'integer|null', source: '<response variable>.status.code', description: 'Status of the callout; null when it got no response', classification: 'Internal' },
+  { name: 'failed', type: 'boolean', source: 'status / servicecallout.<name>.failed', description: 'The callout got no response or the policy failed', classification: 'Internal' },
+  ...MESSAGE_FIELDS,
+];
+
+/** Header names whose values are always "***" (obs-payload.js BASELINE + CREDENTIAL – tested). */
+export const ALWAYS_REDACTED = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'apikey', 'names containing token, secret, passw, api key, credential, session, signature, private key, assertion'];
+
+/** Never logged, whatever a proxy does (documented in the log standard and enforced by the allow lists). */
 export const NEVER_LOGGED = [
-  'Request and response payloads',
-  'Query strings and raw paths (use pathTemplate)',
-  'Headers other than the correlation id and trace id (no Authorization, cookies, API keys)',
-  'API keys / client ids (an API key IS the client id) and tokens',
+  'Payloads in the transaction entry; in target / callout entries only when SECURITY or DATA switched payload logging on for the environment – masked (credentials baseline + the API\'s F3 mask set) and capped, never for RESTRICTED APIs',
+  'Query strings (target URLs and callout endpoints without query) and raw paths (pathTemplate; the backend path only with payload logging on)',
+  'Authorization, cookies, API keys, tokens, secrets and passwords – in headers and payloads they are always "***"',
+  'Headers in the transaction entry other than the correlation id and trace id (target / callout entries: header names; values of credentials never, of non-technical headers only with payload logging on, masked by F3)',
+  'API keys / client ids (an API key IS the client id)',
   'Raw client IP addresses (salted hash only)',
+  'private.* variables (sf-callout-log-v1 refuses them as message variables)',
 ];
 
 export interface DataCollector {
@@ -149,8 +238,9 @@ export const PH = {
 const enc = encodeURIComponent;
 
 /** Logs Explorer query for one call or for one API. */
-export function logsQuery(opts: { org: string; correlationId?: string; apiName?: string; env?: string; errorsOnly?: boolean }) {
+export function logsQuery(opts: { org: string; correlationId?: string; apiName?: string; env?: string; errorsOnly?: boolean; logType?: 'apim.transaction' | 'apim.target' | 'apim.callout' }) {
   const lines = [`logName="projects/${opts.org}/logs/${LOG_ID}"`];
+  if (opts.logType) lines.push(`jsonPayload.logType="${opts.logType}"`);
   if (opts.correlationId) lines.push(`jsonPayload.correlationId="${opts.correlationId}"`);
   if (opts.apiName) lines.push(`labels.apiName="${opts.apiName}"`);
   if (opts.env) lines.push(`labels.env="${opts.env}"`);

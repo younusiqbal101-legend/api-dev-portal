@@ -27,7 +27,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `27-testing-quality-framework.md` (F9 internals), `28-testing-quality-user-guide.md` (F9 per role),
     `29-api-lifecycle-framework.md` (F10 internals), `30-api-lifecycle-user-guide.md` (F10 per role),
     `31-kvm-configuration-framework.md` (configuration management internals) and `32-kvm-configuration-user-guide.md` (per role),
-    `33-resource-targets-traffic-framework.md` (target endpoint per resource + F4 capture internals) and `34-resource-targets-traffic-user-guide.md` (per role)
+    `33-resource-targets-traffic-framework.md` (target endpoint per resource + F4 capture internals) and `34-resource-targets-traffic-user-guide.md` (per role),
+    `35-target-callout-logging-framework.md` (F5 target / service callout logging internals) and `36-target-callout-logging-user-guide.md` (per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -55,6 +56,11 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
 - Observability (F5): flow hooks apply trace context, dimensions and logging to every proxy – never generate MessageLogging /
   DataCapture in proxies. `LOG_SCHEMA` / `DATA_COLLECTORS` (`modules/observability/observability.standard.ts`) must stay in step with
   `obs-build-log.js` / `DC-ObsDimensions.xml`, and the two `obs-collect.js` copies must be identical (tested). Every F5 policy continueOnError.
+  Target / callout logging: `TARGET_LOG_SCHEMA` / `CALLOUT_LOG_SCHEMA` stay in step with `obs-target-log.js` / `obs-callout-log.js`, and the two
+  `obs-payload.js` copies (`sf-target-logging-v1`, `sf-callout-log-v1`) must be identical (tested). Four flow hooks (`FLOW_HOOKS`); only the
+  Pre-proxy hook is continueOnError=false. Every ServiceCallout is followed by a FlowCallout to `sf-callout-log-v1` (gate `calloutLogging` in
+  `quality-gates.js`). Payloads only when SECURITY / DATA switched payload logging on for the environment – masked (credentials baseline +
+  F3 `maskFields`, names only) before the cap, never for RESTRICTED; credentials always `***`; never read a `private.*` variable for logging.
 - Configuration (F7, `modules/config`): `templates/apim-repo/ci/scripts/config-check.js` is the single source of the pre-deploy completeness
   check – the portal loads the same file (`config.standard.ts#configCheck`); never duplicate its rules. Per-environment config only in
   `targetservers|kvms|propertysets/<env>/`; secrets only as Secret Manager references – never read, compare, log or commit a secret value

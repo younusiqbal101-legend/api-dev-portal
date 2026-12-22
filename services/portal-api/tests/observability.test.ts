@@ -165,7 +165,7 @@ describe('F5 generator wiring', () => {
   it('shared flows provided by the flow hooks are not attached to the proxy again', () => {
     const plan = buildFlowPlan(partnerConfig() as any);
     // faultPath calls the post-proxy hook on purpose (hooks do not run on the fault path), guarded by obs.logged
-    const { platformPreProxy, platformPostProxy, faultPath, ...bundle } = plan;
+    const { platformPreProxy, platformPostProxy, platformPreTarget, platformPostTarget, faultPath, targetFaultPath, ...bundle } = plan;
     const attached = Object.values(bundle).flat().map((s) => s.policy);
     for (const sf of HOOK_PROVIDED_FLOWS) expect(attached.join(' ')).not.toContain(sf);
     expect(proxyEp).not.toContain('FC-sf-logging-v1');

@@ -147,6 +147,26 @@ export const PATTERNS: Pattern[] = [
     purpose: 'One structured log entry per call (Post-proxy flow hook), with the data class (F3).', howToUse: 'Automatic for every proxy.',
     inputs: [], outputs: [], errors: [], sensitive: { credentials: false, data: true }, replaces: ['MessageLogging policies in proxies'],
   },
+  {
+    name: 'sf-target-logging-v1', title: 'Target logging', version: 'v1', status: 'PLATFORM', owner: 'ARCHITECT', attach: 'FLOW_HOOK', framework: 'F5 Observability',
+    purpose: 'One log entry per backend call (Post-target flow hook and TargetEndpoint fault rules): target endpoint, server, URL without query, redacted headers, masked and capped payloads when payload logging is on (never RESTRICTED), status, latency – same correlation id as the call.',
+    howToUse: 'Automatic for every proxy (Pre- / Post-target flow hooks); generated TargetEndpoints call it from their fault rules.',
+    inputs: [], outputs: [], errors: [], kvm: 'observability-config (payloadLogging), data-governance (class, maskFields)', sensitive: { credentials: false, data: true },
+    replaces: ['MessageLogging / JavaScript logging of backend requests and responses in proxies'],
+  },
+  {
+    name: 'sf-callout-log-v1', title: 'Service callout logging', version: 'v1', status: 'PLATFORM', owner: 'ARCHITECT', attach: 'OPERATION', framework: 'F5 Observability',
+    purpose: 'One log entry per ServiceCallout: endpoint without query, status, redacted headers, masked and capped payloads when payload logging is on – same correlation id as the call.',
+    howToUse: 'Add the FlowCallout right after every ServiceCallout, in the same flow (Observability → Log standard → Service callouts gives the snippet). The quality gate calloutLogging blocks a bundle without it.',
+    inputs: [
+      { name: 'callout.input.name', description: 'name of the ServiceCallout policy', required: true, example: 'SC-GetCustomer' },
+      { name: 'callout.input.request', description: 'its <Request variable="…"> (never a private.* variable)', required: false, example: 'customerRequest' },
+      { name: 'callout.input.response', description: 'its <Response> variable (default calloutResponse)', required: false, example: 'customerResponse' },
+      { name: 'callout.input.endpoint', description: 'URL to log when the policy URL is not in servicecallout.<name>.target.url', required: false },
+    ],
+    outputs: [], errors: [], kvm: 'observability-config (payloadLogging), data-governance (class, maskFields)', sensitive: { credentials: false, data: true },
+    replaces: ['MessageLogging / JavaScript logging of service callouts in proxies'],
+  },
   // ---------------------------------------------------------------- Advanced stage: planned, not built
   ...([
     ['sf-transform-json-xml-v1', 'JSON ↔ XML transformation', 'JSON ↔ XML conversion with namespace and array rules for SOAP / XML backends.', 'RESPONSE'],

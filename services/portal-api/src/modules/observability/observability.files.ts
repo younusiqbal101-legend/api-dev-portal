@@ -8,14 +8,16 @@
  *   observability/monitoring/proxies/<proxy>/dashboard.json golden-signal dashboard of one proxy (all environments)
  *   observability/monitoring/proxies/<proxy>/alerts.json    alert policies of one proxy (per environment)
  *   observability/environments/<env|prod>.json              environment settings: flow hooks, trace sampling, IP salt
- *                                                           secret reference, monitoring project, thresholds, channels
+ *                                                           secret reference, payload logging, monitoring project,
+ *                                                           thresholds, channels
  *
  * Shared files contain placeholders (${ORG}, ${ENV}, ${PROJECT}, thresholds, channels) that the pipeline fills from the
  * environment file, so one dashboard / alert template serves every environment.
  */
 import type { GeneratedFile } from '../generator/xml';
 import {
-  APIGEE_METRICS as M, DATA_COLLECTORS, dashboardTitle, ERROR_METRIC, ERROR_METRIC_RESOURCE, ERROR_METRIC_TYPE, FLOW_HOOKS, LOG_ID, LOG_SCHEMA_VERSION, PH,
+  APIGEE_METRICS as M, DATA_COLLECTORS, dashboardTitle, ERROR_METRIC, ERROR_METRIC_RESOURCE, ERROR_METRIC_TYPE, FLOW_HOOKS, hookContinueOnError, LOG_ID, LOG_SCHEMA_VERSION,
+  PAYLOAD_MAX_BYTES, PH,
 } from './observability.standard';
 
 export interface ObservabilitySettings {
@@ -33,10 +35,14 @@ export interface ObservabilitySettings {
   latencyP95Ms: number;
   authFailuresPerMin: number;
   traffic429PerMin: number;
+  /** Target / callout entries with masked, capped payloads (SECURITY / DATA only). Default: on in non-production, off in production */
+  payloadLogging: boolean;
+  /** Cap per logged body in characters, after masking (PAYLOAD_MAX_BYTES bounds) */
+  payloadMaxBytes: number;
   version: number;
 }
 
-export const DEFAULT_SETTINGS = (environment: string): ObservabilitySettings => ({
+export const DEFAULT_SETTINGS = (environment: string, production = false): ObservabilitySettings => ({
   environment,
   flowHookMode: 'ATTACH',
   traceSamplingRate: null,
@@ -47,6 +53,8 @@ export const DEFAULT_SETTINGS = (environment: string): ObservabilitySettings => 
   latencyP95Ms: 3000,
   authFailuresPerMin: 60,
   traffic429PerMin: 120,
+  payloadLogging: !production,
+  payloadMaxBytes: PAYLOAD_MAX_BYTES.default,
   version: 0,
 });
 
@@ -69,9 +77,13 @@ export function environmentFile(s: ObservabilitySettings, meta: { generatedBy: s
       flowHooks: {
         mode: s.flowHookMode,
         // F2: the Pre-proxy hook also runs sf-security-baseline-v1, so an authentication failure must stop the call
-        // (the F5 steps inside the wrapper are continueOnError themselves); the Post-proxy hook never stops a call
-        hooks: Object.fromEntries(Object.entries(FLOW_HOOKS).map(([hook, sharedFlow]) => [hook, { sharedFlow, continueOnError: hook !== 'PreProxyFlowHook' }])),
+        // (the F5 steps inside the wrapper are continueOnError themselves); the Post-proxy, Pre-target and Post-target
+        // hooks never stop a call
+        hooks: Object.fromEntries(Object.entries(FLOW_HOOKS).map(([hook, sharedFlow]) => [hook, { sharedFlow, continueOnError: hookContinueOnError(hook) }])),
       },
+      // target / service callout logging: written to KVM observability-config / payloadLogging (read by obs-payload.js)
+      // (null = settings frozen before payload logging existed: the pipeline leaves the KVM entry unchanged)
+      payloadLogging: typeof s.payloadLogging === 'boolean' ? { enabled: s.payloadLogging, maxBytes: s.payloadMaxBytes ?? PAYLOAD_MAX_BYTES.default } : null,
       trace: s.traceSamplingRate === null ? null : { exporter: 'CLOUD_TRACE', samplingRate: s.traceSamplingRate },
       ipHashSalt: s.ipSaltSecret ? { secretManager: s.ipSaltSecret } : null,
       monitoringProject: s.monitoringProject,
@@ -100,7 +112,8 @@ export const logMetricsFile = (): GeneratedFile => ({
       {
         name: ERROR_METRIC,
         description: `F5: failed API calls (status >= 400) from the structured log (apim-log v${LOG_SCHEMA_VERSION}), by API, environment and error code`,
-        filter: `${logFilter} AND jsonPayload.status>=400`,
+        // transaction entries only: target / callout entries (same log) carry a status too
+        filter: `${logFilter} AND jsonPayload.logType="apim.transaction" AND jsonPayload.status>=400`,
         metricDescriptor: {
           metricKind: 'DELTA',
           valueType: 'INT64',
