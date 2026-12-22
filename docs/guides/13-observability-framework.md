@@ -89,7 +89,7 @@ One script fills `obs.result.*` once per call (`obs.result.collected`), whicheve
 | `ML-CloudLogging` | `obs.logged != "true" and obs.log.message != null` | MessageLogging to Cloud Logging, log `apigee-api-transactions`, `ResourceType global`, labels `apiName`, `env`, `schema=apim-log-v1`; the message is **only** `{obs.log.message}` |
 | `AM-ObsMarkLogged` | always | `obs.logged = true` |
 
-Writing to Cloud Logging needs the proxy runtime service account (`APIGEE_PROXY_SERVICE_ACCOUNT`) with `roles/logging.logWriter`, as before.
+Writing to Cloud Logging needs the proxy runtime service account (`APIGEE_PROXY_SERVICE_ACCOUNT`) with `roles/logging.logWriter`, as before, and every proxy and F5 shared flow deployed **with** that service account. Apigee writes these entries by having its service agent `service-<PROJECT_NUMBER>@gcp-sa-apigee.iam.gserviceaccount.com` act as the proxy service account, so that agent needs `roles/iam.serviceAccountTokenCreator` **on** `apigee-proxy-runtime` (Apigee Google authentication, step 3). Orgs created with the newer `roles/apigee.coreServiceAgent` have no impersonation right of their own. Without the grant every Cloud Logging write fails **silently**: Debug shows the logging policies as successful and calls work, but no entry appears. See section 8.1.
 
 ### 2.5 Analytics dimensions (`sf-analytics-dimensions-v1`)
 
@@ -246,6 +246,7 @@ Do these once per installation, in order. Steps marked **cloud** change cloud re
 | Who | Needs | For |
 |---|---|---|
 | Proxy runtime SA (`APIGEE_PROXY_SERVICE_ACCOUNT`) | `roles/logging.logWriter` (already needed by the old `sf-logging-v1`) | MessageLogging |
+| Apigee service agent `service-<PROJECT_NUMBER>@gcp-sa-apigee.iam.gserviceaccount.com` | `roles/iam.serviceAccountTokenCreator` **on the proxy runtime SA** (not on the project). Missing → every log write fails silently | MessageLogging (Google authentication) |
 | Jenkins deployer SA – Apigee org | `apigee.datacollectors.create` – the only one `roles/apigee.environmentAdmin` lacks; add `roles/apigee.analyticsEditor`. Already in `roles/apigee.environmentAdmin`: `apigee.datacollectors.list`, `apigee.flowhooks.attachSharedFlow` / `detachSharedFlow` / `getSharedFlow`, `apigee.traceconfig.update`; KVM create / entry write | collectors, hooks, trace, salt |
 | Jenkins deployer SA – monitoring project | `roles/monitoring.dashboardEditor`, `roles/monitoring.alertPolicyEditor`, `roles/logging.configWriter` | dashboards, alerts, log metric |
 | Jenkins deployer SA – salt secret | `roles/secretmanager.secretAccessor` on that one secret | IP salt |
