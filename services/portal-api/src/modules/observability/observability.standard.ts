@@ -153,8 +153,18 @@ export const CALLOUT_LOG_SCHEMA: LogField[] = [
   ...MESSAGE_FIELDS,
 ];
 
-/** Header names whose values are always "***" (obs-payload.js BASELINE + CREDENTIAL – tested). */
-export const ALWAYS_REDACTED = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'apikey', 'names containing token, secret, passw, api key, credential, session, signature, private key, assertion'];
+/** Client IP headers: values always "***" in target / callout entries (obs-payload.js CLIENT_IP – tested). */
+export const CLIENT_IP_HEADERS = [
+  'x-forwarded-for', 'forwarded', 'x-real-ip', 'true-client-ip', 'x-client-ip', 'x-cluster-client-ip', 'cf-connecting-ip', 'fastly-client-ip',
+  'x-original-forwarded-for', 'x-envoy-external-address',
+];
+
+/** Header names whose values are always "***" (obs-payload.js BASELINE + CREDENTIAL + CLIENT_IP – tested). */
+export const ALWAYS_REDACTED = [
+  'authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'apikey',
+  'names containing token, secret, passw, api key, credential, session, signature, private key, assertion',
+  ...CLIENT_IP_HEADERS,
+];
 
 /** Never logged, whatever a proxy does (documented in the log standard and enforced by the allow lists). */
 export const NEVER_LOGGED = [
@@ -163,7 +173,7 @@ export const NEVER_LOGGED = [
   'Authorization, cookies, API keys, tokens, secrets and passwords – in headers and payloads they are always "***"',
   'Headers in the transaction entry other than the correlation id and trace id (target / callout entries: header names; values of credentials never, of non-technical headers only with payload logging on, masked by F3)',
   'API keys / client ids (an API key IS the client id)',
-  'Raw client IP addresses (salted hash only)',
+  'Raw client IP addresses (salted hash only; X-Forwarded-For and the other client IP headers are "***" in target / callout entries)',
   'private.* variables (sf-callout-log-v1 refuses them as message variables)',
 ];
 

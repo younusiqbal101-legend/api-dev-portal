@@ -74,7 +74,9 @@ gcloud services enable apigee.googleapis.com secretmanager.googleapis.com \
 | `portal-api` | Portal backend | `roles/apigee.developerAdmin`, `roles/apigee.apiAdminV2` (products, deployment status), `roles/secretmanager.admin` |
 | `apigee-deployer` | Jenkins pipelines (credential `apigee-deployer-sa`) | `roles/apigee.apiAdminV2`, `roles/apigee.environmentAdmin`, `roles/secretmanager.secretAccessor`, `roles/iam.serviceAccountUser` on `apigee-proxy-runtime` |
 | `apigee-network` | Jenkins truststore pipeline (credential `apigee-network-sa`) | `roles/certificatemanager.editor` |
-| `apigee-proxy-runtime` | Proxies at runtime (`APIGEE_PROXY_SERVICE_ACCOUNT`) | `roles/logging.logWriter`, plus `roles/run.invoker` for Cloud Run backends |
+| `apigee-proxy-runtime` | Proxies at runtime (`APIGEE_PROXY_SERVICE_ACCOUNT`) | `roles/logging.logWriter`, plus `roles/run.invoker` for Cloud Run backends. On this service account: `roles/iam.serviceAccountTokenCreator` for the Apigee service agent `service-<PROJECT_NUMBER>@gcp-sa-apigee.iam.gserviceaccount.com` |
+
+**Apigee service agent → `apigee-proxy-runtime` (required for logging).** Apigee writes these entries by having its service agent `service-<PROJECT_NUMBER>@gcp-sa-apigee.iam.gserviceaccount.com` act as the proxy service account, so that agent needs `roles/iam.serviceAccountTokenCreator` **on** `apigee-proxy-runtime` (Apigee Google authentication, step 3). Orgs created with the newer `roles/apigee.coreServiceAgent` have no impersonation right of their own. Without the grant every Cloud Logging write fails **silently**: Debug shows the logging policies as successful and calls work, but no entry appears.
 
 **Observability (F5)** adds, for `apigee-deployer`: `roles/monitoring.dashboardEditor`, `roles/monitoring.alertPolicyEditor` and `roles/logging.configWriter` on the monitoring project; `roles/apigee.analyticsEditor` (for `apigee.datacollectors.create`; `roles/apigee.environmentAdmin` already holds the flow-hook and trace-config permissions); `roles/secretmanager.secretAccessor` on the IP-salt secret. For `portal-api`: read access to flow hooks, data collectors and trace config (e.g. `roles/apigee.readOnlyAdmin`). Check a role's permissions with `gcloud iam roles describe <role>` before granting it. Details: Guide 13, section 8.1.
 
@@ -95,6 +97,10 @@ bind apigee-network roles/certificatemanager.editor
 bind apigee-proxy-runtime roles/logging.logWriter
 gcloud iam service-accounts add-iam-policy-binding apigee-proxy-runtime@$PROJECT.iam.gserviceaccount.com \
   --member="serviceAccount:apigee-deployer@$PROJECT.iam.gserviceaccount.com" --role=roles/iam.serviceAccountUser --project $PROJECT
+# Apigee service agent may act as the proxy runtime SA (without it, Cloud Logging writes fail silently)
+PROJECT_NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
+gcloud iam service-accounts add-iam-policy-binding apigee-proxy-runtime@$PROJECT.iam.gserviceaccount.com \
+  --member="serviceAccount:service-$PROJECT_NUMBER@gcp-sa-apigee.iam.gserviceaccount.com" --role=roles/iam.serviceAccountTokenCreator --project $PROJECT
 ```
 
 Portal credentials:

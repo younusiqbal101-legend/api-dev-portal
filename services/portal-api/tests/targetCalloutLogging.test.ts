@@ -14,7 +14,7 @@ import { BASELINE_MASK, emptyMask, maskFieldsOf, MASK_FIELDS_MAX } from '../src/
 import { DEFAULT_SETTINGS, environmentFile, logMetricsFile } from '../src/modules/observability/observability.files';
 import { OBS_STAFF, PAYLOAD_DECIDERS } from '../src/modules/observability/observability.routes';
 import {
-  CALLOUT_LOG_FLOW, CALLOUT_LOG_SCHEMA, calloutLogSnippet, FLOW_HOOKS, LOG_LABELS, OBS_SHARED_FLOWS, PAYLOAD_MAX_BYTES, PROXY_FAULT_PATH_FLOWS, TARGET_LOG_FLOW,
+  CALLOUT_LOG_FLOW, CALLOUT_LOG_SCHEMA, calloutLogSnippet, CLIENT_IP_HEADERS, FLOW_HOOKS, LOG_LABELS, OBS_SHARED_FLOWS, PAYLOAD_MAX_BYTES, PROXY_FAULT_PATH_FLOWS, TARGET_LOG_FLOW,
   TARGET_LOG_SCHEMA,
 } from '../src/modules/observability/observability.standard';
 import { PLATFORM_ARTIFACTS } from '../src/modules/platform/platform.artifacts';
@@ -101,6 +101,21 @@ describe('sf-target-logging-v1 (apim-target v1)', () => {
     expect(e.requestHeaders).toEqual({ 'Content-Type': 'application/json', Authorization: '***', 'X-Correlation-ID': 'corr-1', 'X-Session-Id': '***', 'X-Customer-Email': '***' });
     expect(e.responseHeaders).toEqual({ 'Content-Type': 'application/json; charset=utf-8', 'Set-Cookie': '***' });
     expect(JSON.stringify(e)).not.toMatch(/eyJsecret|sess-123|sid=abc/);
+  });
+
+  it('never logs a raw client IP: client IP headers are "***" even with payload logging on', () => {
+    const ipHeaders = { 'request.headers.names': '[Content-Type, X-Forwarded-For, Forwarded, X-Real-IP, True-Client-IP]', 'request.header.X-Forwarded-For.values.string': '115.98.242.49, 8.233.80.254,10.160.0.8', 'request.header.Forwarded': 'for=203.0.113.7', 'request.header.X-Real-IP': '203.0.113.8', 'request.header.True-Client-IP': '203.0.113.9' };
+    for (const cfg of [ON, undefined]) {
+      const e = target({ 'private.obs.payloadCfg': cfg, 'data.kvm.api': api('INTERNAL', []), ...ipHeaders });
+      expect(e.requestHeaders).toEqual({ 'Content-Type': 'application/json', 'X-Forwarded-For': '***', Forwarded: '***', 'X-Real-IP': '***', 'True-Client-IP': '***' });
+      expect(JSON.stringify(e)).not.toMatch(/115\.98|203\.0\.113/);
+    }
+  });
+
+  it('masks every header of CLIENT_IP_HEADERS (portal standard = obs-payload.js)', () => {
+    const re = new RegExp(/var CLIENT_IP = \/(.+)\/i;/.exec(payloadJs)![1], 'i');
+    for (const h of CLIENT_IP_HEADERS) expect(re.test(h), h).toBe(true);
+    expect(re.test('x-forwarded-proto')).toBe(false);
   });
 
   it('without payload logging only technical header values are logged (names always)', () => {

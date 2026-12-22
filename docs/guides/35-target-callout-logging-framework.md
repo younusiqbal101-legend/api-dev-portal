@@ -89,6 +89,10 @@ F3 retention sinks (filter `jsonPayload.dataClass=…`) route target and callout
 - The value is always `***` for Authorization, Proxy-Authorization, Cookie, Set-Cookie, X-API-Key and apikey, and for
   every name matching `passw|secret|token|api[-_]?key|authori[sz]ation|cookie|credential|session|signature|private[-_]?key|assertion`
   or listed in the API's `maskFields`.
+- The value is always `***` for client IP headers (`CLIENT_IP_HEADERS`: X-Forwarded-For, Forwarded, X-Real-IP,
+  True-Client-IP, X-Client-IP, X-Cluster-Client-IP, CF-Connecting-IP, Fastly-Client-IP, X-Original-Forwarded-For,
+  X-Envoy-External-Address), also with payload logging on. A raw client IP is never logged; the transaction entry keeps
+  only the salted hash (`clientIpHash`).
 - **Without payload logging**, only *technical* header values are logged: content type and length, accept, caching,
   date, host, user agent, correlation and trace ids, rate limits and similar. Any other value is `[not logged]`, because
   a custom header can hold personal data the API did not classify.
@@ -136,6 +140,11 @@ deployment of the environment.
 
 Every step that changes Apigee, the APIM repository or Jenkins needs the usual explicit OK.
 
+0. Prerequisite (once per Apigee org, Guide 13 section 8.1): the proxy runtime SA has `roles/logging.logWriter`, and the
+   Apigee service agent `service-<PROJECT_NUMBER>@gcp-sa-apigee.iam.gserviceaccount.com` has
+   `roles/iam.serviceAccountTokenCreator` on the proxy runtime SA. Without the second grant **no** F5 entry reaches Cloud
+   Logging and nothing reports it (eval, 2026-12-22).
+
 1. Merge the portal change and restart the portal API. Migration 022 runs; eval reads "payloads logged" (environment default).
 2. `npm run bootstrap:apim` (or Admin → Integration Health) commits the four new bundles and the changed
    `sf-hook-postproxy-v1` / `sf-target-auth-v1` / `ci/scripts/*` / `ci/quality-gates.json` to the APIM repository.
@@ -178,6 +187,9 @@ Every F5 policy is continueOnError. A failure in the logging flows (KVM, JavaScr
 - Header values with several occurrences use `<message>.header.<name>.values.string`.
 - One Cloud Logging entry is at most 256 KB. Two bodies at the 32 KB maximum plus headers stay well below.
 - `bytes` counts characters (JavaScript string length), not UTF-8 bytes.
+- Cloud Logging writes are asynchronous: a refused write (missing permission) is not visible in Debug, in fault
+  variables or in the response. If Debug shows `ML-TargetLog` / `ML-CloudLogging` executed but Logs Explorer stays empty,
+  check the IAM prerequisite in section 6, step 0.
 
 ## 9. Files
 

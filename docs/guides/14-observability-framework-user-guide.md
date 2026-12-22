@@ -279,7 +279,7 @@ Administrators pass every role check; still follow segregation of duties.
 | Pipeline: *… is not deployed in <env>: deploy the F5 shared flows first* | ATTACH checks the hook wrappers are deployed. Deploy them, then Retry. |
 | Pipeline: HTTP 403 on dashboards, alerts or log metrics | The Jenkins deployer lacks a Monitoring / Logging role on the monitoring project (Guide 13, 8.1). |
 | Pipeline: *the IP hash salt secret must be at least 16 characters* | Add a longer secret version and update the reference. |
-| No log entries | Hooks attached (What is live)? Runtime SA has `logging.logWriter`? Look in the monitoring project's Logs Explorer, log `apigee-api-transactions`. |
+| No log entries | Hooks attached (What is live)? Proxy and shared flows deployed with the runtime SA? Runtime SA has `logging.logWriter`? The Apigee service agent `service-<PROJECT_NUMBER>@gcp-sa-apigee.iam.gserviceaccount.com` has `roles/iam.serviceAccountTokenCreator` on the runtime SA (Guide 13, 8.1)? Without it writes fail silently – Debug still shows the logging policies as successful. Look in Logs Explorer of the Apigee org's project, log `apigee-api-transactions`. |
 | Failed calls missing from the logs | The proxy predates F5: regenerate it (3.4). |
 | `operation` / `pathTemplate` empty | Same, or the call failed before the operation flow (e.g. invalid key) – expected. |
 | `tenant` empty | App created before F5: add the app attribute `tenant`. |

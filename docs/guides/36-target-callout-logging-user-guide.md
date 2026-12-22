@@ -90,6 +90,9 @@ payloads*.
 
 ## 5. Operations (OPS)
 
+0. Once per Apigee org: check the logging prerequisite – the Apigee service agent has `roles/iam.serviceAccountTokenCreator`
+   on the proxy runtime SA ([Guide 35, section 6](35-target-callout-logging-framework.md#6-rollout-non-production-first), step 0).
+   Without it no entry reaches Cloud Logging and nothing reports an error.
 1. Deploy the platform artifacts: `sf-callout-log-v1`, `sf-target-auth-v1`, `sf-target-logging-v1`,
    `sf-hook-postproxy-v1`, `sf-hook-pretarget-v1`, `sf-hook-posttarget-v1` (Admin → Integration Health → Platform artifacts).
 2. Run an **observability deployment** per environment (Observability → Deployments). It attaches the Pre- and Post-target
@@ -109,11 +112,12 @@ payloads*.
 
 ## 7. Pilot checklist (eval)
 
+- [ ] IAM prerequisite: runtime SA has `roles/logging.logWriter`; Apigee service agent has `roles/iam.serviceAccountTokenCreator` on the runtime SA
 - [ ] Portal restarted (migration 022), Observability → Log standard shows three entry tabs
 - [ ] Platform artifacts deployed in order; *What is live*: four hooks, nine shared flows
 - [ ] Data governance deployment run (`maskFields` in `A.<proxy>`)
 - [ ] Payload logging confirmed by SECURITY / DATA for eval
-- [ ] One call: `apim.transaction` + `apim.target` with the same correlation id; Authorization `***`
+- [ ] One call: `apim.transaction` + `apim.target` with the same correlation id; Authorization and X-Forwarded-For `***`
 - [ ] An API with backend authentication: `apim.callout` for `SC-TaToken`, `access_token` `***`
 - [ ] A CONFIDENTIAL API: its `x-pii` fields `***` in `requestBody` / `responseBody`
 - [ ] A backend timeout: `apim.target` with `status` null and `faultName`
