@@ -2,6 +2,7 @@ import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { buildFlowPlan } from './flowPlan';
 import { apiKeyHeader, FRAMEWORKS, selectedFrameworks, usesTraffic } from './frameworks';
 import type { GeneratedFile } from './xml';
+import { backendUrl, newTargetServers, resourceTargets, usedTargetServers } from './targets';
 import { AUTHZ_FLOW, BASELINE_FLOW, PROFILE_STRUCTURE, SECURITY_KVM } from '../security/security.standard';
 
 export function generateReadme(c: DevRequestConfig, meta: { title: string; version: string; designUrl: string; devHost: string; branch: string }): GeneratedFile {
@@ -31,7 +32,7 @@ export function generateReadme(c: DevRequestConfig, meta: { title: string; versi
 | Base path | \`${c.basePath}\` |
 | Consumer type | ${c.consumerType} |
 | Auth | ${c.security.authType}${c.security.mtlsRequired ? ' + mTLS' : ''} |
-| Target server | ${c.target.serverName} → \`${c.target.host}:${c.target.port}${c.target.basePath}\` |
+| Target servers | ${usedTargetServers(c).map((t) => `${t.serverName} → \`${t.host}:${t.port}\``).join(', ')} (default: ${c.target.serverName}${c.target.basePath}) |
 | API product | ${c.product.name} |
 | Git branch | \`${meta.branch}\` |
 
@@ -39,7 +40,7 @@ export function generateReadme(c: DevRequestConfig, meta: { title: string; versi
 
 \`\`\`
 proxies/${c.proxyName}/apiproxy/          proxy bundle (proxy & target endpoints, policies, OAS resource)
-targetservers/<env>/${c.target.serverName}.json
+${usedTargetServers(c).map((t) => `targetservers/<env>/${t.serverName}.json`).join('\n')}
 ${c.kvms.map((k) => `kvms/<env>/${k.name}.json`).join('\n')}
 ${(c.propertySets ?? []).map((p) => `propertysets/<env>/${p.name}.properties`).join('\n')}
 ${fws.map((k) => `kvms/<env>/framework/${c.proxyName}/${FRAMEWORKS[k].kvm}.json`).join('\n')}
@@ -48,9 +49,12 @@ products/${c.product.name}.json
 
 ## Resources
 
-| Method | Path | Operation |
-|---|---|---|
-${c.resources.filter((r) => r.enabled).map((r) => `| ${r.verb} | \`${r.path}\` | ${r.operationId} |`).join('\n')}
+Every resource has its own TargetEndpoint; a RouteRule with the same condition as the resource's flow sends it there
+(\`targets/<endpoint>.xml\`, in routing order). The \`default\` TargetEndpoint is the fallback route only.
+
+| Method | Path | Operation | TargetEndpoint | Backend (target server + path + resource path) |
+|---|---|---|---|---|
+${resourceTargets(c).map((t) => `| ${t.verb} | \`${t.path}\` | ${t.operationId} | ${t.endpoint} | ${t.server.serverName}: \`${backendUrl(t)}\` |`).join('\n')}
 
 ## Request pipeline (ProxyEndpoint PreFlow)
 
@@ -145,7 +149,7 @@ ${authHow[c.security.authType]}
 
 | Jenkins job | Purpose |
 |---|---|
-| apigee-targetserver-${c.target.serverName} | create/update target server |
+${newTargetServers(c).map((t) => `| apigee-targetserver-${t.serverName} | create/update target server |`).join('\n')}
 ${c.kvms.filter((k) => k.isNew).map((k) => `| apigee-kvm-${k.name} | create KVM and upsert entries |`).join('\n')}
 ${(c.propertySets ?? []).map((p) => `| apigee-propertyset-${p.name} | create/update the environment property set |`).join('\n')}
 ${fws.map((k) => `| apigee-kvm-${FRAMEWORKS[k].kvm} | upsert this API's ${FRAMEWORKS[k].sharedFlow} settings |`).join('\n')}

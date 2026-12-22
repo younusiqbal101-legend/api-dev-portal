@@ -23,7 +23,10 @@ export default function ApiConfigListPage() {
           <Table size="small" rowKey="proxyName" dataSource={data} pagination={{ pageSize: 25 }}
             columns={[
               { title: 'API proxy', dataIndex: 'proxyName', render: (p: string) => <Link to={`/config/apis/${p}`}><code>{p}</code></Link>, sorter: (a, b) => a.proxyName.localeCompare(b.proxyName) },
-              { title: 'Target server', dataIndex: 'targetServer', render: (t: string | null) => (t ? <code>{t}</code> : '–') },
+              { title: 'Target servers', render: (_, r) => {
+                const list = r.targetServers?.length ? r.targetServers : r.targetServer ? [r.targetServer] : [];
+                return list.length ? list.map((t) => <div key={t}><code>{t}</code></div>) : '–';
+              } },
               { title: 'KVMs', dataIndex: 'kvms', render: (k: string[]) => k.map((x) => <Tag key={x}>{x}</Tag>) },
               { title: 'Property sets', dataIndex: 'propertySets', render: (k: string[]) => k.map((x) => <Tag key={x}>{x}</Tag>) },
               { title: 'Development request', dataIndex: 'devRequestStatus', render: (s: string) => <StatusTag status={s} /> },

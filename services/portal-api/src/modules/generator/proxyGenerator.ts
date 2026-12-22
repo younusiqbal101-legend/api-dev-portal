@@ -12,7 +12,9 @@ import { POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
 import { trafficCalloutName, usesTraffic } from './frameworks';
 import { operationPatternSteps, patternCalloutParams, shortCircuitCondition } from '../patterns/patterns.standard';
 import { policies } from './policies';
-import { esc, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml';
+import { esc, escText, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml';
+import { DEFAULT_TARGET_ENDPOINT, resourceTargets, routeOrder, type ResourceTarget } from './targets';
+import type { TargetServerConfig } from '../devrequests/devRequest.schema';
 
 export const OAS_FILE = 'spec.yaml';
 
@@ -151,17 +153,15 @@ ${obs}`;
 }
 
 function proxyEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>, spec: unknown) {
-  const flows = c.resources
-    .filter((r) => r.enabled)
-    // more specific paths first so /customers/* does not shadow /customers/*/accounts
-    .sort((a, b) => b.path.split('/').length - a.path.split('/').length)
+  // more specific paths first so /customers/* does not shadow /customers/*/accounts – the RouteRules use the same order
+  const flows = routeOrder(c.resources.filter((r) => r.enabled))
     .map(
       (r) => `    <Flow name="${esc(r.operationId)}">
       <Description>${esc(r.verb)} ${esc(r.path)}</Description>
       <Request>
 ${operationSteps(c, r.operationId, !!r.quotaOverride, !!operationAuthz(c, spec, r))}      </Request>
       <Response/>
-      <Condition>(proxy.pathsuffix MatchesPath "${esc(toMatchPath(r.path))}") and (request.verb = "${esc(r.verb.toUpperCase())}")</Condition>
+      <Condition>${escText(resourceCondition(r))}</Condition>
     </Flow>`,
     )
     .join('\n');
@@ -210,23 +210,49 @@ ${
   </RouteRule>
 `
     : ''
-}  <RouteRule name="default">
-    <TargetEndpoint>default</TargetEndpoint>
+}${resourceTargets(c).map(routeRuleXml).join('')}  <RouteRule name="default">
+    <TargetEndpoint>${DEFAULT_TARGET_ENDPOINT}</TargetEndpoint>
   </RouteRule>
 </ProxyEndpoint>
 `;
 }
 
-function targetEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>) {
-  const t = c.target;
+/** Condition of a resource's conditional flow and of its RouteRule (identical, so both select the same resource). */
+export const resourceCondition = (r: { path: string; verb: string }) =>
+  `(proxy.pathsuffix MatchesPath "${toMatchPath(r.path)}") and (request.verb = "${r.verb.toUpperCase()}")`;
+
+/** Every resource is routed to its dedicated TargetEndpoint. */
+function routeRuleXml(t: ResourceTarget) {
+  return `  <RouteRule name="${esc(t.endpoint)}">
+    <Condition>${escText(resourceCondition(t))}</Condition>
+    <TargetEndpoint>${esc(t.endpoint)}</TargetEndpoint>
+  </RouteRule>
+`;
+}
+
+interface EndpointSpec {
+  name: string;
+  description: string;
+  server: TargetServerConfig;
+  path: string;
+  connectTimeoutMs: number;
+  ioTimeoutMs: number;
+}
+
+/**
+ * One TargetEndpoint. Every endpoint of the proxy runs the same target flows (backend authentication, F6 target-auth,
+ * target shared flows) – only the server, path and timeouts differ.
+ */
+function targetEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>, e: EndpointSpec) {
+  const t = { ...e.server, backendAuth: c.target.backendAuth };
   const auth =
     t.backendAuth === 'GOOGLE_ID_TOKEN'
       ? `    <Authentication>\n      <GoogleIDToken><Audience>https://${esc(t.host)}</Audience></GoogleIDToken>\n    </Authentication>\n`
       : t.backendAuth === 'GOOGLE_ACCESS_TOKEN'
         ? `    <Authentication>\n      <GoogleAccessToken><Scopes><Scope>https://www.googleapis.com/auth/cloud-platform</Scope></Scopes></GoogleAccessToken>\n    </Authentication>\n`
         : '';
-  return `${XML_HEADER}<TargetEndpoint name="default">
-  <Description>Backend ${esc(t.serverName)}</Description>
+  return `${XML_HEADER}<TargetEndpoint name="${esc(e.name)}">
+  <Description>${esc(e.description)}</Description>
   <PreFlow name="PreFlow">
     <Request>
 ${steps(plan.targetPreFlowRequest.filter((s) => s.type !== 'GoogleAuth'))}    </Request>
@@ -251,10 +277,10 @@ ${steps(plan.targetPostFlowResponse)}    </Response>
 ${auth}    <LoadBalancer>
       <Server name="${esc(t.serverName)}"/>
     </LoadBalancer>
-    <Path>${esc(t.basePath)}</Path>
+    <Path>${esc(e.path)}</Path>
     <Properties>
-      <Property name="connect.timeout.millis">${t.connectTimeoutMs}</Property>
-      <Property name="io.timeout.millis">${t.ioTimeoutMs}</Property>
+      <Property name="connect.timeout.millis">${e.connectTimeoutMs}</Property>
+      <Property name="io.timeout.millis">${e.ioTimeoutMs}</Property>
       <Property name="success.codes">1xx,2xx,3xx,4xx</Property>
     </Properties>
   </HTTPTargetConnection>
@@ -276,7 +302,29 @@ export function generateProxyBundle(c: DevRequestConfig, specJson: unknown): Gen
 `,
     },
     { path: `${root}/proxies/default.xml`, content: proxyEndpointXml(c, plan, specJson) },
-    { path: `${root}/targets/default.xml`, content: targetEndpointXml(c, plan) },
+    {
+      path: `${root}/targets/${DEFAULT_TARGET_ENDPOINT}.xml`,
+      content: targetEndpointXml(c, plan, {
+        name: DEFAULT_TARGET_ENDPOINT,
+        description: `Default backend ${c.target.serverName} (fallback route)`,
+        server: c.target,
+        path: c.target.basePath,
+        connectTimeoutMs: c.target.connectTimeoutMs,
+        ioTimeoutMs: c.target.ioTimeoutMs,
+      }),
+    },
+    // a dedicated TargetEndpoint per resource
+    ...resourceTargets(c).map((t) => ({
+      path: `${root}/targets/${t.endpoint}.xml`,
+      content: targetEndpointXml(c, plan, {
+        name: t.endpoint,
+        description: `${t.verb} ${t.path} -> backend ${t.server.serverName}`,
+        server: t.server,
+        path: t.targetPath,
+        connectTimeoutMs: t.connectTimeoutMs,
+        ioTimeoutMs: t.ioTimeoutMs,
+      }),
+    })),
   ];
   if (c.threatProtection.oasValidation) files.push({ path: `${root}/resources/oas/${OAS_FILE}`, content: YAML.stringify(specJson) });
   for (const [name, xml] of Object.entries(policyFiles(c, plan, specJson))) files.push({ path: `${root}/policies/${name}.xml`, content: xml });

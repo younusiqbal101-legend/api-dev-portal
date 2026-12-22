@@ -12,6 +12,7 @@ import { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { generateAll } from '../generator';
 import { productPayload } from '../generator/configGenerator';
 import { frameworkKvms, frameworkSharedFlows } from '../generator/frameworks';
+import { newTargetServers, reusedTargetServers } from '../generator/targets';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { githubClient } from '../../integrations/github/github.client';
 import { prunePrefixesForProxy } from '../../integrations/github/prune';
@@ -60,7 +61,7 @@ registerWorkflow({
         if (missing.length) throw new Error(`Framework shared flow(s) not deployed in ${ENV()}: ${missing.join(', ')} – ask the platform team to deploy them, then retry`);
         // F7: items the request reuses (not created by it) must already exist in the environment
         const notLive: string[] = [];
-        if (!cfg.target.isNew && !(await apigeeClient.targetServerExists(ENV(), cfg.target.serverName))) notLive.push(`target server ${cfg.target.serverName}`);
+        for (const t of reusedTargetServers(cfg)) if (!(await apigeeClient.targetServerExists(ENV(), t.serverName))) notLive.push(`target server ${t.serverName}`);
         const reused = [...cfg.kvms.filter((k) => !k.isNew).map((k) => k.name), ...(cfg.target.backendAuthKvm && !cfg.kvms.some((k) => k.name === cfg.target.backendAuthKvm) ? [cfg.target.backendAuthKvm] : [])];
         if (reused.length) {
           const maps = await apigeeClient.listKvms(ENV());
@@ -170,7 +171,7 @@ registerWorkflow({
           const job = jobName(kind, name);
           jobs.push({ job, created: await jenkinsClient.upsertJob(kind, job, { ...base, ARTIFACT_NAME: name, ARTIFACT_PATH: path }, repo) });
         };
-        if (cfg.target.isNew) await upsert('targetserver', cfg.target.serverName, `targetservers/${ENV()}/${cfg.target.serverName}.json`);
+        for (const t of newTargetServers(cfg)) await upsert('targetserver', t.serverName, `targetservers/${ENV()}/${t.serverName}.json`);
         for (const k of cfg.kvms.filter((x) => x.isNew)) {
           // KVM pipeline only created when it does not exist yet
           if (!(await jenkinsClient.jobExists(jobName('kvm', k.name)))) await upsert('kvm', k.name, `kvms/${ENV()}/${k.name}.json`);
@@ -194,7 +195,7 @@ registerWorkflow({
         if (config.jenkins.manualPipelines) {
           const defaultBranch = await githubClient.defaultBranch();
           const release = async (kind: ReleaseKind, name: string) => releaseJobs.push(...(await jenkinsClient.upsertReleaseJobs(kind, name, repo, defaultBranch)));
-          if (cfg.target.isNew) await release('targetserver', cfg.target.serverName);
+          for (const t of newTargetServers(cfg)) await release('targetserver', t.serverName);
           for (const k of cfg.kvms.filter((x) => x.isNew)) {
             // same rule as dev: KVM jobs only when they do not exist yet
             if (!(await jenkinsClient.jobExists(releaseJobName('kvm', k.name, 'prod')))) await release('kvm', k.name);
@@ -208,12 +209,14 @@ registerWorkflow({
     },
     {
       key: 'DEPLOY_TARGET_SERVER',
-      title: 'Deploy target server to dev',
-      skip: async (ctx) => !(await load(ctx)).cfg.target.isNew,
+      title: 'Deploy target servers to dev',
+      skip: async (ctx) => newTargetServers((await load(ctx)).cfg).length === 0,
       run: async (ctx) => {
         const { cfg, branch } = await load(ctx);
-        const r = await runPipeline('targetserver', cfg.target.serverName, branch, `targetservers/${ENV()}/${cfg.target.serverName}.json`);
-        return { targetServerBuild: r.url };
+        // one pipeline per server (upsert – a resumed run re-applies the same files)
+        const builds: string[] = [];
+        for (const t of newTargetServers(cfg)) builds.push((await runPipeline('targetserver', t.serverName, branch, `targetservers/${ENV()}/${t.serverName}.json`)).url);
+        return { targetServerBuild: builds[0], targetServerBuilds: builds };
       },
     },
     {

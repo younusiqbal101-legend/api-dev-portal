@@ -8,13 +8,20 @@ export interface PageRef {
   url: string;
 }
 
-/** Thin Confluence REST (v1 content API) client – works with Cloud and Data Center. */
+/**
+ * Confluence REST client.
+ *   Cloud (*.atlassian.net)  -> REST v2 (/api/v2/spaces, /api/v2/pages). Atlassian has retired the v1 content and space
+ *                               endpoints on Cloud: they answer 410 Gone.
+ *   Data Center / Server     -> REST v1 (/rest/api/content), which Data Center still provides (it has no v2).
+ * CONFLUENCE_API=v1|v2 overrides the choice.
+ */
 export class ConfluenceClient {
   private http: AxiosInstance;
+  private spaceId?: string;
 
   constructor() {
     this.http = axios.create({
-      baseURL: `${config.confluence.baseUrl}/rest/api`,
+      baseURL: config.confluence.baseUrl,
       ...(config.confluence.auth === 'basic' ? { auth: { username: config.confluence.user, password: config.confluence.token } } : {}),
       headers: {
         'Content-Type': 'application/json',
@@ -24,22 +31,49 @@ export class ConfluenceClient {
     });
   }
 
+  /** v2 on Cloud, v1 on Data Center (override with CONFLUENCE_API). */
+  get apiVersion(): 'v1' | 'v2' {
+    const forced = process.env.CONFLUENCE_API;
+    if (forced === 'v1' || forced === 'v2') return forced;
+    return /\.atlassian\.net/i.test(config.confluence.baseUrl) ? 'v2' : 'v1';
+  }
+
   private toRef(d: any): PageRef {
-    return { id: d.id, title: d.title, url: `${config.confluence.baseUrl}${d._links?.webui ?? `/pages/viewpage.action?pageId=${d.id}`}` };
+    return { id: String(d.id), title: d.title, url: `${config.confluence.baseUrl}${d._links?.webui ?? `/pages/viewpage.action?pageId=${d.id}`}` };
+  }
+
+  /** v2: the numeric space id of the configured space key (cached). */
+  private async getSpaceId(): Promise<string> {
+    if (this.spaceId) return this.spaceId;
+    const { data } = await this.http.get('/api/v2/spaces', { params: { keys: config.confluence.spaceKey } });
+    const s = data.results?.[0];
+    if (!s) throw new Error(`Confluence space ${config.confluence.spaceKey} not found or not visible to the portal user`);
+    this.spaceId = String(s.id);
+    return this.spaceId;
   }
 
   async health() {
-    const { data: space } = await this.http.get(`/space/${config.confluence.spaceKey}`);
     let parent: string | null = null;
-    if (config.confluence.parentPageId) {
-      const { data } = await this.http.get(`/content/${config.confluence.parentPageId}`);
-      parent = data.title;
+    if (this.apiVersion === 'v2') {
+      const { data } = await this.http.get('/api/v2/spaces', { params: { keys: config.confluence.spaceKey } });
+      const space = data.results?.[0];
+      if (!space) throw new Error(`Confluence space ${config.confluence.spaceKey} not found or not visible to the portal user`);
+      this.spaceId = String(space.id);
+      if (config.confluence.parentPageId) parent = (await this.http.get(`/api/v2/pages/${config.confluence.parentPageId}`)).data.title;
+      return { space: `${space.key} – ${space.name}`, parent, api: 'v2' };
     }
-    return { space: `${space.key} – ${space.name}`, parent };
+    const { data: space } = await this.http.get(`/rest/api/space/${config.confluence.spaceKey}`);
+    if (config.confluence.parentPageId) parent = (await this.http.get(`/rest/api/content/${config.confluence.parentPageId}`)).data.title;
+    return { space: `${space.key} – ${space.name}`, parent, api: 'v1' };
   }
 
   async findByTitle(title: string): Promise<(PageRef & { version: number }) | null> {
-    const { data } = await this.http.get('/content', { params: { spaceKey: config.confluence.spaceKey, title, expand: 'version' } });
+    if (this.apiVersion === 'v2') {
+      const { data } = await this.http.get('/api/v2/pages', { params: { 'space-id': await this.getSpaceId(), title, status: 'current' } });
+      const p = data.results?.[0];
+      return p ? { ...this.toRef(p), version: p.version?.number ?? 1 } : null;
+    }
+    const { data } = await this.http.get('/rest/api/content', { params: { spaceKey: config.confluence.spaceKey, title, expand: 'version' } });
     const p = data.results?.[0];
     return p ? { ...this.toRef(p), version: p.version.number } : null;
   }
@@ -52,9 +86,30 @@ export class ConfluenceClient {
       return { id, title, url: `https://confluence.mock/pages/${id}` };
     }
     const existing = await this.findByTitle(title);
+    if (this.apiVersion === 'v2') {
+      const body = { representation: 'storage', value: storageBody };
+      if (existing) {
+        const { data } = await this.http.put(`/api/v2/pages/${existing.id}`, {
+          id: existing.id,
+          status: 'current',
+          title,
+          body,
+          version: { number: existing.version + 1, message: 'Updated by API Developer Portal' },
+        });
+        return this.toRef(data);
+      }
+      const { data } = await this.http.post('/api/v2/pages', {
+        spaceId: await this.getSpaceId(),
+        status: 'current',
+        title,
+        ...(parentId ? { parentId } : {}),
+        body,
+      });
+      return this.toRef(data);
+    }
     const body = { storage: { value: storageBody, representation: 'storage' } };
     if (existing) {
-      const { data } = await this.http.put(`/content/${existing.id}`, {
+      const { data } = await this.http.put(`/rest/api/content/${existing.id}`, {
         id: existing.id,
         type: 'page',
         title,
@@ -64,7 +119,7 @@ export class ConfluenceClient {
       });
       return this.toRef(data);
     }
-    const { data } = await this.http.post('/content', {
+    const { data } = await this.http.post('/rest/api/content', {
       type: 'page',
       title,
       space: { key: config.confluence.spaceKey },

@@ -18,6 +18,7 @@ import type { AuthUser, Role } from '../../types/domain';
 import { audit } from '../audit/audit.service';
 import { notify, notifyRole } from '../notifications/notification.service';
 import { appIndex, appOwner, AppInfo, heavyOperations, proxiesOfProduct, proxyIndex, ProxyInfo } from './traffic.context';
+import { proxyLimitsFromRequest } from './traffic.request';
 import {
   checkProxyLimits, checkWindow, consumerEntry, diff, fmtQuota, inWindow, LimitSpec, limitAboveCeiling, OverrideSnapshot,
   proxyEntry, ProxyLimitsDoc, Quota, resolveEffective, targetKey, unreachable,
@@ -424,28 +425,22 @@ export const trafficService = {
   },
 
   /**
-   * Development request approved (G2) with the traffic framework: start the proxy limits from the form – resource
-   * quota overrides become resource defaults, heavy operations are flagged, the spike rate becomes backend protection.
-   * Best effort and only once per proxy; the developer completes and submits them.
+   * Development request approved (G2) with the traffic framework: start the proxy limits from what the developer
+   * captured in the request (proxy default / ceiling, resource defaults / ceilings, backend protection; heavy operations
+   * flagged from the OAS – proxyLimitsFromRequest). Best effort and only once per proxy; later changes are made under
+   * Traffic & consumption → Proxy limits. The architect approves them before they can be deployed.
    */
   async seedFromDevRequest(devRequestId: string, actorId: string) {
     const r = await queryOne<any>(`SELECT r.config, r.assignee_id, d.spec_json FROM dev_requests r JOIN api_designs d ON d.id = r.design_id WHERE r.id=$1`, [devRequestId]);
     const c = r?.config;
     if (!c?.frameworks?.traffic || !c.proxyName) return null;
     if (await queryOne('SELECT 1 FROM traffic_proxy_limits WHERE proxy_name=$1', [c.proxyName])) return null;
-    const heavy = heavyOperations(r.spec_json);
-    const resources: ProxyLimitsDoc['resources'] = {};
-    for (const x of c.resources ?? []) {
-      if (x.enabled === false) continue;
-      const q = x.quotaOverride ? { limit: x.quotaOverride.limit, interval: x.quotaOverride.interval, unit: x.quotaOverride.timeUnit } : undefined;
-      if (q || heavy.has(x.operationId)) resources[x.operationId] = { ...(q ? { default: { quota: q } } : {}), ...(heavy.has(x.operationId) ? { heavy: true } : {}) };
-    }
-    const limits: ProxyLimitsDoc = { backend: { spike: c.traffic?.spikeArrest }, proxy: {}, resources };
+    const limits: ProxyLimitsDoc = proxyLimitsFromRequest({ traffic: c.traffic ?? {}, resources: c.resources ?? [] }, heavyOperations(r.spec_json));
     const task = `DEVREQ-${devRequestId.slice(0, 8)}`;
     const row = await queryOne(
       `INSERT INTO traffic_proxy_limits(proxy_name, limits, apim_task, notes, created_by, updated_by) VALUES ($1,$2,$3,$4,$5,$5)
        ON CONFLICT (proxy_name) DO NOTHING RETURNING id`,
-      [c.proxyName, limits, task, 'Started from the development request – complete the defaults and submit them for architect approval.', actorId],
+      [c.proxyName, limits, task, 'Started from the limits captured in the development request – check them and submit them for architect approval.', actorId],
     );
     if (!row) return null;
     await history(null, { type: 'PROXY_LIMITS', id: row.id, ref: c.proxyName, version: 1, action: 'CREATED', apimTask: task, snapshot: limits, comment: 'Seeded from the development request', actorId });

@@ -15,9 +15,23 @@ import { patternHints, patternSharedFlows } from '../patterns/patterns.standard'
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
 import { notify, notifyRole } from '../notifications/notification.service';
 import { trafficService } from '../traffic/traffic.service';
+import { requestTrafficProblems } from '../traffic/traffic.request';
+import { heavyOperations } from '../traffic/traffic.context';
+import { resourceTargets } from '../generator/targets';
 import { audit } from '../audit/audit.service';
 import { securityService } from '../security/security.service';
 import { dataIssues } from '../data/data.service';
+
+/** Advice on the routing: resources that did not choose their own target endpoint, and APIs without the traffic framework. */
+function targetHints(c: DevRequestConfig): string[] {
+  const out: string[] = [];
+  const inherited = resourceTargets(c).filter((t) => t.inherited).map((t) => t.operationId);
+  if (inherited.length && c.resources.filter((r) => r.enabled).length > 1)
+    out.push(`Target endpoint: ${inherited.join(', ')} use the default target (${c.target.serverName}${c.target.basePath}) – confirm the target of each resource in Target & KVM.`);
+  if (!c.frameworks.traffic && ['API_KEY', 'OAUTH2_CC'].includes(c.security.authType))
+    out.push('Traffic: use the traffic framework (F4, sf-traffic-policy-v1) for per-consumer product / proxy / resource quota and spike arrest instead of proxy-wide policies.');
+  return out;
+}
 
 const EDITABLE: DevRequestStatus[] = ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'];
 
@@ -66,7 +80,13 @@ export const devRequestsService = {
       basePath: s.basePath,
       description: s.title,
       consumerType: s.consumerType,
-      resources: s.resources.map((x) => ({ path: x.path, verb: x.verb, operationId: x.operationId, enabled: true })),
+      // every resource starts on the default target (server + base path from x-backend); the developer confirms or changes it
+      resources: s.resources.map((x) => ({
+        path: x.path, verb: x.verb, operationId: x.operationId, enabled: true,
+        target: { serverName: s.backend?.name ?? `${s.name}-backend`, path: s.backend?.basePath ?? '/' },
+      })),
+      // F4: quota and spike arrest per consumer through the traffic framework wherever the authentication allows it
+      frameworks: { traffic: ['API_KEY', 'OAUTH2_CC'].includes(d.security.authType) },
       security: { ...d.security, scopes: [...new Set(s.resources.flatMap((x) => x.scopes))] },
       traffic: d.traffic,
       cors: d.cors,
@@ -79,6 +99,7 @@ export const devRequestsService = {
         port: s.backend?.port ?? 443,
         basePath: s.backend?.basePath ?? '/',
       },
+      targetServers: [],
       kvms: [],
       sharedFlows: d.sharedFlows,
       consumers: [],
@@ -113,6 +134,9 @@ export const devRequestsService = {
     if (parsed.data.security.profile) issues.push(...(await securityService.profileIssues(parsed.data.security.profile, config.apigee.devEnv)));
     // F3: the class policy of the API's most sensitive data (RESTRICTED: no response cache)
     issues.push(...(await dataIssues(design!.spec_json, parsed.data.sharedFlows, patternSharedFlows(parsed.data))));
+    // F4: the captured proxy / resource limits with the framework's own rules (heavy operations from the approved OAS)
+    const traffic = requestTrafficProblems(parsed.data, heavyOperations(design!.spec_json));
+    issues.push(...traffic.errors.map((message) => ({ path: 'traffic', message })));
     if (!issues.length) {
       try {
         generateAll({ config: parsed.data, specJson: design!.spec_json, env: config.apigee.devEnv, meta: { title: '', version: '', designUrl: '', devHost: '', branch: '' } });
@@ -121,7 +145,8 @@ export const devRequestsService = {
       }
     }
     // F6: hand-written equivalents of catalogue patterns (advice for the developer and the reviewer, not blocking)
-    return { valid: issues.length === 0, issues, hints: patternHints(parsed.data), config: parsed.data };
+    const hints = [...patternHints(parsed.data), ...traffic.warnings.map((w) => `Traffic (F4): ${w}`), ...targetHints(parsed.data)];
+    return { valid: issues.length === 0, issues, hints, config: parsed.data };
   },
 
   async submit(id: string, cfg: unknown, user: AuthUser) {

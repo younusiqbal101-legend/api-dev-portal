@@ -18,10 +18,24 @@
 </tbody></table>
 {{/if}}
 
-<h2>Resource mapping</h2>
-<table><tbody><tr><th>Gateway</th><th>Backend</th></tr>
-{{#each spec.resources}}<tr><td><code>{{verb}} {{path}}</code></td><td><code>{{verb}} {{#if ../target}}{{../target.basePath}}{{else}}{{../backend.basePath}}{{/if}}{{path}}</code></td></tr>{{/each}}
+{{#if targetServers}}
+<h2>Target servers</h2>
+<table><tbody><tr><th>Target server</th><th>Host / port</th><th>TLS</th><th>New</th></tr>
+{{#each targetServers}}<tr><td>{{serverName}}</td><td><code>{{host}}:{{port}}</code></td><td>{{#if sslEnabled}}Enabled{{#if mtls}} – mutual TLS ({{mtls.keystore}} / {{mtls.keyAlias}}){{/if}}{{else}}Disabled (not permitted){{/if}}</td><td>{{#if isNew}}yes{{else}}existing{{/if}}</td></tr>{{/each}}
 </tbody></table>
+{{/if}}
+
+<h2>Resource mapping</h2>
+{{#if routes}}
+<p>Every resource has a dedicated TargetEndpoint; a RouteRule with the resource's path and verb sends the call there. The <code>default</code> TargetEndpoint is the fallback route only.</p>
+<table><tbody><tr><th>Gateway</th><th>TargetEndpoint</th><th>Backend</th><th>Timeouts</th></tr>
+{{#each routes}}<tr><td><code>{{verb}} {{path}}</code></td><td><code>{{endpoint}}</code></td><td><code>{{verb}} {{url}}</code> ({{server.serverName}})</td><td>connect {{connectTimeoutMs}} ms, I/O {{ioTimeoutMs}} ms</td></tr>{{/each}}
+</tbody></table>
+{{else}}
+<table><tbody><tr><th>Gateway</th><th>Backend</th></tr>
+{{#each spec.resources}}<tr><td><code>{{verb}} {{path}}</code></td><td><code>{{verb}} {{../backend.basePath}}{{path}}</code></td></tr>{{/each}}
+</tbody></table>
+{{/if}}
 
 <h2>Network & resilience</h2>
 <ul>

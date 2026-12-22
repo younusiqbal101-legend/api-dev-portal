@@ -1,4 +1,4 @@
-import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Table, Tabs, Tag, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -12,12 +12,17 @@ import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PA
 const CHECKLIST = [
   { key: 'namingConventions', label: 'Proxy, product, app and KVM names follow naming conventions' },
   { key: 'securityMatchesConsumer', label: 'Authentication matches consumer type (mTLS + OAuth CC for external/partner)' },
-  { key: 'trafficLimits', label: 'Spike arrest and quota are appropriate for backend capacity' },
+  { key: 'trafficLimits', label: 'Quota and spike arrest fit backend capacity – traffic framework (F4) with tier, proxy and resource limits where the authentication allows it' },
+  { key: 'resourceTargets', label: 'Every resource has the right target endpoint (target server + path); each new target server is correct' },
   { key: 'noSecretsInPlainText', label: 'No secrets in plain text; secret KVM entries marked secret' },
   { key: 'targetTls', label: 'Southbound TLS enabled; timeouts configured' },
   { key: 'sharedFlowsApproved', label: 'Shared flows are approved platform flows or justified new flows' },
   { key: 'patternsReused', label: 'No hand-written equivalent of a catalogue pattern (backend auth, cache, idempotency – see the pattern hints)' },
 ];
+
+/** F4 limit as text: "1000 / 1 minute · 20ps" */
+const limitText = (l?: { quota?: { limit: number; interval?: number; timeUnit: string }; spike?: string }) =>
+  [l?.quota ? `${l.quota.limit} / ${l.quota.interval ?? 1} ${l.quota.timeUnit}` : '', l?.spike ?? ''].filter(Boolean).join(' · ');
 
 export default function DevRequestDetailPage() {
   const { id } = useParams();
@@ -76,11 +81,26 @@ export default function DevRequestDetailPage() {
                       <Descriptions.Item label="Consumer type"><ConsumerTypeTag type={c.consumerType} /></Descriptions.Item>
                       <Descriptions.Item label="Auth">{c.security?.authType}{c.security?.mtlsRequired ? ' + mTLS' : ''}</Descriptions.Item>
                       <Descriptions.Item label="Security profile">{c.security?.profile ? <Link to="/security?tab=profiles"><Tag color="geekblue">{c.security.profile}</Tag></Link> : <Tag color="orange">none (own authentication)</Tag>}</Descriptions.Item>
-                      <Descriptions.Item label="Spike arrest">{c.traffic?.spikeArrest}</Descriptions.Item>
-                      <Descriptions.Item label="Quota">{c.traffic?.quota?.limit} / {c.traffic?.quota?.interval} {c.traffic?.quota?.timeUnit}</Descriptions.Item>
+                      {c.frameworks?.traffic ? (
+                        <>
+                          <Descriptions.Item label="Traffic">Framework (F4){c.traffic?.tier ? <> · tier <Tag>{c.traffic.tier}</Tag></> : null}</Descriptions.Item>
+                          <Descriptions.Item label="Product quota">{c.traffic?.quota?.limit} / {c.traffic?.quota?.interval} {c.traffic?.quota?.timeUnit}{c.traffic?.productSpike ? ` · ${c.traffic.productSpike}` : ''}</Descriptions.Item>
+                          <Descriptions.Item label="Proxy default (per consumer)">{limitText(c.traffic?.proxyLimits?.default) || '–'}</Descriptions.Item>
+                          <Descriptions.Item label="Proxy ceiling">{limitText(c.traffic?.proxyLimits?.ceiling) || '–'}</Descriptions.Item>
+                          <Descriptions.Item label="Backend protection">{c.traffic?.spikeArrest}</Descriptions.Item>
+                        </>
+                      ) : (
+                        <>
+                          <Descriptions.Item label="Spike arrest">{c.traffic?.spikeArrest}</Descriptions.Item>
+                          <Descriptions.Item label="Quota">{c.traffic?.quota?.limit} / {c.traffic?.quota?.interval} {c.traffic?.quota?.timeUnit}</Descriptions.Item>
+                        </>
+                      )}
                       <Descriptions.Item label="IP allowlist">{c.ipAllowlist?.enabled ? c.ipAllowlist.cidrs?.join(', ') : 'off'}</Descriptions.Item>
                       <Descriptions.Item label="CORS">{c.cors?.enabled ? c.cors.allowOrigins?.join(', ') : 'off'}</Descriptions.Item>
-                      <Descriptions.Item label="Target" span="filled">{c.target?.serverName} → {c.target?.host}:{c.target?.port}{c.target?.basePath} ({c.target?.backendAuth})</Descriptions.Item>
+                      <Descriptions.Item label="Default target" span="filled">{c.target?.serverName} → {c.target?.host}:{c.target?.port}{c.target?.basePath} ({c.target?.backendAuth})</Descriptions.Item>
+                      {(c.targetServers ?? []).length > 0 && (
+                        <Descriptions.Item label="Other target servers" span="filled">{c.targetServers.map((t: any) => `${t.serverName} → ${t.host}:${t.port ?? 443}${t.isNew === false ? ' (existing)' : ''}`).join(' · ')}</Descriptions.Item>
+                      )}
                       <Descriptions.Item label="KVMs" span="filled">{c.kvms?.map((k: any) => k.name).join(', ') || '–'}</Descriptions.Item>
                       <Descriptions.Item label="Shared flows" span="filled">
                         pre: {c.sharedFlows?.preFlow?.join(', ') || '–'} · post: {c.sharedFlows?.postFlow?.join(', ') || '–'} · target pre: {c.sharedFlows?.targetPreFlow?.join(', ') || '–'} · target post: {c.sharedFlows?.targetPostFlow?.join(', ') || '–'} · new: {c.sharedFlows?.newSharedFlows?.map((s: any) => s.name).join(', ') || '–'}
@@ -89,6 +109,22 @@ export default function DevRequestDetailPage() {
                       <Descriptions.Item label="Product" span="filled">{c.product?.name}</Descriptions.Item>
                       <Descriptions.Item label="Resources" span="filled">{c.resources?.filter((x: any) => x.enabled !== false).map((x: any) => `${x.verb} ${x.path}`).join(' · ')}</Descriptions.Item>
                     </Descriptions>
+                  )}
+                  {r.config && (
+                    <Table size="small" style={{ marginTop: 16 }} pagination={false} rowKey="operationId" title={() => <b>Target endpoint and limits per resource</b>}
+                      dataSource={(c.resources ?? []).filter((x: any) => x.enabled !== false)}
+                      columns={[
+                        { title: 'Resource', render: (_: unknown, x: any) => <><Tag>{x.verb}</Tag><code>{x.path}</code></> },
+                        { title: 'TargetEndpoint', dataIndex: 'operationId' },
+                        { title: 'Target server + path', render: (_: unknown, x: any) => (x.target ? <code>{x.target.serverName}{x.target.path}</code> : <Typography.Text type="secondary">default: {c.target?.serverName}{c.target?.basePath}</Typography.Text>) },
+                        { title: 'Timeouts (ms)', render: (_: unknown, x: any) => `${x.target?.connectTimeoutMs ?? c.target?.connectTimeoutMs} / ${x.target?.ioTimeoutMs ?? c.target?.ioTimeoutMs}` },
+                        ...(c.frameworks?.traffic
+                          ? [
+                              { title: 'Resource default (F4)', render: (_: unknown, x: any) => limitText(x.limits?.default) || '–' },
+                              { title: 'Ceiling', render: (_: unknown, x: any) => limitText(x.limits?.ceiling) || '–' },
+                            ]
+                          : [{ title: 'Quota override', render: (_: unknown, x: any) => (x.quotaOverride ? `${x.quotaOverride.limit} / ${x.quotaOverride.interval} ${x.quotaOverride.timeUnit}` : '–') }]),
+                      ]} />
                   )}
                 </Card>
               ) },

@@ -4,9 +4,10 @@
 <tr><th>Summary</th><td>{{resource.summary}}</td></tr>
 <tr><th>Description</th><td>{{resource.description}}</td></tr>
 <tr><th>Northbound</th><td><code>{{resource.verb}} {{gatewayUrl}}{{resource.path}}</code></td></tr>
-<tr><th>Southbound</th><td>{{#if target}}<code>{{resource.verb}} https://{{target.host}}{{target.basePath}}{{resource.path}}</code> (TargetServer {{target.serverName}}){{else}}{{#if backend}}<code>{{backend.host}}{{backend.basePath}}{{resource.path}}</code>{{else}}To be defined by development{{/if}}{{/if}}</td></tr>
+<tr><th>Southbound</th><td>{{#if resourceTarget}}<code>{{resource.verb}} {{resourceTarget.url}}</code> – TargetEndpoint <code>{{resourceTarget.endpoint}}</code> on TargetServer {{resourceTarget.server.serverName}} (RouteRule: same path and verb as this resource){{else}}{{#if target}}<code>{{resource.verb}} https://{{target.host}}{{target.basePath}}{{resource.path}}</code> (TargetServer {{target.serverName}}){{else}}{{#if backend}}<code>{{backend.host}}{{backend.basePath}}{{resource.path}}</code>{{else}}To be defined by development{{/if}}{{/if}}{{/if}}</td></tr>
 <tr><th>Secured</th><td>{{#if resource.secured}}Yes – scopes: {{join resource.scopes ", "}}{{else}}No (x-public){{/if}}</td></tr>
-{{#if resourceCfg.quotaOverride}}<tr><th>Quota override</th><td>{{resourceCfg.quotaOverride.limit}} / {{resourceCfg.quotaOverride.interval}} {{resourceCfg.quotaOverride.timeUnit}}</td></tr>{{/if}}
+{{#if resourceLimits}}<tr><th>Traffic (F4, per consumer)</th><td>{{#if resourceLimits.default}}default {{resourceLimits.default}}{{else}}no resource default (proxy / product limits apply){{/if}}{{#if resourceLimits.ceiling}}; ceiling {{resourceLimits.ceiling}}{{/if}}{{#if resourceLimits.heavy}} – heavy operation{{/if}}</td></tr>{{/if}}
+{{#unless trafficLimits}}{{#if resourceCfg.quotaOverride}}<tr><th>Quota override</th><td>{{resourceCfg.quotaOverride.limit}} / {{resourceCfg.quotaOverride.interval}} {{resourceCfg.quotaOverride.timeUnit}}</td></tr>{{/if}}{{/unless}}
 </tbody></table>
 
 <h2>1. Request</h2>

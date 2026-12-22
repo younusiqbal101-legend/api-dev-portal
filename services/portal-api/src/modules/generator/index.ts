@@ -1,6 +1,6 @@
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { generateProxyBundle } from './proxyGenerator';
-import { generateAppManifests, generateKvms, generateProduct, generateReleasePlaceholders, generateSharedFlowScaffold, generateTargetServer } from './configGenerator';
+import { generateAppManifests, generateKvms, generateProduct, generateReleasePlaceholders, generateSharedFlowScaffold, generateTargetServers } from './configGenerator';
 import { generateFrameworkKvms } from './frameworks';
 import { generateReadme } from './readmeGenerator';
 import { proxyMonitoringFiles } from '../observability/observability.files';
@@ -23,7 +23,8 @@ export function generateAll(input: GenerateInput): GeneratedFile[] {
   const { config: c, env } = input;
   return [
     ...generateProxyBundle(c, input.specJson),
-    ...(c.target.isNew ? [generateTargetServer(c, env)] : []),
+    // every target server the request creates (default target + the servers its resources use)
+    ...generateTargetServers(c, env),
     ...generateKvms(c, env),
     // F7: environment property sets (dev values) + write-once CHANGE-ME files for the other environments
     ...generatePropertySets(c, env),

@@ -3,7 +3,7 @@ import {
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
@@ -40,6 +40,20 @@ function ImplementedBy({ name, sharedFlow, blockedReason }: { name: string; shar
 const PLATFORM_SHARED_FLOWS = ['sf-mtls-cert-binding-v1'].map((v) => ({ value: v, label: v }));
 const tags = { mode: 'tags' as const, tokenSeparators: [',', ' '], open: false };
 
+const SPIKE_RULE = { pattern: /^[1-9]\d{0,6}(ps|pm)$/, message: 'e.g. 50ps or 600pm' };
+
+/** F4: a quota (limit / interval / unit) and a spike arrest rate under one form path, e.g. ['traffic', 'proxyLimits', 'default'] */
+function LimitInput({ name }: { name: (string | number)[] }) {
+  return (
+    <Space.Compact>
+      <Form.Item noStyle name={[...name, 'quota', 'limit']}><InputNumber min={1} placeholder="quota" style={{ width: 110 }} /></Form.Item>
+      <Form.Item noStyle name={[...name, 'quota', 'interval']} initialValue={1}><InputNumber min={1} style={{ width: 56 }} /></Form.Item>
+      <Form.Item noStyle name={[...name, 'quota', 'timeUnit']} initialValue="minute"><Select options={TIME_UNITS} style={{ width: 96 }} /></Form.Item>
+      <Form.Item noStyle name={[...name, 'spike']} rules={[SPIKE_RULE]}><Input placeholder="spike e.g. 20ps" style={{ width: 120 }} /></Form.Item>
+    </Space.Compact>
+  );
+}
+
 /**
  * Development request form: everything the developer must provide on top of the approved YAML.
  * Resources come from the spec; security defaults derive from the consumer type; server re-validates on submit.
@@ -64,11 +78,35 @@ export default function DevRequestFormPage() {
   const spikeFramework = Form.useWatch(['frameworks', 'spikeArrest'], form);
   const quotaFramework = Form.useWatch(['frameworks', 'quota'], form);
   const tiers = useQuery({ queryKey: ['traffic-tiers', false], queryFn: () => api.traffic.tiers() });
+  // target endpoint per resource: the default target and the additional target servers a resource can choose
+  const defaultTarget: { serverName?: string; host?: string; port?: number; basePath?: string; connectTimeoutMs?: number; ioTimeoutMs?: number } | undefined = Form.useWatch('target', form);
+  const extraServers: { serverName?: string; host?: string; port?: number }[] | undefined = Form.useWatch('targetServers', form);
+  const allServers = [defaultTarget ?? {}, ...(extraServers ?? [])].filter((t) => t?.serverName) as { serverName: string; host?: string; port?: number }[];
+  const serverOptions = allServers.map((t, i) => ({ value: t.serverName, label: `${t.serverName}${i === 0 ? ' (default)' : ''}` }));
+  const backendPreview = (serverName?: string, path?: string, resourcePath?: string) => {
+    const t = allServers.find((x) => x.serverName === serverName);
+    return t?.host ? `https://${t.host}${t.port && t.port !== 443 ? `:${t.port}` : ''}${(path ?? '/').replace(/\/$/, '')}${resourcePath ?? ''}` : '';
+  };
+  // renaming a target server keeps the resources that point at it
+  const serverNames = useRef<string[]>([]);
+  useEffect(() => {
+    const now = [defaultTarget?.serverName ?? '', ...(extraServers ?? []).map((t) => t?.serverName ?? '')];
+    const before = serverNames.current;
+    serverNames.current = now;
+    if (before.length !== now.length) return;
+    const renamed = new Map(before.map((b, i) => [b, now[i]]).filter(([b, n]) => b && n && b !== n) as [string, string][]);
+    if (!renamed.size) return;
+    const list: any[] = form.getFieldValue('resources') ?? [];
+    form.setFieldValue('resources', list.map((r) => (r?.target?.serverName && renamed.has(r.target.serverName) ? { ...r, target: { ...r.target, serverName: renamed.get(r.target.serverName) } } : r)));
+  }, [defaultTarget?.serverName, extraServers, form]);
   const mtlsRequired = Form.useWatch(['security', 'mtlsRequired'], form);
   // F6: catalogue patterns
   const resources: { operationId: string; verb: string; enabled?: boolean }[] | undefined = Form.useWatch('resources', form);
-  const targetAuth = Form.useWatch(['patterns', 'targetAuth'], form);
-  const taMode: 'OAUTH2_CC' | 'BASIC' | 'API_KEY' | undefined = Form.useWatch(['patterns', 'targetAuth', 'mode'], form);
+  // preserve: the pattern's value even while its fields are not on screen (switch off) – otherwise the switch showed "Off"
+  // while the form still held a backend authentication and sent it on submit
+  const targetAuth: { mode?: string } | undefined = Form.useWatch(['patterns', 'targetAuth'], { form, preserve: true });
+  const taMode: 'OAUTH2_CC' | 'BASIC' | 'API_KEY' | undefined = Form.useWatch(['patterns', 'targetAuth', 'mode'], { form, preserve: true });
+  const targetAuthOn = !!targetAuth?.mode;
   const opsOf = (verb: string) => (resources ?? []).filter((r) => r.enabled !== false && r.verb?.toUpperCase() === verb).map((r) => ({ value: r.operationId, label: r.operationId }));
   /** one credential row per key the mode needs; an existing Secret Manager reference is kept */
   const setTargetAuthMode = (mode?: 'OAUTH2_CC' | 'BASIC' | 'API_KEY') => {
@@ -129,7 +167,13 @@ export default function DevRequestFormPage() {
   };
 
   useEffect(() => {
-    if (prefill.data) form.setFieldsValue(prefill.data);
+    if (!prefill.data) return;
+    form.setFieldsValue(prefill.data);
+    // every resource asks for its target endpoint: requests saved before start on the default target
+    const t = form.getFieldValue('target');
+    const list: any[] = form.getFieldValue('resources') ?? [];
+    if (t?.serverName && list.some((r) => !r?.target?.serverName))
+      form.setFieldValue('resources', list.map((r) => (r?.target?.serverName ? r : { ...r, target: { serverName: t.serverName, path: t.basePath ?? '/' } })));
   }, [prefill.data, form]);
 
   // F2: a new request gets the default profile of its consumer type, when the baseline is live in dev
@@ -147,7 +191,9 @@ export default function DevRequestFormPage() {
   const external = consumerType === 'EXTERNAL' || consumerType === 'PARTNER';
 
   const action = async (kind: 'save' | 'validate' | 'submit') => {
-    const cfg = form.getFieldsValue(true);
+    const cfg = structuredClone(form.getFieldsValue(true)); // a copy: getFieldsValue(true) is the form's own store
+    // backend authentication pattern switched off: the request uses Target & KVM → Backend authentication only
+    if (cfg.patterns && !cfg.patterns.targetAuth?.mode) delete cfg.patterns.targetAuth;
     setBusy(kind);
     try {
       if (kind === 'save') {
@@ -195,13 +241,17 @@ export default function DevRequestFormPage() {
                 { title: 'Method', render: (_, f) => <Tag>{form.getFieldValue(['resources', f.name, 'verb'])}</Tag> },
                 { title: 'Path (from YAML)', render: (_, f) => <code>{form.getFieldValue(['resources', f.name, 'path'])}</code> },
                 { title: 'Operation', render: (_, f) => form.getFieldValue(['resources', f.name, 'operationId']) },
-                { title: 'Quota override (limit / unit)', render: (_, f) => (
+                ...(trafficFramework ? [] : [{ title: 'Quota override (Policy mode)', render: (_: unknown, f: { name: number }) => (
                   <Space.Compact>
                     <Form.Item noStyle name={[f.name, 'quotaOverride', 'limit']}><InputNumber min={1} placeholder="limit" /></Form.Item>
                     <Form.Item noStyle name={[f.name, 'quotaOverride', 'interval']} initialValue={1}><InputNumber min={1} style={{ width: 60 }} /></Form.Item>
                     <Form.Item noStyle name={[f.name, 'quotaOverride', 'timeUnit']} initialValue="minute"><Select options={TIME_UNITS} style={{ width: 100 }} /></Form.Item>
                   </Space.Compact>
-                ) },
+                ) }]),
+                { title: 'Target endpoint', render: (_: unknown, f: { name: number }) => {
+                  const t = form.getFieldValue(['resources', f.name, 'target']);
+                  return t?.serverName ? <code>{t.serverName}{t.path}</code> : <Typography.Text type="secondary">set in Target & KVM</Typography.Text>;
+                } },
                 { title: 'Mediation notes', render: (_, f) => <Form.Item noStyle name={[f.name, 'mediationNotes']}><Input placeholder="transformations, mapping…" /></Form.Item> },
                 ...(profileOpt?.scopes ? [{
                   title: 'Object check (F2): token claim = path parameter',
@@ -316,8 +366,35 @@ export default function DevRequestFormPage() {
               <Col span={10} />
             </>
           )}
-          <Col span={6}><Form.Item name={['traffic', 'spikeArrest']} label={trafficFramework ? 'Backend protection (fallback)' : 'Spike arrest'}
-            tooltip={trafficFramework ? 'All consumers together, used until the proxy limits set their own backend rate' : undefined}
+          {trafficFramework && (
+            <Col span={24}>
+              <Card size="small" title="Proxy and resource limits per consumer (F4)" style={{ marginBottom: 16 }}
+                extra={<Link to="/traffic" target="_blank">Traffic & consumption</Link>}>
+                <Typography.Paragraph type="secondary">
+                  Every consumer gets these limits (counter per client_id). All levels apply together – product, proxy, resource – and the first exhausted
+                  limit returns 429. The ceiling is the highest value a consumer override may get. At approval (G2) they become this proxy's draft limits;
+                  the architect approves them under Traffic & consumption before they are deployed to the traffic-limits KVM. Leave a level empty when it
+                  needs no limit of its own. Operations marked <code>x-traffic-class: heavy</code> in the YAML need a resource quota.
+                </Typography.Paragraph>
+                <Row gutter={16}>
+                  <Col span={12}><Form.Item label="Proxy default (quota / interval / unit · spike)"><LimitInput name={['traffic', 'proxyLimits', 'default']} /></Form.Item></Col>
+                  <Col span={12}><Form.Item label="Proxy ceiling"><LimitInput name={['traffic', 'proxyLimits', 'ceiling']} /></Form.Item></Col>
+                </Row>
+                <Form.List name="resources">
+                  {(fields) => (
+                    <Table size="small" pagination={false} dataSource={fields} rowKey="key"
+                      columns={[
+                        { title: 'Resource', render: (_, f) => <><Tag>{form.getFieldValue(['resources', f.name, 'verb'])}</Tag><code>{form.getFieldValue(['resources', f.name, 'path'])}</code></> },
+                        { title: 'Resource default (quota · spike)', render: (_, f) => <LimitInput name={[f.name, 'limits', 'default']} /> },
+                        { title: 'Resource ceiling', render: (_, f) => <LimitInput name={[f.name, 'limits', 'ceiling']} /> },
+                      ]} />
+                  )}
+                </Form.List>
+              </Card>
+            </Col>
+          )}
+          <Col span={6}><Form.Item name={['traffic', 'spikeArrest']} label={trafficFramework ? 'Backend protection (all consumers)' : 'Spike arrest'}
+            tooltip={trafficFramework ? 'All consumers together: the rate the backend can take (backend.spike of the proxy limits; also the FlowCallout fallback)' : undefined}
             rules={[{ required: true, pattern: /^\d+(ps|pm)$/, message: 'e.g. 30ps' }]}><Input /></Form.Item></Col>
           <Col span={6}><Form.Item name={['traffic', 'quota', 'limit']} label={trafficFramework ? 'Product quota' : 'Quota limit'} rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={6}><Form.Item name={['traffic', 'quota', 'interval']} label="Interval"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
@@ -331,6 +408,9 @@ export default function DevRequestFormPage() {
     {
       key: 'target', label: 'Target & KVM', children: (
         <>
+          <Alert showIcon type="info" style={{ marginBottom: 16 }}
+            message="Every resource gets a dedicated target endpoint in the proxy, and a routing rule (same path and method as the resource) sends its calls there. Declare the backends (target servers) below and choose the target server and path of each resource." />
+          <Divider orientation="left">Default target</Divider>
           <Row gutter={16}>
             <Col span={8}><Form.Item name={['target', 'serverName']} label="Target server name" rules={[{ required: true }]}><Input /></Form.Item></Col>
             <Col span={4}><Form.Item name={['target', 'isNew']} label="Create new" valuePropName="checked"><Switch /></Form.Item></Col>
@@ -348,7 +428,67 @@ export default function DevRequestFormPage() {
             <Col span={8}><Form.Item name={['target', 'mtls', 'keystore']} label="Keystore"><Input /></Form.Item></Col>
             <Col span={8}><Form.Item name={['target', 'mtls', 'keyAlias']} label="Key alias"><Input /></Form.Item></Col>
             <Col span={8}><Form.Item name={['target', 'mtls', 'truststore']} label="Truststore"><Input /></Form.Item></Col>
+            <Col span={24}><Typography.Text type="secondary">Backend authentication and the target shared flows apply to every target endpoint of the proxy. The default target is also the fallback route.</Typography.Text></Col>
           </Row>
+          <Divider orientation="left">Additional target servers</Divider>
+          <Form.List name="targetServers">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map((f) => (
+                  <Card key={f.key} size="small" style={{ marginBottom: 8 }} extra={<Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} />}>
+                    <Row gutter={16}>
+                      <Col span={7}><Form.Item name={[f.name, 'serverName']} label="Target server name" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/, message: 'kebab-case' }]}><Input /></Form.Item></Col>
+                      <Col span={3}><Form.Item name={[f.name, 'isNew']} label="Create new" valuePropName="checked" initialValue><Switch /></Form.Item></Col>
+                      <Col span={8}><Form.Item name={[f.name, 'host']} label="Host" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                      <Col span={3}><Form.Item name={[f.name, 'port']} label="Port" initialValue={443}><InputNumber min={1} max={65535} /></Form.Item></Col>
+                      <Col span={3}><Form.Item name={[f.name, 'sslEnabled']} label="TLS" valuePropName="checked" initialValue><Switch /></Form.Item></Col>
+                      <Col span={8}><Form.Item name={[f.name, 'mtls', 'keystore']} label="mTLS keystore (optional)"><Input /></Form.Item></Col>
+                      <Col span={8}><Form.Item name={[f.name, 'mtls', 'keyAlias']} label="Key alias"><Input /></Form.Item></Col>
+                      <Col span={8}><Form.Item name={[f.name, 'mtls', 'truststore']} label="Truststore"><Input /></Form.Item></Col>
+                    </Row>
+                  </Card>
+                ))}
+                <Button icon={<PlusOutlined />} onClick={() => add({ isNew: true, port: 443, sslEnabled: true })}>Add target server</Button>
+                <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+                  A backend other than the default target. "Create new" = the portal creates the target server in each environment (targetservers/&lt;env&gt;/&lt;name&gt;.json and its pipeline); otherwise it must already exist.
+                </Typography.Paragraph>
+              </>
+            )}
+          </Form.List>
+          <Divider orientation="left">Target endpoint per resource</Divider>
+          <Form.List name="resources">
+            {(fields) => (
+              <Table size="small" pagination={false} dataSource={fields} rowKey="key"
+                columns={[
+                  { title: 'Resource', render: (_, f) => <><Tag>{form.getFieldValue(['resources', f.name, 'verb'])}</Tag><code>{form.getFieldValue(['resources', f.name, 'path'])}</code></> },
+                  { title: 'Operation', render: (_, f) => form.getFieldValue(['resources', f.name, 'operationId']) },
+                  { title: 'Target server', render: (_, f) => (
+                    <Form.Item noStyle name={[f.name, 'target', 'serverName']} rules={[{ required: true, message: 'Choose the target server' }]}>
+                      <Select options={serverOptions} style={{ width: 220 }} placeholder="target server" />
+                    </Form.Item>
+                  ) },
+                  { title: 'Target path', render: (_, f) => (
+                    <Form.Item noStyle name={[f.name, 'target', 'path']} rules={[{ required: true, pattern: /^\/[A-Za-z0-9._~\-/]*$/, message: 'e.g. /crm/api' }]}>
+                      <Input placeholder="/crm/api" style={{ width: 160 }} />
+                    </Form.Item>
+                  ) },
+                  { title: 'Timeouts (connect / IO ms, optional)', render: (_, f) => (
+                    <Space.Compact>
+                      <Form.Item noStyle name={[f.name, 'target', 'connectTimeoutMs']}><InputNumber min={100} placeholder={String(defaultTarget?.connectTimeoutMs ?? 5000)} style={{ width: 90 }} /></Form.Item>
+                      <Form.Item noStyle name={[f.name, 'target', 'ioTimeoutMs']}><InputNumber min={100} placeholder={String(defaultTarget?.ioTimeoutMs ?? 30000)} style={{ width: 90 }} /></Form.Item>
+                    </Space.Compact>
+                  ) },
+                  { title: 'Backend call', render: (_, f) => {
+                    const t = form.getFieldValue(['resources', f.name, 'target']);
+                    const url = backendPreview(t?.serverName, t?.path, form.getFieldValue(['resources', f.name, 'path']));
+                    return url ? <Typography.Text code style={{ fontSize: 12 }}>{url}</Typography.Text> : '–';
+                  } },
+                ]} />
+            )}
+          </Form.List>
+          <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+            Apigee appends the resource path to the target path (e.g. target path <code>/crm/api</code> + <code>/customers/42</code>). Disabled resources get no target endpoint.
+          </Typography.Paragraph>
           <Divider orientation="left">Key value maps</Divider>
           <Form.List name="kvms">
             {(fields, { add, remove }) => (
@@ -421,8 +561,8 @@ export default function DevRequestFormPage() {
           <Alert showIcon type="info" style={{ marginBottom: 16 }}
             message={<>Reuse approved patterns instead of writing policies: the generator inserts the FlowCallout with its parameters. Details in the <Link to="/patterns" target="_blank">pattern catalogue</Link>.</>} />
           <Card size="small" title="Backend authentication – sf-target-auth-v1" style={{ marginBottom: 16 }}
-            extra={<Switch checked={!!targetAuth} onChange={(on) => setTargetAuthMode(on ? 'OAUTH2_CC' : undefined)} />}>
-            {!targetAuth ? (
+            extra={<Switch checked={targetAuthOn} onChange={(on) => setTargetAuthMode(on ? 'OAUTH2_CC' : undefined)} />}>
+            {!targetAuthOn ? (
               <Typography.Text type="secondary">Off. Turn it on for OAuth client credentials (token cached), HTTP Basic or an API key to the backend. Google ID / access tokens stay under Target & KVM.</Typography.Text>
             ) : (
               <>

@@ -111,6 +111,10 @@ portal's **Mediation Patterns** catalogue (`/patterns`). Details: [Guide 25](gui
 
 ## 6. Target servers & southbound
 * Always a **TargetServer** (never a hard-coded URL); TLS enabled with `enforce: true`; TLS 1.2+.
+* **A target endpoint per resource:** every resource has its own TargetEndpoint (`targets/<operationId>.xml`: target server, target
+  path, timeouts) and a RouteRule with the same condition as its flow; the `default` TargetEndpoint is the fallback route only. Choose
+  the server and path per resource in the development form – don't edit RouteRules by hand
+  ([Guide 33](guides/33-resource-targets-traffic-framework.md)).
 * Southbound mTLS through keystore/alias/truststore references on the TargetServer.
 * Timeouts: connect ≤ 5 s; IO ≤ 30 s (or SLA-based); success.codes include 4xx so backend 4xx propagate; 5xx masked.
 * Backend auth preference: Google ID token (Cloud Run/GKE IAP) > OAuth client credentials > Basic/API key. OAuth client credentials, Basic

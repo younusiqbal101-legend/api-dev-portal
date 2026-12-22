@@ -183,7 +183,7 @@ export const api = {
     standard: () => d<CfgStandard>(http.get('/config/standard')),
     environments: () => d<CfgEnvironment[]>(http.get('/config/environments')),
     saveEnvironment: (env: string, b: Omit<CfgEnvSettings, 'updatedBy' | 'updatedAt' | 'saved'>) => d<CfgEnvSettings>(http.put(`/config/environments/${encodeURIComponent(env)}`, b)),
-    apis: () => d<{ proxyName: string; devRequestStatus: string; updatedAt: string; targetServer: string | null; kvms: string[]; propertySets: string[] }[]>(http.get('/config/apis')),
+    apis: () => d<{ proxyName: string; devRequestStatus: string; updatedAt: string; targetServer: string | null; targetServers?: string[]; kvms: string[]; propertySets: string[] }[]>(http.get('/config/apis')),
     api: (proxy: string) => d<CfgApiConfig>(http.get(`/config/apis/${encodeURIComponent(proxy)}`)),
     changes: (params: { environment?: string; proxy?: string } = {}) => d<CfgChange[]>(http.get('/config/changes', { params })),
     change: (id: string) => d<CfgChange>(http.get(`/config/changes/${id}`)),
