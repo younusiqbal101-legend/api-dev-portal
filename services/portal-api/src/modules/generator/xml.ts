@@ -5,6 +5,9 @@ export const esc = (v: unknown) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+/** Element text: quotes stay readable (conditions such as request.verb = "GET"). */
+export const escText = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 export const XML_HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 /** <Step><Name>X</Name><Condition>..</Condition></Step> */

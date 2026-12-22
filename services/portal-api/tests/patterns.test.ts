@@ -460,3 +460,15 @@ describe('F6 usage index and migration', () => {
     expect(sql).toContain('^sf-[a-z0-9-]+-v[0-9]+$');
   });
 });
+
+describe('backend authentication pattern switched off', () => {
+  it('drops a targetAuth without a mode and keeps the Target & KVM backend authentication', () => {
+    const r = parse({ patterns: { targetAuth: { credentials: [{ key: 'clientId', value: '' }] } }, target: { ...raw().target, backendAuth: 'GOOGLE_ID_TOKEN' } });
+    expect(r.success).toBe(true);
+    expect(r.success && r.data.patterns.targetAuth).toBeUndefined();
+    expect(r.success && r.data.target.backendAuth).toBe('GOOGLE_ID_TOKEN');
+    // switched on: its details are still required
+    const on = parse({ patterns: { targetAuth: { mode: 'OAUTH2_CC', credentials: [] } } });
+    expect(on.success).toBe(false);
+  });
+});

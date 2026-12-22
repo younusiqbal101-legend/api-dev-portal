@@ -7,6 +7,9 @@ import { confluenceClient, PageRef } from '../../integrations/confluence/conflue
 import type { SpecSummary } from '../designs/specParser';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { buildFlowPlan, defaultConfigForDesign } from '../generator/flowPlan';
+import { backendUrl, resourceTargets, usedTargetServers } from '../generator/targets';
+import { proxyLimitsFromRequest } from '../traffic/traffic.request';
+import { fmtQuota, type LimitSpec } from '../traffic/traffic.limits';
 
 export const TEMPLATE_KEYS = ['confluence.northbound', 'confluence.mediation', 'confluence.southbound', 'confluence.root'] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
@@ -31,6 +34,30 @@ export interface RenderedPage {
   children?: RenderedPage[];
 }
 
+/** F4: "1,000 / minute · 20ps" */
+const limitText = (l?: LimitSpec) => (l ? [l.quota ? fmtQuota(l.quota) : '', l.spike ?? ''].filter(Boolean).join(' · ') : '');
+
+/** Southbound routing and F4 limits of a development request, ready for the templates. */
+function routingContext(dev?: DevRequestConfig) {
+  if (!dev) return { routes: null, targetServers: null, trafficLimits: null };
+  const doc = proxyLimitsFromRequest(dev);
+  return {
+    routes: resourceTargets(dev).map((t) => ({ ...t, url: backendUrl(t) })),
+    targetServers: usedTargetServers(dev),
+    trafficLimits: dev.frameworks.traffic
+      ? {
+          tier: dev.traffic.tier,
+          productQuota: fmtQuota({ limit: dev.traffic.quota.limit, interval: dev.traffic.quota.interval, unit: dev.traffic.quota.timeUnit }),
+          productSpike: dev.traffic.productSpike,
+          backendSpike: doc.backend?.spike,
+          proxyDefault: limitText(doc.proxy?.default),
+          proxyCeiling: limitText(doc.proxy?.ceiling),
+          resources: Object.fromEntries(Object.entries(doc.resources ?? {}).map(([op, r]) => [op, { default: limitText(r.default), ceiling: limitText(r.ceiling), heavy: !!r.heavy }])),
+        }
+      : null,
+  };
+}
+
 function buildContext(spec: SpecSummary, dev?: DevRequestConfig) {
   const cfg = dev ?? { ...defaultConfigForDesign(spec.consumerType), proxyName: undefined, product: undefined, consumers: [], kvms: [] };
   const plan = buildFlowPlan(cfg as DevRequestConfig);
@@ -46,6 +73,7 @@ function buildContext(spec: SpecSummary, dev?: DevRequestConfig) {
     ipAllowlist: cfg.ipAllowlist,
     target: dev?.target,
     backend: spec.backend,
+    ...routingContext(dev),
     plan,
     generatedAt: new Date().toISOString(),
     standardErrors: [
@@ -84,7 +112,13 @@ export const confluenceService = {
         children: spec.resources.map((r) => ({
           key: `mediation:${r.operationId}`,
           title: pageTitle(spec, `Mediation - ${r.verb} ${r.path}`),
-          body: medT({ ...ctx, resource: r, resourceCfg: dev?.resources.find((x) => x.operationId === r.operationId) }),
+          body: medT({
+            ...ctx,
+            resource: r,
+            resourceCfg: dev?.resources.find((x) => x.operationId === r.operationId),
+            resourceTarget: ctx.routes?.find((x) => x.operationId === r.operationId),
+            resourceLimits: ctx.trafficLimits?.resources[r.operationId],
+          }),
         })),
       },
       { key: 'southbound', title: pageTitle(spec, 'Southbound'), body: hb.compile(sb)(ctx) },

@@ -65,7 +65,8 @@ One row per operation in the YAML. You cannot add resources that are not in the 
 |---|---|
 | Enabled | Switch an operation off if it should not be exposed yet |
 | Method / Path / Operation | From the YAML (read-only) |
-| Quota override (limit / interval / unit) | Optional stricter limit for expensive operations, e.g. search at 100 per minute |
+| Quota override (Policy mode) | Only without the traffic framework: optional stricter limit for expensive operations, e.g. search at 100 per minute. With the framework, resource limits are entered on the Traffic tab (3.4) |
+| Target endpoint | The resource's target server and path, chosen on the Target & KVM tab (3.5) |
 | Mediation notes | Transformations or mappings for this resource. They appear on its Confluence Mediation page. |
 
 ### 3.3 Tab: Security
@@ -99,10 +100,15 @@ Without a profile (legacy), or for the fields the profile does not lock:
 | JWT options | issuer, audience and JWKS URI |
 
 ### 3.4 Tab: Traffic & protection
+**Traffic & consumption framework (F4)** is preselected for API key and OAuth client credentials APIs: every operation calls
+`sf-traffic-policy-v1`, and limits count per consumer. Keep it. Step by step: [Guide 34](34-resource-targets-traffic-user-guide.md) §1.3.
+
 | Field | Guidance |
 |---|---|
-| Spike arrest | Format `30ps` (per second) or `600pm` (per minute). Smooths bursts per client IP. |
-| Quota limit / Interval / Time unit | Per-app allowance, e.g. 10000 per 1 day. Size it to the backend capacity and the consumer contract. |
+| Tier | F4: the product's tier. It fills the product quota and the product spike rate |
+| Backend protection (all consumers) / Spike arrest | Format `30ps` (per second) or `600pm` (per minute). With F4 it is the rate the backend takes from all consumers together; without F4 it is the proxy's SpikeArrest |
+| Product quota / Quota limit, Interval, Time unit | Per-app allowance, e.g. 10000 per 1 day. Size it to the backend capacity and the consumer contract. |
+| Proxy and resource limits per consumer (F4) | Proxy default / ceiling and, per operation, resource default / ceiling (quota and spike). Operations marked `x-traffic-class: heavy` need a resource quota. A default above its ceiling is refused. They become the proxy's draft limits at approval |
 | JSON threat protection | Keep on (limits nesting depth, array sizes and string lengths) |
 | Validate requests against OAS | Keep on. Requests are validated against the approved spec embedded in the proxy. |
 | Max payload (KB) | Default 512; larger requests get 413 |
@@ -123,6 +129,13 @@ For spike arrest, quota, authentication and CORS the form has an **Implemented b
 | SF-CORS | CORS-Add | `FW-Cors-Configs` / `<proxy>` (preflight) and `<proxy>_<appName>` per consumer app | needs CORS enabled and API key or OAuth client credentials auth (policy or SF-AUTH); it finds the calling app through `developer.app.name`. Apps onboarded later through the catalog get their `<proxy>_<appName>` key automatically (onboarding step "Add the app to the CORS framework of the APIs") |
 
 ### 3.5 Tab: Target & KVM
+Every resource gets a **dedicated target endpoint** in the proxy, and a routing rule (same path and method as the resource) sends its
+calls there. You declare the backends once (**Default target** and **Additional target servers**) and choose each resource's target
+server and path under **Target endpoint per resource**. Every resource starts on the default target with its base path; confirm or
+change each row and check the *Backend call* preview. Details: [Guide 34](34-resource-targets-traffic-user-guide.md) §1.1–1.2.
+
+**Default target**
+
 | Field | Guidance |
 |---|---|
 | Target server name / Create new | `{system}-backend`. Switch **Create new** off to reuse an existing target server. |
@@ -132,6 +145,19 @@ For spike arrest, quota, authentication and CORS the form has an **Implemented b
 | Backend authentication | `NONE`, `GOOGLE_ID_TOKEN` (Cloud Run / IAP), `GOOGLE_ACCESS_TOKEN`, `BASIC_FROM_KVM`, `API_KEY_FROM_KVM` |
 | KVM with backend credentials | Required for the `*_FROM_KVM` options. The KVM must contain `username`/`password` or `apiKey`. |
 | Southbound mTLS (Keystore / Key alias / Truststore) | Optional; fill all three or leave all empty |
+
+Backend authentication and the target shared flows apply to every target endpoint of the proxy.
+
+**Additional target servers**: one card per further backend (name, create new, host, port, TLS, optional mTLS). Each must be used by
+at least one resource.
+
+**Target endpoint per resource**
+
+| Column | Guidance |
+|---|---|
+| Target server | The default target or an additional server |
+| Target path | Path on that server, e.g. `/crm/api`. Apigee appends the resource path (`/crm/api/customers/42`) |
+| Timeouts | Optional connect / IO for this resource; empty = the default target's |
 
 **Key value maps**: click **Add KVM** for each map.
 
@@ -145,6 +171,7 @@ For spike arrest, quota, authentication and CORS the form has an **Implemented b
 > Secret values are moved to Google Secret Manager when you submit. They are never stored in the portal database, in git or in Jenkins logs; the KVM file in git holds only a reference.
 
 A target server or KVM you **reuse** (Create new / New KVM off) must already exist in dev; otherwise provisioning stops at Validate and names it.
+Each new target server gets its own `apigee-targetserver-<name>` pipeline and deployment.
 
 **Property sets (F7)**: non-secret settings that differ per environment (timeouts, feature switches, URLs). Click **Add property set**, give a
 name (letters, digits, `_`, e.g. `customer_core`) and the keys with their **dev** values. Read them in the proxy as
@@ -209,7 +236,7 @@ Open the request → **Provisioning** tab. Each step shows status, time, attempt
 | 1 | Validate development request | Design still approved; reused target server / KVMs exist in dev |
 | 2 | Create developers / AppGroups in Apigee | Consumers exist |
 | 3 | Create Developer / AppGroup apps and store client IDs | Client IDs in the run variables and the credential store; secrets in Secret Manager |
-| 4 | Generate artifacts | Proxy bundle, shared flows, target server, KVMs, property sets, product, README |
+| 4 | Generate artifacts | Proxy bundle (a target endpoint per resource), shared flows, target servers, KVMs, property sets, product, README |
 | 5 | Commit to the APIM GitHub repository | Generated files secret-scanned (F8), then one commit on branch `portal/<proxy-name>` (with a profile also `security/registrations/<dev>/<proxy>.json`, F2; once dev has a data deployment also `data/registrations/<dev>/<proxy>.json`, F3) |
 | 6 | Create / update Jenkins pipelines | `apigee-targetserver-…`, `apigee-kvm-…` (new KVMs only), `apigee-propertyset-…`, `apigee-sharedflow-…`, `apigee-proxy-…` |
 | 7–11 | Deploy target server → KVMs → property sets → shared flows → (F2: register the security profile, `SECURITY_REGISTER`) → (F3: register the mask set and data class, `DATA_REGISTER`) → proxy to dev | Each waits for its Jenkins build; the proxy build runs the quality gates (F8) and checks the environment's configuration is complete (F7) |

@@ -17,13 +17,40 @@ const isIpv4Cidr = (v: string) => {
 const NAME = /^[a-z][a-z0-9-]{2,62}$/;
 const name = (what: string) => z.string().regex(NAME, `${what} must be lowercase kebab-case, 3-63 chars`);
 
+const TIME_UNIT = z.enum(['minute', 'hour', 'day', 'month']);
+/** F4: a quota (count per interval) and / or a spike arrest rate – the shape of the traffic framework's limits */
+export const QuotaConfig = z.object({ limit: z.number().int().positive(), interval: z.number().int().positive().default(1), timeUnit: TIME_UNIT });
+export const SPIKE_RATE = /^[1-9]\d{0,6}(ps|pm)$/;
+export const LimitConfig = z.object({ quota: QuotaConfig.optional(), spike: z.string().regex(SPIKE_RATE, 'e.g. 50ps or 600pm').optional() });
+/** F4: default (every consumer) and ceiling (highest value a consumer override may get) of one level */
+export const LevelLimitsConfig = z.object({ default: LimitConfig.optional(), ceiling: LimitConfig.optional() });
+
+/** Target path: where the resource is served on its backend; Apigee appends the resource path (proxy.pathsuffix). */
+const TARGET_PATH = /^\/[A-Za-z0-9._~\-\/]*$/;
+
+/**
+ * Target endpoint of one resource: the backend (target server) and the path on it. Every enabled resource gets a
+ * dedicated TargetEndpoint in the proxy and a RouteRule (path + verb) to it. Without it the resource uses the default
+ * target (server and base path of "target").
+ */
+export const ResourceTargetConfig = z.object({
+  serverName: name('Target server name'),
+  path: z.string().regex(TARGET_PATH, 'Target path such as /crm/api (no query, no spaces)').default('/'),
+  connectTimeoutMs: z.number().int().min(100).max(120000).optional(),
+  ioTimeoutMs: z.number().int().min(100).max(600000).optional(),
+});
+
 export const ResourceConfig = z.object({
   path: z.string(),
   verb: z.string(),
   operationId: z.string(),
   enabled: z.boolean().default(true),
-  /** optional per-resource quota override (e.g. expensive search operations) */
-  quotaOverride: z.object({ limit: z.number().int().positive(), interval: z.number().int().positive(), timeUnit: z.enum(['minute', 'hour', 'day', 'month']) }).optional(),
+  /** optional per-resource quota override (e.g. expensive search operations) – Policy mode only (no traffic framework) */
+  quotaOverride: z.object({ limit: z.number().int().positive(), interval: z.number().int().positive(), timeUnit: TIME_UNIT }).optional(),
+  /** dedicated target endpoint of this resource (backend server + path) */
+  target: ResourceTargetConfig.optional(),
+  /** F4 traffic framework: resource default / ceiling per consumer (counter <client_id>:<proxy>:<operationId>) */
+  limits: LevelLimitsConfig.optional(),
   mediationNotes: z.string().max(2000).optional(),
   /**
    * F2: object-level authorization (OWASP API1): the token claim must equal the path parameter, checked by
@@ -44,6 +71,18 @@ export const ConsumerConfig = z.object({
   certFingerprint: z.string().regex(/^[A-Fa-f0-9:]{64,95}$/, 'SHA-256 fingerprint').optional(),
   attributes: z.record(z.string()).default({}),
 });
+
+/** A backend the proxy calls: one Apigee TargetServer per environment (targetservers/<env>/<name>.json). */
+const targetServerFields = {
+  serverName: name('Target server name'),
+  isNew: z.boolean().default(true),
+  host: z.string().min(1),
+  port: z.number().int().min(1).max(65535).default(443),
+  sslEnabled: z.boolean().default(true),
+  mtls: z.object({ keystore: z.string(), keyAlias: z.string(), truststore: z.string() }).optional(),
+};
+export const TargetServerConfig = z.object(targetServerFields);
+export type TargetServerConfig = z.infer<typeof TargetServerConfig>;
 
 export const KvmConfig = z.object({
   name: name('KVM name'),
@@ -101,7 +140,9 @@ export const DevRequestConfig = z
       /** F4: tier of the API product (Traffic & consumption → Tiers); the form copies its quota into "quota" */
       tier: z.string().regex(/^[A-Z][A-Z0-9_]{1,29}$/).optional(),
       /** F4: product-level spike arrest default per consumer (product attribute traffic.spike, usually the tier's) */
-      productSpike: z.string().regex(/^[1-9]\d{0,6}(ps|pm)$/, 'e.g. 50ps or 600pm').optional(),
+      productSpike: z.string().regex(SPIKE_RATE, 'e.g. 50ps or 600pm').optional(),
+      /** F4: proxy default and ceiling per consumer (counter <client_id>:<proxy>) – start of the proxy limits (X.<proxy>) */
+      proxyLimits: LevelLimitsConfig.optional(),
     }),
 
     cors: z.object({
@@ -132,19 +173,21 @@ export const DevRequestConfig = z
       oasValidation: z.boolean().default(true),
     }),
 
+    /**
+     * Default target: the API's main backend, its default TargetEndpoint (fallback route) and the backend authentication
+     * every TargetEndpoint of the proxy uses. Resources point at it or at one of "targetServers".
+     */
     target: z.object({
-      serverName: name('Target server name'),
-      isNew: z.boolean().default(true),
-      host: z.string().min(1),
-      port: z.number().int().min(1).max(65535).default(443),
-      sslEnabled: z.boolean().default(true),
-      mtls: z.object({ keystore: z.string(), keyAlias: z.string(), truststore: z.string() }).optional(),
+      ...targetServerFields,
       basePath: z.string().default('/'),
       connectTimeoutMs: z.number().int().default(5000),
       ioTimeoutMs: z.number().int().default(30000),
       backendAuth: z.enum(['NONE', 'GOOGLE_ID_TOKEN', 'GOOGLE_ACCESS_TOKEN', 'BASIC_FROM_KVM', 'API_KEY_FROM_KVM']).default('NONE'),
       backendAuthKvm: z.string().optional(),
     }),
+
+    /** further backends of this API – resources choose theirs in resources[].target.serverName */
+    targetServers: z.array(TargetServerConfig).max(20).default([]),
 
     kvms: z.array(KvmConfig).default([]),
 
@@ -224,6 +267,19 @@ export const DevRequestConfig = z
     if (!c.target.sslEnabled) ctx.addIssue({ code: 'custom', path: ['target', 'sslEnabled'], message: 'Southbound TLS is mandatory' });
     if (['BASIC_FROM_KVM', 'API_KEY_FROM_KVM'].includes(c.target.backendAuth) && !c.target.backendAuthKvm)
       ctx.addIssue({ code: 'custom', path: ['target', 'backendAuthKvm'], message: 'KVM name holding backend credentials is required' });
+    // ---- target endpoint per resource: every server once, southbound TLS, each resource on a declared server ----
+    const servers = new Set([c.target.serverName]);
+    for (const [i, t] of c.targetServers.entries()) {
+      if (servers.has(t.serverName)) ctx.addIssue({ code: 'custom', path: ['targetServers', i, 'serverName'], message: `Target server "${t.serverName}" appears twice` });
+      servers.add(t.serverName);
+      if (!t.sslEnabled) ctx.addIssue({ code: 'custom', path: ['targetServers', i, 'sslEnabled'], message: 'Southbound TLS is mandatory' });
+    }
+    for (const [i, r] of c.resources.entries())
+      if (r.target && !servers.has(r.target.serverName))
+        ctx.addIssue({ code: 'custom', path: ['resources', i, 'target', 'serverName'], message: `${r.operationId}: target server "${r.target.serverName}" is not declared (default target or additional target servers)` });
+    const used = new Set(c.resources.filter((r) => r.enabled).map((r) => r.target?.serverName ?? c.target.serverName));
+    for (const [i, t] of c.targetServers.entries())
+      if (!used.has(t.serverName)) ctx.addIssue({ code: 'custom', path: ['targetServers', i], message: `Target server "${t.serverName}" is not used by any resource – remove it or choose it for a resource` });
     if (c.cors.enabled) {
       for (const f of ['allowOrigins', 'allowMethods', 'allowHeaders'] as const)
         if (c.cors[f].length === 0) ctx.addIssue({ code: 'custom', path: ['cors', f], message: 'Provide at least one value when CORS is enabled' });
@@ -310,9 +366,25 @@ export function normalizeConfig(raw: any): any {
   const c = strip(raw ?? {});
   for (const r of c.resources ?? []) if (r.quotaOverride && !r.quotaOverride.limit) delete r.quotaOverride;
   if (c.target?.mtls && !c.target.mtls.keystore) delete c.target.mtls;
+  for (const t of c.targetServers ?? []) if (t?.mtls && !t.mtls.keystore) delete t.mtls;
+  // a resource target without a server uses the default target
+  for (const r of c.resources ?? []) if (r.target && !r.target.serverName) delete r.target;
+  // F4: a quota without a limit and an empty limit level are dropped (the form keeps interval / unit defaults)
+  const limits = (l: any) => {
+    if (!l || typeof l !== 'object') return undefined;
+    for (const k of ['default', 'ceiling']) {
+      if (l[k]?.quota && !l[k].quota.limit) delete l[k].quota;
+      if (l[k] && !l[k].quota && !l[k].spike) delete l[k];
+    }
+    return l.default || l.ceiling ? l : undefined;
+  };
+  for (const r of c.resources ?? []) if ('limits' in r && !(r.limits = limits(r.limits))) delete r.limits;
+  if (c.traffic && 'proxyLimits' in c.traffic && !(c.traffic.proxyLimits = limits(c.traffic.proxyLimits))) delete c.traffic.proxyLimits;
   // F2: with a profile the issuer / JWKS come from the profile (per environment); the proxy names only its audience
   if (c.security && (!['JWT', 'OAUTH2_AUTHCODE_JWT'].includes(c.security.authType) || c.security.profile)) delete c.security.jwt;
   for (const r of c.resources ?? []) if (r.claimMatch && (!r.claimMatch.claim || !r.claimMatch.param)) delete r.claimMatch;
+  // F6: backend authentication pattern without a mode = switched off – Target & KVM → Backend authentication applies
+  if (c.patterns?.targetAuth && !c.patterns.targetAuth.mode) delete c.patterns.targetAuth;
   return c;
 }
 export type ConsumerConfig = z.infer<typeof ConsumerConfig>;

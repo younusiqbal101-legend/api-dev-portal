@@ -32,5 +32,6 @@ Each framework has two guides: **what changed and how it works** (internals, set
 | F9 API testing & quality | [Guide 27](27-testing-quality-framework.md) | [Guide 28](28-testing-quality-user-guide.md) |
 | F10 API lifecycle, versioning & deprecation | [Guide 29](29-api-lifecycle-framework.md) | [Guide 30](30-api-lifecycle-user-guide.md) |
 | Configuration management (environment KVM entries, `sf-config-lookup-v1`) | [Guide 31](31-kvm-configuration-framework.md) | [Guide 32](32-kvm-configuration-user-guide.md) |
+| Target endpoint per resource + traffic limits captured per F4 (development request) | [Guide 33](33-resource-targets-traffic-framework.md) | [Guide 34](34-resource-targets-traffic-user-guide.md) |
 
 Lifecycle role guides (RG00–RG10): [`../role-guides/`](../role-guides/README.md). Backlog: [`../03-product-backlog.md`](../03-product-backlog.md).

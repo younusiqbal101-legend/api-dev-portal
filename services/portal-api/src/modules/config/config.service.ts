@@ -22,6 +22,7 @@ import { githubClient } from '../../integrations/github/github.client';
 import { jobName, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { secretService } from '../../integrations/secrets/secret.service';
 import { DevRequestConfig } from '../devrequests/devRequest.schema';
+import { usedTargetServers } from '../generator/targets';
 import { FLOW_HOOKS } from '../observability/observability.standard';
 import { observabilityService } from '../observability/observability.service';
 import {
@@ -92,7 +93,7 @@ export type EnvSettings = ReturnType<typeof defaultSettings>;
 
 // ---------------------------------------------------------------- API references
 /** What an API needs from each environment, from its latest development request. */
-export function apiReferences(c: Pick<DevRequestConfig, 'target' | 'kvms' | 'propertySets'>): BundleRefs {
+export function apiReferences(c: Pick<DevRequestConfig, 'target' | 'kvms' | 'propertySets'> & Partial<Pick<DevRequestConfig, 'targetServers' | 'resources'>>): BundleRefs {
   const kvms = new Map<string, { name: string; keys: string[]; dynamicKeys: boolean }>();
   for (const k of c.kvms) kvms.set(k.name, { name: k.name, keys: k.entries.map((e) => e.key), dynamicKeys: false });
   if (c.target.backendAuthKvm && ['BASIC_FROM_KVM', 'API_KEY_FROM_KVM'].includes(c.target.backendAuth)) {
@@ -102,7 +103,8 @@ export function apiReferences(c: Pick<DevRequestConfig, 'target' | 'kvms' | 'pro
     kvms.set(k.name, k);
   }
   return {
-    targetServers: [c.target.serverName],
+    // the default target and every server a resource's target endpoint uses
+    targetServers: usedTargetServers({ ...c, resources: c.resources ?? [] }).map((t) => t.serverName),
     kvms: [...kvms.values()],
     propertySets: (c.propertySets ?? []).map((p) => ({ name: p.name, keys: p.entries.map((e) => e.key) })),
   };
@@ -350,6 +352,7 @@ export const configService = {
       devRequestStatus: r.status,
       updatedAt: r.updated_at,
       targetServer: r.config?.target?.serverName ?? null,
+      targetServers: [r.config?.target?.serverName, ...((r.config?.targetServers ?? []) as { serverName: string }[]).map((t) => t.serverName)].filter(Boolean) as string[],
       kvms: ((r.config?.kvms ?? []) as { name: string }[]).map((k) => k.name),
       propertySets: ((r.config?.propertySets ?? []) as { name: string }[]).map((p) => p.name),
     }));

@@ -26,7 +26,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `25-mediation-patterns-framework.md` (F6 internals), `26-mediation-patterns-user-guide.md` (F6 per role),
     `27-testing-quality-framework.md` (F9 internals), `28-testing-quality-user-guide.md` (F9 per role),
     `29-api-lifecycle-framework.md` (F10 internals), `30-api-lifecycle-user-guide.md` (F10 per role),
-    `31-kvm-configuration-framework.md` (configuration management internals) and `32-kvm-configuration-user-guide.md` (per role)
+    `31-kvm-configuration-framework.md` (configuration management internals) and `32-kvm-configuration-user-guide.md` (per role),
+    `33-resource-targets-traffic-framework.md` (target endpoint per resource + F4 capture internals) and `34-resource-targets-traffic-user-guide.md` (per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -107,6 +108,12 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   only via `apigee-kvm-<kvm>-prod`. Platform KVMs are refused – `RESERVED_KVM_DEFAULTS` stays in step with `sf-config-lookup-v1`'s
   `config-input.js` (tested); the flow returns secrets into `private.*` only. Proxies read values with a FlowCallout to
   `sf-config-lookup-v1`, never their own KeyValueMapOperations; `config-check.js` counts those FlowCallouts.
+- Target endpoint per resource (`generator/targets.ts`): every enabled resource gets its own TargetEndpoint (`targets/<operationId>.xml`) and a
+  RouteRule with its flow's condition; flows and RouteRules share `routeOrder()` (never sort them separately); `default` stays the last
+  (fallback) route. Servers = `target` + `targetServers`; use `usedTargetServers` / `newTargetServers` / `reusedTargetServers` for files,
+  pipelines, provisioning and F7 references – never `c.target` alone. Backend authentication stays API-wide (every endpoint).
+  The request's F4 limits (`traffic.proxyLimits`, `resources[].limits`) map to the proxy limits document only through
+  `traffic/traffic.request.ts#proxyLimitsFromRequest` and are checked with F4's `checkProxyLimits` – never as literals in the proxy.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

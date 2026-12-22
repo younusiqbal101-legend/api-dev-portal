@@ -5,14 +5,27 @@
  * Secret KVM values are NEVER written to git – only a Secret Manager reference that the pipeline resolves.
  */
 import { targetAuthKvmFile } from '../patterns/patterns.standard';
-import type { DevRequestConfig } from '../devrequests/devRequest.schema';
+import type { DevRequestConfig, TargetServerConfig } from '../devrequests/devRequest.schema';
+import { newTargetServers } from './targets';
 import { operationScopes, PROFILE_STRUCTURE } from '../security/security.standard';
 import { esc, GeneratedFile, toMatchPath, XML_HEADER } from './xml';
 
 const json = (o: unknown) => JSON.stringify(o, null, 2) + '\n';
 
-export function generateTargetServer(c: DevRequestConfig, env: string): GeneratedFile {
-  const t = c.target;
+const sslInfo = (t: TargetServerConfig) => ({
+  enabled: t.sslEnabled,
+  enforce: true,
+  ignoreValidationErrors: false,
+  protocols: ['TLSv1.2', 'TLSv1.3'],
+  ...(t.mtls ? { clientAuthEnabled: true, keyStore: t.mtls.keystore, keyAlias: t.mtls.keyAlias, trustStore: t.mtls.truststore } : {}),
+});
+
+/** One file per target server the request creates: the default target and every new server a resource uses. */
+export function generateTargetServers(c: DevRequestConfig, env: string): GeneratedFile[] {
+  return newTargetServers(c).map((t) => generateTargetServer(t, env));
+}
+
+export function generateTargetServer(t: TargetServerConfig, env: string): GeneratedFile {
   return {
     path: `targetservers/${env}/${t.serverName}.json`,
     content: json({
@@ -21,13 +34,7 @@ export function generateTargetServer(c: DevRequestConfig, env: string): Generate
       port: t.port,
       isEnabled: true,
       protocol: 'HTTP',
-      sSLInfo: {
-        enabled: t.sslEnabled,
-        enforce: true,
-        ignoreValidationErrors: false,
-        protocols: ['TLSv1.2', 'TLSv1.3'],
-        ...(t.mtls ? { clientAuthEnabled: true, keyStore: t.mtls.keystore, keyAlias: t.mtls.keyAlias, trustStore: t.mtls.truststore } : {}),
-      },
+      sSLInfo: sslInfo(t),
     }),
   };
 }
@@ -148,8 +155,7 @@ export const PLACEHOLDER = 'CHANGE-ME';
 export function generateReleasePlaceholders(c: DevRequestConfig, folders: string[]): GeneratedFile[] {
   const out: GeneratedFile[] = [];
   for (const folder of folders) {
-    if (c.target.isNew) {
-      const t = c.target;
+    for (const t of newTargetServers(c)) {
       out.push({
         path: `targetservers/${folder}/${t.serverName}.json`,
         ifMissing: true,
@@ -159,13 +165,7 @@ export function generateReleasePlaceholders(c: DevRequestConfig, folders: string
           port: t.port,
           isEnabled: true,
           protocol: 'HTTP',
-          sSLInfo: {
-            enabled: t.sslEnabled,
-            enforce: true,
-            ignoreValidationErrors: false,
-            protocols: ['TLSv1.2', 'TLSv1.3'],
-            ...(t.mtls ? { clientAuthEnabled: true, keyStore: t.mtls.keystore, keyAlias: t.mtls.keyAlias, trustStore: t.mtls.truststore } : {}),
-          },
+          sSLInfo: sslInfo(t),
         }),
       });
     }

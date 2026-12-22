@@ -47,7 +47,9 @@ Check every row against the approved design, the guidelines and the backend fact
 | Shared flows | Approved platform flows; new flows justified |
 | Consumers | Right app type (AppGroup for external organisations); fingerprints present for partners |
 | Product | Name, approval type (`manual` for external), environments |
-| Resources | Only intended operations enabled; quota overrides justified |
+| Resources | Only intended operations enabled; quota overrides justified (Policy mode) |
+| Target endpoint per resource | Each resource on the right target server and path; timeouts reasonable; every additional server used and TLS on ([Guide 34](34-resource-targets-traffic-user-guide.md) §2) |
+| Traffic (F4) | Framework on for API key / OAuth CC APIs; tier and product quota agreed; backend protection fits capacity; a resource quota on heavy / expensive operations; ceilings sensible |
 
 ### 3.2 Tab: Raw JSON
 The exact configuration that will be generated. Use it for details not shown in the summary: timeouts, JWT settings, per-resource mediation notes, KVM entry keys. Secret values are not visible because they have already moved to Secret Manager.

@@ -42,7 +42,7 @@ describe('artifact generator', () => {
 
     // every <Step><Name> in the endpoints must have a matching policy file
     const policyNames = new Set(paths.filter((p) => p.includes('/policies/')).map((p) => path.basename(p, '.xml')));
-    for (const ep of files.filter((f) => /\/(proxies|targets)\/default\.xml$/.test(f.path))) {
+    for (const ep of files.filter((f) => /\/(proxies\/default|targets\/[^/]+)\.xml$/.test(f.path))) {
       for (const m of ep.content.matchAll(/<Step><Name>([^<]+)<\/Name>/g)) expect(policyNames).toContain(m[1]);
     }
     const kvm = files.find((f) => f.path.endsWith('customer-core-creds.json'))!.content;

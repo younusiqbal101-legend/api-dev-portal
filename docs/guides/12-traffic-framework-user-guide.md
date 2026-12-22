@@ -155,10 +155,10 @@ At the design review (G1), additionally check:
 ### 5.1 Switch the framework on (development form)
 
 1. Open the development request → **Traffic & protection** tab.
-2. **Traffic & consumption framework (F4)** → **Framework (sf-traffic-policy-v1)**. It needs API key or OAuth client credentials. It replaces the proxy-wide spike arrest / quota and the `SF-FW-Quota` / `SF-FW-Spike-Arrest` frameworks.
+2. **Traffic & consumption framework (F4)** → **Framework (sf-traffic-policy-v1)** (preselected for new requests). It needs API key or OAuth client credentials. It replaces the proxy-wide spike arrest / quota and the `SF-FW-Quota` / `SF-FW-Spike-Arrest` frameworks.
 3. Pick the **Tier**: it fills **Product quota** and **Product spike rate**. Adjust if the product owner agreed something else.
-4. **Backend protection (fallback)**: the rate for all consumers together, used until the approved proxy limits set their own.
-5. Per-operation **Quota override** values in the Resources tab become the operations' starting defaults.
+4. **Backend protection (all consumers)**: the rate for all consumers together (`backend.spike`; also the fallback until the approved proxy limits are deployed).
+5. The **proxy and resource limits per consumer** you entered on the Traffic tab (default and ceiling, quota and spike) become the proxy's starting limits ([Guide 34](34-resource-targets-traffic-user-guide.md) §1.3); older requests use their per-operation quota overrides.
 6. Validate and submit as usual.
 
 After the development review (G2) you get **Complete the traffic limits of <proxy>**: the portal has created draft proxy limits from the form.

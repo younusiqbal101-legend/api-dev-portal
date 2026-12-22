@@ -225,6 +225,9 @@ IAM: the Jenkins deployer SA needs `apigee.environments.getDebugmask` / `updateD
 | Cloud | `https://<site>.atlassian.net/wiki` | `basic` | `CONFLUENCE_USER` = account e-mail, `CONFLUENCE_API_TOKEN` = API token from id.atlassian.com |
 | Data Center / Server | `https://confluence.company.com` | `bearer` | `CONFLUENCE_API_TOKEN` = personal access token |
 
+* API version: Cloud uses REST **v2** (`/wiki/api/v2/spaces`, `/wiki/api/v2/pages`) – Atlassian has retired the v1 content and space
+  endpoints on Cloud (they answer **410 Gone**). Data Center / Server uses REST v1 (`/rest/api/content`). The portal chooses by the
+  host name (`*.atlassian.net` → v2); `CONFLUENCE_API=v1|v2` overrides it.
 * Space (`CONFLUENCE_SPACE_KEY`): the technical user needs *View*, *Add page* and *Edit page*.
 * Parent page (`CONFLUENCE_PARENT_PAGE_ID`): open the page → *… → Page information*; the id is in the URL.
 

@@ -29,10 +29,21 @@
 </tbody></table>
 
 <h2>3. Traffic management</h2>
+{{#if trafficLimits}}
+<p>Traffic &amp; consumption framework (F4): every operation calls <code>sf-traffic-policy-v1</code>; limits count per consumer and live in the <code>traffic-limits</code> KVM (approved snapshots only). The first exhausted limit returns 429.</p>
+<table><tbody>
+<tr><th>Product (tier)</th><td>{{#if trafficLimits.tier}}{{trafficLimits.tier}}: {{/if}}{{trafficLimits.productQuota}}{{#if trafficLimits.productSpike}} · {{trafficLimits.productSpike}}{{/if}}</td></tr>
+<tr><th>Proxy default (per consumer)</th><td>{{#if trafficLimits.proxyDefault}}{{trafficLimits.proxyDefault}}{{else}}none – product limits apply{{/if}}</td></tr>
+{{#if trafficLimits.proxyCeiling}}<tr><th>Proxy ceiling (highest consumer override)</th><td>{{trafficLimits.proxyCeiling}}</td></tr>{{/if}}
+<tr><th>Backend protection (all consumers)</th><td>{{trafficLimits.backendSpike}}</td></tr>
+<tr><th>Resource limits</th><td>per operation on the Mediation pages</td></tr>
+</tbody></table>
+{{else}}
 <table><tbody>
 <tr><th>Spike arrest</th><td>{{traffic.spikeArrest}}</td></tr>
 <tr><th>Quota</th><td>{{traffic.quota.limit}} requests / {{traffic.quota.interval}} {{traffic.quota.timeUnit}} (per app)</td></tr>
 </tbody></table>
+{{/if}}
 
 <h2>4. Resources</h2>
 <table><tbody><tr><th>#</th><th>Method</th><th>Path</th><th>Operation</th><th>Summary</th><th>Scopes</th></tr>
