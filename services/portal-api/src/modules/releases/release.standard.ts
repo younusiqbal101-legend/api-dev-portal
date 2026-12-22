@@ -23,6 +23,8 @@ export interface GateSettings {
   apiTests: 'off' | 'warn' | 'block';
   /** F10: breaking contract changes without a new major version (ci/scripts/oas-diff.js against the default branch) */
   breakingChanges: 'off' | 'warn' | 'block';
+  /** F5: every ServiceCallout followed by a FlowCallout to sf-callout-log-v1 (the service callout log entry) */
+  calloutLogging: 'off' | 'warn' | 'block';
 }
 export interface ReleaseRecord {
   kind?: string;
@@ -41,7 +43,7 @@ export interface SecretFinding {
 }
 interface QualityGatesModule {
   DEFAULT_SETTINGS: GateSettings;
-  ALLOWED: { unitTests: string[]; secretScan: string[]; spectral: string[]; securityBaseline: string[]; apiTests: string[]; breakingChanges: string[] };
+  ALLOWED: { unitTests: string[]; secretScan: string[]; spectral: string[]; securityBaseline: string[]; apiTests: string[]; breakingChanges: string[]; calloutLogging: string[] };
   loadSettings(text: string): GateSettings;
   bundleHash(files: { path: string; content: string | Buffer }[]): string;
   scanSecrets(files: { path: string; content: string | Buffer }[]): SecretFinding[];
@@ -202,6 +204,7 @@ export function policyProblems(p: ReleasePolicy, envs: EnvironmentRef[] = config
   if (!g.securityBaseline.includes(p.gates.securityBaseline)) out.push(`securityBaseline must be one of ${g.securityBaseline.join(', ')}`);
   if (!g.apiTests.includes(p.gates.apiTests)) out.push(`apiTests must be one of ${g.apiTests.join(', ')}`);
   if (!g.breakingChanges.includes(p.gates.breakingChanges)) out.push(`breakingChanges must be one of ${g.breakingChanges.join(', ')}`);
+  if (!g.calloutLogging.includes(p.gates.calloutLogging)) out.push(`calloutLogging must be one of ${g.calloutLogging.join(', ')}`);
   if (!/^([A-Z]{2}[0-9]{3}(,[A-Z]{2}[0-9]{3})*)?$/.test(p.gates.apigeelintExcluded)) out.push('apigeelintExcluded: comma-separated apigeelint rule ids, e.g. BN003');
   return out;
 }

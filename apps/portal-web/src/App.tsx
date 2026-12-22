@@ -83,7 +83,7 @@ const TRF_STAFF = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPRO
 const TRF_LIMIT_EDIT = ['PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'SECURITY'] as const;
 const ERR_VIEW = ['DESIGNER', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'OPS', 'ARCHITECT'] as const;
 /** F5: everybody on the API team reads; OPS / ARCHITECT change settings and deploy (checked on the page and the API) */
-const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] as const;
+const OBS_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DATA', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER', 'PUBLISHER'] as const;
 /** F2: everybody on the API team reads security profiles, coverage and exceptions */
 const SEC_STAFF = ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] as const;
 /** F3: everybody on the API team reads the field catalogue, class policies and coverage; DATA owns them (services/portal-api/src/modules/data/data.standard.ts) */

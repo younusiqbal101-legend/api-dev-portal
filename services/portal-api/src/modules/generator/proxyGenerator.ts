@@ -5,10 +5,10 @@
 import YAML from 'yaml';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import {
-  authzCalloutName, buildFlowPlan, OBS_FAULT_CONDITION, OBS_FAULT_STEP, opMarkerName, PlannedStep, PREFLIGHT_ONLY, SEC_GUARD_STEP, SEC_RAISE_STEP, TRAFFIC_HEADERS_CONDITION, TRAFFIC_RETRY_CONDITION,
+  authzCalloutName, buildFlowPlan, OBS_FAULT_CONDITION, OBS_FAULT_STEP, TARGET_FAULT_CONDITION, TARGET_FAULT_STEP, opMarkerName, PlannedStep, PREFLIGHT_ONLY, SEC_GUARD_STEP, SEC_RAISE_STEP, TRAFFIC_HEADERS_CONDITION, TRAFFIC_RETRY_CONDITION,
 } from './flowPlan';
 import { operationScopes, PROFILE_STRUCTURE } from '../security/security.standard';
-import { POST_PROXY_HOOK_FLOW } from '../observability/observability.standard';
+import { POST_PROXY_HOOK_FLOW, TARGET_LOG_FLOW } from '../observability/observability.standard';
 import { trafficCalloutName, usesTraffic } from './frameworks';
 import { operationPatternSteps, patternCalloutParams, shortCircuitCondition } from '../patterns/patterns.standard';
 import { policies } from './policies';
@@ -109,6 +109,7 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
       out[name] = policies.patternCallout(name, p.sharedFlow, p.params);
     }
   out[OBS_FAULT_STEP] = policies.observabilityFaultCallout(OBS_FAULT_STEP, POST_PROXY_HOOK_FLOW);
+  out[TARGET_FAULT_STEP] = policies.observabilityFaultCallout(TARGET_FAULT_STEP, TARGET_LOG_FLOW);
   out['RF-NotFound'] = policies.notFound();
   out['AM-Error-Default'] = policies.errorDefault();
   out['AM-Error-Backend'] = policies.errorBackend();
@@ -265,11 +266,13 @@ ${steps(plan.targetPostFlowResponse)}    </Response>
   </PostFlow>
   <FaultRules>
     <FaultRule name="backend-error">
+      ${step(TARGET_FAULT_STEP, TARGET_FAULT_CONDITION)}
       <Step><Name>AM-Error-Backend</Name></Step>
       <Condition>(fault.name = "ErrorResponseCode") and (response.status.code >= 500)</Condition>
     </FaultRule>
   </FaultRules>
   <DefaultFaultRule name="default-fault">
+    ${step(TARGET_FAULT_STEP, TARGET_FAULT_CONDITION)}
     <Step><Name>AM-Error-Default</Name></Step>
     <AlwaysEnforce>false</AlwaysEnforce>
   </DefaultFaultRule>

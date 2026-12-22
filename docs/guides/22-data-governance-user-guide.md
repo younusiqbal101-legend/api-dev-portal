@@ -92,6 +92,10 @@ You get a notification and a dashboard task **Data review: &lt;API&gt;** when a 
 
 ### 1.4 Deploy
 
+> **F5 payload logging:** each API's entry now also carries `maskFields`, the names the target and service callout logs
+> mask. Run one deployment per environment after the logging change, otherwise CONFIDENTIAL APIs log no bodies. You also
+> decide payload logging per environment with SECURITY (Observability → Settings; [Guide 36, section 3](36-target-callout-logging-user-guide.md#3-security-security-and-data-governance-data)).
+
 **Data Governance → Deployments** → choose the environment:
 
 1. Check the preview:

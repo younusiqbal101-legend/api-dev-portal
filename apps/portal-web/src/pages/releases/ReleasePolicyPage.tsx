@@ -140,6 +140,13 @@ export default function ReleasePolicyPage() {
               <Typography.Text type="secondary">compares the contract with the default branch; a breaking change needs a new major version (new proxy -vN)</Typography.Text>
             </Space>
           </Descriptions.Item>
+          <Descriptions.Item label="Service callout logging (F5, sf-callout-log-v1)">
+            <Space wrap>
+              <Select style={{ width: 160 }} disabled={!arch} value={p.gates.calloutLogging ?? 'block'} onChange={(v) => setP({ ...p, gates: { ...p.gates, calloutLogging: v } })}
+                options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn only' }, { value: 'block', label: 'block' }]} />
+              <Typography.Text type="secondary">every ServiceCallout must be followed, in the same flow, by a FlowCallout to sf-callout-log-v1 with callout.input.name = the policy</Typography.Text>
+            </Space>
+          </Descriptions.Item>
           <Descriptions.Item label="Spectral (.spectral.yaml in the repo)">
             <Select style={{ width: 160 }} disabled={!arch} value={p.gates.spectral} onChange={(v) => setP({ ...p, gates: { ...p.gates, spectral: v } })} options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn' }, { value: 'block', label: 'block' }]} />
           </Descriptions.Item>

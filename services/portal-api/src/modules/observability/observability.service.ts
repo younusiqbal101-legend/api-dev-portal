@@ -2,7 +2,8 @@
  * F5 Observability & Logging in the portal:
  *   - the standard (log schema, never-logged list, dimensions, flow hooks) for every staff role
  *   - settings per environment (OPS, ARCHITECT): flow hook mode, Cloud Trace sampling, IP salt secret reference,
- *     monitoring project, alert thresholds and notification channels
+ *     monitoring project, alert thresholds and notification channels; payload logging of the target / service callout
+ *     entries (SECURITY, DATA)
  *   - observability deployments: commit the environment's files to the APIM repo and run Jenkins
  *     apigee-observability-platform (non-production), or prepare apigee-observability-platform-prod (production)
  *   - "check what is live": flow hooks, data collectors, trace config and the F5 shared flows, read from Apigee
@@ -18,10 +19,11 @@ import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { jobName, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { DEFAULT_SETTINGS, environmentDeploymentFiles, ObservabilitySettings } from './observability.files';
 import {
-  CORRELATION_ID_RE, DATA_COLLECTORS, dashboardsUrl, dashboardTitle, FLOW_HOOKS, LATENCY_BUCKETS, LOG_ID, LOG_SCHEMA, LOG_SCHEMA_VERSION, logsExplorerUrl, logsQuery,
-  NEVER_LOGGED, OBS_SHARED_FLOWS, TRACE_ID_RE, traceUrl,
+  ALWAYS_REDACTED, CALLOUT_LOG_FLOW, CALLOUT_LOG_SCHEMA, calloutLogSnippet, CORRELATION_ID_RE, DATA_COLLECTORS, dashboardsUrl, dashboardTitle, FLOW_HOOKS,
+  LATENCY_BUCKETS, LOG_ID, LOG_LABELS, LOG_SCHEMA, LOG_SCHEMA_VERSION, logsExplorerUrl, logsQuery, NEVER_LOGGED, OBS_SHARED_FLOWS, PAYLOAD_MAX_BYTES, TARGET_LOG_FLOW,
+  TARGET_LOG_SCHEMA, TRACE_ID_RE, traceUrl,
 } from './observability.standard';
-import type { SettingsInput } from './observability.schema';
+import type { PayloadLoggingInput, SettingsInput } from './observability.schema';
 
 /** The single artifact of the observability pipeline: apigee-observability-platform (+ -prod / -branch). */
 export const OBS_ARTIFACT = 'platform';
@@ -45,12 +47,25 @@ interface SettingsRow {
   latency_p95_ms: number;
   auth_failures_per_min: number;
   traffic_429_per_min: number;
+  payload_logging: boolean | null;
+  payload_max_bytes: number;
+  payload_reason: string | null;
+  payload_updated_at: string | null;
+  payload_updated_by_name?: string | null;
   version: number;
   updated_by_name?: string | null;
   updated_at?: string;
 }
 
-const toSettings = (r: SettingsRow): ObservabilitySettings & { updatedBy?: string | null; updatedAt?: string } => ({
+type SettingsView = ObservabilitySettings & {
+  updatedBy?: string | null;
+  updatedAt?: string;
+  payloadReason?: string | null;
+  payloadUpdatedBy?: string | null;
+  payloadUpdatedAt?: string | null;
+};
+
+const toSettings = (r: SettingsRow): SettingsView => ({
   environment: r.environment,
   flowHookMode: r.flow_hook_mode,
   traceSamplingRate: r.trace_sampling_rate === null ? null : Number(r.trace_sampling_rate),
@@ -61,9 +76,15 @@ const toSettings = (r: SettingsRow): ObservabilitySettings & { updatedBy?: strin
   latencyP95Ms: r.latency_p95_ms,
   authFailuresPerMin: r.auth_failures_per_min,
   traffic429PerMin: r.traffic_429_per_min,
+  // NULL = the environment default (on in non-production, off in production)
+  payloadLogging: r.payload_logging ?? !isProdFolder(r.environment),
+  payloadMaxBytes: r.payload_max_bytes ?? PAYLOAD_MAX_BYTES.default,
   version: r.version,
   updatedBy: r.updated_by_name ?? null,
   updatedAt: r.updated_at,
+  payloadReason: r.payload_reason ?? null,
+  payloadUpdatedBy: r.payload_updated_by_name ?? null,
+  payloadUpdatedAt: r.payload_updated_at ?? null,
 });
 
 function assertEnv(env: string) {
@@ -105,6 +126,14 @@ export const observabilityService = {
       logSchemaVersion: LOG_SCHEMA_VERSION,
       logName: `projects/${config.apigee.org}/logs/${LOG_ID}`,
       logSchema: LOG_SCHEMA,
+      targetLogSchema: TARGET_LOG_SCHEMA,
+      calloutLogSchema: CALLOUT_LOG_SCHEMA,
+      logLabels: LOG_LABELS,
+      targetLogFlow: TARGET_LOG_FLOW,
+      calloutLogFlow: CALLOUT_LOG_FLOW,
+      calloutSnippet: calloutLogSnippet('SC-GetCustomer', 'customerRequest', 'customerResponse'),
+      alwaysRedacted: ALWAYS_REDACTED,
+      payloadMaxBytes: PAYLOAD_MAX_BYTES,
       neverLogged: NEVER_LOGGED,
       dataCollectors: DATA_COLLECTORS,
       latencyBuckets: LATENCY_BUCKETS,
@@ -119,10 +148,12 @@ export const observabilityService = {
   async getSettings(env: string) {
     assertEnv(env);
     const r = await queryOne<SettingsRow>(
-      `SELECT s.*, u.name AS updated_by_name FROM observability_settings s LEFT JOIN users u ON u.id = s.updated_by WHERE s.environment=$1`,
+      `SELECT s.*, u.name AS updated_by_name, pu.name AS payload_updated_by_name
+         FROM observability_settings s LEFT JOIN users u ON u.id = s.updated_by LEFT JOIN users pu ON pu.id = s.payload_updated_by
+        WHERE s.environment=$1`,
       [env],
     );
-    return r ? { ...toSettings(r), saved: true } : { ...DEFAULT_SETTINGS(env), saved: false };
+    return r ? { ...toSettings(r), saved: true } : { ...DEFAULT_SETTINGS(env, isProdFolder(env)), saved: false };
   },
 
   async listSettings() {
@@ -153,6 +184,33 @@ export const observabilityService = {
     const after = await this.getSettings(env);
     const changed = (Object.keys(input) as (keyof SettingsInput)[]).filter((k) => k !== 'version' && JSON.stringify((current as any)[k]) !== JSON.stringify((after as any)[k]));
     await audit(user.id, 'OBSERVABILITY_SETTINGS_UPDATED', 'observability_settings', env, { version: after.version, changed });
+    return after;
+  },
+
+  /**
+   * Payload logging of the target / service callout entries (SECURITY, DATA; ADMIN passes every role check). Takes effect
+   * with the next observability deployment (KVM observability-config / payloadLogging). Switching it on in production
+   * needs a reason (audited). Payloads stay masked, capped and never logged for RESTRICTED APIs whatever is set here.
+   */
+  async updatePayloadLogging(env: string, input: PayloadLoggingInput, user: AuthUser) {
+    assertEnv(env);
+    const reason = input.reason?.trim() || null;
+    if (isProdFolder(env) && input.enabled && (!reason || reason.length < 10))
+      throw BadRequest('Switching payload logging on in production needs a reason (at least 10 characters), e.g. the incident or the agreed pilot.');
+    const current = await this.getSettings(env);
+    if (current.version !== input.version) throw Conflict(`The settings of ${env} were changed by someone else (version ${current.version}). Reload and try again.`);
+    await query(
+      `INSERT INTO observability_settings(environment, payload_logging, payload_max_bytes, payload_reason, payload_updated_by, payload_updated_at, updated_by, version)
+       VALUES ($1,$2,$3,$4,$5,now(),$5,1)
+       ON CONFLICT (environment) DO UPDATE SET payload_logging=EXCLUDED.payload_logging, payload_max_bytes=EXCLUDED.payload_max_bytes,
+         payload_reason=EXCLUDED.payload_reason, payload_updated_by=EXCLUDED.payload_updated_by, payload_updated_at=now(),
+         version=observability_settings.version + 1`,
+      [env, input.enabled, input.maxBytes, reason, user.id],
+    );
+    const after = await this.getSettings(env);
+    await audit(user.id, 'OBSERVABILITY_PAYLOAD_LOGGING_UPDATED', 'observability_settings', env, {
+      version: after.version, enabled: input.enabled, maxBytes: input.maxBytes, reason, was: { enabled: current.payloadLogging, maxBytes: current.payloadMaxBytes },
+    });
     return after;
   },
 

@@ -109,7 +109,7 @@ Why only explicit sensitive fields: the debug mask is one per environment and ap
 
 | Key | Value |
 |---|---|
-| `A.<proxy>` | `{"schema":"apim-data v1","class":"CONFIDENTIAL","retentionDays":30,"masked":6,"version":"1.2.0"}` |
+| `A.<proxy>` | `{"schema":"apim-data v1","class":"CONFIDENTIAL","retentionDays":30,"masked":6,"version":"1.2.0","maskFields":["email","iban","x-customer-email"]}` – `maskFields` (names only, at most 200) is read by the F5 target / callout logging to mask logged payloads and headers ([Guide 35](35-target-callout-logging-framework.md)); entries written before it show as outdated until the next data deployment |
 
 Only public facts – no field values, no secrets. The environment deployment deletes `A.*` keys that are not in the file; other keys are never touched.
 

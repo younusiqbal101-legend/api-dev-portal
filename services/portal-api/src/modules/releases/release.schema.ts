@@ -37,6 +37,7 @@ export const PolicyInput = z.object({
       securityBaseline: z.enum(['off', 'warn', 'block']).default('warn'),
       apiTests: z.enum(['off', 'warn', 'block']).default('warn'),
       breakingChanges: z.enum(['off', 'warn', 'block']).default('warn'),
+      calloutLogging: z.enum(['off', 'warn', 'block']).default('block'),
     }),
   }),
   /** version read – optimistic locking (0 = defaults, never saved) */

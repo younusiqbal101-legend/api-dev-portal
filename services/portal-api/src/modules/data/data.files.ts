@@ -13,7 +13,7 @@
 import { toFile } from '../security/security.files';
 import { LOG_ID } from '../observability/observability.standard';
 import {
-  apiEntry, apiKey, BASELINE_MASK, ClassPolicy, DATA_KVM, DATA_SCHEMA, DataClass, DebugMask, envFilePath, maskSize, mergeMasks, registrationPath, RETENTION_FILE, retentionFilter,
+  apiEntry, apiKey, BASELINE_MASK, ClassPolicy, DATA_KVM, DATA_SCHEMA, DataClass, DebugMask, envFilePath, maskFieldsOf, maskSize, mergeMasks, registrationPath, RETENTION_FILE, retentionFilter,
 } from './data.standard';
 
 export { toFile };
@@ -43,7 +43,7 @@ export interface DataFile {
 const retentionOf = (policies: Pick<ClassPolicy, 'class' | 'logRetentionDays'>[], cls: DataClass) => policies.find((p) => p.class === cls)?.logRetentionDays ?? 30;
 
 function entryOf(a: RegisteredApi, policies: Pick<ClassPolicy, 'class' | 'logRetentionDays'>[]) {
-  return { key: apiKey(a.proxyName), value: apiEntry(a.apiClass, retentionOf(policies, a.apiClass), maskSize(a.mask), a.version) as any };
+  return { key: apiKey(a.proxyName), value: apiEntry(a.apiClass, retentionOf(policies, a.apiClass), maskSize(a.mask), a.version, maskFieldsOf(a.mask)) as any };
 }
 const apiLine = (a: RegisteredApi) => ({ proxy: a.proxyName, design: a.designId, version: a.version, class: a.apiClass, masked: maskSize(a.mask) });
 

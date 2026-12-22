@@ -21,6 +21,15 @@ export const SettingsInput = z.object({
 });
 export type SettingsInput = z.infer<typeof SettingsInput>;
 
+/** Payload logging of target / callout entries – SECURITY or DATA only. A reason is required to switch it on in production. */
+export const PayloadLoggingInput = z.object({
+  enabled: z.boolean(),
+  maxBytes: z.number().int().min(256).max(32768),
+  reason: z.string().trim().max(500).nullable().optional(),
+  version: z.number().int().min(0),
+});
+export type PayloadLoggingInput = z.infer<typeof PayloadLoggingInput>;
+
 export const DeploymentInput = z.object({
   environment: z.string().trim().min(1).max(63),
   comment: z.string().trim().max(500).optional(),

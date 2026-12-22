@@ -4,7 +4,7 @@ import type {
   GenerationResult, LintReport, PlatformRun, PlatformStatus, ProvisioningRun, User,
   AppEffectiveLimits, ConsumerLimit, ProxyLimitsDetail, ProxyLimitsDoc, TrafficApp, TrafficDeployment, TrafficProxySummary, TrafficSelection,
   TrafficSetPreview, TrafficTier,
-  ObsApiLinks, ObsDeployment, ObsFindResult, ObsSettings, ObsStandard, ObsStatus,
+  ObsApiLinks, ObsDeployment, ObsFindResult, ObsOperatorSettings, ObsSettings, ObsStandard, ObsStatus,
   CfgApiConfig, CfgChange, CfgDriftDetail, CfgDriftRun, CfgEnvironment, CfgEnvSettings, CfgSecrets, CfgStandard, CfgValues,
   RelApiReleases, RelDora, RelOverview, RelPolicy, RelPolicyView, RelRequest, RelRequestDetail,
   DataCoverage, DataDeployment, DataExposures, DataFileContent, DataPolicy, DataStandard, DataStatus, DataTerm, DataTermDetail, DataTermInput, DesignData,
@@ -168,7 +168,10 @@ export const api = {
   observability: {
     standard: () => d<ObsStandard>(http.get('/observability/standard')),
     settings: () => d<ObsSettings[]>(http.get('/observability/settings')),
-    saveSettings: (env: string, b: Omit<ObsSettings, 'environment' | 'saved' | 'updatedBy' | 'updatedAt'>) => d<ObsSettings>(http.put(`/observability/settings/${encodeURIComponent(env)}`, b)),
+    saveSettings: (env: string, b: ObsOperatorSettings) => d<ObsSettings>(http.put(`/observability/settings/${encodeURIComponent(env)}`, b)),
+    /** SECURITY / DATA: payload logging of the target / service callout entries */
+    savePayloadLogging: (env: string, b: { enabled: boolean; maxBytes: number; reason?: string | null; version: number }) =>
+      d<ObsSettings>(http.put(`/observability/settings/${encodeURIComponent(env)}/payload-logging`, b)),
     status: (env: string) => d<ObsStatus>(http.get(`/observability/status/${encodeURIComponent(env)}`)),
     find: (id: string, environment?: string) => d<ObsFindResult>(http.post('/observability/find', { id, environment })),
     apiLinks: (proxy: string) => d<ObsApiLinks>(http.get(`/observability/apis/${encodeURIComponent(proxy)}/links`)),

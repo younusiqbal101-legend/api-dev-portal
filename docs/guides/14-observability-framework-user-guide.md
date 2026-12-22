@@ -2,6 +2,10 @@
 
 This is the hands-on manual for the observability framework (F5): one correlation id end to end, one structured log entry per call, the same dashboards and alerts on every API. Find your role in the table, then follow your section. How it works inside is in [Guide 13](13-observability-framework.md).
 
+> **Update:** backend calls and service callouts now have their own log entries (same correlation id), developers add
+> `sf-callout-log-v1` after every ServiceCallout, and SECURITY / DATA decide payload logging per environment. Steps per
+> role: [Guide 36](36-target-callout-logging-user-guide.md).
+
 | Your role | Portal role | Your section | You mainly… |
 |---|---|---|---|
 | Architect | ARCHITECT | [1](#1-architect-architect) | own the log standard, the shared flows and the flow hooks |
