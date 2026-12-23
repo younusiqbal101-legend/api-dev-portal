@@ -111,12 +111,25 @@ class ApigeeClient {
     return { appName: app.name, consumerKey: cred.consumerKey, consumerSecret: cred.consumerSecret };
   }
 
-  /** Grants an app credential access to API products. */
+  /**
+   * Grants an app credential access to API products and approves them on that key. Portal products are created with
+   * approvalType "manual", so Apigee adds them as "pending" (calls rejected) until approved. The portal only grants a
+   * product after its own approval (onboarding approval, development request, rotation of an approved key), so it approves
+   * the key-product right away. Idempotent: approving an approved product is a no-op.
+   */
   async addProductsToAppKey(owner: { kind: 'DEVELOPER' | 'APP_GROUP'; id: string }, appName: string, consumerKey: string, products: string[]) {
     if (isMock('apigee')) return this.mock('addProductsToAppKey', { appName, products });
-    const base = owner.kind === 'DEVELOPER' ? `/developers/${encodeURIComponent(owner.id)}/apps` : `/appgroups/${owner.id}/apps`;
+    const base = this.appBase(owner);
     const { data } = await this.http.post(`${base}/${appName}/keys/${consumerKey}`, { apiProducts: products });
+    await this.approveKeyProducts(base, appName, consumerKey, products);
     return data;
+  }
+
+  /** Sets each product of an app key to "approved" (POST …/keys/{key}/apiproducts/{product}?action=approve). */
+  private async approveKeyProducts(base: string, appName: string, consumerKey: string, products: string[]) {
+    for (const product of products) {
+      await this.http.post(`${base}/${appName}/keys/${consumerKey}/apiproducts/${encodeURIComponent(product)}`, null, { params: { action: 'approve' } });
+    }
   }
 
   private appBase = (owner: { kind: 'DEVELOPER' | 'APP_GROUP'; id: string }) =>
@@ -135,7 +148,10 @@ class ApigeeClient {
       if (!isStatus(e, 404)) throw e;
       await this.http.post(base, { consumerKey: key.consumerKey, consumerSecret: key.consumerSecret });
     }
-    if (products.length) await this.http.post(`${base}/${key.consumerKey}`, { apiProducts: products });
+    if (products.length) {
+      await this.http.post(`${base}/${key.consumerKey}`, { apiProducts: products });
+      await this.approveKeyProducts(this.appBase(owner), appName, key.consumerKey, products);
+    }
     return { appName, consumerKey: key.consumerKey, products };
   }
 
