@@ -47,10 +47,15 @@ export default function LifecyclePage() {
   const selectedId = designId ?? (wide ? list[0]?.designId : undefined);
   const selected = q.data?.find((j) => j.designId === selectedId);
   const showList = wide || !designId;
-  // Opened from a link: bring the selected API into view in the list.
+  // Picking an API further down the list: bring its journey (beside the list) back into view.
   useEffect(() => {
-    if (wide && selectedId) document.querySelector('.lc-item.is-selected')?.scrollIntoView({ block: 'nearest' });
-  }, [wide, selectedId, list.length]);
+    if (!wide || !selectedId) return;
+    const detail = document.querySelector('.lc-detail');
+    const main = document.querySelector('.shell-main');
+    if (detail && main && detail.getBoundingClientRect().top < main.getBoundingClientRect().top) {
+      detail.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }, [wide, selectedId]);
   const showDetail = wide || !!designId;
 
   const listPane = (
