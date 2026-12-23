@@ -6,7 +6,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, fmtDate } from '../../components/common';
-import { ListSkeleton } from '../../components/feedback';
+import { EmptyState, ListSkeleton } from '../../components/feedback';
 import type { Defect, DefectBody, Role, Severity, SuiteTest, TestingApi, TestRun, TestScenario } from '../../types';
 
 /**
@@ -51,28 +51,30 @@ function OverviewTab() {
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Select style={{ width: 160 }} value={days} onChange={setDays} options={[30, 90, 180, 365].map((d) => ({ value: d, label: `last ${d} days` }))} />
       <Row gutter={[16, 16]}>
-        <Col xs={12} md={6}><Card><Statistic title="Operations with positive + negative tests" value={x.operationCoverage.pct ?? '–'} suffix={x.operationCoverage.pct === null ? '' : '%'} />
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Operations with positive + negative tests" value={x.operationCoverage.pct ?? '–'} suffix={x.operationCoverage.pct === null ? '' : '%'} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{x.operationCoverage.covered} of {x.operationCoverage.operations} operations in {x.operationCoverage.apis} APIs · target 100 %</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Executed coverage in dev (median)" value={x.executedCoverageDev ?? '–'} suffix={x.executedCoverageDev === null ? '' : '%'} />
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Executed coverage in dev (median)" value={x.executedCoverageDev ?? '–'} suffix={x.executedCoverageDev === null ? '' : '%'} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>tests that ran (not skipped) in the latest dev run</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Contract violations per release" value={x.contractViolations.perRelease ?? '–'} />
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Contract violations per release" value={x.contractViolations.perRelease ?? '–'} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{x.contractViolations.total} in {x.contractViolations.releases} tested revisions</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Escaped defects" value={x.escapedDefects.total} />
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Escaped defects" value={x.escapedDefects.total} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>found in production</Typography.Text></Card></Col>
       </Row>
       <Row gutter={[16, 16]}>
-        <Col xs={24} md={8}><Card title="Test runs">
+        <Col xs={24} md={8}><Card size="small" title="Test runs" style={{ height: '100%' }}>
           <Descriptions column={1} size="small">
             <Descriptions.Item label="Runs">{x.runs.total} ({x.runs.passed} pass, {x.runs.failed} fail)</Descriptions.Item>
             <Descriptions.Item label="Pass rate">{x.runs.passRatePct ?? '–'}{x.runs.passRatePct === null ? '' : ' %'}</Descriptions.Item>
             <Descriptions.Item label="Failed security tests">{x.securityTestFailures}</Descriptions.Item>
-            <Descriptions.Item label="Tests skipped for missing examples">{x.operationCoverage.missingExamples}</Descriptions.Item>
+            <Descriptions.Item label="Skipped (no example)">{x.operationCoverage.missingExamples}</Descriptions.Item>
           </Descriptions></Card></Col>
-        <Col xs={24} md={8}><Card title="Security findings by severity">
-          <Space wrap>{sev(x.securityFindings)}</Space>
-          <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Defects of category SECURITY. Escaped: <Space wrap>{sev(x.escapedDefects.bySeverity)}</Space></Typography.Paragraph>
+        <Col xs={24} md={8}><Card size="small" title="Security findings by severity" style={{ height: '100%' }}>
+          <Descriptions column={1} size="small" layout="vertical">
+            <Descriptions.Item label="Security defects (all)"><Space size={[6, 6]} wrap>{sev(x.securityFindings)}</Space></Descriptions.Item>
+            <Descriptions.Item label="Escaped to production"><Space size={[6, 6]} wrap>{sev(x.escapedDefects.bySeverity)}</Space></Descriptions.Item>
+          </Descriptions>
         </Card></Col>
-        <Col xs={24} md={8}><Card title="Defects and scenarios">
+        <Col xs={24} md={8}><Card size="small" title="Defects and scenarios" style={{ height: '100%' }}>
           <Descriptions column={1} size="small">
             <Descriptions.Item label="Reported / open">{x.defects.total} / {x.defects.open}</Descriptions.Item>
             <Descriptions.Item label="By category">{Object.entries(x.defects.byCategory).filter(([, n]) => n).map(([c, n]) => <Tag key={c}>{c.toLowerCase()} {n}</Tag>)}</Descriptions.Item>
@@ -290,6 +292,7 @@ function ScenariosTab() {
         {hasRole(...SCENARIO_AUTHORS) && <Button type="primary" onClick={() => update({ newScenario: '1' })}>New scenario</Button>}
       </Space>
       <Table<TestScenario> size="small" rowKey="id" loading={list.isLoading} dataSource={list.data ?? []}
+        locale={{ emptyText: <EmptyState compact title="No scenarios yet" description="A scenario describes a business flow the product owner accepts; accepted scenarios become tests." /> }}
         onRow={(r) => ({ onClick: () => update({ scenario: r.id }), style: { cursor: 'pointer' } })}
         columns={[
           { title: 'Scenario', dataIndex: 'title', render: (t: string, r) => <><b>{t}</b><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.proxy_name}{r.operations.length ? ` · ${r.operations.join(', ')}` : ''}</Typography.Text></> },
@@ -410,6 +413,7 @@ function DefectsTab() {
         {hasRole(...DEFECT_REPORTERS) && <Button type="primary" onClick={() => update({ newDefect: '1' })}>Report a defect</Button>}
       </Space>
       <Table<Defect> size="small" rowKey="id" loading={list.isLoading} dataSource={list.data ?? []}
+        locale={{ emptyText: <EmptyState compact title="No defects reported" description="Defects found in testing or production are tracked here until a tester verifies the fix." /> }}
         onRow={(r) => ({ onClick: () => update({ defect: r.id }), style: { cursor: 'pointer' } })}
         columns={[
           { title: 'Defect', dataIndex: 'title', render: (t: string, r) => <><b>{t}</b><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.proxy_name} · {r.category.toLowerCase()}</Typography.Text></> },

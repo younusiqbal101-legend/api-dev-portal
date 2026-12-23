@@ -1,4 +1,4 @@
-import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Table, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -69,7 +69,7 @@ export default function DevRequestDetailPage() {
         }
       />
       <Row gutter={[16, 16]}>
-        <Col xs={24} xl={16}>
+        <Col xs={24} xxl={16}>
           <Tabs
             items={[
               { key: 'summary', label: 'Configuration', children: (
@@ -114,9 +114,9 @@ export default function DevRequestDetailPage() {
                     <Table size="small" style={{ marginTop: 16 }} pagination={false} rowKey="operationId" title={() => <b>Target endpoint and limits per resource</b>}
                       dataSource={(c.resources ?? []).filter((x: any) => x.enabled !== false)}
                       columns={[
-                        { title: 'Resource', render: (_: unknown, x: any) => <><Tag>{x.verb}</Tag><code>{x.path}</code></> },
+                        { title: 'Resource', render: (_: unknown, x: any) => <><Tag style={{ marginInlineEnd: 4 }}>{x.verb}</Tag><code>{x.path}</code></> },
                         { title: 'TargetEndpoint', dataIndex: 'operationId' },
-                        { title: 'Target server + path', render: (_: unknown, x: any) => (x.target ? <code>{x.target.serverName}{x.target.path}</code> : <Typography.Text type="secondary">default: {c.target?.serverName}{c.target?.basePath}</Typography.Text>) },
+                        { title: 'Target server + path', render: (_: unknown, x: any) => (x.target ? <code className="code-wrap">{x.target.serverName}<wbr />{x.target.path}</code> : <Typography.Text type="secondary">default: {c.target?.serverName}{c.target?.basePath}</Typography.Text>) },
                         { title: 'Timeouts (ms)', render: (_: unknown, x: any) => `${x.target?.connectTimeoutMs ?? c.target?.connectTimeoutMs} / ${x.target?.ioTimeoutMs ?? c.target?.ioTimeoutMs}` },
                         ...(c.frameworks?.traffic
                           ? [
@@ -133,9 +133,9 @@ export default function DevRequestDetailPage() {
             ]}
           />
         </Col>
-        <Col xs={24} xl={8}>
-          {hasRole('REVIEWER') && r.status === 'SUBMITTED' && !isAssignee && (
-            <Card title="Development review" style={{ marginBottom: 16 }}>
+        <Col xs={24} xxl={8}>
+          <Flex vertical gap={16}>{hasRole('REVIEWER') && r.status === 'SUBMITTED' && !isAssignee && (
+            <Card title="Development review">
               <Form layout="vertical" initialValues={{ decision: 'APPROVED' }} onFinish={review}>
                 <Form.Item name="decision"><Radio.Group options={[{ value: 'APPROVED', label: 'Approve & provision' }, { value: 'CHANGES_REQUESTED', label: 'Request changes' }]} /></Form.Item>
                 <Form.Item noStyle shouldUpdate>{({ getFieldValue }) => getFieldValue('decision') === 'APPROVED' && (
@@ -151,7 +151,7 @@ export default function DevRequestDetailPage() {
           <Card title="Review history" size="small">
             <List size="small" dataSource={r.reviews} locale={{ emptyText: 'No reviews yet' }}
               renderItem={(x) => <List.Item><List.Item.Meta title={<><StatusTag status={x.decision} /> {x.reviewer_name}</>} description={<>{x.comments}<br /><small>{fmtDate(x.created_at)}</small></>} /></List.Item>} />
-          </Card>
+          </Card></Flex>
         </Col>
       </Row>
     </>

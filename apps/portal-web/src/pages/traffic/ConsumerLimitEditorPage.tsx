@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App, Button, Card, Col, DatePicker, Descriptions, Form, Input, Radio, Row, Select, Space, Switch, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, DatePicker, Descriptions, Form, Input, Radio, Row, Select, Space, Switch, Tag, Typography, Flex } from 'antd';
+import { Hint, KeyText } from '../../components/ui';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -124,11 +125,11 @@ export default function ConsumerLimitEditorPage() {
         subtitle={emergency
           ? 'Security: the consumer gets 403 TRAFFIC.SUSPENDED once the consumer set is deployed. Approved at once; the product owner is informed and ends it after the incident.'
           : 'Raise, lower or suspend the limits of one consumer app. Only the approved version is ever deployed.'} />
-      {id && r && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={<Space wrap><LevelTag level={r.level} />{targetLabel(r)} · status {r.status}{r.approved_version ? ` · v${r.approved_version} approved (stays live until the new version is approved and deployed)` : ''}</Space>} />}
+      <Flex vertical gap={16}>{id && r && <Alert type="info" showIcon message={<Space wrap><LevelTag level={r.level} />{targetLabel(r)} · status {r.status}{r.approved_version ? ` · v${r.approved_version} approved (stays live until the new version is approved and deployed)` : ''}</Space>} />}
       <Form form={form} layout="vertical" onValuesChange={onChange}>
         <Row gutter={16}>
           <Col xs={24} xl={14}>
-            <Card size="small" title="1. Consumer and target" style={{ marginBottom: 16 }}>
+            <Flex vertical gap={16}><Card size="small" title="1. Consumer and target">
               <Form.Item name="appName" label="Consumer app" rules={[{ required: true }]}>
                 <Select showSearch disabled={fixedTarget} loading={apps.isLoading} placeholder="Search an app"
                   options={(apps.data ?? []).map((a) => ({ value: a.app, label: `${a.app} – ${a.consumerName} (${a.activeKeys} key${a.activeKeys === 1 ? '' : 's'})` }))}
@@ -159,7 +160,7 @@ export default function ConsumerLimitEditorPage() {
             </Card>
 
             {!emergency && (
-              <Card size="small" title="2. Limit" style={{ marginBottom: 16 }}>
+              <Card size="small" title="2. Limit">
                 <Form.Item name="suspend" label="Suspend" valuePropName="checked" extra="Quota 0: every call gets 403 TRAFFIC.SUSPENDED at this level.">
                   <Switch />
                 </Form.Item>
@@ -169,12 +170,12 @@ export default function ConsumerLimitEditorPage() {
                     <Col xs={24} md={8}><Form.Item name="spike" label="Spike arrest" rules={[spikeRule]}><Input placeholder="e.g. 20ps" /></Form.Item></Col>
                   </Row>
                 )}
-                <Typography.Text type="secondary" className="trf-small">A quota or spike left empty keeps the default for that part.</Typography.Text>
+                <Hint>A quota or spike left empty keeps the default for that part.</Hint>
               </Card>
             )}
 
             {!emergency && (
-              <Card size="small" title="3. Validity" style={{ marginBottom: 16 }}>
+              <Card size="small" title="3. Validity">
                 <Form.Item name="temporary" label="Temporary" valuePropName="checked" extra={`Needs an end date, at most ${MAX_DAYS} days; renew it before it ends. You are reminded 7 days before.`}>
                   <Switch />
                 </Form.Item>
@@ -187,37 +188,37 @@ export default function ConsumerLimitEditorPage() {
               </Card>
             )}
 
-            <Card size="small" title={emergency ? '2. Incident' : '4. Reason'} style={{ marginBottom: 16 }}>
+            <Card size="small" title={emergency ? '2. Incident' : '4. Reason'}>
               <Form.Item name="reason" label={emergency ? 'What happened' : 'Business reason'} rules={[{ required: true }, { min: 10, message: 'At least 10 characters' }]}>
                 <Input.TextArea rows={3} maxLength={1000} placeholder={emergency ? 'INC-4711: credential abuse from unknown IPs' : 'Partner migration needs 3× the normal search volume until end of March'} />
               </Form.Item>
               <Form.Item name="apimTask" label={emergency ? 'Incident / task id' : 'APIM task'} rules={APIM_TASK_RULES}><Input placeholder={emergency ? 'INC-4711' : 'APIM-1234'} /></Form.Item>
-            </Card>
+            </Card></Flex>
           </Col>
 
           <Col xs={24} xl={10}>
-            {!emergency && (
-              <Card size="small" title="Checks and approvals" style={{ marginBottom: 16 }}>
+            <Flex vertical gap={16}>{!emergency && (
+              <Card size="small" title="Checks and approvals">
                 {!preview && <Typography.Text type="secondary">Choose the app, target and limit to see the checks.</Typography.Text>}
                 {preview && (
                   <Space direction="vertical" style={{ width: '100%' }}>
                     {preview.windowProblems.map((w) => <Alert key={w} type="error" showIcon message={w} />)}
                     {preview.aboveCeiling.length > 0
-                      ? <Alert type="warning" showIcon message="Above the ceiling – an architect must approve too" description={<ul className="trf-list">{preview.aboveCeiling.map((x) => <li key={x}>{x}</li>)}</ul>} />
+                      ? <Alert type="warning" showIcon message="Above the ceiling – an architect must approve too" description={<Typography><ul style={{ margin: 0 }}>{preview.aboveCeiling.map((x) => <li key={x}>{x}</li>)}</ul></Typography>} />
                       : <Alert type="success" showIcon message="Within the ceilings" />}
                     {preview.warnings.map((w) => <Alert key={w} type="warning" showIcon message={w} />)}
                     <Descriptions size="small" column={1} bordered>
                       <Descriptions.Item label="Approvals">{preview.approvals.map((a) => <Tag key={a}>{a === 'ARCHITECT' ? 'architect' : "API's product owner"}</Tag>)}</Descriptions.Item>
-                      <Descriptions.Item label="Then">deploy the set <code className="err-key is-small">consumer-{appName}</code></Descriptions.Item>
+                      <Descriptions.Item label="Then">deploy the set <KeyText size="small">{`consumer-${appName}`}</KeyText></Descriptions.Item>
                     </Descriptions>
                   </Space>
                 )}
               </Card>
             )}
             {id && r?.approved_snapshot && (
-              <Card size="small" title={`Approved v${r.approved_snapshot.version} (stays deployable until the change is approved)`} style={{ marginBottom: 16 }}>
+              <Card size="small" title={`Approved v${r.approved_snapshot.version} (stays deployable until the change is approved)`}>
                 <QuotaText quota={r.approved_snapshot.quota} spike={r.approved_snapshot.spike} />
-                {r.approved_snapshot.validTo && <div className="trf-small">until {dayjs(r.approved_snapshot.validTo).format('DD MMM YYYY')}</div>}
+                {r.approved_snapshot.validTo && <Hint block>until {dayjs(r.approved_snapshot.validTo).format('DD MMM YYYY')}</Hint>}
               </Card>
             )}
             <Space wrap>
@@ -228,10 +229,10 @@ export default function ConsumerLimitEditorPage() {
                     <Button type="primary" loading={busy} disabled={!!preview?.windowProblems.length} onClick={() => save(true)}>Save and submit</Button>
                   </>}
               <Button onClick={() => nav(-1)}>Cancel</Button>
-            </Space>
+            </Space></Flex>
           </Col>
         </Row>
-      </Form>
+      </Form></Flex>
     </>
   );
 }

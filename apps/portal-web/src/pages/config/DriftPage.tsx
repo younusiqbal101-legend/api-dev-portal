@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Space, Table, Tag, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -55,6 +55,11 @@ export default function DriftPage() {
 }
 
 const ACTION_LABEL = { REVERT: 'Revert (apply git)', TO_GIT: 'Bring into git', ACCEPT: 'Accept' } as const;
+/** What the drift check compared, as people read it (keys from the drift summary). */
+const COMPARED_LABEL: Record<string, string> = {
+  kvms: 'KVMs in git', liveKvms: 'live KVMs', secrets: 'secret references', propertySets: 'property sets in git',
+  liveProperties: 'live property sets', targetServers: 'target servers in git', liveTargetServers: 'live target servers', flowHooks: 'flow hooks',
+};
 
 export function DriftDetailPage() {
   const { id } = useParams();
@@ -89,17 +94,17 @@ export function DriftDetailPage() {
       {r.summary?.mocked && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="GitHub or Apigee is mocked: nothing was compared." />}
       {!r.latest && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="A newer drift check exists for this environment; findings are resolved there." />}
       <Card size="small" style={{ marginBottom: 16 }}>
-        <Descriptions size="small" column={{ xs: 1, md: 3 }}>
+        <Descriptions size="small" column={{ xs: 1, sm: 1, md: 2, lg: 2, xl: 2, xxl: 2 }}>
           <Descriptions.Item label="Git">{r.git_ref}</Descriptions.Item>
           <Descriptions.Item label="Started">{fmtDate(r.created_at)} ({r.trigger.toLowerCase()})</Descriptions.Item>
-          <Descriptions.Item label="Compared">{r.summary?.compared ? Object.entries(r.summary.compared).map(([k, v]) => `${k} ${v}`).join(' · ') : '–'}</Descriptions.Item>
+          <Descriptions.Item label="Compared" span="filled">{r.summary?.compared ? <Space size={[6, 4]} wrap>{Object.entries(r.summary.compared).map(([k, v]) => <Tag key={k}>{String(v)} {COMPARED_LABEL[k] ?? k}</Tag>)}</Space> : '–'}</Descriptions.Item>
         </Descriptions>
       </Card>
-      <Card size="small" title={`${r.findings.length} finding(s)`}>
+      <Card size="small" title={r.findings.length === 1 ? '1 finding' : `${r.findings.length} findings`}>
         <Table size="small" rowKey="id" dataSource={r.findings} pagination={false} scroll={{ x: true }}
           columns={[
             { title: 'Severity', dataIndex: 'severity', render: (s: string) => <SeverityTag s={s} /> },
-            { title: 'Item', render: (_: unknown, f) => <>{KIND_LABEL[f.kind]} <code>{f.name}</code></> },
+            { title: 'Item', render: (_: unknown, f) => <Space direction="vertical" size={0}><Typography.Text type="secondary" style={{ fontSize: 12 }}>{KIND_LABEL[f.kind]}</Typography.Text><code>{f.name}</code></Space> },
             { title: 'Issue', dataIndex: 'issue', render: (i: string) => <Tag>{i.replace(/_/g, ' ').toLowerCase()}</Tag> },
             { title: 'Detail', dataIndex: 'detail' },
             {
@@ -111,17 +116,17 @@ export function DriftDetailPage() {
               </Space>,
             },
             {
-              title: '', render: (_: unknown, f) => r.latest && canResolve(f) && <Space wrap>{f.actions.map((a) => <Button key={a} size="small" danger={a === 'REVERT'} onClick={() => setPending({ f, action: a })}>{ACTION_LABEL[a]}</Button>)}</Space>,
+              title: '', render: (_: unknown, f) => r.latest && canResolve(f) && <Space size={6} className="nowrap">{f.actions.map((a) => <Button key={a} size="small" danger={a === 'REVERT'} onClick={() => setPending({ f, action: a })}>{ACTION_LABEL[a]}</Button>)}</Space>,
             },
           ]} />
       </Card>
       <Modal open={!!pending} title={pending ? `${ACTION_LABEL[pending.action]}: ${KIND_LABEL[pending.f.kind]} ${pending.f.name}` : ''} onCancel={() => setPending(null)} onOk={resolve} okText={pending ? ACTION_LABEL[pending.action] : 'OK'}>
-        {pending?.action === 'REVERT' && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`The file from git is applied to ${r.environment} again; the live change is overwritten${pending.f.kind === 'KVM_ENTRY' && pending.f.issue === 'EXTRA_LIVE' ? ' and the extra entries are deleted' : ''}.`} />}
-        {pending?.action === 'TO_GIT' && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="The live definition is committed to a branch with a pull request; merge it so git matches the environment." />}
+        <Flex vertical gap={12}>{pending?.action === 'REVERT' && <Alert type="warning" showIcon message={`The file from git is applied to ${r.environment} again; the live change is overwritten${pending.f.kind === 'KVM_ENTRY' && pending.f.issue === 'EXTRA_LIVE' ? ' and the extra entries are deleted' : ''}.`} />}
+        {pending?.action === 'TO_GIT' && <Alert type="info" showIcon message="The live definition is committed to a branch with a pull request; merge it so git matches the environment." />}
         <Form form={form} layout="vertical">
           <Form.Item name="note" label="Reason" rules={pending?.action === 'ACCEPT' ? [{ required: true, message: 'Why is the difference acceptable?' }] : []}><Input.TextArea rows={2} /></Form.Item>
           <Form.Item name="taskRef" label="APIM task / ticket"><Input /></Form.Item>
-        </Form>
+        </Form></Flex>
       </Modal>
     </>
   );

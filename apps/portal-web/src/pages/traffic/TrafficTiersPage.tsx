@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, App, Button, Card, Col, Form, Input, InputNumber, Modal, Row, Select, Switch, Table, Tag, Typography } from 'antd';
+import { Hint, KeyText } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
@@ -60,8 +61,8 @@ export default function TrafficTiersPage() {
       <Card size="small" extra={<span>Show inactive <Switch size="small" checked={showAll} onChange={setShowAll} /></span>}>
         <Table<TrafficTier> rowKey="id" size="small" loading={tiers.isLoading} dataSource={tiers.data} pagination={false}
           columns={[
-            { title: 'Code', dataIndex: 'code', render: (c: string, t) => <><code className="err-key">{c}</code>{!t.active && <Tag style={{ marginLeft: 6 }}>inactive</Tag>}</> },
-            { title: 'Name', dataIndex: 'name', render: (n: string, t) => <>{n}{t.description && <div><Typography.Text type="secondary" className="trf-small">{t.description}</Typography.Text></div>}</> },
+            { title: 'Code', dataIndex: 'code', render: (c: string, t) => <><KeyText>{c}</KeyText>{!t.active && <Tag style={{ marginLeft: 6 }}>inactive</Tag>}</> },
+            { title: 'Name', dataIndex: 'name', render: (n: string, t) => <>{n}{t.description && <Hint block>{t.description}</Hint>}</> },
             { title: 'Allowance', render: (_: unknown, t) => <QuotaText quota={{ limit: t.quota_limit, interval: t.quota_interval, unit: t.quota_unit }} spike={t.spike} /> },
             { title: 'Max payload', dataIndex: 'max_payload_kb', render: (v: number | null) => (v ? `${v} KB` : '–') },
             { title: 'Support', dataIndex: 'support_level', render: (v: string | null) => v ?? '–' },

@@ -1,4 +1,4 @@
-import { Input, Select, Space, Table } from 'antd';
+import { Input, Select, Space, Table, Flex } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api';
@@ -11,7 +11,7 @@ export default function AuditPage() {
   return (
     <>
       <PageHeader title="Audit log" subtitle="Every governance decision, provisioning action, secret reveal and login" />
-      <Space wrap style={{ marginBottom: 16 }}>
+      <Flex vertical gap={16}><Space wrap>
         <Select allowClear placeholder="Entity type" style={{ width: 200 }} onChange={setEntityType}
           options={['design', 'dev_request', 'onboarding', 'credential', 'ruleset', 'template', 'user'].map((v) => ({ value: v, label: v }))} />
         <Input.Search allowClear placeholder="Entity id" style={{ width: 320 }} onSearch={(v) => setEntityId(v || undefined)} />
@@ -23,7 +23,7 @@ export default function AuditPage() {
           { title: 'Action', dataIndex: 'action', render: (a) => <span className="nowrap">{a}</span> },
           { title: 'Entity', render: (_, r) => <span className="nowrap">{r.entity_type} <ShortId value={r.entity_id} copyable /></span> },
           { title: 'Details', dataIndex: 'details', render: (d) => (d ? <code style={{ fontSize: 11 }}>{JSON.stringify(d)}</code> : '') },
-        ]} />
+        ]} /></Flex>
     </>
   );
 }

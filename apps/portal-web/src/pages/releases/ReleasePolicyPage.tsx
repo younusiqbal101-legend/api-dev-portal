@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Checkbox, Descriptions, Input, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Descriptions, Flex, Input, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Hint } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
@@ -7,7 +8,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, fmtDate } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
 import type { RelPolicy, RelStageRule, Role } from '../../types';
-import { REL_POLICY_OWNERS, REL_SECURITY_OWNERS } from './releaseCommon';
+import { REL_POLICY_OWNERS, REL_SECURITY_OWNERS, roleName } from './releaseCommon';
 
 const NO_RULE: RelStageRule = { approvals: [], changeTicket: false, evidence: false, securityForSensitive: false, tests: false };
 
@@ -60,7 +61,7 @@ export default function ReleasePolicyPage() {
       setBusy(false);
     }
   };
-  const roleOptions = data.approverRoles.map((r) => ({ label: r, value: r }));
+  const roleOptions = data.approverRoles.map((r) => ({ label: roleName(r), value: r }));
   const prod = data.environments.find((e) => e.production)?.name;
 
   return (
@@ -71,11 +72,11 @@ export default function ReleasePolicyPage() {
           {(arch || sec) && <Button type="primary" disabled={!dirty} loading={busy} onClick={save}>Save</Button>}
           {sec && <Button loading={busy} disabled={dirty} onClick={publish}>Publish gate settings</Button>}
         </Space>} />
-      <Descriptions size="small" column={{ xs: 1, md: 3 }} style={{ marginBottom: 12 }}>
+      <Descriptions size="small" column={{ xs: 1, md: 2, xxl: 3 }} style={{ marginBottom: 12 }}>
         <Descriptions.Item label="Version">{data.saved ? data.version : 'defaults (not saved yet)'}</Descriptions.Item>
         <Descriptions.Item label="Changed">{data.updatedAt ? `${fmtDate(data.updatedAt)} by ${data.updatedBy}` : '–'}</Descriptions.Item>
         <Descriptions.Item label="Gate settings in git">
-          {data.published ? <>{data.published.current ? <Tag color="green">published</Tag> : <Tag color="orange">changed since v{data.published.version}</Tag>} <a href={data.published.prUrl} target="_blank" rel="noreferrer">pull request</a></> : <Tag>not published (pipelines use the defaults)</Tag>}
+          {data.published ? <>{data.published.current ? <Tag color="green">published</Tag> : <Tag color="orange">changed since v{data.published.version}</Tag>} <a href={data.published.prUrl} target="_blank" rel="noreferrer">pull request</a></> : <Typography.Text type="secondary">not published – pipelines use the defaults</Typography.Text>}
         </Descriptions.Item>
       </Descriptions>
 
@@ -108,46 +109,46 @@ export default function ReleasePolicyPage() {
       </Card>
 
       <Card size="small" title="Quality gates (every proxy and shared flow pipeline)">
-        <Descriptions size="small" column={1}>
-          <Descriptions.Item label="Lint (apigeelint)">always blocks · excluded rules{' '}
+        <Descriptions size="small" column={1} colon={false} styles={{ label: { flex: '0 0 260px', whiteSpace: 'normal' }, content: { minWidth: 0 } }}>
+          <Descriptions.Item label={<Flex vertical><span>Lint</span><Hint>apigeelint</Hint></Flex>}>always blocks · excluded rules{' '}
             <Input style={{ width: 200 }} disabled={!arch} value={p.gates.apigeelintExcluded} onChange={(e) => setP({ ...p, gates: { ...p.gates, apigeelintExcluded: e.target.value.toUpperCase() } })} placeholder="BN003" />
           </Descriptions.Item>
           <Descriptions.Item label="Secret scan">
             <Select style={{ width: 160 }} disabled={!sec} value={p.gates.secretScan} onChange={(v) => setP({ ...p, gates: { ...p.gates, secretScan: v } })} options={[{ value: 'block', label: 'block' }, { value: 'warn', label: 'warn only', disabled: locked(data.policy.gates.secretScan === 'block', true) }]} />
           </Descriptions.Item>
-          <Descriptions.Item label="Security profiles (F2)">
-            <Space wrap>
+          <Descriptions.Item label={<Flex vertical><span>Security profiles</span><Hint>F2</Hint></Flex>}>
+            <div>
               <Select style={{ width: 160 }} disabled={!sec} value={p.gates.securityBaseline ?? 'warn'} onChange={(v) => setP({ ...p, gates: { ...p.gates, securityBaseline: v } })}
                 options={(['off', 'warn', 'block'] as const).map((v) => ({ value: v, label: v === 'warn' ? 'warn only' : v, disabled: !security && ({ off: 0, warn: 1, block: 2 }[v] < { off: 0, warn: 1, block: 2 }[data.policy.gates.securityBaseline ?? 'warn']) }))} />
-              <Typography.Text type="secondary">a proxy with a profile has no own authentication; every other proxy authenticates; exceptions in security/exceptions.json</Typography.Text>
-            </Space>
+              <Hint block style={{ marginTop: 4 }}>a proxy with a profile has no own authentication; every other proxy authenticates; exceptions in security/exceptions.json</Hint>
+            </div>
           </Descriptions.Item>
-          <Descriptions.Item label="Unit tests (tests/unit/<artifact>/)">
-            <Select style={{ width: 200 }} disabled={!arch} value={p.gates.unitTests} onChange={(v) => setP({ ...p, gates: { ...p.gates, unitTests: v } })}
+          <Descriptions.Item label={<Flex vertical><span>Unit tests</span><Hint>tests/unit/&lt;artifact&gt;/</Hint></Flex>}>
+            <Select style={{ width: 160 }} disabled={!arch} value={p.gates.unitTests} onChange={(v) => setP({ ...p, gates: { ...p.gates, unitTests: v } })}
               options={[{ value: 'off', label: 'off' }, { value: 'when-present', label: 'run when present' }, { value: 'required', label: 'required for code' }]} />
           </Descriptions.Item>
-          <Descriptions.Item label="API tests after deployment (F9, tests/api/<proxy>.json)">
-            <Space wrap>
+          <Descriptions.Item label={<Flex vertical><span>API tests after deployment</span><Hint>F9 · tests/api/&lt;proxy&gt;.json</Hint></Flex>}>
+            <div>
               <Select style={{ width: 160 }} disabled={!arch} value={p.gates.apiTests ?? 'warn'} onChange={(v) => setP({ ...p, gates: { ...p.gates, apiTests: v } })}
                 options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn only' }, { value: 'block', label: 'block' }]} />
-              <Typography.Text type="secondary">block: a failed run fails the job and blocks the promotion of that revision</Typography.Text>
-            </Space>
+              <Hint block style={{ marginTop: 4 }}>block: a failed run fails the job and blocks the promotion of that revision</Hint>
+            </div>
           </Descriptions.Item>
-          <Descriptions.Item label="Breaking contract changes (F10, contracts/<proxy>.json)">
-            <Space wrap>
+          <Descriptions.Item label={<Flex vertical><span>Breaking contract changes</span><Hint>F10 · contracts/&lt;proxy&gt;.json</Hint></Flex>}>
+            <div>
               <Select style={{ width: 160 }} disabled={!arch} value={p.gates.breakingChanges ?? 'warn'} onChange={(v) => setP({ ...p, gates: { ...p.gates, breakingChanges: v } })}
                 options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn only' }, { value: 'block', label: 'block' }]} />
-              <Typography.Text type="secondary">compares the contract with the default branch; a breaking change needs a new major version (new proxy -vN)</Typography.Text>
-            </Space>
+              <Hint block style={{ marginTop: 4 }}>compares the contract with the default branch; a breaking change needs a new major version (new proxy -vN)</Hint>
+            </div>
           </Descriptions.Item>
-          <Descriptions.Item label="Service callout logging (F5, sf-callout-log-v1)">
-            <Space wrap>
+          <Descriptions.Item label={<Flex vertical><span>Service callout logging</span><Hint>F5 · sf-callout-log-v1</Hint></Flex>}>
+            <div>
               <Select style={{ width: 160 }} disabled={!arch} value={p.gates.calloutLogging ?? 'block'} onChange={(v) => setP({ ...p, gates: { ...p.gates, calloutLogging: v } })}
                 options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn only' }, { value: 'block', label: 'block' }]} />
-              <Typography.Text type="secondary">every ServiceCallout must be followed, in the same flow, by a FlowCallout to sf-callout-log-v1 with callout.input.name = the policy</Typography.Text>
-            </Space>
+              <Hint block style={{ marginTop: 4 }}>every ServiceCallout must be followed, in the same flow, by a FlowCallout to sf-callout-log-v1 with callout.input.name = the policy</Hint>
+            </div>
           </Descriptions.Item>
-          <Descriptions.Item label="Spectral (.spectral.yaml in the repo)">
+          <Descriptions.Item label={<Flex vertical><span>Spectral</span><Hint>.spectral.yaml in the repo</Hint></Flex>}>
             <Select style={{ width: 160 }} disabled={!arch} value={p.gates.spectral} onChange={(v) => setP({ ...p, gates: { ...p.gates, spectral: v } })} options={[{ value: 'off', label: 'off' }, { value: 'warn', label: 'warn' }, { value: 'block', label: 'block' }]} />
           </Descriptions.Item>
         </Descriptions>

@@ -1,0 +1,51 @@
+/* Side-menu icons: Google's Material Symbols, filled, as in the Apigee / Google Cloud console menus
+   (@material-symbols-svg/react). Each icon comes from its own module, so the dev server never loads the whole set. */
+export { DashboardFill as Dashboard } from '@material-symbols-svg/react/icons/dashboard';
+export { AccountTreeFill as AccountTree } from '@material-symbols-svg/react/icons/account-tree';
+export { Inventory2Fill as Inventory2 } from '@material-symbols-svg/react/icons/inventory-2';
+export { LibraryBooksFill as LibraryBooks } from '@material-symbols-svg/react/icons/library-books';
+export { GavelFill as Gavel } from '@material-symbols-svg/react/icons/gavel';
+export { WandStarsFill as WandStars } from '@material-symbols-svg/react/icons/wand-stars';
+export { DescriptionFill as Description } from '@material-symbols-svg/react/icons/description';
+export { PublishFill as Publish } from '@material-symbols-svg/react/icons/publish';
+export { StraightenFill as Straighten } from '@material-symbols-svg/react/icons/straighten';
+export { CodeFill as Code } from '@material-symbols-svg/react/icons/code';
+export { ScienceFill as Science } from '@material-symbols-svg/react/icons/science';
+export { ExtensionFill as Extension } from '@material-symbols-svg/react/icons/extension';
+export { WarningFill as Warning } from '@material-symbols-svg/react/icons/warning';
+export { RocketLaunchFill as RocketLaunch } from '@material-symbols-svg/react/icons/rocket-launch';
+export { ChecklistFill as Checklist } from '@material-symbols-svg/react/icons/checklist';
+export { HubFill as Hub } from '@material-symbols-svg/react/icons/hub';
+export { SpeedFill as Speed } from '@material-symbols-svg/react/icons/speed';
+export { TuneFill as Tune } from '@material-symbols-svg/react/icons/tune';
+export { CloudUploadFill as CloudUpload } from '@material-symbols-svg/react/icons/cloud-upload';
+export { LayersFill as Layers } from '@material-symbols-svg/react/icons/layers';
+export { ShieldFill as Shield } from '@material-symbols-svg/react/icons/shield';
+export { GppMaybeFill as GppMaybe } from '@material-symbols-svg/react/icons/gpp-maybe';
+export { DatabaseFill as Database } from '@material-symbols-svg/react/icons/database';
+export { BookmarksFill as Bookmarks } from '@material-symbols-svg/react/icons/bookmarks';
+export { MonitoringFill as Monitoring } from '@material-symbols-svg/react/icons/monitoring';
+export { DeployedCodeFill as DeployedCode } from '@material-symbols-svg/react/icons/deployed-code';
+export { SettingsFill as Settings } from '@material-symbols-svg/react/icons/settings';
+export { CompareArrowsFill as CompareArrows } from '@material-symbols-svg/react/icons/compare-arrows';
+export { KeyFill as Key } from '@material-symbols-svg/react/icons/key';
+export { Package2Fill as Package2 } from '@material-symbols-svg/react/icons/package-2';
+export { MergeFill as Merge } from '@material-symbols-svg/react/icons/merge';
+export { PolicyFill as Policy } from '@material-symbols-svg/react/icons/policy';
+export { PersonAddFill as PersonAdd } from '@material-symbols-svg/react/icons/person-add';
+export { AppsFill as Apps } from '@material-symbols-svg/react/icons/apps';
+export { SwapHorizFill as SwapHoriz } from '@material-symbols-svg/react/icons/swap-horiz';
+export { VerifiedUserFill as VerifiedUser } from '@material-symbols-svg/react/icons/verified-user';
+export { FileCopyFill as FileCopy } from '@material-symbols-svg/react/icons/file-copy';
+export { GroupFill as Group } from '@material-symbols-svg/react/icons/group';
+export { DnsFill as Dns } from '@material-symbols-svg/react/icons/dns';
+export { BarChartFill as BarChart } from '@material-symbols-svg/react/icons/bar-chart';
+export { HistoryFill as History } from '@material-symbols-svg/react/icons/history';
+export { StarFill as Star } from '@material-symbols-svg/react/icons/star';
+export { EditFill as Edit } from '@material-symbols-svg/react/icons/edit';
+export { CheckFill as Check } from '@material-symbols-svg/react/icons/check';
+export { CloseFill as Close } from '@material-symbols-svg/react/icons/close';
+/* The group chevrons and the rows' "⋮" are the classic Material Icons, as in the console: heavier strokes and bigger dots
+   than Material Symbols at any weight (measured against a console screenshot). */
+export { MdKeyboardArrowUp as KeyboardArrowUp, MdKeyboardArrowDown as KeyboardArrowDown, MdMoreVert as MoreVert } from 'react-icons/md';
+export type { MaterialSymbolsComponent as NavIcon } from '@material-symbols-svg/react';

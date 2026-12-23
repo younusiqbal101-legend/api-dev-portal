@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Divider, Form, Input, Modal, Row, Space, Table, Tag, Tooltip, Typography, Flex } from 'antd';
+import { Hint, KeyText } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -21,7 +22,7 @@ export default function ProxyLimitsListPage() {
       <Card size="small">
         <Table<TrafficProxySummary> rowKey="proxyName" size="small" loading={proxies.isLoading} dataSource={proxies.data} pagination={{ pageSize: 20 }}
           columns={[
-            { title: 'Proxy', dataIndex: 'proxyName', render: (p: string, r) => <><Link to={`/traffic/proxies/${p}`}>{p}</Link>{r.title && <div><Typography.Text type="secondary" className="trf-small">{r.title}</Typography.Text></div>}</> },
+            { title: 'Proxy', dataIndex: 'proxyName', render: (p: string, r) => <><Link to={`/traffic/proxies/${p}`}>{p}</Link>{r.title && <Hint block>{r.title}</Hint>}</> },
             { title: 'Product', render: (_: unknown, r) => r.product ? <>{r.product}{r.tier && <Tag style={{ marginLeft: 6 }}>{r.tier}</Tag>}</> : '–' },
             { title: 'Product quota', render: (_: unknown, r) => <QuotaText quota={r.productQuota} /> },
             { title: 'Framework', dataIndex: 'trafficFramework', render: (on: boolean) => on ? <Tag color="green">sf-traffic-policy-v1</Tag> : <Tooltip title="The proxy still uses its own Quota / SpikeArrest policies; limits here take effect once it is regenerated with the traffic framework"><Tag>not yet</Tag></Tooltip> },
@@ -45,13 +46,16 @@ const toSpec = (s?: Spec): TrafficLimitSpec | undefined => {
 function SpecRow({ label, name, ceiling, hint, canEdit, isArch }: { label: React.ReactNode; name: string[]; ceiling?: boolean; hint?: string; canEdit: boolean; isArch: boolean }) {
   const off = !canEdit || (ceiling && !isArch);
   return (
-    <Row gutter={12} align="middle" className="trf-op">
-      <Col xs={24} md={6}>{label}{hint && <div><Typography.Text type="secondary" className="trf-small">{hint}</Typography.Text></div>}</Col>
+    <>
+    <Divider style={{ margin: '8px 0' }} />
+    <Row gutter={12} align="middle">
+      <Col xs={24} md={6}>{label}{hint && <Hint block>{hint}</Hint>}</Col>
       <Col xs={16} md={12}><QuotaFields name={[...name, 'quota']} disabled={off} /></Col>
       <Col xs={8} md={6}>
         <Form.Item name={[...name, 'spike']} noStyle rules={[spikeRule]}><Input placeholder="spike e.g. 20ps" disabled={off} /></Form.Item>
       </Col>
     </Row>
+    </>
   );
 }
 
@@ -118,7 +122,7 @@ export function ProxyLimitsDetailPage() {
 
   return (
     <>
-      <PageHeader title={<Space size={10} wrap>Proxy limits <code className="err-key is-large">{proxy}</code></Space>}
+      <PageHeader title={<Space size={10} wrap>Proxy limits <KeyText size="large">{proxy}</KeyText></Space>}
         subtitle={d.info ? `${d.info.title} · product ${d.info.product ?? '–'}${d.info.tier ? ` (tier ${d.info.tier})` : ''}` : undefined}
         extra={
           <Space wrap>
@@ -141,33 +145,34 @@ export function ProxyLimitsDetailPage() {
       )}
       {status === 'SUBMITTED' && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={ownChange && isArch ? 'Waiting for another architect (you made this change)' : 'Waiting for an architect to approve'} />}
       {status === 'REJECTED' && d.limits?.review_comment && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={`Changes requested by ${d.limits.reviewed_by_name ?? 'the architect'}`} description={d.limits.review_comment} />}
-      {d.checks.errors.length > 0 && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Fix before submitting" description={<ul className="trf-list">{d.checks.errors.map((e) => <li key={e}>{e}</li>)}</ul>} />}
-      {d.checks.warnings.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Consistency warnings" description={<ul className="trf-list">{d.checks.warnings.map((e) => <li key={e}>{e}</li>)}</ul>} />}
+      {d.checks.errors.length > 0 && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Fix before submitting" description={<Typography><ul style={{ margin: 0 }}>{d.checks.errors.map((e) => <li key={e}>{e}</li>)}</ul></Typography>} />}
+      {d.checks.warnings.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Consistency warnings" description={<Typography><ul style={{ margin: 0 }}>{d.checks.warnings.map((e) => <li key={e}>{e}</li>)}</ul></Typography>} />}
 
       <Form form={form} layout="vertical" disabled={!canEdit}>
         <Row gutter={16}>
           <Col xs={24} xxl={16}>
             <Card size="small" title="Defaults and ceilings" style={{ marginBottom: 16 }}
-              extra={<Typography.Text type="secondary" className="trf-small">Empty = no limit at that level. Ceilings: architects only.</Typography.Text>}>
-              <Row gutter={12} className="trf-grid-head"><Col xs={24} md={6}>Level</Col><Col xs={16} md={12}>Quota (limit · interval · unit)</Col><Col xs={8} md={6}>Spike arrest</Col></Row>
-              <Row gutter={12} align="middle" className="trf-op">
-                <Col xs={24} md={6}>Backend protection<div><Typography.Text type="secondary" className="trf-small">all consumers together</Typography.Text></div></Col>
-                <Col xs={16} md={12}><Typography.Text type="secondary" className="trf-small">spike arrest only, keyed on the proxy</Typography.Text></Col>
+              extra={<Hint>Empty = no limit at that level. Ceilings: architects only.</Hint>}>
+              <Row gutter={12}><Col xs={24} md={6}><Hint>Level</Hint></Col><Col xs={16} md={12}><Hint>Quota (limit · interval · unit)</Hint></Col><Col xs={8} md={6}><Hint>Spike arrest</Hint></Col></Row>
+              <Divider style={{ margin: '8px 0' }} />
+              <Row gutter={12} align="middle">
+                <Col xs={24} md={6}>Backend protection<Hint block>all consumers together</Hint></Col>
+                <Col xs={16} md={12}><Hint>spike arrest only, keyed on the proxy</Hint></Col>
                 <Col xs={8} md={6}><Form.Item name="backendSpike" noStyle rules={[spikeRule]}><Input placeholder="e.g. 300ps" /></Form.Item></Col>
               </Row>
               <SpecRow canEdit={canEdit} isArch={isArch} label={<LevelTag level="PROXY" />} hint="default per consumer" name={['proxyDefault']} />
               <SpecRow canEdit={canEdit} isArch={isArch} label={<><LevelTag level="PROXY" /> ceiling</>} hint="max a consumer limit may reach without architect approval" name={['proxyCeiling']} ceiling />
               {(d.info?.operations ?? []).map((o) => (
                 <div key={o.operationId}>
-                  <SpecRow canEdit={canEdit} isArch={isArch} label={<><LevelTag level="RESOURCE" /><code className="err-key is-small">{o.operationId}</code>{o.heavy && <Tag color="red" style={{ marginLeft: 6 }}>heavy</Tag>}</>}
+                  <SpecRow canEdit={canEdit} isArch={isArch} label={<><LevelTag level="RESOURCE" /><KeyText size="small">{o.operationId}</KeyText>{o.heavy && <Tag color="red" style={{ marginLeft: 6 }}>heavy</Tag>}</>}
                     hint={`${o.verb} ${o.path} · default`} name={['res', o.operationId, 'default']} />
-                  <SpecRow canEdit={canEdit} isArch={isArch} label={<Typography.Text type="secondary" className="trf-small">{o.operationId} ceiling</Typography.Text>} name={['res', o.operationId, 'ceiling']} ceiling />
+                  <SpecRow canEdit={canEdit} isArch={isArch} label={<Hint>{o.operationId} ceiling</Hint>} name={['res', o.operationId, 'ceiling']} ceiling />
                 </div>
               ))}
             </Card>
           </Col>
           <Col xs={24} xxl={8}>
-            <Card size="small" title="Change" style={{ marginBottom: 16 }}>
+            <Flex vertical gap={16}><Card size="small" title="Change">
               <Form.Item name="apimTask" label="APIM task" rules={APIM_TASK_RULES}><Input placeholder="APIM-1234" /></Form.Item>
               <Form.Item name="notes" label="Notes (capacity source, reasoning)"><Input.TextArea rows={3} maxLength={1000} /></Form.Item>
               {d.limits && <Descriptions size="small" column={1}>
@@ -176,17 +181,17 @@ export function ProxyLimitsDetailPage() {
                 {d.info?.productQuota && <Descriptions.Item label="Product quota"><QuotaText quota={d.info.productQuota} spike={d.info.productSpike} /></Descriptions.Item>}
               </Descriptions>}
             </Card>
-            {d.limits?.kvm && <Card size="small" title={<>Approved KVM entry <code className="err-key is-small">{d.limits.kvm.key}</code></>} style={{ marginBottom: 16 }}><KvmPreview value={d.limits.kvm.value} /></Card>}
+            {d.limits?.kvm && <Card size="small" title={<>Approved KVM entry <KeyText size="small">{d.limits.kvm.key}</KeyText></>}><KvmPreview value={d.limits.kvm.value} /></Card>}</Flex>
           </Col>
         </Row>
       </Form>
 
       <Row gutter={16}>
-        <Col xs={24} xl={12}>
-          <Card size="small" title="Live in environments" style={{ marginBottom: 16 }}>
+        <Col xs={24} xxl={12}>
+          <Flex vertical gap={16}><Card size="small" title="Live in environments">
             <EnvironmentsTable rows={d.environments} expected={(d.limits?.kvm?.value as any)?.version} />
           </Card>
-          <Card size="small" title={`Consumer limits on this proxy (${d.consumers.length})`} style={{ marginBottom: 16 }}>
+          <Card size="small" title={`Consumer limits on this proxy (${d.consumers.length})`}>
             <Table size="small" rowKey="id" pagination={{ pageSize: 8 }} dataSource={d.consumers}
               columns={[
                 { title: 'App', dataIndex: 'app_name', render: (a: string, r) => <Link to={`/traffic/consumers/${r.id}`}>{a}</Link> },
@@ -195,9 +200,9 @@ export function ProxyLimitsDetailPage() {
                 { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
                 { title: 'Until', dataIndex: 'valid_to', render: (v: string | null) => (v ? <span className="nowrap">{fmtDate(v)}</span> : '–') },
               ]} />
-          </Card>
+          </Card></Flex>
         </Col>
-        <Col xs={24} xl={12}>
+        <Col xs={24} xxl={12}>
           <Card size="small" title="History" style={{ marginBottom: 16 }}><HistoryTable rows={d.history} /></Card>
         </Col>
       </Row>

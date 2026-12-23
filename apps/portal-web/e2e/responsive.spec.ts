@@ -3,12 +3,13 @@ import { signIn } from './helpers';
 
 test('phone: the menu is a drawer that opens over the page and closes on navigation', async ({ page }) => {
   await signIn(page);
-  await expect(page.locator('.sidebar')).toHaveClass(/collapsed/);
+  const menu = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(menu).toBeHidden();
   await page.getByRole('button', { name: 'Navigation menu', exact: true }).click();
-  await expect(page.locator('.sidebar-backdrop')).toBeVisible();
-  await page.getByRole('button', { name: 'API Catalog', exact: true }).click();
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'API Catalog', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'API Catalog' })).toBeVisible();
-  await expect(page.locator('.sidebar')).toHaveClass(/collapsed/);
+  await expect(menu).toBeHidden();
 });
 
 test('phone: the login card fits without page scrolling', async ({ page }) => {

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, List, Modal, Radio, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag,
-  Timeline, Typography,
-} from 'antd';
+  Timeline, Typography, Flex } from 'antd';
 import dayjs from 'dayjs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -11,10 +10,9 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
-import { ListSkeleton } from '../../components/feedback';
+import { ConsumerTypeTag, Lines, PageHeader, ReadBackFacts, StatusTag, Tags, fmtDate, linkLabel } from '../../components/common';
+import { EmptyState, ListSkeleton } from '../../components/feedback';
 import type { Role, SecCoverageRow, SecDeployment, SecException, SecProfile } from '../../types';
-import '../errors/errors.css';
 
 /** Who does what (F2 RACI): SECURITY accountable (profiles, settings, exceptions), ARCH + DEV responsible. ADMIN passes every check. */
 export const SEC_STAFF: Role[] = ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'];
@@ -48,15 +46,15 @@ function CoverageTab() {
   if (isLoading || !c) return <ListSkeleton rows={6} />;
   const k = c.kpis;
   return (
-    <>
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Proxies with a profile" value={k.enforcedPct} suffix="%" /><Typography.Text type="secondary">{k.withProfile} of {k.proxies}</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Legacy (own authentication)" value={k.legacy} /></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Exceptions open / active" value={`${k.openExceptionRequests} / ${k.activeExceptions}`} /><Typography.Text type="secondary">{k.exceptionsEndingIn14Days} end within 14 days</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Client certificates expiring ≤ 30 days" value={k.certificatesExpiringIn30Days} valueStyle={k.certificatesExpiringIn30Days ? { color: '#d46b08' } : undefined} /></Card></Col>
+    <Flex vertical gap={16}>
+      <Row gutter={16}>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Proxies with a profile" value={k.enforcedPct} suffix="%" /><Typography.Text type="secondary">{k.withProfile} of {k.proxies}</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Legacy (own authentication)" value={k.legacy} /></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Exceptions open / active" value={`${k.openExceptionRequests} / ${k.activeExceptions}`} /><Typography.Text type="secondary">{k.exceptionsEndingIn14Days} end within 14 days</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Client certificates expiring ≤ 30 days" value={k.certificatesExpiringIn30Days} valueStyle={k.certificatesExpiringIn30Days ? { color: '#d46b08' } : undefined} /></Card></Col>
       </Row>
       <Row gutter={16}>
-        <Col xs={24} xl={16}>
+        <Col xs={24} xxl={16}>
           <Card size="small" title="Proxies" style={{ marginBottom: 16 }}>
             <Table<SecCoverageRow> size="small" rowKey="proxyName" dataSource={c.proxies} pagination={{ pageSize: 15, hideOnSinglePage: true }}
               columns={[
@@ -70,8 +68,8 @@ function CoverageTab() {
               ]} />
           </Card>
         </Col>
-        <Col xs={24} xl={8}>
-          <Card size="small" title="Last security deployment per environment" style={{ marginBottom: 16 }}>
+        <Col xs={24} xxl={8}>
+          <Flex vertical gap={16}><Card size="small" title="Last deployment per environment">
             {c.deployments.length ? (
               <List size="small" dataSource={c.deployments} renderItem={(d) => (
                 <List.Item>
@@ -83,15 +81,15 @@ function CoverageTab() {
               )} />
             ) : <Empty description="No security deployment yet" />}
           </Card>
-          <Card size="small" title="Client certificates expiring within 30 days">
+          <Card size="small" title="Certificates expiring ≤ 30 days">
             {c.certificates.length ? (
               <Table size="small" rowKey={(r) => `${r.app_name}:${r.environment}`} pagination={false} dataSource={c.certificates}
                 columns={[{ title: 'App', dataIndex: 'app_name' }, { title: 'Env', dataIndex: 'environment' }, { title: 'Expires', dataIndex: 'cert_not_after', render: (d: string) => fmtDate(d) }]} />
             ) : <Typography.Text type="secondary">None</Typography.Text>}
-          </Card>
+          </Card></Flex>
         </Col>
       </Row>
-    </>
+    </Flex>
   );
 }
 
@@ -232,11 +230,13 @@ function ProfilesTab() {
                 </Descriptions.Item>
                 {p.idpParams && (
                   <Descriptions.Item label="IdP">
-                    <div>{p.params.jwt.algorithms.join(', ')}</div>
-                    {envs.map((e) => <div key={e}><Tag>{e}</Tag>{p.params.jwt.issuer[e] ? <code>{p.params.jwt.issuer[e]}</code> : <Tag color="red">not set</Tag>}</div>)}
+                    <div>
+                      <div>{p.params.jwt.algorithms.join(', ')}</div>
+                      {envs.map((e) => <div key={e} style={{ marginTop: 4 }}><Tags><Tag style={{ margin: 0 }}>{e}</Tag>{p.params.jwt.issuer[e] ? <code className="code-wrap">{p.params.jwt.issuer[e]}</code> : <Tag color="red" style={{ margin: 0 }}>issuer not set</Tag>}</Tags></div>)}
+                    </div>
                   </Descriptions.Item>
                 )}
-                <Descriptions.Item label="Used by">{p.proxies.length ? p.proxies.map((x) => <Tag key={x}>{x}</Tag>) : <Typography.Text type="secondary">no proxy yet</Typography.Text>}</Descriptions.Item>
+                <Descriptions.Item label="Used by">{p.proxies.length ? <Tags>{p.proxies.map((x) => <Tag key={x} style={{ margin: 0 }}>{x}</Tag>)}</Tags> : <Typography.Text type="secondary">no proxy yet</Typography.Text>}</Descriptions.Item>
                 {p.notes && <Descriptions.Item label="Notes">{p.notes}</Descriptions.Item>}
               </Descriptions>
               {p.missingIdp.length > 0 && <Alert type="warning" showIcon style={{ marginTop: 8 }} message={`Not usable in ${p.missingIdp.join(', ')}: issuer / JWKS missing`} />}
@@ -299,10 +299,8 @@ function EnvironmentTab({ env, prod }: { env: string; prod?: string }) {
               <InputNumber min={1} max={10240} style={{ width: 160 }} />
             </Form.Item>
           </Form>
-          <Space>
-            <Button type="primary" loading={busy} disabled={!owner} onClick={save}>Save settings</Button>
-            {s.saved && <Typography.Text type="secondary">Version {s.version}, {fmtDate(s.updatedAt)} by {s.updatedBy ?? '–'}</Typography.Text>}
-          </Space>
+          <Button type="primary" loading={busy} disabled={!owner} onClick={save}>Save settings</Button>
+          {s.saved && <div style={{ marginTop: 8 }}><Typography.Text type="secondary">Version {s.version} · saved {fmtDate(s.updatedAt)} by {s.updatedBy ?? '–'}</Typography.Text></div>}
           {!owner && <div><Typography.Text type="secondary">Changing settings needs the SECURITY role.</Typography.Text></div>}
         </Card>
       </Col>
@@ -311,7 +309,7 @@ function EnvironmentTab({ env, prod }: { env: string; prod?: string }) {
           <>
             {st.mocked && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Apigee is mocked: nothing can be read back. Live values appear with INTEGRATIONS_MODE=live." />}
             <Card size="small" title="What is live" extra={<Button size="small" loading={status.isFetching} onClick={() => status.refetch()}>Check again</Button>} style={{ marginBottom: 16 }}>
-              <List size="small" dataSource={st.checks} renderItem={(c) => <List.Item><Space><Ok ok={c.ok} />{c.text}</Space></List.Item>} />
+              <List size="small" dataSource={st.checks} renderItem={(c) => <List.Item><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><span style={{ display: 'inline-flex', flex: 'none', paddingTop: 3 }}><Ok ok={c.ok} /></span><span style={{ minWidth: 0 }}>{c.text}</span></div></List.Item>} />
               {st.kvm?.diff && (st.kvm.diff.missing.length + st.kvm.diff.stale.length + st.kvm.diff.extra.length > 0) && (
                 <Descriptions size="small" column={1} style={{ marginTop: 8 }}>
                   {st.kvm.diff.missing.length > 0 && <Descriptions.Item label="Missing">{st.kvm.diff.missing.map((k) => <Tag key={k} color="red">{k}</Tag>)}</Descriptions.Item>}
@@ -417,6 +415,7 @@ function ExceptionsTab() {
         {hasRole(...EXCEPTION_REQUESTERS) && <Button type="primary" onClick={() => setRequesting(true)}>Request exception</Button>}
       </Space>
       <Table<SecException> size="small" rowKey="id" loading={isLoading} dataSource={data}
+        locale={{ emptyText: <EmptyState compact title={status ? `No ${status.toLowerCase()} exceptions` : 'No security exceptions'} description="A proxy that cannot meet the standard yet asks Security for a time-limited exception." /> }}
         expandable={{ expandedRowRender: (e) => (
           <Descriptions size="small" column={1}>
             <Descriptions.Item label="Justification">{e.justification}</Descriptions.Item>
@@ -428,7 +427,7 @@ function ExceptionsTab() {
           { title: 'Proxy', dataIndex: 'proxy_name', render: (p: string) => <code>{p}</code> },
           { title: 'Deviation', dataIndex: 'rule', render: (r: string) => RULE_LABEL[r] ?? r },
           { title: 'Environments', dataIndex: 'environments', render: (e: string[]) => e.map((x) => <Tag key={x}>{x}</Tag>) },
-          { title: 'Until', dataIndex: 'valid_to' },
+          { title: 'Until', dataIndex: 'valid_to', render: (v: string) => <span className="nowrap">{v ? dayjs(v).format('DD MMM YYYY') : '–'}</span> },
           { title: 'Task', dataIndex: 'apim_task' },
           { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
           { title: 'Requested by', dataIndex: 'requested_by_name' },
@@ -488,21 +487,21 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
   };
   const p = preview.data;
   return (
-    <>
-      <Card size="small" title={`Deploy security profiles to ${env}`} style={{ marginBottom: 16 }}>
+    <Flex vertical gap={16}>
+      <Card size="small" title={`Deploy security profiles to ${env}`}>
         <Row gutter={16}>
           <Col xs={24} xl={14}>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-              Commits the settings of {env}, the entries of {p?.registered.length ?? '…'} proxies with a profile and {p?.excepted.length ?? '…'} NO_PROFILE exceptions
+              Commits the settings of {env}, the entries of {p ? `${p.registered.length} prox${p.registered.length === 1 ? 'y' : 'ies'}` : '… proxies'} with a profile and {p ? `${p.excepted.length} NO_PROFILE exception${p.excepted.length === 1 ? '' : 's'}` : '… NO_PROFILE exceptions'}{' '}
               (KVM security-profiles; entries of proxies no longer registered are deleted) and security/exceptions.json to the APIM repo, then
               {env === prod ? ' prepares the manual production job.' : ` runs ${p?.job ?? 'the pipeline'} and reads the KVM back.`}
             </Typography.Paragraph>
             {p && (
               <Descriptions size="small" column={1}>
-                <Descriptions.Item label="Files">{p.files.map((f) => <div key={f}><code>{f}</code></div>)}</Descriptions.Item>
-                <Descriptions.Item label="Proxies">{p.registered.length ? p.registered.map((x) => <Tag key={x} color="geekblue">{x}</Tag>) : '–'}</Descriptions.Item>
-                {p.excepted.length > 0 && <Descriptions.Item label="Exceptions">{p.excepted.map((x) => <Tag key={x} color="gold">{x}</Tag>)}</Descriptions.Item>}
-                {p.skipped.length > 0 && <Descriptions.Item label="Skipped">{p.skipped.map((s) => <div key={s.proxy}><Tag color="red">{s.proxy}</Tag>{s.reason}</div>)}</Descriptions.Item>}
+                <Descriptions.Item label="Files"><Lines items={p.files} /></Descriptions.Item>
+                <Descriptions.Item label="Proxies">{p.registered.length ? <Tags>{p.registered.map((x) => <Tag key={x} color="geekblue" style={{ margin: 0 }}>{x}</Tag>)}</Tags> : '–'}</Descriptions.Item>
+                {p.excepted.length > 0 && <Descriptions.Item label="Exceptions"><Tags>{p.excepted.map((x) => <Tag key={x} color="gold" style={{ margin: 0 }}>{x}</Tag>)}</Tags></Descriptions.Item>}
+                {p.skipped.length > 0 && <Descriptions.Item label="Skipped"><div>{p.skipped.map((s) => <div key={s.proxy}><Tag color="red">{s.proxy}</Tag>{s.reason}</div>)}</div></Descriptions.Item>}
               </Descriptions>
             )}
           </Col>
@@ -525,7 +524,7 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
             { title: 'Requested by', dataIndex: 'requested_by_name' },
           ]} />
       </Card>
-    </>
+    </Flex>
   );
 }
 
@@ -535,34 +534,36 @@ function StandardTab() {
   const s = std.data;
   if (!s) return <ListSkeleton rows={6} />;
   return (
-    <Row gutter={16}>
-      <Col xs={24} xl={14}>
-        <Card size="small" title="OWASP API Security Top 10 (2023) – controls" style={{ marginBottom: 16 }}>
-          <Table size="small" rowKey="id" pagination={false} dataSource={s.owasp}
-            columns={[
-              { title: '', dataIndex: 'id', width: 60 },
-              { title: 'Risk', dataIndex: 'risk', width: 200 },
-              { title: 'Controls', dataIndex: 'controls', render: (c: string[]) => <ul style={{ margin: 0, paddingLeft: 18 }}>{c.map((x) => <li key={x}>{x}</li>)}</ul> },
-              { title: 'Owner', dataIndex: 'owner', width: 90 },
-            ]} />
-        </Card>
-      </Col>
-      <Col xs={24} xl={10}>
-        <Card size="small" title={`Errors (system ${s.errors.system})`} style={{ marginBottom: 16 }}>
-          <Table size="small" rowKey="code" pagination={false} dataSource={s.errors.codes}
-            columns={[{ title: 'Code', dataIndex: 'code', render: (c: string) => <code>{c}</code> }, { title: 'HTTP', dataIndex: 'status', width: 60 }, { title: 'Message', dataIndex: 'message' }]} />
-        </Card>
-        <Card size="small" title="Runtime" style={{ marginBottom: 16 }}>
-          <Descriptions size="small" column={1}>
-            <Descriptions.Item label="Shared flows">{s.sharedFlows.all.map((x) => <Tag key={x}>{x}</Tag>)}</Descriptions.Item>
-            <Descriptions.Item label="KVM"><code>{s.kvm}</code>: <code>{s.kvmKeys.settings}</code>, <code>{s.kvmKeys.proxy}</code></Descriptions.Item>
-            <Descriptions.Item label="Files">{Object.values(s.files).map((f) => <div key={f}><code>{f}</code></div>)}</Descriptions.Item>
-            <Descriptions.Item label="Jenkins">{[s.jobs.portal, s.jobs.production, s.jobs.anyBranch].map((j) => <div key={j}><code>{j}</code></div>)}</Descriptions.Item>
-            <Descriptions.Item label="Exceptions">at most {s.maxExceptionDays} days, decided by Security</Descriptions.Item>
-          </Descriptions>
-        </Card>
-      </Col>
-    </Row>
+    <Flex vertical gap={16}>
+      <Card size="small" title="OWASP API Security Top 10 (2023) – controls">
+        <Table size="small" rowKey="id" pagination={false} dataSource={s.owasp}
+          columns={[
+            { title: '', dataIndex: 'id', width: 60 },
+            { title: 'Risk', dataIndex: 'risk', width: 240 },
+            { title: 'Controls', dataIndex: 'controls', render: (c: string[]) => <ul style={{ margin: 0, paddingLeft: 18 }}>{c.map((x) => <li key={x}>{x}</li>)}</ul> },
+            { title: 'Owner', dataIndex: 'owner', width: 110 },
+          ]} />
+      </Card>
+      <Row gutter={16}>
+        <Col xs={24} xxl={14}>
+          <Card size="small" title={`Errors (system ${s.errors.system})`} style={{ marginBottom: 16 }}>
+            <Table size="small" rowKey="code" pagination={false} dataSource={s.errors.codes}
+              columns={[{ title: 'Code', dataIndex: 'code', render: (c: string) => <code>{c}</code> }, { title: 'HTTP', dataIndex: 'status', width: 70 }, { title: 'Message', dataIndex: 'message' }]} />
+          </Card>
+        </Col>
+        <Col xs={24} xxl={10}>
+          <Card size="small" title="Runtime" style={{ marginBottom: 16 }}>
+            <Descriptions size="small" column={1}>
+              <Descriptions.Item label="Shared flows"><Tags>{s.sharedFlows.all.map((x) => <Tag key={x} style={{ margin: 0 }}>{x}</Tag>)}</Tags></Descriptions.Item>
+              <Descriptions.Item label="KVM"><span><code>{s.kvm}</code>: <code>{s.kvmKeys.settings}</code>, <code>{s.kvmKeys.proxy}</code></span></Descriptions.Item>
+              <Descriptions.Item label="Files"><Lines items={Object.values(s.files)} /></Descriptions.Item>
+              <Descriptions.Item label="Jenkins"><Lines items={[s.jobs.portal, s.jobs.production, s.jobs.anyBranch]} /></Descriptions.Item>
+              <Descriptions.Item label="Exceptions">at most {s.maxExceptionDays} days, decided by Security</Descriptions.Item>
+            </Descriptions>
+          </Card>
+        </Col>
+      </Row>
+    </Flex>
   );
 }
 
@@ -618,41 +619,41 @@ export function SecurityDeploymentDetailPage() {
     <>
       <PageHeader title={<>Security profiles → {d.environment}{d.scope !== 'all' ? ` (${d.scope})` : ''}</>}
         extra={<Space><StatusTag status={d.status} />{d.status === 'FAILED' && d.scope === 'all' && hasRole(...SEC_DEPLOYERS) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
-      {d.status === 'AWAITING_MANUAL' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Waiting for the production run"
+      <Flex vertical gap={16}>{d.status === 'AWAITING_MANUAL' && (
+        <Alert type="info" showIcon message="Waiting for the production run"
           description={<>1. Merge {d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run <Typography.Text code>{d.manual_job}</Typography.Text> and approve. 3. Check the job log: it lists every KVM entry it wrote and deleted.</>} />
       )}
-      {d.scope !== 'all' && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Registration by a development request" description={<>Written by the provisioning of <Link to={`/dev-requests/${d.dev_request_id}`}>the development request</Link>; retry it there.</>} />}
-      {d.error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deployment failed" description={d.error} />}
+      {d.scope !== 'all' && <Alert type="info" showIcon message="Registration by a development request" description={<>Written by the provisioning of <Link to={`/dev-requests/${d.dev_request_id}`}>the development request</Link>; retry it there.</>} />}
+      {d.error && <Alert type="error" showIcon message="Deployment failed" description={d.error} />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Deployment" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="File"><code>{d.file_path}</code></Descriptions.Item>
               <Descriptions.Item label="Branch"><Typography.Text code>{d.branch ?? '–'}</Typography.Text></Descriptions.Item>
-              <Descriptions.Item label="Commit">{d.commit_sha?.slice(0, 10) ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">{d.pr_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Commit">{d.commit_sha ? <code>{d.commit_sha.slice(0, 10)}</code> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer" title={d.pr_url}>{linkLabel(d.pr_url)}</a> : '–'}</Descriptions.Item>
               <Descriptions.Item label="Pipeline">{d.job_name ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Build">{d.build_url ? <a href={d.build_url} target="_blank" rel="noreferrer">{d.build_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Build">{d.build_url ? <a href={d.build_url} target="_blank" rel="noreferrer" title={d.build_url}>{linkLabel(d.build_url)}</a> : '–'}</Descriptions.Item>
               {d.manual_job && <Descriptions.Item label="Production job">{d.manual_job}</Descriptions.Item>}
               <Descriptions.Item label="Requested"><span className="nowrap">{fmtDate(d.created_at)}</span>&nbsp;by {d.requested_by_name ?? '–'}</Descriptions.Item>
               {d.comment && <Descriptions.Item label="Comment">{d.comment}</Descriptions.Item>}
             </Descriptions>
           </Card>
-          {d.run && <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={d.run} /></Card>}
+          {d.run && <Card size="small" title="Steps"><ProvisioningTimeline run={d.run} /></Card>}</Flex>
         </Col>
         <Col xs={24} xl={12}>
           <Card size="small" title={`KVM entries (${d.content.entries.length}${d.content.prune ? ', other P.* keys deleted' : ''})`} style={{ marginBottom: 16 }}>
             <Table size="small" rowKey="key" pagination={{ pageSize: 10 }} dataSource={d.content.entries}
               columns={[
                 { title: 'Key', dataIndex: 'key', render: (k: string) => <code>{k}</code> },
-                { title: 'Value', dataIndex: 'value', render: (v: any) => (v.exception ? <Tag color="gold">exception {v.rule} until {String(v.validTo).slice(0, 10)}</Tag> : v.profile ? <><Tag color="geekblue">{v.profile}</Tag>v{v.version}{v.scopes?.length ? ` · ${v.scopes.join(' ')}` : ''}</> : <>settings v{v.version}{v.requireProfile ? ' · profile required' : ''}</>) },
+                { title: 'Value', dataIndex: 'value', render: (v: any) => (v.exception ? <Tag color="gold">exception {v.rule} until {String(v.validTo).slice(0, 10)}</Tag> : v.profile ? <Tags><Tag color="geekblue" style={{ margin: 0 }}>{v.profile}</Tag><span>v{v.version}{v.scopes?.length ? ` · ${v.scopes.join(' ')}` : ''}</span></Tags> : <>settings v{v.version}{v.requireProfile ? ' · profile required' : ''}</>) },
               ]} />
           </Card>
           {d.skipped.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Skipped (fail closed: 503 AUTH.BASELINE_NOT_APPLIED)" description={d.skipped.map((s) => <div key={s.proxy}><code>{s.proxy}</code>: {s.reason}</div>)} />}
-          {d.readback && <Card size="small" title="Read back from Apigee"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(d.readback, null, 2)}</pre></Card>}
+          {d.readback && <ReadBackFacts r={d.readback} labels={{ entries: 'KVM entries', keys: 'Keys read' }} />}
         </Col>
-      </Row>
+      </Row></Flex>
     </>
   );
 }

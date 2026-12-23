@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Card, Empty, Radio, Segmented, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Segmented, Space, Table, Tag, Typography, Flex } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
-import { ListSkeleton } from '../../components/feedback';
+import { EmptyState, ListSkeleton } from '../../components/feedback';
 import type { RelLiveCell } from '../../types';
-import { DoraCards, SourceTag } from './releaseCommon';
+import { DoraCards, roleName, SourceTag } from './releaseCommon';
 
 /** F8: releases overview – DORA metrics and which revision of each API is live where. */
 export default function ReleasesPage() {
@@ -28,31 +28,32 @@ export default function ReleasesPage() {
   return (
     <>
       <PageHeader title="Releases"
-        subtitle="Every change through one golden pipeline: the same quality gates, promotion of the same revision along the path with approvals, and rollback in one action." />
-      {pending && pending.length > 0 && (
-        <Card size="small" title={`Waiting for your approval (${pending.length})`} style={{ marginBottom: 16 }}>
+        subtitle="Every change through one golden pipeline: the same quality gates, promotion of the same revision along the path with approvals, and rollback in one action."
+        extra={<Space wrap><Link to="/releases/requests"><Button>Release requests</Button></Link><Link to="/releases/policy"><Button>Release policy</Button></Link></Space>} />
+      <Flex vertical gap={16}>{pending && pending.length > 0 && (
+        <Card size="small" title={`Waiting for your approval (${pending.length})`}>
           {pending.map((r) => (
             <div key={r.id}><Link to={`/releases/requests/${r.id}`}>{r.type === 'PROMOTION' ? `Promote ${r.proxy_name} to ${r.target_env}` : `Roll back ${r.proxy_name} in ${r.target_env}`}</Link> · {r.requested_by_name} · {fmtDate(r.created_at)}</div>
           ))}
         </Card>
       )}
-      <Card size="small" title="DORA metrics" style={{ marginBottom: 16 }}
+      <Card size="small" title="DORA metrics"
         extra={<Space wrap>
-          <Radio.Group size="small" optionType="button" value={doraEnv} onChange={(e) => setEnv(e.target.value)} options={data.path.map((e) => ({ label: e, value: e }))} />
+          <Segmented size="small" value={doraEnv} onChange={(v) => setEnv(String(v))} options={data.path} />
           <Segmented size="small" value={days} onChange={(v) => setDays(Number(v))} options={[{ label: '30 d', value: 30 }, { label: '90 d', value: 90 }, { label: '180 d', value: 180 }]} />
         </Space>}>
         {dora ? <DoraCards d={dora} /> : <ListSkeleton rows={1} />}
       </Card>
-      <Card size="small" title={<>Promotion path: {data.path.map((e, i) => <span key={e}>{i > 0 && ' → '}<Tag>{e}</Tag></span>)}</>}
-        extra={<Space><Link to="/releases/requests">All requests</Link><Link to="/releases/policy">Release policy</Link></Space>}>
-        {data.apis.length === 0 ? <Empty description="No API deployed yet" /> : (
-          <Table size="small" rowKey="proxy" dataSource={data.apis} pagination={{ pageSize: 25 }} scroll={{ x: true }}
+      <Card size="small" title="What is live where"
+        extra={<Space size={4} wrap><Typography.Text type="secondary">Promotion path</Typography.Text>{data.path.map((e, i) => <span key={e} className="nowrap">{i > 0 && '→ '}<Tag style={{ marginInlineEnd: 4 }}>{e}</Tag></span>)}</Space>}>
+        {data.apis.length === 0 ? <EmptyState compact title="No API deployed yet" description="APIs appear here after their first deployment." /> : (
+          <Table size="small" rowKey="proxy" dataSource={data.apis} pagination={{ pageSize: 25, hideOnSinglePage: true }}
             columns={[
-              { title: 'API', dataIndex: 'proxy', fixed: 'left', render: (p: string, r) => <Space><Link to={`/releases/apis/${p}`}>{p}</Link>{r.openRequests > 0 && <Tag color="processing">{r.openRequests} open</Tag>}</Space> },
+              { title: 'API', dataIndex: 'proxy', width: 260, render: (p: string, r) => <Space><Link to={`/releases/apis/${p}`}>{p}</Link>{r.openRequests > 0 && <Tag color="processing">{r.openRequests} open</Tag>}</Space> },
               ...data.path.map((e) => ({ title: e, key: e, render: (_: unknown, r: (typeof data.apis)[number]) => cell(r.environments[e]) })),
             ]} />
         )}
-      </Card>
+      </Card></Flex>
     </>
   );
 }
@@ -75,14 +76,16 @@ export function ReleaseRequestsPage() {
       </Space>
       {isLoading ? <ListSkeleton rows={5} /> : (
         <Card size="small">
-          <Table size="small" rowKey="id" dataSource={rows} pagination={{ pageSize: 25 }}
+          <Table size="small" rowKey="id" dataSource={rows} pagination={{ pageSize: 25, hideOnSinglePage: true }}
+            locale={{ emptyText: <EmptyState compact title={filter === 'awaiting' ? 'Nothing waiting for you' : filter === 'open' ? 'No open release requests' : 'No release requests'}
+              description="Promotions and rollbacks are requested from an API's release page." /> }}
             columns={[
-              { title: 'Requested', dataIndex: 'created_at', render: (d: string, r) => <Link to={`/releases/requests/${r.id}`}>{fmtDate(d)}</Link> },
+              { title: 'Requested', dataIndex: 'created_at', render: (d: string, r) => <Link className="nowrap" to={`/releases/requests/${r.id}`}>{fmtDate(d)}</Link> },
               { title: 'Type', dataIndex: 'type', render: (t: string) => <Tag color={t === 'ROLLBACK' ? 'volcano' : 'green'}>{t.toLowerCase()}</Tag> },
               { title: 'API', dataIndex: 'proxy_name', render: (p: string) => <Link to={`/releases/apis/${p}`}>{p}</Link> },
               { title: 'Environment', render: (_: unknown, r) => (r.type === 'PROMOTION' ? <>{r.source_env} → <b>{r.target_env}</b></> : <b>{r.target_env}</b>) },
               { title: 'Revision', render: (_: unknown, r) => (r.revision ? `r${r.revision}` : r.type === 'PROMOTION' ? 'built by the -prod job' : '–') },
-              { title: 'Approvals', dataIndex: 'required_approvals', render: (a: string[]) => (a.length ? a.map((x) => <Tag key={x}>{x}</Tag>) : <Typography.Text type="secondary">none</Typography.Text>) },
+              { title: 'Approvals', dataIndex: 'required_approvals', render: (a: string[]) => (a.length ? a.map((x) => <Tag key={x}>{roleName(x)}</Tag>) : <Typography.Text type="secondary">none</Typography.Text>) },
               { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
               { title: 'By', dataIndex: 'requested_by_name' },
             ]} />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Col, Input, Row, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Col, Input, Row, Space, Statistic, Table, Tag, Typography, Flex } from 'antd';
 import { Rocket } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -18,7 +18,7 @@ export function ErrorTasksPage() {
   return (
     <>
       <PageHeader title="Task Tracking" subtitle="Which errors each APIM task introduced, changed or deprecated. Every change is recorded with its task." />
-      <Space style={{ marginBottom: 16 }} wrap>
+      <Flex vertical gap={16}><Space wrap>
         <Input.Search allowClear placeholder="Find a task, e.g. APIM-1234" onSearch={(v) => setQ(v.trim())} style={{ width: 280 }} />
       </Space>
       <Table rowKey="apim_task" loading={isLoading} dataSource={data} pagination={{ hideOnSinglePage: true, pageSize: 25 }}
@@ -33,7 +33,7 @@ export function ErrorTasksPage() {
           { title: '', align: 'right', render: (_: unknown, r: any) => (
             <Button size="small" icon={<Rocket size={14} aria-hidden />} onClick={() => nav(`/error-deployments?tasks=${encodeURIComponent(r.apim_task)}`)}>Deploy errors</Button>
           ) },
-        ]} />
+        ]} /></Flex>
     </>
   );
 }
@@ -53,12 +53,11 @@ export function ErrorTaskDetailPage() {
       <PageHeader title={<Space size={10} wrap>APIM task <ErrorKey value={data.task} size="large" /></Space>}
         subtitle="Expand an error to see what this task changed"
         extra={<Button type="primary" icon={<Rocket size={16} aria-hidden />} onClick={() => nav(`/error-deployments?tasks=${encodeURIComponent(data.task)}`)}>Deploy errors of this task</Button>} />
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+      <Flex vertical gap={16}><Row gutter={[16, 16]}>
         {tiles.map((t) => (
           <Col key={t.label} xs={24} sm={8} lg={6}>
-            <Card size="small" className="err-stat">
-              <span className="err-stat-value">{t.value}</span>
-              <span className="err-stat-label">{t.label}</span>
+            <Card size="small" style={{ height: '100%' }}>
+              <Statistic title={t.label} value={t.value} />
             </Card>
           </Col>
         ))}
@@ -93,7 +92,7 @@ export function ErrorTaskDetailPage() {
           { title: 'Proxies', dataIndex: 'proxies', render: (p: string[]) => <ListTags values={p} color="geekblue" /> },
           { title: 'Tags', dataIndex: 'tags', render: (t: string[]) => <ListTags values={t} /> },
           { title: 'Current status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-        ]} />
+        ]} /></Flex>
     </>
   );
 }

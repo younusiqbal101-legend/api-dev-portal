@@ -1,4 +1,4 @@
-import { Card, Col, List, Row, Typography } from 'antd';
+import { Avatar, Card, Col, Flex, List, Row, Statistic, theme, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -7,9 +7,8 @@ import {
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../components/common';
-import { EmptyState, ListSkeleton, StatSkeleton } from '../components/feedback';
+import { EmptyState, ListSkeleton } from '../components/feedback';
 import type { Role } from '../types';
-import './DashboardPage.css';
 
 interface QuickAction { title: string; text: string; to: string; icon: LucideIcon; roles?: Role[] }
 
@@ -33,6 +32,7 @@ const ACTIONS: QuickAction[] = [
 
 /** Role-aware landing page: quick actions, key numbers (each opens the matching list) and the work waiting for the user. */
 export default function DashboardPage() {
+  const { token } = theme.useToken();
   const { user, hasRole } = useAuth();
   const designs = useQuery({ queryKey: ['designs', 'dash'], queryFn: () => api.designs.list({}), enabled: hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA') });
   const devReqs = useQuery({ queryKey: ['dev-requests', 'dash'], queryFn: () => api.devRequests.list(), enabled: hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER') });
@@ -97,22 +97,30 @@ export default function DashboardPage() {
     <>
       <PageHeader title={`Welcome, ${user?.name}`} subtitle="Choose what you want to do, or pick up the work waiting for you" />
 
-      <section className="dash-actions" aria-label="Quick actions">
+      <Row gutter={[16, 16]} role="region" aria-label="Quick actions" style={{ marginBottom: 16 }}>
         {actions.map((a) => (
-          <Link key={a.to} to={a.to} className="dash-action">
-            <span className="dash-action-icon" aria-hidden><a.icon /></span>
-            <strong>{a.title}</strong>
-            <span>{a.text}</span>
-          </Link>
+          <Col key={a.to} xs={24} sm={12} lg={8} xxl={6}>
+            <Link to={a.to}>
+              <Card hoverable size="small" style={{ height: '100%' }}>
+                <Flex vertical gap={6}>
+                  <Avatar shape="square" size={40} icon={<a.icon size={22} />} aria-hidden
+                    style={{ marginBottom: 6, borderRadius: token.borderRadiusLG, background: token.colorPrimaryBg, color: token.colorPrimary }} />
+                  <Typography.Text strong style={{ fontSize: token.fontSizeLG - 1 }}>{a.title}</Typography.Text>
+                  <Typography.Text type="secondary">{a.text}</Typography.Text>
+                </Flex>
+              </Card>
+            </Link>
+          </Col>
         ))}
-      </section>
+      </Row>
 
       <Row gutter={[16, 16]}>
         {tiles.map((t) => (
           <Col xs={12} lg={24 / tiles.length} key={t.label}>
-            <Link to={t.to} className="dash-tile" aria-label={`${t.label}: ${t.value ?? 0}, open the list`}>
-              <span>{t.label}</span>
-              {t.loading ? <StatSkeleton /> : <strong>{t.value ?? 0}</strong>}
+            <Link to={t.to} aria-label={`${t.label}: ${t.value ?? 0}, open the list`}>
+              <Card hoverable size="small" style={{ height: '100%' }}>
+                <Statistic title={t.label} value={t.value ?? 0} loading={t.loading} />
+              </Card>
             </Link>
           </Col>
         ))}

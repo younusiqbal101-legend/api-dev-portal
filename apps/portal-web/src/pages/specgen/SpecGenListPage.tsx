@@ -1,4 +1,4 @@
-import { Alert, Button, Table } from 'antd';
+import { Alert, Button, Table, Flex } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,9 +18,8 @@ export default function SpecGenListPage() {
         subtitle="Upload business requirements, user stories, solution and target design documents – the portal generates guideline-compliant OpenAPI YAML, one per integration point"
         extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/yaml-generator/new')}>New generation</Button>}
       />
-      {settings.data && (
+      <Flex vertical gap={16}>{settings.data && (
         <Alert
-          style={{ marginBottom: 16 }}
           showIcon
           type={settings.data.analyzer === 'anthropic' ? 'info' : 'warning'}
           message={
@@ -39,7 +38,7 @@ export default function SpecGenListPage() {
           { title: 'Analyzer', dataIndex: 'analyzer', render: (a) => a ?? '–' },
           { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} /> },
           { title: 'Created', dataIndex: 'created_at', render: fmtDate },
-        ]} />
+        ]} /></Flex>
     </>
   );
 }

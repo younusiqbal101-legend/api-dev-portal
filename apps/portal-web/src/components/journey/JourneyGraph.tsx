@@ -1,7 +1,7 @@
-import { Tag, Tooltip } from 'antd';
+import { Badge, Button, Flex, Tag, Tooltip, Typography, theme } from 'antd';
 import { ExternalLink, Undo2, UserRound } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { JourneyNode, JourneyNodeState } from '../../api';
 import { useThemeMode } from '../../theme/ThemeMode';
 import { ago, fmtDate, ROLE_LABEL } from './journeyFormat';
@@ -110,18 +110,20 @@ export function NodeMark({ state, color, dark, x, y }: { state: JourneyNodeState
 
 /** Comments and error messages: long ones (provisioning errors) are clamped to two lines with a toggle. */
 function Detail({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const long = text.length > 160;
+  const { token } = theme.useToken();
   return (
-    <div className={`jg-detail ${long && !open ? 'is-clamped' : ''}`}>
-      <span>{text}</span>
-      {long && <button type="button" className="jg-more" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Show less' : 'Show more'}</button>}
-    </div>
+    <Typography.Paragraph ellipsis={{ rows: 2, expandable: 'collapsible', symbol: (open) => (open ? 'Show less' : 'Show more') }}
+      style={{ margin: '2px 0 0', paddingInlineStart: 8, borderInlineStart: `2px solid ${token.colorBorderSecondary}`, fontSize: 12.5, lineHeight: '18px', overflowWrap: 'anywhere' }}>
+      {text}
+    </Typography.Paragraph>
   );
 }
 
 export default function JourneyGraph({ nodes, hideLink }: { nodes: JourneyNode[]; hideLink?: string }) {
   const { dark } = useThemeMode();
+  const { token } = theme.useToken();
+  const nav = useNavigate();
+  const small = { fontSize: 12.5, lineHeight: '18px', overflowWrap: 'anywhere' as const };
   const { col, cols } = useMemo(() => layout(nodes), [nodes]);
   const listRef = useRef<HTMLOListElement>(null);
   const [geo, setGeo] = useState<{ tops: number[]; height: number }>({ tops: [], height: 0 });
@@ -183,35 +185,47 @@ export default function JourneyGraph({ nodes, hideLink }: { nodes: JourneyNode[]
           const role = n.role ? ROLE_LABEL[n.role] ?? n.role : null;
           const meta = [n.actor?.name, role].filter(Boolean).join(' · ');
           return (
-            <li key={n.id} className={`jg-row is-${n.state}`}>
-              <div className="jg-main">
-                <div className="jg-title-line">
-                  <span className="jg-title">{n.title}</span>
-                  <span className="jg-lane"><i style={{ background: laneColor(n, dark) }} aria-hidden />{n.laneLabel}</span>
-                  {tag && <Tag color={tag.color} className="jg-state">{n.role === 'SYSTEM' && n.state === 'current' ? 'Running' : tag.label}</Tag>}
-                  {n.state === 'pending' && <span className="jg-upcoming">Upcoming</span>}
-                </div>
+            <li key={n.id} className={`jg-row is-${n.state}`} style={n.state === 'current' ? { background: token.colorPrimaryBg } : undefined}>
+              <Flex vertical gap={1} style={{ flex: '1 1 auto', minWidth: 0 }}>
+                <Flex wrap align="center" gap="4px 8px" style={{ minHeight: 22 }}>
+                  <Typography.Text strong={n.state !== 'pending'} type={n.state === 'pending' ? 'secondary' : undefined}>{n.title}</Typography.Text>
+                  <Badge color={laneColor(n, dark)} text={<Typography.Text type="secondary" style={small}>{n.laneLabel}</Typography.Text>} />
+                  {tag && <Tag color={tag.color} style={{ margin: 0, fontSize: 11, lineHeight: '18px' }}>{n.role === 'SYSTEM' && n.state === 'current' ? 'Running' : tag.label}</Tag>}
+                  {n.state === 'pending' && <Typography.Text type="secondary" italic style={small}>Upcoming</Typography.Text>}
+                </Flex>
                 {(meta || n.at) && (
-                  <div className="jg-meta">
+                  <Typography.Text type="secondary" style={small}>
                     {n.state === 'pending' && role ? `Next: ${role}` : meta}
-                    {n.at && n.state !== 'pending' && <>{meta ? ' · ' : ''}<Tooltip title={fmtDate(n.at)}><span className="jg-time">{ago(n.at)}</span></Tooltip></>}
-                  </div>
+                    {n.at && n.state !== 'pending' && <>{meta ? ' · ' : ''}<Tooltip title={fmtDate(n.at)}>
+                      <span style={{ cursor: 'help', textDecoration: 'underline dotted', textUnderlineOffset: 3 }}>{ago(n.at)}</span>
+                    </Tooltip></>}
+                  </Typography.Text>
                 )}
                 {n.detail && <Detail text={n.detail} />}
                 {n.state === 'current' && !!n.waitingOn?.length && (
-                  <div className="jg-wait"><UserRound size={14} aria-hidden />
-                    <span>Waiting on <b>{n.waitingOn.map((p) => p.name).join(', ')}</b>{role ? ` (${role})` : ''}</span>
-                  </div>
+                  <Flex gap={6} align="flex-start">
+                    <UserRound size={14} aria-hidden style={{ flex: 'none', marginTop: 2 }} />
+                    <Typography.Text style={small}>Waiting on <b>{n.waitingOn.map((p) => p.name).join(', ')}</b>{role ? ` (${role})` : ''}</Typography.Text>
+                  </Flex>
                 )}
                 {n.state === 'current' && !n.waitingOn?.length && n.role !== 'SYSTEM' && (
-                  <div className="jg-wait is-nobody"><UserRound size={14} aria-hidden /><span>No active user holds the {role ?? 'required'} role – ask an administrator to assign one</span></div>
+                  <Flex gap={6} align="flex-start">
+                    <UserRound size={14} aria-hidden style={{ flex: 'none', marginTop: 2, color: token.colorError }} />
+                    <Typography.Text type="danger" style={small}>No active user holds the {role ?? 'required'} role – ask an administrator to assign one</Typography.Text>
+                  </Flex>
                 )}
                 {n.onReject && n.state !== 'pending' && (
-                  <div className="jg-reject"><Undo2 size={14} aria-hidden /><span>{n.onReject}</span></div>
+                  <Flex gap={6} align="flex-start">
+                    <Undo2 size={14} aria-hidden style={{ flex: 'none', marginTop: 2, color: token.colorTextSecondary }} />
+                    <Typography.Text type="secondary" style={small}>{n.onReject}</Typography.Text>
+                  </Flex>
                 )}
-              </div>
+              </Flex>
               {n.link && n.link !== hideLink && (
-                <Link className="jg-open" to={n.link} aria-label={`Open: ${n.title}`}><ExternalLink size={14} aria-hidden /></Link>
+                <Tooltip title="Open">
+                  <Button type="text" shape="circle" size="small" aria-label={`Open: ${n.title}`} onClick={() => nav(n.link!)}
+                    icon={<ExternalLink size={14} aria-hidden />} style={{ flex: 'none', color: token.colorTextSecondary }} />
+                </Tooltip>
               )}
             </li>
           );

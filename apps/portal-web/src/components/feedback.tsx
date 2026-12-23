@@ -1,4 +1,4 @@
-import { Card, Col, Row, Skeleton } from 'antd';
+import { Avatar, Card, Col, Empty, Flex, Row, Skeleton, Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
 import { Inbox, type LucideIcon } from 'lucide-react';
 
@@ -13,12 +13,22 @@ export function EmptyState({ icon: Icon = Inbox, title, description, action, com
   action?: ReactNode;
   compact?: boolean;
 }) {
+  const { token } = theme.useToken();
   return (
-    <div className={`empty-state ${compact ? 'is-compact' : ''}`} role="status">
-      <span className="empty-state-icon" aria-hidden><Icon /></span>
-      <strong>{title}</strong>
-      {description && <p>{description}</p>}
-      {action && <div className="empty-state-action">{action}</div>}
+    <div role="status">
+    <Empty
+      style={{ marginBlock: compact ? token.marginSM : token.marginXL }}
+      image={<Avatar size={48} icon={<Icon size={24} />} style={{ background: token.colorPrimaryBg, color: token.colorPrimary }} />}
+      styles={{ image: { height: 48, marginBottom: token.marginXS } }}
+      description={
+        <Flex vertical align="center" gap={4}>
+          <Typography.Text strong style={{ fontSize: token.fontSizeLG - 1 }}>{title}</Typography.Text>
+          {description && <Typography.Text type="secondary" style={{ maxWidth: 420 }}>{description}</Typography.Text>}
+        </Flex>
+      }
+    >
+      {action}
+    </Empty>
     </div>
   );
 }
@@ -44,4 +54,3 @@ export const CardGridSkeleton = ({ count = 6, span = 8 }: { count?: number; span
 );
 
 /** A number tile while its value loads. */
-export const StatSkeleton = () => <Skeleton.Input active size="small" style={{ width: 64, height: 32 }} />;

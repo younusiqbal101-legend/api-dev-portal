@@ -1,4 +1,4 @@
-import { Button, Input, Segmented, Space, Table } from 'antd';
+import { Button, Input, Segmented, Space, Table, Flex } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -26,7 +26,7 @@ export default function DesignListPage() {
         subtitle="API-first: every API starts as a governed OpenAPI specification"
         extra={hasRole('DESIGNER') && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/designs/new')}>New design</Button>}
       />
-      <Space style={{ marginBottom: 16 }} wrap>
+      <Flex vertical gap={16}><Space wrap>
         <Segmented value={status} onChange={(v) => setStatus(v as string)} options={['ALL', 'DRAFT', 'SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED']} />
         <Input.Search placeholder="Search" allowClear onSearch={(v) => setQ(v || undefined)} style={{ width: 240 }} />
         {hasRole('DESIGNER') && <Segmented value={mine ? 'Mine' : 'All'} onChange={(v) => setMine(v === 'Mine')} options={['Mine', 'All']} />}
@@ -41,7 +41,7 @@ export default function DesignListPage() {
           { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} /> },
           { title: 'Owner', dataIndex: 'owner_name' },
           { title: 'Updated', dataIndex: 'updated_at', render: fmtDate },
-        ]} />
+        ]} /></Flex>
     </>
   );
 }

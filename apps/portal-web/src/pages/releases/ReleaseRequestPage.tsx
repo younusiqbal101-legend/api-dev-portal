@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Radio, Row, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Radio, Row, Space, Table, Tag, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -91,7 +91,7 @@ export default function ReleaseRequestPage() {
 
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Request" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Request">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="Revision">
                 {r.revision ? `r${r.revision}` : 'built by the -prod job from the default branch'}{r.from_revision && ` (before: r${r.from_revision})`}
@@ -106,7 +106,7 @@ export default function ReleaseRequestPage() {
           </Card>
 
           {r.checks && (
-            <Card size="small" title="Checks at request time" style={{ marginBottom: 16 }}>
+            <Card size="small" title="Checks at request time">
               <Descriptions size="small" column={1}>
                 <Descriptions.Item label={`Configuration of ${r.target_env} (F7)`}>
                   {r.checks.configuration.complete === true ? <Tag color="green">complete</Tag> : r.checks.configuration.complete === false ? <Tag color="red">incomplete</Tag> : <Tag>{r.checks.configuration.note ?? 'not checked'}</Tag>}
@@ -128,11 +128,11 @@ export default function ReleaseRequestPage() {
             </Card>
           )}
 
-          <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={r.run ?? null} /></Card>
+          <Card size="small" title="Steps"><ProvisioningTimeline run={r.run ?? null} /></Card></Flex>
         </Col>
 
         <Col xs={24} xl={12}>
-          <Card size="small" title="Approvals" style={{ marginBottom: 16 }}
+          <Flex vertical gap={16}><Card size="small" title="Approvals"
             extra={r.canDecide.length > 0 && (
               <Space>
                 <Button type="primary" onClick={() => setDecision('APPROVED')}>Approve</Button>
@@ -153,7 +153,7 @@ export default function ReleaseRequestPage() {
           </Card>
 
           {r.type === 'PROMOTION' && (
-            <Card size="small" title="Test evidence" style={{ marginBottom: 16 }}>
+            <Card size="small" title="Test evidence">
               {r.evidence.length === 0 ? <Typography.Text type="secondary">None yet.</Typography.Text> : r.evidence.map((e, i) => (
                 <div key={i}><a href={e.url} target="_blank" rel="noreferrer">{e.label}</a> <Typography.Text type="secondary">– {e.addedBy}, {fmtDate(e.addedAt)}</Typography.Text></div>
               ))}
@@ -167,7 +167,7 @@ export default function ReleaseRequestPage() {
             </Card>
           )}
 
-          {r.readback != null && <Card size="small" title="Read back"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(r.readback, null, 2)}</pre></Card>}
+          {r.readback != null && <Card size="small" title="Read back"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(r.readback, null, 2)}</pre></Card>}</Flex>
         </Col>
       </Row>
 

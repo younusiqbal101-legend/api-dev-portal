@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Row, Select, Space, Table, Tag, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -7,7 +7,11 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
-import { ListSkeleton } from '../../components/feedback';
+import { EmptyState, ListSkeleton } from '../../components/feedback';
+
+/** A pull request or build link people can read: "apigee-apim #35" instead of the whole URL. */
+const prLabel = (u: string) => { const m = u.match(/([^/]+)\/pull\/(\d+)/); return m ? `${m[1]} #${m[2]}` : u; };
+const buildLabel = (u: string) => { const m = u.match(/\/job\/([^/]+)\/(\d+)\/?$/); return m ? `${m[1]} #${m[2]}` : 'open build'; };
 import type { KvcDeployment, KvcPreview, KvcSelection } from '../../types';
 import { KVC_DEPLOYERS, useKvcStandard } from './kvmCommon';
 
@@ -80,30 +84,30 @@ export default function KvmDeploymentsPage() {
     <>
       <PageHeader title="KVM Deployments" subtitle="Deploy approved KVM entries to an environment – through git, a pull request and the configuration pipeline"
         extra={<Button onClick={() => nav('/kvm-config')}>KVM entries</Button>} />
-      {canDeploy && (
-        <Card size="small" title="New deployment" style={{ marginBottom: 16 }}>
+      <Flex vertical gap={16}>{canDeploy && (
+        <Card size="small" title="New deployment" extra={<Typography.Text type="secondary">Pick KVMs, APIM tasks or single entries – they are combined</Typography.Text>}>
           <Form form={form} layout="vertical" onValuesChange={() => setPreview(null)}>
             <Row gutter={16}>
               <Col xs={24} md={6}>
                 <Form.Item name="environment" label="Environment" rules={[{ required: true }]}>
-                  <Select options={(std.data?.environments ?? []).map((e) => ({ value: e.name, label: `${e.name}${e.production ? ' (production)' : ''}` }))} />
+                  <Select placeholder="Choose an environment" options={(std.data?.environments ?? []).map((e) => ({ value: e.name, label: `${e.name}${e.production ? ' (production)' : ''}` }))} />
                 </Form.Item>
               </Col>
               <Col xs={24} md={6}>
-                <Form.Item name="kvms" label="KVMs (all their approved entries)"><Select mode="multiple" allowClear options={envKvms.map((k) => ({ value: k, label: k }))} /></Form.Item>
+                <Form.Item name="kvms" label="KVMs" tooltip="Every approved entry of the KVMs you pick"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Whole KVMs" options={envKvms.map((k) => ({ value: k, label: k }))} /></Form.Item>
               </Col>
               <Col xs={24} md={6}>
-                <Form.Item name="tasks" label="APIM tasks"><Select mode="multiple" allowClear options={(facets.data?.tasks ?? []).map((t) => ({ value: t, label: t }))} /></Form.Item>
+                <Form.Item name="tasks" label="APIM tasks"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Entries of these tasks" options={(facets.data?.tasks ?? []).map((t) => ({ value: t, label: t }))} /></Form.Item>
               </Col>
               <Col xs={24} md={6}>
                 <Form.Item name="ids" label="Entries">
-                  <Select mode="multiple" allowClear disabled={!env} optionFilterProp="label"
+                  <Select mode="multiple" allowClear disabled={!env} optionFilterProp="label" maxTagCount="responsive" placeholder={env ? 'Single entries' : 'Choose an environment first'}
                     options={(entries.data ?? []).map((e) => ({ value: e.id, label: `${e.kvm_name} / ${e.key_name}` }))} />
                 </Form.Item>
               </Col>
             </Row>
             <Form.Item name="comment" label="Comment"><Input maxLength={1000} placeholder="Why (goes into the pull request)" /></Form.Item>
-            <Button loading={busy} onClick={doPreview}>Preview</Button>
+            <Button type="primary" ghost loading={busy} onClick={doPreview}>Preview</Button>
           </Form>
           {preview && (
             <div style={{ marginTop: 16 }}>
@@ -122,7 +126,7 @@ export default function KvmDeploymentsPage() {
                   { title: 'Approved version', dataIndex: 'version', render: (v: number, r: any) => <>v{v}{r.pendingChange && <Tag style={{ marginLeft: 6 }} color="gold">newer version in review</Tag>}</> },
                   { title: 'Value', key: 'value', render: (_: unknown, r: any) => (r.action === 'remove' ? <Tag color="red">remove</Tag> : r.secret ? <Tag color="purple">secret (reference)</Tag> : <Typography.Text code>{String(r.value ?? '').slice(0, 60)}</Typography.Text>) },
                 ]}
-                locale={{ emptyText: <Empty description="No approved entries in this selection" /> }} />
+                locale={{ emptyText: <EmptyState compact title="No approved entries in this selection" /> }} />
               {preview.skipped.length > 0 && <Alert type="info" style={{ marginBottom: 12 }} message="Not deployed (never approved)" description={preview.skipped.map((s) => `${s.kvm} / ${s.key} (${s.status.toLowerCase()})`).join(', ')} />}
               <Button type="primary" loading={busy} disabled={!preview.upserts.length && !preview.removals.length} onClick={deploy}>Deploy to {preview.environment}</Button>
             </div>
@@ -133,16 +137,16 @@ export default function KvmDeploymentsPage() {
         {list.isLoading ? <ListSkeleton rows={4} /> : (
           <Table size="small" rowKey="id" dataSource={list.data} pagination={{ pageSize: 20 }}
             columns={[
-              { title: 'When', dataIndex: 'created_at', render: (v: string, d: KvcDeployment) => <Link to={`/kvm-config/deployments/${d.id}`}>{fmtDate(v)}</Link> },
+              { title: 'When', dataIndex: 'created_at', render: (v: string, d: KvcDeployment) => <Link className="nowrap" to={`/kvm-config/deployments/${d.id}`}>{fmtDate(v)}</Link> },
               { title: 'Environment', dataIndex: 'environment', render: (v: string) => <Tag>{v}</Tag> },
               { title: 'KVMs', dataIndex: 'kvms', render: (k: string[]) => k.join(', ') },
               { title: 'Entries', dataIndex: 'entry_count' },
               { title: 'By', dataIndex: 'requested_by_name' },
               { title: 'Status', dataIndex: 'status', render: (s: string | null) => <StatusTag status={s ?? 'PENDING'} /> },
-              { title: 'Pull request', dataIndex: 'pr_url', render: (u: string | null) => (u ? <a href={u} target="_blank" rel="noreferrer">open</a> : '–') },
+              { title: 'Pull request', dataIndex: 'pr_url', render: (u: string | null) => (u ? <a className="nowrap" href={u} target="_blank" rel="noreferrer">{prLabel(u)}</a> : '–') },
             ]} />
         )}
-      </Card>
+      </Card></Flex>
     </>
   );
 }
@@ -173,30 +177,27 @@ export function KvmDeploymentDetailPage() {
     <>
       <PageHeader title={<Space wrap>KVM deployment → {d.environment}</Space>}
         extra={<Space><StatusTag status={d.status ?? 'PENDING'} />{d.status === 'FAILED' && hasRole(...KVC_DEPLOYERS) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
-      {d.status === 'AWAITING_MANUAL' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Waiting for the production run"
+      <Flex vertical gap={16}>{d.status === 'AWAITING_MANUAL' && (
+        <Alert type="info" showIcon message="Waiting for the production run"
           description={<>1. Merge {c?.pr_url ? <a href={c.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run {(c?.manual_jobs ?? []).map((j) => <Typography.Text code key={j}>{j}</Typography.Text>)} and approve.</>} />
       )}
-      {c?.error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deployment failed" description={c.error} />}
+      {c?.error && <Alert type="error" showIcon message="Deployment failed" description={c.error} />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Deployment" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
-              <Descriptions.Item label="Selection">{sel.map(([k, v]) => <Tag key={k}>{k}: {k === 'ids' ? `${(v as string[]).length} entries` : (v as string[]).join(', ')}</Tag>)}</Descriptions.Item>
+              <Descriptions.Item label="Selection"><Space size={[4, 4]} wrap>{sel.map(([k, v]) => { const n = (v as string[]).length; return <Tag key={k}>{k === 'ids' ? `${n} ${n === 1 ? 'entry' : 'entries'} picked` : `${k === 'kvms' ? 'KVMs' : 'APIM tasks'}: ${(v as string[]).join(', ')}`}</Tag>; })}</Space></Descriptions.Item>
               <Descriptions.Item label="KVMs">{d.kvms.join(', ')}</Descriptions.Item>
               <Descriptions.Item label="Branch"><Typography.Text code>{c?.branch ?? '–'}</Typography.Text></Descriptions.Item>
-              <Descriptions.Item label="Commit">{c?.commit_sha?.slice(0, 10) ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Pull request">{c?.pr_url ? <a href={c.pr_url} target="_blank" rel="noreferrer">{c.pr_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Commit">{c?.commit_sha ? <Typography.Text code>{c.commit_sha.slice(0, 10)}</Typography.Text> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Pull request">{c?.pr_url ? <a href={c.pr_url} target="_blank" rel="noreferrer" title={c.pr_url}>{prLabel(c.pr_url)}</a> : '–'}</Descriptions.Item>
               <Descriptions.Item label="Pipeline">{c?.job_name ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Build">{c?.build_url ? <a href={c.build_url} target="_blank" rel="noreferrer">{c.build_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Build">{c?.build_url ? <a href={c.build_url} target="_blank" rel="noreferrer" title={c.build_url}>{buildLabel(c.build_url)}</a> : '–'}</Descriptions.Item>
               <Descriptions.Item label="Requested">{fmtDate(d.created_at)} by {d.requested_by_name ?? '–'}</Descriptions.Item>
               {d.comment && <Descriptions.Item label="Comment">{d.comment}</Descriptions.Item>}
               {c && <Descriptions.Item label="Configuration change"><Link to={`/config/changes/${c.id}`}>{c.id.slice(0, 8)}</Link></Descriptions.Item>}
             </Descriptions>
           </Card>
-          <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={d.run} /></Card>
-        </Col>
-        <Col xs={24} xl={12}>
           <Card size="small" title={`Entries (${d.entries.length})`}>
             <Table size="small" rowKey="id" pagination={{ pageSize: 20 }} dataSource={d.entries} columns={[
               { title: 'KVM', dataIndex: 'kvm' },
@@ -204,9 +205,12 @@ export function KvmDeploymentDetailPage() {
               { title: 'Version', dataIndex: 'version', render: (v: number) => `v${v}` },
               { title: '', key: 'kind', render: (_: unknown, e: any) => (e.removed ? <Tag color="red">removed</Tag> : e.secret ? <Tag color="purple">secret</Tag> : null) },
             ]} />
-          </Card>
+          </Card></Flex>
         </Col>
-      </Row>
+        <Col xs={24} xl={12}>
+          <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={d.run} /></Card>
+        </Col>
+      </Row></Flex>
     </>
   );
 }

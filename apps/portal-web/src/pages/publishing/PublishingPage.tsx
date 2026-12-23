@@ -91,10 +91,10 @@ export default function PublishingPage() {
                     { title: 'Version', dataIndex: 'version', render: (v) => <Tag>v{v}</Tag> },
                     { title: 'Consumer type', dataIndex: 'consumer_type', render: (t) => <ConsumerTypeTag type={t} /> },
                     { title: 'Development', render: (_, r) => devState(r) },
-                    { title: 'On the developer portal', render: (_, r) => (r.live_id ? <Space size={4}><AudienceTag audience={r.live_audience} /><small>v{r.live_version}</small></Space> : <Tag>Not published</Tag>) },
+                    { title: 'Published', render: (_, r) => (r.live_id ? <Space size={4} wrap><AudienceTag audience={r.live_audience} /><small>v{r.live_version}</small></Space> : <Tag>Not published</Tag>) },
                     { title: 'Request', render: (_, r) => (r.pending_id ? <a onClick={() => setParams({ request: r.pending_id })}><Tag color="gold">Waiting for publisher</Tag></a> : '–') },
                     ...(isDesigner
-                      ? [{ title: '', render: (_: unknown, r: any) => <Button size="small" disabled={!!r.pending_id} onClick={() => setRequestFor(r)}>{r.live_id ? 'Republish' : 'Request publishing'}</Button> }]
+                      ? [{ title: '', render: (_: unknown, r: any) => <Button size="small" disabled={!!r.pending_id} title={r.live_id ? 'Republish this API' : 'Request publishing'} onClick={() => setRequestFor(r)}>{r.live_id ? 'Republish' : 'Request'}</Button> }]
                       : []),
                   ]} />
               </Card>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Row, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Row, Space, Switch, Table, Tabs, Tag, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -27,8 +27,8 @@ export default function ApiConfigListPage() {
                 const list = r.targetServers?.length ? r.targetServers : r.targetServer ? [r.targetServer] : [];
                 return list.length ? list.map((t) => <div key={t}><code>{t}</code></div>) : '–';
               } },
-              { title: 'KVMs', dataIndex: 'kvms', render: (k: string[]) => k.map((x) => <Tag key={x}>{x}</Tag>) },
-              { title: 'Property sets', dataIndex: 'propertySets', render: (k: string[]) => k.map((x) => <Tag key={x}>{x}</Tag>) },
+              { title: 'KVMs', dataIndex: 'kvms', render: (k: string[]) => (k.length ? k.map((x) => <Tag key={x}>{x}</Tag>) : <Typography.Text type="secondary">–</Typography.Text>) },
+              { title: 'Property sets', dataIndex: 'propertySets', render: (k: string[]) => (k.length ? k.map((x) => <Tag key={x}>{x}</Tag>) : <Typography.Text type="secondary">–</Typography.Text>) },
               { title: 'Development request', dataIndex: 'devRequestStatus', render: (s: string) => <StatusTag status={s} /> },
               { title: 'Updated', dataIndex: 'updatedAt', render: (d: string) => fmtDate(d) },
             ]} />
@@ -105,7 +105,7 @@ function EnvEditor({ proxy, env }: { proxy: string; env: CfgApiEnvironment }) {
               <Col xs={12} md={4}><Form.Item name={[f.name, 'sslEnabled']} label="TLS" valuePropName="checked"><Switch /></Form.Item></Col>
             </Row>
             <Row gutter={12}>
-              <Col xs={24} md={8}><Form.Item name={[f.name, 'mtls', 'keystore']} label="mTLS keystore (optional)"><Input /></Form.Item></Col>
+              <Col xs={24} md={8}><Form.Item name={[f.name, 'mtls', 'keystore']} label="mTLS keystore"><Input placeholder="optional" /></Form.Item></Col>
               <Col xs={12} md={8}><Form.Item name={[f.name, 'mtls', 'keyAlias']} label="Key alias"><Input /></Form.Item></Col>
               <Col xs={12} md={8}><Form.Item name={[f.name, 'mtls', 'truststore']} label="Truststore"><Input /></Form.Item></Col>
             </Row>
@@ -179,7 +179,7 @@ export function ApiConfigPage() {
   if (isLoading || !data) return <ListSkeleton rows={6} />;
   return (
     <>
-      <PageHeader title={<>API configuration → <code>{data.proxyName}</code></>}
+      <PageHeader title={<>API configuration → {data.proxyName}</>}
         subtitle={<>Needs: {data.references.targetServers.map((t) => <Tag key={t}>target server {t}</Tag>)}{data.references.kvms.map((k) => <Tag key={k.name}>KVM {k.name} ({k.keys.join(', ') || 'no fixed keys'})</Tag>)}{data.references.propertySets.map((p) => <Tag key={p.name}>property set {p.name}</Tag>)}</>}
         extra={<Space><Button onClick={() => refetch()} loading={isFetching}>Check again</Button><Link to={`/dev-requests/${data.devRequestId}`}>Development request</Link></Space>} />
       {data.mocked && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="GitHub is mocked: completeness and values appear with a live repository." />}
@@ -190,13 +190,13 @@ export function ApiConfigPage() {
           <Row gutter={16}>
             <Col xs={24} xl={10}>
               <Card size="small" title="Completeness (same check as the pipeline)" style={{ marginBottom: 16 }}>
-                {!e.liveChecked && <Alert type="info" showIcon style={{ marginBottom: 8 }} message={e.liveError ? `Live check failed: ${e.liveError}` : e.readable ? 'Live check not available (Apigee mocked)' : 'Files only: the portal cannot read this environment; the -prod pipeline checks it live before deploying.'} />}
+                <Flex vertical gap={8}>{!e.liveChecked && <Alert type="info" showIcon message={e.liveError ? `Live check failed: ${e.liveError}` : e.readable ? 'Live check not available (Apigee mocked)' : 'Files only: the portal cannot read this environment; the -prod pipeline checks it live before deploying.'} />}
                 <Table size="small" rowKey={(i) => `${i.kind}:${i.name}`} pagination={false} dataSource={e.items}
                   columns={[
                     { title: 'Item', render: (_: unknown, i) => <>{KIND_LABEL[i.kind]} <code>{i.name}</code></> },
                     { title: 'Status', dataIndex: 'status', render: (s: string) => <CheckTag status={s} /> },
                     { title: 'Detail', dataIndex: 'detail' },
-                  ]} />
+                  ]} /></Flex>
               </Card>
             </Col>
             <Col xs={24} xl={14}><Card size="small" title={`Values for ${e.name}`} style={{ marginBottom: 16 }}><EnvEditor proxy={data.proxyName} env={e} /></Card></Col>
@@ -231,14 +231,14 @@ export function ConfigChangeDetailPage() {
     <>
       <PageHeader title={<>Configuration change → {c.proxy_name ?? c.items.map((i) => i.name).join(', ')} in {c.environment}</>}
         extra={<Space><StatusTag status={c.status} />{c.status === 'FAILED' && hasRole(...CFG_EDITORS) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
-      {c.status === 'AWAITING_MANUAL' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Waiting for the production run"
+      <Flex vertical gap={16}>{c.status === 'AWAITING_MANUAL' && (
+        <Alert type="info" showIcon message="Waiting for the production run"
           description={<>1. Merge {c.pr_url ? <a href={c.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run, in this order: {c.manual_jobs.map((j) => <Typography.Text key={j} code>{j}</Typography.Text>)}. 3. Run a drift check or the proxy's -prod job (it checks the configuration first).</>} />
       )}
-      {c.error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Change failed" description={c.error} />}
+      {c.error && <Alert type="error" showIcon message="Change failed" description={c.error} />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Change" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Change">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="Source">{c.source.replace(/_/g, ' ').toLowerCase()}{c.apply ? '' : ' (commit only)'}</Descriptions.Item>
               <Descriptions.Item label="Items">{c.items.map((i) => <Tag key={`${i.kind}${i.name}`}>{KIND_LABEL[i.kind]} {i.name}</Tag>)}{c.prune && <Tag color="orange">prune extra entries</Tag>}</Descriptions.Item>
@@ -251,7 +251,7 @@ export function ConfigChangeDetailPage() {
               <Descriptions.Item label="Requested"><span className="nowrap">{fmtDate(c.created_at)}</span>&nbsp;by {c.requested_by_name}</Descriptions.Item>
             </Descriptions>
           </Card>
-          <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={c.run ?? null} /></Card>
+          <Card size="small" title="Steps"><ProvisioningTimeline run={c.run ?? null} /></Card></Flex>
         </Col>
         <Col xs={24} xl={12}>
           {c.files.map((f) => (
@@ -259,7 +259,7 @@ export function ConfigChangeDetailPage() {
           ))}
           {c.readback != null && <Card size="small" title="Read back from Apigee"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(c.readback, null, 2)}</pre></Card>}
         </Col>
-      </Row>
+      </Row></Flex>
     </>
   );
 }

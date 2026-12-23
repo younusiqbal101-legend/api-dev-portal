@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Alert, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Card, Descriptions, Flex, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
 import type { LintReport, LintViolation } from '../types';
@@ -34,6 +34,34 @@ export const DeprecatedTag = ({ sunset }: { sunset?: string | null }) => (
 );
 
 /** "14 Dec 2026 12:21": the date part never breaks across lines (non-breaking spaces), the time may wrap below it. */
+/** Descriptions values are a flex row: tags need their own wrapping block, or they scroll sideways. */
+export const Tags = ({ children }: { children: ReactNode }) => <Space size={[4, 4]} wrap>{children}</Space>;
+/** One path or job name per line, inside a Descriptions value. */
+export const Lines = ({ items }: { items: string[] }) => <div>{items.map((f) => <div key={f}><code style={{ overflowWrap: 'anywhere' }}>{f}</code></div>)}</div>;
+
+/** What a framework pipeline read back from Apigee: a verified tag and the facts it checked, not raw JSON. */
+export function ReadBackFacts({ r, labels = {} }: { r: Record<string, unknown>; labels?: Record<string, string> }) {
+  const facts = Object.entries(r).filter(([k]) => k !== 'verified');
+  return (
+    <Card size="small" title="Read back from Apigee"
+      extra={typeof r.verified === 'boolean' && (r.verified ? <Tag color="green">verified</Tag> : <Tag color="red">not verified</Tag>)}>
+      <Descriptions size="small" column={1}>
+        {facts.map(([k, v]) => (
+          <Descriptions.Item key={k} label={labels[k] ?? k.charAt(0).toUpperCase() + k.slice(1)}>{v === null || v === undefined ? '–' : Array.isArray(v) ? (v.length ? <Tags>{v.map((x) => <code key={String(x)}>{String(x)}</code>)}</Tags> : 'none') : typeof v === 'object' ? <code className="code-wrap">{JSON.stringify(v)}</code> : String(v)}</Descriptions.Item>
+        ))}
+      </Descriptions>
+    </Card>
+  );
+}
+
+/** "apigee-apim #25" / "apigee-observability-platform #11" instead of a whole pull request or build URL. */
+export function linkLabel(u: string) {
+  const pr = u.match(/([^/]+)\/pull\/(\d+)/);
+  if (pr) return `${pr[1]} #${pr[2]}`;
+  const build = u.match(/\/job\/([^/]+)\/(\d+)\/?$/);
+  return build ? `${build[1]} #${build[2]}` : u;
+}
+
 export const fmtDate = (d?: string) => (d ? dayjs(d).format('DD\u00a0MMM\u00a0YYYY HH:mm') : '–');
 
 /** Columns for <Descriptions>: two columns only where there is room, one column otherwise.
@@ -53,14 +81,15 @@ export function ShortId({ value, copyable }: { value?: string | null; copyable?:
 }
 
 export function PageHeader({ title, subtitle, extra }: { title: ReactNode; subtitle?: ReactNode; extra?: ReactNode }) {
+  // Title on the left, actions on the right; the actions wrap below the title when there is not enough room.
   return (
-    <div className="page-header">
-      <div className="page-header-text">
+    <Flex wrap justify="space-between" align="flex-start" gap="small large" style={{ marginBottom: 16 }}>
+      <Flex vertical style={{ flex: '1 1 320px', minWidth: 0 }}>
         <Typography.Title level={3} style={{ margin: 0 }}>{title}</Typography.Title>
         {subtitle && <Typography.Text type="secondary">{subtitle}</Typography.Text>}
-      </div>
-      {extra && <Space wrap className="page-header-actions">{extra}</Space>}
-    </div>
+      </Flex>
+      {extra && <Space wrap>{extra}</Space>}
+    </Flex>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Space, Steps, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Space, Steps, Tag, Tooltip, Typography, Flex } from 'antd';
+import { Hint, KeyText } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -75,16 +76,16 @@ export default function ConsumerLimitDetailPage() {
           </Space>
         } />
 
-      {r.status === 'APPROVED' && !r.environments?.length && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Approved – not live yet" description={<>Deploy the set <code className="err-key is-small">consumer-{r.app_name}</code> to an environment (Traffic Deployments). Production runs from the Jenkins <code>-prod</code> job.</>} />}
+      {r.status === 'APPROVED' && !r.environments?.length && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Approved – not live yet" description={<>Deploy the set <KeyText size="small">{`consumer-{r.app_name}`}</KeyText> to an environment (Traffic Deployments). Production runs from the Jenkins <code>-prod</code> job.</>} />}
       {r.status === 'ENDED' && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Ended" description={`The default applies again once consumer-${r.app_name} is deployed (the entry is rewritten without this limit, or removed when no limit is left).`} />}
       {r.expired && r.status === 'APPROVED' && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="The validity window has ended" description="The gateway already ignores it. Renew it with a new end date, or end it to clean up." action={author && <Link to={`/traffic/consumers/new?${renewParams}`}><Button size="small">Create follow-up</Button></Link>} />}
       {r.status === 'REJECTED' && r.review_comment && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Rejected" description={r.review_comment} />}
-      {r.needsArchitect && r.status !== 'ENDED' && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Above the ceiling – needs an architect's approval" description={<ul className="trf-list">{r.above_ceiling.map((x) => <li key={x}>{x}</li>)}</ul>} />}
-      {r.warnings.length > 0 && r.status !== 'ENDED' && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Consistency warnings" description={<ul className="trf-list">{r.warnings.map((x) => <li key={x}>{x}</li>)}</ul>} />}
+      {r.needsArchitect && r.status !== 'ENDED' && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Above the ceiling – needs an architect's approval" description={<Typography><ul style={{ margin: 0 }}>{r.above_ceiling.map((x) => <li key={x}>{x}</li>)}</ul></Typography>} />}
+      {r.warnings.length > 0 && r.status !== 'ENDED' && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Consistency warnings" description={<Typography><ul style={{ margin: 0 }}>{r.warnings.map((x) => <li key={x}>{x}</li>)}</ul></Typography>} />}
 
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Limit" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Limit">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="Limit"><QuotaText quota={r.quota} spike={r.spike} /></Descriptions.Item>
               {r.approved_snapshot && r.pendingChange && <Descriptions.Item label="Approved (deployable)"><QuotaText quota={r.approved_snapshot.quota} spike={r.approved_snapshot.spike} /></Descriptions.Item>}
@@ -95,7 +96,7 @@ export default function ConsumerLimitDetailPage() {
               <Descriptions.Item label="Owner">{r.app_group ? `app group ${r.app_group}` : r.developer_email ?? '–'}</Descriptions.Item>
             </Descriptions>
           </Card>
-          <Card size="small" title="Approvals" style={{ marginBottom: 16 }}>
+          <Card size="small" title="Approvals">
             <Steps size="small" direction="vertical"
               items={[
                 { title: 'Submitted', status: r.status === 'DRAFT' ? 'wait' : 'finish', description: r.updated_by_name ?? r.created_by_name },
@@ -103,18 +104,18 @@ export default function ConsumerLimitDetailPage() {
                 ...(r.needsArchitect ? [{ title: 'Architect (above ceiling)', status: archStep as any, description: r.arch_approved_by_name ? `${r.arch_approved_by_name} · ${fmtDate(r.arch_approved_at ?? undefined)}` : 'another person than the product owner' }] : []),
                 { title: 'Approved – deploy', status: (r.status === 'APPROVED' || r.status === 'ENDED') && r.approved_version ? 'finish' : 'wait' },
               ]} />
-            {r.status === 'SUBMITTED' && !r.canDecide && <Typography.Text type="secondary" className="trf-small">You cannot decide this one (not the approver, or it is your own change).</Typography.Text>}
-          </Card>
+            {r.status === 'SUBMITTED' && !r.canDecide && <Hint>You cannot decide this one (not the approver, or it is your own change).</Hint>}
+          </Card></Flex>
         </Col>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Live in environments" style={{ marginBottom: 16 }}><EnvironmentsTable rows={r.environments} expected={(r.kvm?.value as any)?.version} /></Card>
+          <Flex vertical gap={16}><Card size="small" title="Live in environments"><EnvironmentsTable rows={r.environments} expected={(r.kvm?.value as any)?.version} /></Card>
           {r.kvm && staff && (
-            <Card size="small" title={<Tooltip title={r.kvm.keys.join(', ')}>KVM value of the app ({r.kvm.keys.length} key{r.kvm.keys.length === 1 ? '' : 's'})</Tooltip>} style={{ marginBottom: 16 }}>
-              <Typography.Paragraph type="secondary" className="trf-small">All approved limits of {r.app_name}, written to C.&lt;client_id&gt; of every active key.</Typography.Paragraph>
+            <Card size="small" title={<Tooltip title={r.kvm.keys.join(', ')}>KVM value of the app ({r.kvm.keys.length} key{r.kvm.keys.length === 1 ? '' : 's'})</Tooltip>}>
+              <Typography.Paragraph><Hint>All approved limits of {r.app_name}, written to C.&lt;client_id&gt; of every active key.</Hint></Typography.Paragraph>
               <KvmPreview value={r.kvm.value} />
             </Card>
           )}
-          <Card size="small" title="History" style={{ marginBottom: 16 }}><HistoryTable rows={r.history} /></Card>
+          <Card size="small" title="History"><HistoryTable rows={r.history} /></Card></Flex>
         </Col>
       </Row>
 

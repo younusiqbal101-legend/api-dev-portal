@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, App, AutoComplete, Badge, Button, Card, Checkbox, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography,
-} from 'antd';
+  Alert, App, AutoComplete, Badge, Button, Card, Checkbox, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { POPUP_STYLES } from '../../theme/ThemeMode';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, fmtDate } from '../../components/common';
-import { ListSkeleton } from '../../components/feedback';
+import { EmptyState, ListSkeleton } from '../../components/feedback';
 import type { KvcEntry, KvcEntryDetail } from '../../types';
 import { DeployState, EntryStatus, KVC_AUTHORS, KVC_DEPLOYERS, KVC_REVIEWERS, LiveTag, NAME_RE, TASK_RE, useKvcStandard, ValueCell } from './kvmCommon';
 
@@ -57,14 +57,14 @@ export default function KvmConfigPage() {
 
   const columns = [
     { title: 'Environment', dataIndex: 'environment', width: 110, render: (v: string) => <Tag>{v}</Tag> },
-    { title: 'KVM', dataIndex: 'kvm_name', render: (v: string) => <Typography.Text strong>{v}</Typography.Text> },
-    { title: 'Key', dataIndex: 'key_name', render: (v: string, e: KvcEntry) => <a onClick={() => openEntry(e.id)}>{v}</a> },
+    { title: 'KVM', dataIndex: 'kvm_name', render: (v: string) => <Typography.Text strong className="nowrap">{v}</Typography.Text> },
+    { title: 'Key', dataIndex: 'key_name', render: (v: string, e: KvcEntry) => <a className="nowrap" onClick={() => openEntry(e.id)}>{v}</a> },
     { title: 'Value', key: 'value', render: (_: unknown, e: KvcEntry) => <ValueCell e={e} /> },
-    { title: 'APIM task', dataIndex: 'apim_task', width: 120 },
+    { title: 'APIM task', dataIndex: 'apim_task', render: (v: string) => <span className="nowrap">{v}</span> },
     { title: 'Version', dataIndex: 'version', width: 80, render: (v: number) => `v${v}` },
     { title: 'Status', key: 'status', width: 150, render: (_: unknown, e: KvcEntry) => <EntryStatus e={e} /> },
     { title: 'Deployed', key: 'live', width: 170, render: (_: unknown, e: KvcEntry) => <DeployState e={e} /> },
-    { title: 'Changed', dataIndex: 'updated_at', width: 150, render: (v: string, e: KvcEntry) => <span title={e.updated_by_name ?? ''}>{fmtDate(v)}</span> },
+    { title: 'Changed', dataIndex: 'updated_at', responsive: ['xxl' as const], width: 150, render: (v: string, e: KvcEntry) => <span title={e.updated_by_name ?? ''}>{fmtDate(v)}</span> },
   ];
 
   const deploySelected = () => {
@@ -87,15 +87,15 @@ export default function KvmConfigPage() {
           children: (
             <>
               <Space wrap style={{ marginBottom: 12 }}>
-                <Select allowClear placeholder="Environment" style={{ width: 150 }} value={filter.environment} onChange={(v) => setFilter({ ...filter, environment: v })}
+                <Select allowClear placeholder="All environments" style={{ width: 150 }} value={filter.environment} onChange={(v) => setFilter({ ...filter, environment: v })}
                   options={(std.data?.environments ?? []).map((e) => ({ value: e.name, label: e.name }))} />
-                <Select allowClear showSearch placeholder="KVM" style={{ width: 200 }} value={filter.kvm} onChange={(v) => setFilter({ ...filter, kvm: v })}
+                <Select allowClear showSearch placeholder="All KVMs" style={{ width: 180 }} value={filter.kvm} onChange={(v) => setFilter({ ...filter, kvm: v })}
                   options={kvmOptions.map((k) => ({ value: k, label: k }))} />
-                <Select allowClear showSearch placeholder="APIM task" style={{ width: 160 }} value={filter.task} onChange={(v) => setFilter({ ...filter, task: v })}
+                <Select allowClear showSearch placeholder="All APIM tasks" style={{ width: 160 }} value={filter.task} onChange={(v) => setFilter({ ...filter, task: v })}
                   options={(facets.data?.tasks ?? []).map((t) => ({ value: t, label: t }))} />
-                <Select allowClear placeholder="Status" style={{ width: 140 }} value={filter.status} onChange={(v) => setFilter({ ...filter, status: v })}
+                <Select allowClear placeholder="Any status" style={{ width: 140 }} value={filter.status} onChange={(v) => setFilter({ ...filter, status: v })}
                   options={['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'REMOVED'].map((s) => ({ value: s, label: `${s} (${facets.data?.statuses[s] ?? 0})` }))} />
-                <Input.Search allowClear placeholder="Key, KVM or description" style={{ width: 240 }} onSearch={(q) => setFilter({ ...filter, q: q || undefined })} />
+                <Input.Search allowClear placeholder="Search key, KVM or description" style={{ width: 260 }} onSearch={(q) => setFilter({ ...filter, q: q || undefined })} />
               </Space>
               {selected.length > 0 && (
                 <Alert type="info" style={{ marginBottom: 12 }} message={<Space wrap>
@@ -108,7 +108,7 @@ export default function KvmConfigPage() {
               {list.isLoading ? <ListSkeleton rows={6} /> : (
                 <Table size="small" rowKey="id" dataSource={list.data} columns={columns} pagination={{ pageSize: 25 }}
                   rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
-                  locale={{ emptyText: <Empty description={canAuthor ? 'No entries yet – add the first with "New entry"' : 'No entries'} /> }} />
+                  locale={{ emptyText: <EmptyState compact title="No entries" description={canAuthor ? 'Add the first with "New entry".' : undefined} /> }} />
               )}
             </>
           ),
@@ -123,7 +123,7 @@ export default function KvmConfigPage() {
                 { title: 'Submitted by', dataIndex: 'updated_by_name', render: (v: string, e: KvcEntry) => <>{v}{e.own && <Tag style={{ marginLeft: 6 }}>yours</Tag>}</> },
                 { title: '', key: 'open', render: (_: unknown, e: KvcEntry) => <Button size="small" onClick={() => openEntry(e.id)}>{!e.own && hasRole(...KVC_REVIEWERS) ? 'Review' : 'Open'}</Button> },
               ]}
-              locale={{ emptyText: <Empty description="Nothing waiting for review" /> }} />
+              locale={{ emptyText: <EmptyState compact title="Nothing waiting for review" description="Changes submitted by others appear here for your approval." /> }} />
           ),
         },
         { key: 'live', label: 'Live check', children: <LiveCheck kvms={facets.data?.kvms ?? []} /> },
@@ -172,7 +172,7 @@ function EntryEditor({ entry, kvmOptions, onClose, onSaved }: { entry?: KvcEntry
   return (
     <Drawer open width={560} title={editing ? `Change ${entry!.kvm_name} / ${entry!.key_name} (${entry!.environment})` : 'New KVM entry'} onClose={onClose}
       extra={<Space><Button onClick={onClose}>Cancel</Button><Button type="primary" loading={busy} onClick={save}>Save draft</Button></Space>}>
-      {editing && entry!.status === 'REMOVED' && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="This entry was removed – saving brings it back as a new version." />}
+      <Flex vertical gap={12}>{editing && entry!.status === 'REMOVED' && <Alert type="info" showIcon message="This entry was removed – saving brings it back as a new version." />}
       <Form form={form} layout="vertical" requiredMark="optional">
         <Form.Item name="environment" label="Environment" rules={[{ required: true, message: 'Choose the environment' }]}
           extra="The environment KVM the value is written to. Use “Copy to another environment” to take values on to test / prod.">
@@ -186,7 +186,7 @@ function EntryEditor({ entry, kvmOptions, onClose, onSaved }: { entry?: KvcEntry
           { pattern: NAME_RE, message: 'Letters, digits, . _ - (starts with a letter or digit, up to 100)' },
           { validator: (_, v) => (v && reserved.includes(String(v).trim()) ? Promise.reject(new Error(`${v} is a platform KVM and is managed on its framework page`)) : Promise.resolve()) },
         ]} extra="An environment-scoped KVM; new KVMs are created by the deployment.">
-          <AutoComplete disabled={editing} options={kvmOptions.map((k) => ({ value: k }))} placeholder="backend-config" filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
+          <AutoComplete styles={POPUP_STYLES} disabled={editing} options={kvmOptions.map((k) => ({ value: k }))} placeholder="backend-config" filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
         </Form.Item>
         <Form.Item name="keyName" label="Key name" rules={[
           { required: true, message: 'Enter the key name' },
@@ -210,7 +210,7 @@ function EntryEditor({ entry, kvmOptions, onClose, onSaved }: { entry?: KvcEntry
         <Form.Item name="description" label="Description" rules={[{ max: 500 }]}>
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="What the proxy uses it for" />
         </Form.Item>
-      </Form>
+      </Form></Flex>
     </Drawer>
   );
 }
@@ -384,6 +384,7 @@ function LiveCheck({ kvms }: { kvms: { environment: string; kvm_name: string }[]
         <Select placeholder="KVM" style={{ width: 220 }} value={kvm} onChange={setKvm} options={[...new Set(options)].map((k) => ({ value: k, label: k }))} />
         <Button disabled={!env || !kvm} loading={q.isFetching} onClick={() => q.refetch()}>Check again</Button>
       </Space>
+      {(!env || !kvm) && <EmptyState compact title="Choose an environment and a KVM" description="The portal then reads that KVM from Apigee and compares it with the catalogue." />}
       {q.isError && <Alert type="error" message={errorBody(q.error).message} />}
       {q.data && !q.data.readable && <Alert type="info" showIcon message={q.data.reason} />}
       {q.data?.readable && (

@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, App, Button, Card, Checkbox, Col, Descriptions, Drawer, Empty, Form, Input, List, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography,
-} from 'antd';
+  Alert, App, Button, Card, Checkbox, Col, Descriptions, Drawer, Empty, Form, Input, List, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
-import { ListSkeleton } from '../../components/feedback';
+import { EmptyState, ListSkeleton } from '../../components/feedback';
 import type { MediationPattern, PatternRequest, PatternRequestStatus, Role } from '../../types';
 
 /**
@@ -78,17 +77,15 @@ export function PatternDetailPage() {
               <Descriptions.Item label="Owner">{x.owner}</Descriptions.Item>
               {x.framework && <Descriptions.Item label="Framework">{x.framework}</Descriptions.Item>}
               {x.kvm && <Descriptions.Item label="Configuration">{x.kvm}</Descriptions.Item>}
-              {(x.sensitive.credentials || x.sensitive.data) && <Descriptions.Item label="Sign-off">{x.sensitive.credentials && 'SECURITY '}{x.sensitive.data && 'DATA'} reviewed this pattern <Sensitive p={x} /></Descriptions.Item>}
+              {(x.sensitive.credentials || x.sensitive.data) && <Descriptions.Item label="Sign-off">{x.sensitive.credentials && 'SECURITY '}{x.sensitive.data && 'DATA'} reviewed this pattern<span style={{ marginLeft: 8 }}><Sensitive p={x} /></span></Descriptions.Item>}
             </Descriptions>
           </Card>
           {x.inputs.length > 0 && (
             <Card title="Inputs (FlowCallout parameters)" style={{ marginTop: 16 }}>
               <Table size="small" rowKey="name" pagination={false} dataSource={x.inputs}
                 columns={[
-                  { title: 'Flow variable', dataIndex: 'name', render: (n: string) => <Typography.Text code>{n}</Typography.Text> },
-                  { title: 'Description', dataIndex: 'description' },
-                  { title: 'Required', dataIndex: 'required', width: 90, render: (r: boolean) => (r ? 'yes' : 'no') },
-                  { title: 'Example', dataIndex: 'example', width: 160 },
+                  { title: 'Flow variable', dataIndex: 'name', render: (n: string, r: { required?: boolean; example?: string }) => <><Typography.Text code>{n}</Typography.Text><div><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.required ? 'required' : 'optional'}</Typography.Text></div></> },
+                  { title: 'Description', dataIndex: 'description', render: (d: string, r: { required?: boolean; example?: string }) => <>{d}{r.example && <div><Typography.Text type="secondary" style={{ fontSize: 12 }}>e.g. <code>{r.example}</code></Typography.Text></div>}</> },
                 ]} />
             </Card>
           )}
@@ -103,10 +100,10 @@ export function PatternDetailPage() {
             <List size="small" header={<b>Outputs</b>} dataSource={x.outputs} locale={{ emptyText: '–' }} renderItem={(o) => <List.Item>{o}</List.Item>} />
             <List size="small" header={<b>Errors</b>} dataSource={x.errors} locale={{ emptyText: '–' }} renderItem={(o) => <List.Item>{o}</List.Item>} />
           </Card>
-          <Card title="Replaces (the reviewer refuses these in proxies)" style={{ marginTop: 16 }}>
+          <Card title={<span style={{ whiteSpace: 'normal' }}>Replaces <Typography.Text type="secondary" style={{ fontWeight: 400 }}>– the reviewer refuses these in proxies</Typography.Text></span>} style={{ marginTop: 16 }}>
             <List size="small" dataSource={x.replaces} locale={{ emptyText: '–' }} renderItem={(o) => <List.Item>{o}</List.Item>} />
           </Card>
-          <Card title={`Used by ${x.usedBy.length} development request(s)`} style={{ marginTop: 16 }}>
+          <Card title={`Used by ${x.usedBy.length} development request${x.usedBy.length === 1 ? '' : 's'}`} style={{ marginTop: 16 }}>
             <List size="small" dataSource={x.usedBy} locale={{ emptyText: 'Not used yet' }}
               renderItem={(u) => <List.Item><Link to={`/dev-requests/${u.id}`}>{u.proxy}</Link> <Typography.Text type="secondary">{u.api}</Typography.Text> <StatusTag status={u.status} /></List.Item>} />
           </Card>
@@ -124,13 +121,13 @@ function OverviewTab() {
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Row gutter={[16, 16]}>
-        <Col xs={12} md={6}><Card><Statistic title="Pattern reuse rate" value={x.reuseRatePct ?? '–'} suffix={x.reuseRatePct === null ? '' : '%'} />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>of {x.requests} development request(s) use a catalogue pattern</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Hand-written equivalents" value={x.handWrittenEquivalents} />
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Pattern reuse rate" value={x.reuseRatePct ?? '–'} suffix={x.reuseRatePct === null ? '' : '%'} />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>of {x.requests} development request{x.requests === 1 ? '' : 's'} use a catalogue pattern</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Hand-written equivalents" value={x.handWrittenEquivalents} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>requests with backend auth in the proxy or a look-alike new shared flow</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Development lead time (median)" value={x.devLeadTimeHours ?? '–'} suffix={x.devLeadTimeHours === null ? '' : 'h'} />
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Development lead time (median)" value={x.devLeadTimeHours ?? '–'} suffix={x.devLeadTimeHours === null ? '' : 'h'} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>assigned → submitted</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Open proposals" value={x.openProposals.requested + x.openProposals.accepted} />
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Open proposals" value={x.openProposals.requested + x.openProposals.accepted} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{x.openProposals.requested} waiting for ARCHITECT, {x.openProposals.accepted} being built</Typography.Text></Card></Col>
       </Row>
       <Card title="Usage per pattern">
@@ -165,7 +162,7 @@ function ProposeDrawer({ open, onClose }: { open: boolean; onClose: () => void }
   };
   return (
     <Drawer title="Propose a pattern" width={600} open={open} onClose={onClose} destroyOnClose>
-      <Alert showIcon type="info" style={{ marginBottom: 16 }} message="Check the catalogue first"
+      <Flex vertical gap={16}><Alert showIcon type="info" message="Check the catalogue first"
         description="A pattern is built once by the architects, with tests, and then used by every API. Propose one when several APIs need the same mediation; for a breaking change of an existing pattern propose its next version (-v2)." />
       <Form layout="vertical" onFinish={submit} initialValues={{ attachPoint: 'TARGET_PREFLOW' }}>
         <Form.Item name="name" label="Shared flow name" rules={[{ required: true, pattern: /^sf-[a-z0-9-]+-v[0-9]+$/, message: 'sf-<purpose>-v1' }]}><Input placeholder="sf-soap-envelope-v1" /></Form.Item>
@@ -179,7 +176,7 @@ function ProposeDrawer({ open, onClose }: { open: boolean; onClose: () => void }
         <Form.Item name="touchesCredentials" valuePropName="checked"><Checkbox>Handles credentials or tokens (SECURITY signs off)</Checkbox></Form.Item>
         <Form.Item name="touchesData" valuePropName="checked"><Checkbox>Handles classified data (DATA signs off)</Checkbox></Form.Item>
         <Button type="primary" htmlType="submit" loading={busy}>Send proposal</Button>
-      </Form>
+      </Form></Flex>
     </Drawer>
   );
 }
@@ -275,6 +272,7 @@ function RequestsTab() {
         {hasRole(...PATTERN_REQUESTERS) && <Button type="primary" onClick={() => update({ propose: '1' })}>Propose a pattern</Button>}
       </Space>
       <Table<PatternRequest> size="small" rowKey="id" loading={list.isLoading} dataSource={list.data ?? []}
+        locale={{ emptyText: <EmptyState compact title="No pattern proposals" description="Propose a reusable shared flow; the architect decides, and Security / Data sign off when it touches credentials or classified data." /> }}
         onRow={(r) => ({ onClick: () => update({ request: r.id }), style: { cursor: 'pointer' } })}
         columns={[
           { title: 'Shared flow', dataIndex: 'name', render: (n: string, r) => <><b>{r.title}</b><br /><Typography.Text code>{n}</Typography.Text></> },

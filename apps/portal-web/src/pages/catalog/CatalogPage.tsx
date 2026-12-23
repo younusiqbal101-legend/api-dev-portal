@@ -1,4 +1,4 @@
-import { Button, Card, Col, Input, Row, Select, Space, Tag, Typography } from 'antd';
+import { Badge, Button, Card, Col, Input, Row, Select, Space, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -44,11 +44,14 @@ export default function CatalogPage() {
       <Row gutter={[16, 16]}>
         {data?.map((a) => (
           <Col xs={24} md={12} xl={8} key={a.id}>
-            <Card hoverable onClick={() => nav(`/catalog/${a.id}`)}
-              title={<>{a.title} <Tag>v{a.version}</Tag></>}
-              extra={<Space size={6}>{a.scorecard && <ScoreBadge score={a.scorecard} />}<ConsumerTypeTag type={a.consumer_type} /></Space>}>
+            {/* The version rides on the card's corner (Ant Design's ribbon); orange once the API is deprecated */}
+            <Badge.Ribbon text={`v${a.version}`} color={a.lifecycle_status === 'DEPRECATED' ? 'orange' : undefined}>
+            <Card hoverable className="catalog-card" onClick={() => nav(`/catalog/${a.id}`)} title={a.title}
+              styles={{ title: { paddingInlineEnd: 64 } }}>
               <Typography.Paragraph ellipsis={{ rows: 3 }}>{a.description}</Typography.Paragraph>
               <Space wrap>
+                {a.scorecard && <ScoreBadge score={a.scorecard} />}
+                <ConsumerTypeTag type={a.consumer_type} />
                 {a.lifecycle_status === 'DEPRECATED' && <DeprecatedTag sunset={a.sunset_date} />}
                 <AudienceTag audience={a.audience} />
                 {a.domain && <Tag color="blue">{a.domain}</Tag>}
@@ -57,6 +60,7 @@ export default function CatalogPage() {
                 {!a.deployments.length && <Tag color="orange">specification only – not deployed yet</Tag>}
               </Space>
             </Card>
+            </Badge.Ribbon>
           </Col>
         ))}
       </Row>
