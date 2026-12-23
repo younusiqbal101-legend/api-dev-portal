@@ -58,14 +58,14 @@ function CoverageTab() {
       <Row gutter={16}>
         <Col xs={24} xl={16}>
           <Card size="small" title="Proxies" style={{ marginBottom: 16 }}>
-            <Table<SecCoverageRow> size="small" rowKey="proxyName" dataSource={c.proxies} pagination={{ pageSize: 15 }}
+            <Table<SecCoverageRow> size="small" rowKey="proxyName" dataSource={c.proxies} pagination={{ pageSize: 15, hideOnSinglePage: true }}
               columns={[
                 { title: 'Proxy', dataIndex: 'proxyName', render: (p: string, r) => (r.devRequestId ? <Link to={`/dev-requests/${r.devRequestId}`}><code>{p}</code></Link> : <code>{p}</code>), sorter: (a, b) => a.proxyName.localeCompare(b.proxyName) },
                 { title: 'Profile', dataIndex: 'profile', render: (p: string | null, r) => <><ProfileTag name={p} />{r.profileVersion ? <Typography.Text type="secondary"> v{r.profileVersion}</Typography.Text> : null}</>,
                   filters: [{ text: 'no profile', value: '' }, ...['internal-apikey', 'internal-jwt', 'partner-mtls-oauth', 'public-pkce', 'system-gcp'].map((x) => ({ text: x, value: x }))], onFilter: (v, r) => (r.profile ?? '') === v },
                 { title: 'Consumer', dataIndex: 'consumerType', render: (t: string | null) => (t ? <ConsumerTypeTag type={t} /> : '–') },
                 { title: 'Live in', dataIndex: 'environments', render: (e: string[]) => e.map((x) => <Tag key={x} color={x === prod ? 'red' : undefined}>{x}</Tag>) },
-                { title: 'Registered in', render: (_: unknown, r) => (r.profile ? (r.registeredIn.length ? r.registeredIn.map((x) => <Tag key={x} color="green">{x}</Tag>) : <Tag color="red">nowhere – deploy security</Tag>) : '–') },
+                { title: 'Registered', render: (_: unknown, r) => (r.profile ? (r.registeredIn.length ? r.registeredIn.map((x) => <Tag key={x} color="green">{x}</Tag>) : <Tag color="red">nowhere – deploy security</Tag>) : '–') },
                 { title: 'Exceptions', render: (_: unknown, r) => r.exceptions.map((e) => <Tag key={e.id} color="gold">{RULE_LABEL[e.rule]} until {e.validTo}</Tag>) },
               ]} />
           </Card>

@@ -11,17 +11,9 @@
 .lc-detail {
   min-width: 0;
 }
-.lc.is-wide .lc-list {
-  position: sticky;
-  top: 0;
-  max-height: calc(100vh - 150px);
-  display: flex;
-  flex-direction: column;
-}
-.lc.is-wide .lc-items {
-  overflow-y: auto;
-  min-height: 0;
-  padding-right: 2px;
+/* The list is part of the page and scrolls with it: one scrollbar, never a second one inside the page */
+.lc.is-wide .lc-detail {
+  scroll-margin-top: 16px;
 }
 .lc-filters {
   display: flex;
