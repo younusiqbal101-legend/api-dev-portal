@@ -1,4 +1,5 @@
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Radio, Row, Select, Steps } from 'antd';
+import { Alert, App, Button, Card, Col, Form, Input, Radio, Row, Select, Steps } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -68,16 +69,16 @@ export default function OnboardingWizardPage() {
             <Form.Item name="consumerType" label="Consumer type" rules={[{ required: true }]}>
               <Radio.Group>
                 <Row gutter={[12, 12]}>
-                  {TYPES.map((t) => <Col span={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: 'var(--muted, #5f6368)' }}>{t.desc}</div></Radio></Col>)}
+                  {TYPES.map((t) => <Col xs={24} sm={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: 'var(--muted, #5f6368)' }}>{t.desc}</div></Radio></Col>)}
                 </Row>
               </Radio.Group>
             </Form.Item>
             <Row gutter={16}>
-              <Col span={12}><Form.Item name="orgName" label="Organisation" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col span={12}><Form.Item name="appName" label="Application name" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/, message: 'lowercase kebab-case' }]}><Input placeholder="partner-inc-orders" /></Form.Item></Col>
-              <Col span={8}><Form.Item name={['contact', 'firstName']} label="Contact first name" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col span={8}><Form.Item name={['contact', 'lastName']} label="Contact last name" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col span={8}><Form.Item name={['contact', 'email']} label="Contact email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={12}><Form.Item name="orgName" label="Organisation" rules={[{ required: true }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={12}><Form.Item name="appName" label="Application name" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/, message: 'lowercase kebab-case' }]}><Input placeholder="partner-inc-orders" /></Form.Item></Col>
+              <Col xs={24} sm={8}><Form.Item name={['contact', 'firstName']} label="Contact first name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={8}><Form.Item name={['contact', 'lastName']} label="Contact last name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={8}><Form.Item name={['contact', 'email']} label="Contact email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item></Col>
             </Row>
           </div>
           <div style={{ display: step === 1 ? 'block' : 'none' }}>

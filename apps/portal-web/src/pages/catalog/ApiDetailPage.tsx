@@ -1,4 +1,5 @@
-import { Alert, App, Button, Card, Descriptions, Skeleton, Space, Table, Tabs, Tag, Typography, Flex } from 'antd';
+import { Alert, App, Button, Card, Skeleton, Space, Table, Tabs, Tag, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Download } from 'lucide-react';

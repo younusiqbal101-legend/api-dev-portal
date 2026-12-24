@@ -1,4 +1,5 @@
-import { Alert, Card, Col, Descriptions, Row, Statistic, Table, Tag, Tooltip, Typography, Flex } from 'antd';
+import { Alert, Card, Col, Row, Statistic, Table, Tag, Tooltip, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { api } from '../../api';

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, App, Button, Card, Checkbox, Col, Descriptions, Drawer, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Statistic, Table, Tabs, Tag,
+  Alert, App, Button, Card, Checkbox, Col, Drawer, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Statistic, Table, Tabs, Tag,
   Timeline, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react';
@@ -146,16 +147,16 @@ function TermEditor({ term, onClose }: { term: DataTerm | null; onClose: () => v
       <Form.Item name="title" label="Title" rules={[{ required: true, min: 2 }]}><Input /></Form.Item>
       <Form.Item name="description" label="Description" rules={[{ required: true, min: 3 }]}><Input.TextArea rows={2} /></Form.Item>
       <Row gutter={12}>
-        <Col span={8}><Form.Item name="class" label="Class" rules={[{ required: true }]}><Select options={DATA_CLASS_LIST.map((c) => ({ value: c, label: c }))} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="category" label="Category" rules={[{ required: true }]}><Select options={CATEGORIES.map((c) => ({ value: c, label: c }))} /></Form.Item></Col>
-        <Col span={8}><Form.Item name="status" label="Status"><Select options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'DEPRECATED', label: 'Deprecated' }]} /></Form.Item></Col>
+        <Col xs={24} sm={8}><Form.Item name="class" label="Class" rules={[{ required: true }]}><Select options={DATA_CLASS_LIST.map((c) => ({ value: c, label: c }))} /></Form.Item></Col>
+        <Col xs={24} sm={8}><Form.Item name="category" label="Category" rules={[{ required: true }]}><Select options={CATEGORIES.map((c) => ({ value: c, label: c }))} /></Form.Item></Col>
+        <Col xs={24} sm={8}><Form.Item name="status" label="Status"><Select options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'DEPRECATED', label: 'Deprecated' }]} /></Form.Item></Col>
       </Row>
       <Form.Item name="pii" valuePropName="checked"><Checkbox>Personal data (masked in debug sessions; at least CONFIDENTIAL)</Checkbox></Form.Item>
       <Form.Item name="purposes" label="Purposes" rules={[{ required: true, type: 'array', min: 1 }]}><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item>
       <Form.Item name="aliases" label="Aliases (property names the portal suggests this term for)"><Select mode="tags" tokenSeparators={[',', ' ']} /></Form.Item>
       <Row gutter={12}>
-        <Col span={12}><Form.Item name="retentionDays" label="Record retention (days)" extra="Empty = as long as the business relationship"><InputNumber min={0} max={36500} style={{ width: '100%' }} /></Form.Item></Col>
-        <Col span={12}><Form.Item name="ownerTeam" label="Owner team" rules={[{ required: true, min: 2 }]}><Input /></Form.Item></Col>
+        <Col xs={24} sm={12}><Form.Item name="retentionDays" label="Record retention (days)" extra="Empty = as long as the business relationship"><InputNumber min={0} max={36500} style={{ width: '100%' }} /></Form.Item></Col>
+        <Col xs={24} sm={12}><Form.Item name="ownerTeam" label="Owner team" rules={[{ required: true, min: 2 }]}><Input /></Form.Item></Col>
       </Row>
       <Form.Item name="comment" label="Why (kept in the history)" rules={[{ required: true, min: 3 }]}><Input /></Form.Item>
       <Button type="primary" loading={busy} onClick={save}>{term ? 'Save term' : 'Add term'}</Button>
@@ -189,12 +190,12 @@ function TermDrawer({ name, onClose, onEdit }: { name: string; onClose: () => vo
           <Descriptions size="small" column={2} bordered style={{ marginBottom: 16 }}>
             <Descriptions.Item label="Title">{t.title}</Descriptions.Item>
             <Descriptions.Item label="Class"><ClassTag cls={t.class} />{t.pii && <Tag color="purple">personal data</Tag>}</Descriptions.Item>
-            <Descriptions.Item label="Description" span={2}>{t.description}</Descriptions.Item>
+            <Descriptions.Item label="Description" span="filled">{t.description}</Descriptions.Item>
             <Descriptions.Item label="Category">{t.category}</Descriptions.Item>
             <Descriptions.Item label="Status">{t.status}</Descriptions.Item>
             <Descriptions.Item label="Purposes">{t.purposes.map((p) => <Tag key={p}>{p}</Tag>)}</Descriptions.Item>
             <Descriptions.Item label="Record retention">{t.retentionDays === null ? 'business relationship' : `${t.retentionDays} days`}</Descriptions.Item>
-            <Descriptions.Item label="Aliases" span={2}>{t.aliases.length ? t.aliases.map((a) => <Tag key={a}><code>{a}</code></Tag>) : '–'}</Descriptions.Item>
+            <Descriptions.Item label="Aliases" span="filled">{t.aliases.length ? t.aliases.map((a) => <Tag key={a}><code>{a}</code></Tag>) : '–'}</Descriptions.Item>
             <Descriptions.Item label="Owner team">{t.ownerTeam}</Descriptions.Item>
             <Descriptions.Item label="Version">v{t.version} · {t.updatedBy ?? 'seed'} · {fmtDate(t.updatedAt)}</Descriptions.Item>
           </Descriptions>

@@ -144,20 +144,20 @@ export default function ErrorEditorPage() {
             initialValues={{ defaultLanguage: 'en', httpStatus: 400, messages: [{ lang: 'en', reason: '', message: '' }], returnActualCode: false, returnActualMessage: false, proxies: [], tags: [] }}>
             <Card size="small" title="Key" style={{ marginBottom: 16 }}>
               <Row gutter={12}>
-                <Col span={10}>
+                <Col xs={24} sm={10}>
                   <Form.Item name="systemCode" label="Error system" rules={[{ required: true }]}
                     extra={!editing && <Link to="/error-systems">Manage error systems</Link>}>
                     <Select disabled={editing} showSearch placeholder="Select a system"
                       options={activeSystems.map((s) => ({ value: s.code, label: `${s.code} – ${s.name}` }))} />
                   </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <Form.Item name="errorCode" label="Error code" rules={[{ required: true }, { pattern: /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/, message: 'Letters, digits, _ or -' }]}
                     extra="Use DEFAULT for the system's default error" normalize={(v: string) => v?.toUpperCase()}>
                     <Input disabled={editing} placeholder="E1001" />
                   </Form.Item>
                 </Col>
-                <Col span={6}>
+                <Col xs={24} sm={6}>
                   <Form.Item label="KVM key">
                     <Space direction="vertical" size={0}>
                       {key ? <ErrorKey value={key} /> : <Typography.Text type="secondary">Pick a system and a code</Typography.Text>}
@@ -174,12 +174,12 @@ export default function ErrorEditorPage() {
 
             <Card size="small" title="Response" style={{ marginBottom: 16 }}>
               <Row gutter={12}>
-                <Col span={10}>
+                <Col xs={24} sm={10}>
                   <Form.Item name="httpStatus" label="HTTP status code" rules={[{ required: true }]}>
                     <Select showSearch options={HTTP_STATUSES} />
                   </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <Form.Item name="defaultLanguage" label="Default language" rules={[{ required: true }]} extra="Used when the caller's language is not available">
                     <Select options={(messages ?? []).filter((m) => m?.lang).map((m) => ({ value: m.lang, label: m.lang }))} />
                   </Form.Item>
@@ -188,25 +188,25 @@ export default function ErrorEditorPage() {
               <Form.List name="messages" rules={[{ validator: async (_: unknown, v: unknown[]) => { if (!v?.length) throw new Error('Add at least one language'); } }]}>
                 {(fields: any[], { add, remove }: any) => (
                   <>
-                    {fields.map((f: any) => (
-                      <Row gutter={8} key={f.key} align="top">
-                        <Col span={5}>
+                    {fields.map(({ key, ...f }: any) => ( // key goes on the Row; React refuses a spread "key"
+                      <Row gutter={8} key={key} align="top">
+                        <Col xs={24} sm={5}>
                           <Form.Item {...f} name={[f.name, 'lang']} label={f.name === 0 ? 'Language' : undefined} rules={[{ required: true, message: 'Language' }]}>
                             <AutoComplete styles={POPUP_STYLES} options={LANGUAGES} placeholder="en" filterOption={(i: string, o: any) => o.value.startsWith(i.toLowerCase())} />
                           </Form.Item>
                         </Col>
-                        <Col span={7}>
+                        <Col xs={24} sm={7}>
                           <Form.Item {...f} name={[f.name, 'reason']} label={f.name === 0 ? 'Error reason' : undefined}
                             rules={[{ required: true, message: 'Reason' }, { pattern: /^[A-Za-z0-9_]+$/, message: 'UPPER_SNAKE_CASE' }]} normalize={(v: string) => v?.toUpperCase()}>
                             <Input placeholder="PAYMENT_NOT_FOUND" />
                           </Form.Item>
                         </Col>
-                        <Col span={11}>
+                        <Col xs={24} sm={11}>
                           <Form.Item {...f} name={[f.name, 'message']} label={f.name === 0 ? 'Error message (description)' : undefined} rules={[{ required: true, min: 3, max: 500 }]}>
                             <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="The payment does not exist." />
                           </Form.Item>
                         </Col>
-                        <Col span={1} style={{ paddingTop: f.name === 0 ? 30 : 0 }}>
+                        <Col xs={24} sm={1} style={{ paddingTop: f.name === 0 ? 30 : 0 }}>
                           {fields.length > 1 && <Button type="text" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} />}
                         </Col>
                       </Row>
@@ -218,13 +218,13 @@ export default function ErrorEditorPage() {
 
               <Divider orientation="left" orientationMargin={0} plain style={{ marginTop: 20 }}>Backend error details for the API consumer</Divider>
               <Row gutter={12}>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                   <Form.Item name="returnActualCode" label="Return actual error code" valuePropName="checked"
                     extra="On: the response's code is the error code the proxy passed to the shared flow (e.g. the backend's code), not the catalogue code.">
                     <Switch checkedChildren="Yes" unCheckedChildren="No" />
                   </Form.Item>
                 </Col>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                   <Form.Item name="returnActualMessage" label="Return actual error description" valuePropName="checked"
                     extra="On: the response's message is the description the proxy passed (e.g. the backend's text) instead of the messages above. Without one, the messages above are used.">
                     <Switch checkedChildren="Yes" unCheckedChildren="No" />
@@ -239,18 +239,18 @@ export default function ErrorEditorPage() {
 
             <Card size="small" title="Traceability" style={{ marginBottom: 16 }}>
               <Row gutter={12}>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <Form.Item name="apimTask" label="APIM task" rules={[{ required: true, message: 'Every change needs an APIM task' }, { pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/, message: 'Task id such as APIM-1234' }]}
                     extra={editing ? 'Task for THIS change' : undefined}>
                     <AutoComplete styles={POPUP_STYLES} options={(facets.data?.tasks ?? []).map((t) => ({ value: t }))} placeholder="APIM-1234" filterOption />
                   </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <Form.Item name="proxies" label="Proxies raising this error">
                     <Select mode="tags" tokenSeparators={[',', ' ']} options={(facets.data?.proxies ?? []).map((p) => ({ value: p }))} placeholder="payment-v1" />
                   </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <Form.Item name="tags" label="Tags">
                     <Select mode="tags" tokenSeparators={[',', ' ']} options={(facets.data?.tags ?? []).map((t) => ({ value: t }))} placeholder="payments" />
                   </Form.Item>

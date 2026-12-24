@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Row, Select, Space, Switch, Table, Tag, Tooltip, Typography, Flex } from 'antd';
-import { Hint } from '../../components/ui';
+import { Alert, App, Button, Card, Col, Form, Input, Row, Select, Space, Switch, Table, Tag, Tooltip, Typography, Flex } from 'antd';
+import { Descriptions, Hint } from '../../components/ui';
 import { ListSkeleton } from '../../components/feedback';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';

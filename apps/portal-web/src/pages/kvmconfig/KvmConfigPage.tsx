@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, App, AutoComplete, Badge, Button, Card, Checkbox, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
+  Alert, App, AutoComplete, Badge, Button, Card, Checkbox, Drawer, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { PlusOutlined } from '@ant-design/icons';
 import { POPUP_STYLES } from '../../theme/ThemeMode';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

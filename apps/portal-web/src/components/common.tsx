@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
-import { Alert, Card, Descriptions, Flex, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Card, Flex, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Descriptions } from './ui';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
 import type { LintReport, LintViolation } from '../types';
