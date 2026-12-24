@@ -8,6 +8,13 @@ const EnvSchema = z.object({
   /** listen address; 127.0.0.1 = this computer only, 0.0.0.0 = all interfaces (containers) */
   HOST: z.string().default('0.0.0.0'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  /**
+   * Express "trust proxy": which proxies may set the client address (X-Forwarded-For) that the login rate limit counts
+   * per client. "loopback" (default) trusts only proxies on this computer (the Vite dev proxy, a local tunnel such as
+   * cloudflared), so each remote user counts separately; a direct client cannot fake its address. Behind a load balancer
+   * use the number of proxy hops (e.g. 1); "false" ignores X-Forwarded-For.
+   */
+  TRUST_PROXY: z.string().default('loopback'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 chars'),
   JWT_EXPIRES_IN: z.string().default('8h'),
   TEMPLATES_DIR: z.string().default('../../templates'),
@@ -91,11 +98,21 @@ const prodLike = nonProdEnvs.filter((e) => PROD_NAMES.includes(e.toLowerCase()))
 if (env.APIGEE_PROD_ENV && nonProdEnvs.includes(env.APIGEE_PROD_ENV)) prodLike.push(env.APIGEE_PROD_ENV);
 if (prodLike.length) throw new Error(`APIGEE_NONPROD_ENVS must not contain production environments: ${prodLike.join(', ')}`);
 
+/** "false" / "true" / a hop count / an address list ("loopback", "10.0.0.0/8, loopback") as Express accepts it. */
+export function parseTrustProxy(v: string): boolean | number | string {
+  const t = v.trim();
+  if (t === 'false' || t === '') return false;
+  if (t === 'true') return true;
+  if (/^\d+$/.test(t)) return Number(t);
+  return t;
+}
+
 export const config = {
   env: env.NODE_ENV,
   port: env.PORT,
   host: env.HOST,
   corsOrigins: env.CORS_ORIGINS.split(',').map((s) => s.trim()),
+  trustProxy: parseTrustProxy(env.TRUST_PROXY),
   jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN },
   templatesDir: path.resolve(process.cwd(), env.TEMPLATES_DIR),
   databaseUrl: env.DATABASE_URL,
