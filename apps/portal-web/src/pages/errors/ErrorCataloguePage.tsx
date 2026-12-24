@@ -59,7 +59,7 @@ export default function ErrorCataloguePage() {
         title="Error Catalogue"
         subtitle="Errors returned by the sf-error-handler-v1 shared flow. KVM key = ERRORSYSTEM.ERRORCODE. Search first to avoid duplicates."
         extra={
-          <Space>
+          <Space wrap>
             <LinkButton to="/errors/tasks">Task tracking</LinkButton>
             <LinkButton to="/error-deployments">Deploy errors</LinkButton>
             {hasRole(...AUTHOR_ROLES) && <LinkButton type="primary" icon={<PlusOutlined />} to={'/errors/new'}>New error</LinkButton>}

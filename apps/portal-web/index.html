@@ -33,9 +33,7 @@
         <span>API Developer Portal</span>
       </div>
     </div>
-    <script>
-      try { var t = localStorage.getItem('portal.theme'); if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.querySelector('.boot').classList.add('dark'); } catch (e) {}
-    </script>
+    <script src="/boot-theme.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

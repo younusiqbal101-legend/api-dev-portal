@@ -92,7 +92,7 @@ export function PatternDetailPage() {
           )}
           {x.example && (
             <Card title="Generated FlowCallout (example)" style={{ marginTop: 16 }}>
-              <pre style={{ fontSize: 12, margin: 0, whiteSpace: 'pre-wrap' }}>{x.example}</pre>
+              <pre style={{ fontSize: 12, margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{x.example}</pre>
             </Card>
           )}
         </Col>
@@ -162,7 +162,7 @@ function ProposeDrawer({ open, onClose }: { open: boolean; onClose: () => void }
     }
   };
   return (
-    <Drawer title="Propose a pattern" width={600} open={open} onClose={onClose} destroyOnClose>
+    <Drawer title="Propose a pattern" width={600} open={open} onClose={onClose} destroyOnHidden>
       <Flex vertical gap={16}><Alert showIcon type="info" message="Check the catalogue first"
         description="A pattern is built once by the architects, with tests, and then used by every API. Propose one when several APIs need the same mediation; for a breaking change of an existing pattern propose its next version (-v2)." />
       <Form layout="vertical" onFinish={submit} initialValues={{ attachPoint: 'TARGET_PREFLOW' }}>
@@ -206,7 +206,7 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
   const x = r.data;
   const own = x?.requested_by === user?.id;
   return (
-    <Drawer title={x ? `${x.title} (${x.name})` : 'Proposal'} width={620} open={!!id} onClose={onClose} destroyOnClose>
+    <Drawer title={x ? `${x.title} (${x.name})` : 'Proposal'} width={620} open={!!id} onClose={onClose} destroyOnHidden>
       {!x ? <ListSkeleton /> : (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Descriptions column={1} size="small" bordered>

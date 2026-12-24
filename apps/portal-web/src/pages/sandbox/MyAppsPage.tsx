@@ -207,7 +207,7 @@ export default function MyAppsPage() {
           ]} />
       </Card>
 
-      <Modal open={!!dialog} confirmLoading={saving} onOk={submitDialog} onCancel={() => setDialog(null)} width={620} destroyOnClose
+      <Modal open={!!dialog} confirmLoading={saving} onOk={submitDialog} onCancel={() => setDialog(null)} width={620} destroyOnHidden
         title={dialog?.kind === 'QUOTA' ? `Request a higher quota: ${dialog.cred.app_name}` : `Renew client certificate: ${dialog?.cred.app_name}`}
         okText={dialog?.kind === 'QUOTA' ? 'Send to product owner' : 'Send to Security'}>
         {dialog?.kind === 'QUOTA' && (

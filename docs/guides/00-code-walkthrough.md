@@ -363,7 +363,7 @@ Every client follows the same pattern: **if `config.mockIntegrations`, log and r
 | **@apidevtools/swagger-parser** | ^10.1 | OpenAPI/Swagger validator and dereferencer | Checks the spec against the official OpenAPI schema before the governance rules run. |
 | **multer** | ^1.4 | multipart/form-data parser | YAML file uploads in `designs.routes.ts` (in memory, 2 MB limit). |
 | **handlebars** | ^4.7 | Logic-light templating engine | Renders the Confluence pages from governance-owned templates. Values are HTML-escaped by default, which protects the previews. |
-| **axios** | ^1.7 | Promise-based HTTP client | Apigee, Jenkins, Confluence, Secret Manager and sandbox calls. Interceptors handle auth headers. |
+| **axios** | ^1.7 (1.23 installed) | Promise-based HTTP client | Apigee, Jenkins, Confluence, Secret Manager and sandbox calls. Interceptors handle auth headers. |
 | **google-auth-library** | ^9.15 | Google OAuth2 / service-account authentication | Gets access tokens for the Apigee Management API and Secret Manager from a service account key or Workload Identity. |
 | **@octokit/rest** | ^21.0 | Official GitHub REST client | Branch, tree, commit and pull-request operations in `github.client.ts`. Works with GitHub Enterprise through `baseUrl`. |
 | **nodemailer** | ^6.9 | Sends email over SMTP | Workflow notification emails (`notification.service.ts`). |
@@ -514,16 +514,19 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | Library | Version | What it is | Where / why it is used |
 |---|---|---|---|
 | **react** / **react-dom** | ^18.3 | UI library and DOM renderer | All components; `createRoot` in `main.tsx` |
-| **react-router-dom** | ^6.28 | Client-side routing | `App.tsx` routes, `Outlet` in the layout, `useNavigate`, `useParams`, `useSearchParams` (onboarding pre-selection), `Navigate` for redirects |
+| **react-router-dom** | ^7.18 | Client-side routing (v7; the `react-router-dom` package re-exports `react-router`) | `App.tsx` routes, `Outlet` in the layout, `useNavigate`, `useParams`, `useSearchParams` (onboarding pre-selection), `Navigate` for redirects |
 | **@tanstack/react-query** | ^5.62 | Server-state caching and fetching | Every data read (`useQuery`), cache invalidation after changes, conditional polling for provisioning progress. It replaces hand-written loading and error state. |
-| **antd** (Ant Design) | ^5.22 | Enterprise React component library | Layout, Menu, Table, Form and Form.List, Tabs, Steps, Modal, Descriptions, Select (tags mode for CIDRs, origins, scopes), Upload, Alert, message. Chosen for its large set of data-heavy enterprise components with built-in validation. |
+| **antd** (Ant Design) | ^5.25 | Enterprise React component library | Layout, Menu, Table, Form and Form.List, Tabs, Steps, Modal, Descriptions, Select (tags mode for CIDRs, origins, scopes), Upload, Alert, message. Chosen for its large set of data-heavy enterprise components with built-in validation. |
 | **@ant-design/icons** | ^5.5 | Ant Design icon set | Menu and button icons |
 | **axios** | ^1.7 | HTTP client | `api/client.ts` with auth and 401 interceptors |
-| **@monaco-editor/react** | ^4.6 | React wrapper for the Monaco editor (the editor inside VS Code) | YAML editing with syntax highlighting (`SpecEditor.tsx`), template editing (`TemplatesPage.tsx`). Monaco loads from a CDN by default; the nginx CSP allows it. |
+| **@monaco-editor/react** + **monaco-editor** | ^4.6 / ^0.58 | React wrapper for the Monaco editor (the editor inside VS Code) and the editor itself | YAML editing with syntax highlighting (`SpecEditor.tsx`), template editing (`TemplatesPage.tsx`). `components/monacoSetup.ts` loads Monaco from the installed package with its web workers (`loader.config({ monaco })`), not from the wrapper's default CDN, so no third-party script is loaded and the nginx CSP allows scripts from the portal only. `vite.config.ts` pre-bundles Monaco for the dev server. |
 | **swagger-ui-react** | ^5.18 | Interactive OpenAPI documentation renderer | API detail and design detail pages. Its "Try it out" is disabled (`supportedSubmitMethods={[]}`) because testing goes through the governed sandbox console. |
+| **@ant-design/charts** | ^2.6 | Ant Design's chart library (G2) | Portal analytics: active users per day (`Column`); loaded only with that page |
 | **dayjs** | ^1.11 | Small date library | `fmtDate` formatting; DatePicker values in the assign modal |
 | **lucide-react** | ^1.9 | Line icon set | Side menu, top bar and dashboard quick-action icons in the shell |
-| **@fontsource-variable/inter** | ^5 | Self-hosted Inter font | Loaded in `main.tsx`, so no request to an external font service |
+| **@fontsource-variable/google-sans-flex** | ^5 | Self-hosted Google Sans Flex font | Loaded in `main.tsx`, so no request to an external font service |
+
+`package.json` `overrides` forces **dompurify** ^3.5.2: `monaco-editor` pins an older patch with known advisories (`npm audit` stays at 0).
 
 ### 10.2 Development dependencies
 | Library | Purpose |

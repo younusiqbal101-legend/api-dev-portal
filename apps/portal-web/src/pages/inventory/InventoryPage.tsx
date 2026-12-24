@@ -42,7 +42,7 @@ function ApiDrawer({ designId, onClose }: { designId: string | null; onClose: ()
   const sel = x?.versions.find((v) => v.designId === designId);
   const opts = (x?.versions ?? []).map((v) => ({ value: v.designId, label: `v${v.version} (${v.state.toLowerCase()})` }));
   return (
-    <Drawer width={980} open={!!designId} onClose={onClose} destroyOnClose title={sel ? <>{sel.title} <Typography.Text type="secondary">{sel.name} v{sel.version}</Typography.Text> <StateTag s={sel.state} /></> : 'API'}>
+    <Drawer width={980} open={!!designId} onClose={onClose} destroyOnHidden title={sel ? <>{sel.title} <Typography.Text type="secondary">{sel.name} v{sel.version}</Typography.Text> <StateTag s={sel.state} /></> : 'API'}>
       {!x || !sel ? <ListSkeleton /> : (
         <Tabs items={[
           {
@@ -203,7 +203,7 @@ function PlannedTab() {
           { title: 'Status', dataIndex: 'status', width: 120, render: (s: string, p) => (s === 'STARTED' && p.design_id ? <Link to={`/designs/${p.design_id}`}><Tag color="green">started v{p.design_version}</Tag></Link> : <Tag color={s === 'PLANNED' ? 'purple' : 'default'}>{s.toLowerCase()}</Tag>) },
           { title: '', key: 'a', width: 90, render: (_: unknown, p) => (p.status === 'PLANNED' && (p.product_owner_id === user?.id || user?.roles.includes('ADMIN')) ? <Button size="small" danger onClick={() => cancel(p.id)}>Cancel</Button> : null) },
         ]} />
-      <Drawer title="Plan an API" open={open} onClose={() => setOpen(false)} width={520} destroyOnClose>
+      <Drawer title="Plan an API" open={open} onClose={() => setOpen(false)} width={520} destroyOnHidden>
         <Form layout="vertical" onFinish={create} initialValues={{ consumerType: 'INTERNAL' }}>
           <Form.Item name="name" label="API name (x-api-metadata.apiName)" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]*[a-z0-9]$/, message: 'kebab-case, e.g. customer-accounts' }]}><Input /></Form.Item>
           <Form.Item name="title" label="Title" rules={[{ required: true, min: 3 }]}><Input /></Form.Item>

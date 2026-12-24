@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Col, Empty, Form, Input, InputNumber, Row, Space, Switch, Table, Tabs, Tag, Typography, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -15,23 +15,29 @@ import { CFG_EDITORS, CheckTag, KIND_LABEL } from './configCommon';
 /** F7: APIs and the configuration they need per environment. */
 export default function ApiConfigListPage() {
   const { data, isLoading } = useQuery({ queryKey: ['cfg-apis'], queryFn: api.config.apis });
+  const [q, setQ] = useState('');
+  const term = q.trim().toLowerCase();
+  const rows = (data ?? []).filter((r) => !term || [r.proxyName, r.targetServer, ...(r.targetServers ?? []), ...r.kvms, ...r.propertySets]
+    .some((x) => x?.toLowerCase().includes(term)));
   return (
     <>
       <PageHeader title="API configuration"
         subtitle="What each API needs from every environment (target server, KVMs, property sets), whether it is complete, and the values per environment. The pipeline refuses to deploy a proxy while anything it uses is missing." />
       {isLoading || !data ? <ListSkeleton rows={5} /> : (
-        <Card size="small">
-          <Table size="small" rowKey="proxyName" dataSource={data} pagination={{ pageSize: 25 }}
+        <Card size="small" title={term ? `${rows.length} of ${data.length} APIs` : data.length === 1 ? '1 API' : `${data.length} APIs`}
+          extra={<Input.Search allowClear placeholder="Search API, target server or KVM" aria-label="Search APIs" onChange={(e) => setQ(e.target.value)} style={{ width: 'min(280px, 52vw)' }} />}>
+          <Table size="small" rowKey="proxyName" dataSource={rows} pagination={{ pageSize: 25 }} scroll={{ x: 'max-content' }}
             columns={[
               { title: 'API proxy', dataIndex: 'proxyName', render: (p: string) => <Link to={`/config/apis/${p}`}><code>{p}</code></Link>, sorter: (a, b) => a.proxyName.localeCompare(b.proxyName) },
-              { title: 'Target servers', render: (_, r) => {
+              { title: 'Target servers', responsive: ['sm'], render: (_, r) => {
                 const list = r.targetServers?.length ? r.targetServers : r.targetServer ? [r.targetServer] : [];
                 return list.length ? list.map((t) => <div key={t}><code>{t}</code></div>) : '–';
               } },
-              { title: 'KVMs', dataIndex: 'kvms', render: (k: string[]) => (k.length ? k.map((x) => <Tag key={x}>{x}</Tag>) : <Typography.Text type="secondary">–</Typography.Text>) },
-              { title: 'Property sets', dataIndex: 'propertySets', render: (k: string[]) => (k.length ? k.map((x) => <Tag key={x}>{x}</Tag>) : <Typography.Text type="secondary">–</Typography.Text>) },
+              { title: 'KVMs · property sets', responsive: ['lg'], render: (_, r) => (r.kvms.length || r.propertySets.length
+                ? <Space size={[4, 4]} wrap>{r.kvms.map((x) => <Tag key={`k${x}`}>KVM {x}</Tag>)}{r.propertySets.map((x) => <Tag key={`p${x}`}>property set {x}</Tag>)}</Space>
+                : <Typography.Text type="secondary">none</Typography.Text>) },
               { title: 'Development request', dataIndex: 'devRequestStatus', render: (s: string) => <StatusTag status={s} /> },
-              { title: 'Updated', dataIndex: 'updatedAt', render: (d: string) => fmtDate(d) },
+              { title: 'Updated', dataIndex: 'updatedAt', responsive: ['md'], render: (d: string) => <span className="nowrap">{fmtDate(d)}</span>, sorter: (a, b) => a.updatedAt.localeCompare(b.updatedAt) },
             ]} />
         </Card>
       )}
@@ -182,7 +188,7 @@ export function ApiConfigPage() {
     <>
       <PageHeader title={<>API configuration → {data.proxyName}</>}
         subtitle={<>Needs: {data.references.targetServers.map((t) => <Tag key={t}>target server {t}</Tag>)}{data.references.kvms.map((k) => <Tag key={k.name}>KVM {k.name} ({k.keys.join(', ') || 'no fixed keys'})</Tag>)}{data.references.propertySets.map((p) => <Tag key={p.name}>property set {p.name}</Tag>)}</>}
-        extra={<Space><Button onClick={() => refetch()} loading={isFetching}>Check again</Button><Link to={`/dev-requests/${data.devRequestId}`}>Development request</Link></Space>} />
+        extra={<Space wrap><Button onClick={() => refetch()} loading={isFetching}>Check again</Button><LinkButton to={`/dev-requests/${data.devRequestId}`}>Development request</LinkButton></Space>} />
       {data.mocked && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="GitHub is mocked: completeness and values appear with a live repository." />}
       <Tabs items={data.environments.map((e) => ({
         key: e.name,
@@ -196,7 +202,7 @@ export function ApiConfigPage() {
                   columns={[
                     { title: 'Item', render: (_: unknown, i) => <>{KIND_LABEL[i.kind]} <code>{i.name}</code></> },
                     { title: 'Status', dataIndex: 'status', render: (s: string) => <CheckTag status={s} /> },
-                    { title: 'Detail', dataIndex: 'detail' },
+                    ...(e.items.some((i) => i.detail) ? [{ title: 'Detail', dataIndex: 'detail' }] : []),
                   ]} /></Flex>
               </Card>
             </Col>
@@ -245,7 +251,7 @@ export function ConfigChangeDetailPage() {
               <Descriptions.Item label="Items">{c.items.map((i) => <Tag key={`${i.kind}${i.name}`}>{KIND_LABEL[i.kind]} {i.name}</Tag>)}{c.prune && <Tag color="orange">prune extra entries</Tag>}</Descriptions.Item>
               <Descriptions.Item label="Branch"><Typography.Text code>{c.branch ?? '–'}</Typography.Text></Descriptions.Item>
               <Descriptions.Item label="Pull request">{c.pr_url ? <a href={c.pr_url} target="_blank" rel="noreferrer">{c.pr_url}</a> : '–'}</Descriptions.Item>
-              <Descriptions.Item label="Pipeline">{c.job_name ?? '–'} {c.build_url && <a href={c.build_url} target="_blank" rel="noreferrer">build</a>}</Descriptions.Item>
+              <Descriptions.Item label="Pipeline"><Space size={8} wrap><span>{c.job_name ?? '–'}</span>{c.build_url && <a href={c.build_url} target="_blank" rel="noreferrer">build</a>}</Space></Descriptions.Item>
               {c.secret_refs.length > 0 && <Descriptions.Item label="Secret references">{c.secret_refs.map((r) => <div key={r}><code>{r}</code></div>)}</Descriptions.Item>}
               {c.task_ref && <Descriptions.Item label="Task">{c.task_ref}</Descriptions.Item>}
               {c.comment && <Descriptions.Item label="Comment">{c.comment}</Descriptions.Item>}
@@ -256,9 +262,9 @@ export function ConfigChangeDetailPage() {
         </Col>
         <Col xs={24} xl={12}>
           {c.files.map((f) => (
-            <Card key={f.path} size="small" title={<code>{f.path}</code>} style={{ marginBottom: 16 }}><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{f.content}</pre></Card>
+            <Card key={f.path} size="small" title={<code>{f.path}</code>} style={{ marginBottom: 16 }}><pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{f.content}</pre></Card>
           ))}
-          {c.readback != null && <Card size="small" title="Read back from Apigee"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(c.readback, null, 2)}</pre></Card>}
+          {c.readback != null && <Card size="small" title="Read back from Apigee"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(c.readback, null, 2)}</pre></Card>}
         </Col>
       </Row></Flex>
     </>

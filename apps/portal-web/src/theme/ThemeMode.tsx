@@ -40,6 +40,14 @@ export const FONT_FAMILY = '"Google Sans Flex Variable", "Google Sans", "Segoe U
 export const MENU_STYLE = { padding: '6px 0' } as const;
 /** Select-type pop-ups: option rows run edge to edge with 6 px above and below. Set for every Select by the ConfigProvider;
  *  AutoComplete has no ConfigProvider entry, so pass it as its `styles`. */
+/* Defaults for every instance of a component (ConfigProvider), instead of CSS on Ant Design's class names:
+   buttons get the console's slight letter spacing (no token for it); a Space and its items never get wider than the page
+   (a long filter strip wraps or shrinks instead of pushing the page sideways); a status strip (Segmented) with many options
+   scrolls sideways within the page. */
+const BUTTON = { style: { letterSpacing: '0.1px' } };
+const SPACE = { style: { maxWidth: '100%' }, styles: { item: { maxWidth: '100%', minWidth: 0 } } };
+const SEGMENTED = { style: { maxWidth: '100%', overflowX: 'auto', scrollbarWidth: 'thin' } } as const;
+
 export const POPUP_STYLES = { popup: { root: { padding: '6px 0' } } };
 
 const SHARED_COMPONENTS = (c: { ink: string; link: string; line: string; lineStrong: string; pop: string; popHover: string; popSel: string; popSelInk: string; head: string; headInk: string; hoverBg: string; tagBg: string; track: string; segSel: string; disBg: string; disLine: string; disInk: string}): ThemeConfig['components'] => ({
@@ -68,6 +76,7 @@ const SHARED_COMPONENTS = (c: { ink: string; link: string; line: string; lineStr
   Popover: { colorBgElevated: c.pop, borderRadiusLG: 16 },
   Modal: { borderRadiusLG: 20 },
   Pagination: { borderRadius: 999 },
+  // Tags are pills; their text inset and the darker outline of plain tags: global.css
   Tag: { borderRadiusSM: 999, defaultBg: c.tagBg, defaultColor: c.ink },
   Segmented: { borderRadius: 999, borderRadiusSM: 999, borderRadiusLG: 999, borderRadiusXS: 999, trackBg: c.track, itemSelectedBg: c.segSel, itemSelectedColor: c.link, itemColor: c.ink },
   Radio: { borderRadius: 999 },
@@ -157,7 +166,8 @@ export function ThemeModeProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ dark, mode, setMode, toggle }), [dark, mode, setMode, toggle]);
   return (
     <Ctx.Provider value={value}>
-      <ConfigProvider theme={dark ? DARK : LIGHT} renderEmpty={renderEmpty} form={{ requiredMark }} select={{ showSearch: true, styles: POPUP_STYLES }} popover={{ styles: { body: { padding: '16px 18px' } } }}>{children}</ConfigProvider>
+      <ConfigProvider theme={dark ? DARK : LIGHT} renderEmpty={renderEmpty} form={{ requiredMark }} select={{ showSearch: true, styles: POPUP_STYLES }} popover={{ styles: { body: { padding: '16px 18px' } } }}
+        button={BUTTON} space={SPACE} segmented={SEGMENTED}>{children}</ConfigProvider>
     </Ctx.Provider>
   );
 }

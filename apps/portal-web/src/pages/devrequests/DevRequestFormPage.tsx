@@ -9,7 +9,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { ConsumerTypeTag, PageHeader, StatusTag } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
-import { Bullets, Hint } from '../../components/ui';
+import { Bullets, Hint, NumberWithUnit } from '../../components/ui';
 
 const TIME_UNITS = ['minute', 'hour', 'day', 'month'].map((v) => ({ value: v, label: v }));
 /** F6: credentials each backend authentication mode needs (patterns.standard.ts NEEDED_CREDENTIALS) */
@@ -125,6 +125,8 @@ export default function DevRequestFormPage() {
   const [step, setStep] = useState<StepKey>('general');
   const { token } = theme.useToken();
   const screens = Grid.useBreakpoint();
+  /** The page panel's side padding (AppLayout): the action bar reaches past it to both edges. */
+  const edge = screens.lg === false ? 18 : 30;
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState<string>();
@@ -547,7 +549,7 @@ export default function DevRequestFormPage() {
           <Row gutter={16}>
             <Col xs={12} xl={8}><Form.Item name={['threatProtection', 'json']} label="JSON threat protection" valuePropName="checked"><Switch /></Form.Item></Col>
             <Col xs={12} xl={8}><Form.Item name={['threatProtection', 'oasValidation']} label="Validate requests against OAS" valuePropName="checked"><Switch /></Form.Item></Col>
-            <Col xs={24} xl={8}><Form.Item name={['threatProtection', 'maxPayloadKb']} label="Max payload"><InputNumber min={1} addonAfter="KB" style={{ width: 180 }} /></Form.Item></Col>
+            <Col xs={24} xl={8}><Form.Item name={['threatProtection', 'maxPayloadKb']} label="Max payload"><NumberWithUnit unit="KB" min={1} style={{ width: 180 }} /></Form.Item></Col>
           </Row>
         </Section>
       </>
@@ -563,8 +565,8 @@ export default function DevRequestFormPage() {
             <Col xs={12} xl={3}><Form.Item name={['target', 'port']} label="Port"><InputNumber min={1} max={65535} style={{ width: '100%' }} /></Form.Item></Col>
             <Col xs={12} xl={3}><Form.Item name={['target', 'sslEnabled']} label="TLS" valuePropName="checked"><Switch /></Form.Item></Col>
             <Col xs={24} xl={9}><Form.Item name={['target', 'basePath']} label="Target base path"><Input placeholder="/crm/api" /></Form.Item></Col>
-            <Col xs={12} xl={5}><Form.Item name={['target', 'connectTimeoutMs']} label="Connect timeout"><InputNumber min={100} addonAfter="ms" style={{ width: '100%' }} /></Form.Item></Col>
-            <Col xs={12} xl={5}><Form.Item name={['target', 'ioTimeoutMs']} label="IO timeout"><InputNumber min={100} addonAfter="ms" style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={12} xl={5}><Form.Item name={['target', 'connectTimeoutMs']} label="Connect timeout"><NumberWithUnit unit="ms" min={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={12} xl={5}><Form.Item name={['target', 'ioTimeoutMs']} label="IO timeout"><NumberWithUnit unit="ms" min={100} style={{ width: '100%' }} /></Form.Item></Col>
             <Col xs={24} xl={5}><Form.Item name={['target', 'isNew']} label="Create server" valuePropName="checked" tooltip="On: the portal creates the target server in each environment. Off: it must already exist."><Switch /></Form.Item></Col>
             <Col xs={24} xl={9}><Form.Item name={['target', 'backendAuth']} label="Backend authentication">
               <Select options={['NONE', 'GOOGLE_ID_TOKEN', 'GOOGLE_ACCESS_TOKEN', 'BASIC_FROM_KVM', 'API_KEY_FROM_KVM'].map((v) => ({ value: v, label: v }))} />
@@ -752,7 +754,7 @@ export default function DevRequestFormPage() {
                 {fields.map((f) => (
                   <Row key={f.key} gutter={8} wrap={false} align="top">
                     <Col flex="0 1 360px"><Form.Item style={{ marginBottom: 0 }} name={[f.name, 'operationId']} rules={[{ required: true }]}><Select placeholder="GET operation" options={opsOf('GET')} aria-label="Operation" /></Form.Item></Col>
-                    <Col flex="0 0 170px"><Form.Item style={{ marginBottom: 0 }} name={[f.name, 'ttlSec']} rules={[{ required: true }]} initialValue={300}><InputNumber min={1} max={86400} addonAfter="s" style={{ width: 160 }} aria-label="Time to live" /></Form.Item></Col>
+                    <Col flex="0 0 170px"><Form.Item style={{ marginBottom: 0 }} name={[f.name, 'ttlSec']} rules={[{ required: true }]} initialValue={300}><NumberWithUnit unit="s" min={1} max={86400} style={{ width: 160 }} aria-label="Time to live" /></Form.Item></Col>
                     <Col flex="0 0 32px"><RemoveButton what="cached operation" onClick={() => remove(f.name)} /></Col>
                   </Row>
                 ))}
@@ -765,7 +767,7 @@ export default function DevRequestFormPage() {
           description="POST create operations. A retry with the same Idempotency-Key and payload gets the first answer (Idempotent-Replayed: true); the same key with another payload gets 422.">
           <Row gutter={16}>
             <Col xs={24} xl={12}><Form.Item name={['patterns', 'idempotency', 'operations']} label="Operations"><Select mode="multiple" options={opsOf('POST')} placeholder="POST operations with Idempotency-Key" /></Form.Item></Col>
-            <Col xs={12} xl={6}><Form.Item name={['patterns', 'idempotency', 'ttlSec']} label="Remember keys for" initialValue={86400}><InputNumber min={60} max={604800} addonAfter="s" style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={12} xl={6}><Form.Item name={['patterns', 'idempotency', 'ttlSec']} label="Remember keys for" initialValue={86400}><NumberWithUnit unit="s" min={60} max={604800} style={{ width: '100%' }} /></Form.Item></Col>
             <Col xs={12} xl={6}><Form.Item name={['patterns', 'idempotency', 'required']} label="Header required" valuePropName="checked" initialValue={false}><Switch /></Form.Item></Col>
           </Row>
         </Section>
@@ -909,7 +911,7 @@ export default function DevRequestFormPage() {
       {/* Action bar docked to the bottom edge of the page panel while the form scrolls (no Ant Design component docks
           inside a scroll container edge to edge, so position and edges are set here – colours come from the theme). */}
       <Flex wrap justify="space-between" align="center" gap="small large" role="region" aria-label="Form actions"
-        style={{ position: 'sticky', bottom: -48, zIndex: 5, margin: '20px -30px -48px', padding: '12px 30px 14px', background: token.colorBgLayout, borderTop: `1px solid ${token.colorBorderSecondary}`, boxShadow: token.boxShadowTertiary }}>
+        style={{ position: 'sticky', bottom: -48, zIndex: 5, margin: `20px -${edge}px -48px`, padding: `12px ${edge}px 14px`, background: token.colorBgLayout, borderTop: `1px solid ${token.colorBorderSecondary}`, boxShadow: token.boxShadowTertiary }}>
         <Flex vertical gap={2} style={{ minWidth: 200 }}>
           <Typography.Text type="secondary">Step {stepIndex + 1} of {STEPS.length} · <Typography.Text strong>{STEPS[stepIndex]?.label}</Typography.Text></Typography.Text>
           <Progress percent={((stepIndex + 1) / STEPS.length) * 100} showInfo={false} size="small" style={{ width: 180, margin: 0 }} />

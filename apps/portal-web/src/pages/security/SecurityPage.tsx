@@ -138,7 +138,7 @@ function ProfileEditor({ profile, envs, onClose }: { profile: SecProfile; envs: 
     }
   };
   return (
-    <Modal open title={`Edit profile ${profile.name}`} width={820} onCancel={onClose} onOk={save} okText="Save" confirmLoading={busy} destroyOnClose>
+    <Modal open title={`Edit profile ${profile.name}`} width={820} onCancel={onClose} onOk={save} okText="Save" confirmLoading={busy} destroyOnHidden>
       <Form form={form} layout="vertical">
         <Row gutter={16}>
           <Col xs={24} sm={12}>
@@ -360,7 +360,7 @@ function ExceptionRequest({ envs, onClose }: { envs: string[]; onClose: () => vo
     }
   };
   return (
-    <Modal open title="Request a security exception" width={720} onCancel={onClose} onOk={submit} okText="Request" confirmLoading={busy} destroyOnClose>
+    <Modal open title="Request a security exception" width={720} onCancel={onClose} onOk={submit} okText="Request" confirmLoading={busy} destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ rule: 'NO_PROFILE', environments: envs.slice(0, 1) }}>
         <Row gutter={16}>
           <Col xs={24} sm={12}><Form.Item name="proxyName" label="Proxy" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/, message: 'Proxy name' }]}><Input placeholder="orders-v1" /></Form.Item></Col>
@@ -411,7 +411,7 @@ function ExceptionsTab() {
   };
   return (
     <>
-      <Space style={{ marginBottom: 12 }}>
+      <Space wrap style={{ marginBottom: 12 }}>
         <Select allowClear placeholder="All statuses" style={{ width: 200 }} value={status} onChange={setStatus} options={['REQUESTED', 'APPROVED', 'REJECTED', 'REVOKED', 'EXPIRED'].map((s) => ({ value: s, label: s }))} />
         {hasRole(...EXCEPTION_REQUESTERS) && <Button type="primary" onClick={() => setRequesting(true)}>Request exception</Button>}
       </Space>

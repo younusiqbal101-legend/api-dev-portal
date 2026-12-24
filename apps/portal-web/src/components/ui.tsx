@@ -1,5 +1,5 @@
 import { Fragment, forwardRef, type CSSProperties, type ReactNode } from 'react';
-import { Button, Descriptions as AntDescriptions, Grid, Tag, Typography, theme, type ButtonProps, type DescriptionsProps } from 'antd';
+import { Button, Descriptions as AntDescriptions, Grid, InputNumber, Space, Tag, Typography, theme, type ButtonProps, type DescriptionsProps, type InputNumberProps } from 'antd';
 import { useHref, useLinkClickHandler, type To } from 'react-router-dom';
 
 /**
@@ -76,3 +76,14 @@ export const LinkButton = forwardRef<HTMLAnchorElement | HTMLButtonElement, Omit
     const onClick = useLinkClickHandler<HTMLElement>(to);
     return <Button ref={ref} {...props} href={href} onClick={props.disabled ? undefined : onClick} />;
   });
+
+/** A number with its unit after it ("KB", "ms", "s"): Ant Design's Space.Compact + Space.Addon, which replace InputNumber's
+ *  deprecated `addonAfter`. Goes straight into a Form.Item (value / onChange / id reach the InputNumber); `style` sizes the pair. */
+export function NumberWithUnit({ unit, style, ...props }: Omit<InputNumberProps<number>, 'addonAfter' | 'addonBefore'> & { unit: ReactNode }) {
+  return (
+    <Space.Compact className={props.disabled ? 'number-with-unit number-with-unit-disabled' : 'number-with-unit'} style={style}>
+      <InputNumber<number> {...props} style={{ flex: 1, minWidth: 0 }} />
+      <Space.Addon>{unit}</Space.Addon>
+    </Space.Compact>
+  );
+}

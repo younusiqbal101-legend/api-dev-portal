@@ -86,7 +86,7 @@ function ResultPanel({ jobId, index, result, version }: { jobId: string; index: 
           { key: 'preview', label: 'Preview', children: <SwaggerUI spec={yaml} supportedSubmitMethods={[]} /> }, // swagger-ui accepts a YAML string
           {
             key: 'trace', label: `Traceability (${result.traceability.length})`, children: (
-              <Table size="small" rowKey={(r, i) => `${r.ref}-${i}`} pagination={false} dataSource={result.traceability} locale={{ emptyText: 'No requirement ids were referenced' }}
+              <Table size="small" pagination={false} dataSource={result.traceability.map((r, i) => ({ ...r, key: `${r.ref}-${i}` }))} locale={{ emptyText: 'No requirement ids were referenced' }}
                 columns={[{ title: 'Requirement', dataIndex: 'ref' }, { title: 'Method', dataIndex: 'method', render: (m) => <Tag>{m}</Tag> },
                   { title: 'Path', dataIndex: 'path', render: (p) => <code>{p}</code> }, { title: 'Operation', dataIndex: 'operationId' }]} />
             ),

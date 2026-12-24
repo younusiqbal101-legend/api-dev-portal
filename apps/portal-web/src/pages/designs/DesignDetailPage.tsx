@@ -243,7 +243,7 @@ export default function DesignDetailPage() {
         </Col>
       </Row>
 
-      <Modal title="Design governance review" open={reviewOpen} onCancel={() => setReviewOpen(false)} footer={null} destroyOnClose>
+      <Modal title="Design governance review" open={reviewOpen} onCancel={() => setReviewOpen(false)} footer={null} destroyOnHidden>
         <Form layout="vertical"
           onFinish={async (v) => (await run(() => api.designs.review(d.id, v.decision, v.comments, v.checklist ?? []), 'Review recorded')) && setReviewOpen(false)}>
           {securityBlocksApproval && (
@@ -281,7 +281,7 @@ export default function DesignDetailPage() {
         </Form>
       </Modal>
 
-      <Modal title={`Deprecate ${d.title} v${d.version}`} open={deprecateOpen} onCancel={() => setDeprecateOpen(false)} footer={null} destroyOnClose>
+      <Modal title={`Deprecate ${d.title} v${d.version}`} open={deprecateOpen} onCancel={() => setDeprecateOpen(false)} footer={null} destroyOnHidden>
         <Flex vertical gap={12}><Alert showIcon type="info"
           message={`Consumers get at least ${life.noticeMonths} months' notice (${life.noticeMonths === 6 ? 'partner / public API' : 'internal API'})`}
           description={`${life.activeConsumers} consumer app(s) use this API; their owners are notified now. The API stays in the catalog, marked deprecated, until you retire it.`} />
@@ -307,7 +307,7 @@ export default function DesignDetailPage() {
         </Form></Flex>
       </Modal>
 
-      <Modal title="Security review" open={securityOpen} onCancel={() => setSecurityOpen(false)} footer={null} destroyOnClose>
+      <Modal title="Security review" open={securityOpen} onCancel={() => setSecurityOpen(false)} footer={null} destroyOnHidden>
         <Flex vertical gap={12}><Alert showIcon type="info"
           message={`${d.data_classification ?? 'INTERNAL'} data · ${d.consumer_type} consumers`}
           description="Check the security scheme for the consumer type, least-privilege scopes, no personal data in paths or query strings, minimal data exposure, how the backend checks object ownership, and limits (maxLength, maxItems, pagination). The design reviewer decides approval." />
@@ -330,7 +330,7 @@ export default function DesignDetailPage() {
         </Form></Flex>
       </Modal>
 
-      <Modal title="Data review" open={dataOpen} onCancel={() => setDataOpen(false)} footer={null} destroyOnClose width={640}>
+      <Modal title="Data review" open={dataOpen} onCancel={() => setDataOpen(false)} footer={null} destroyOnHidden width={640}>
         <Flex vertical gap={12}><Alert showIcon type="info"
           message={`${d.data_classification ?? 'INTERNAL'} data · ${d.consumer_type} consumers`}
           description="Check on the Data tab: every personal or sensitive field is marked (x-pii / x-data-term) and masked, nothing is classified above the API, the API returns only the data its purpose needs, restricted data is not cached, and the retention of the class fits. The design reviewer decides approval." />
@@ -347,7 +347,7 @@ export default function DesignDetailPage() {
         </Form></Flex>
       </Modal>
 
-      <Modal title="Publish API" open={publishOpen} onCancel={() => setPublishOpen(false)} footer={null} destroyOnClose>
+      <Modal title="Publish API" open={publishOpen} onCancel={() => setPublishOpen(false)} footer={null} destroyOnHidden>
         <Form layout="vertical" initialValues={{ targets: portalBusy ? [] : ['DEV_PORTAL'] }}
           onFinish={async (v) => {
             const add = (v.targets as string[]).filter((t) => !published.includes(t as any));
@@ -388,7 +388,7 @@ export default function DesignDetailPage() {
         </Form>
       </Modal>
 
-      <Modal title="Assign development request" open={assignOpen} onCancel={() => setAssignOpen(false)} footer={null} destroyOnClose>
+      <Modal title="Assign development request" open={assignOpen} onCancel={() => setAssignOpen(false)} footer={null} destroyOnHidden>
         <Form layout="vertical"
           onFinish={async (v) => {
             await run(async () => {

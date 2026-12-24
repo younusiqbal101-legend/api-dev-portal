@@ -158,7 +158,7 @@ export default function ErrorDetailPage() {
         </Col>
       </Row>
 
-      <Modal open={!!modal} onCancel={() => setModal(null)} confirmLoading={busy} destroyOnClose
+      <Modal open={!!modal} onCancel={() => setModal(null)} confirmLoading={busy} destroyOnHidden
         title={modal === 'approve' ? `Approve ${e.error_key} v${e.version}` : modal === 'reject' ? `Request changes to ${e.error_key}` : `Deprecate ${e.error_key}`}
         okText={modal === 'approve' ? 'Approve' : modal === 'reject' ? 'Request changes' : 'Deprecate'}
         okButtonProps={{ danger: modal !== 'approve' }}

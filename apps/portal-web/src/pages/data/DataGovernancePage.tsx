@@ -3,6 +3,7 @@ import {
   Alert, App, Button, Card, Checkbox, Col, Drawer, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Statistic, Table, Tabs, Tag,
   Timeline, Typography, Flex } from 'antd';
 import { Descriptions } from '../../components/ui';
+import { useScreen } from '../../layout/shellTheme';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react';
@@ -215,9 +216,12 @@ function CatalogueTab() {
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<DataTerm | null | 'new'>(null);
   const { data, isLoading } = useQuery({ queryKey: ['data-terms', q], queryFn: () => api.data.terms(q) });
+  const { phone } = useScreen();
+  // On phones the search and "Add term" sit in the card body: a card header does not wrap
+  const tools = <Space wrap><Input.Search allowClear placeholder="Name, title, alias…" onSearch={setQ} style={{ width: 260, maxWidth: '100%' }} />{hasRole(...DATA_OWNERS) && <Button type="primary" onClick={() => setEditing('new')}>Add term</Button>}</Space>;
   return (
-    <Card size="small" title="Field catalogue (business terms)"
-      extra={<Space><Input.Search allowClear placeholder="Name, title, alias…" onSearch={setQ} style={{ width: 260 }} />{hasRole(...DATA_OWNERS) && <Button type="primary" onClick={() => setEditing('new')}>Add term</Button>}</Space>}>
+    <Card size="small" title="Field catalogue (business terms)" extra={phone ? undefined : tools}>
+      {phone && <div style={{ marginBottom: 12 }}>{tools}</div>}
       <Typography.Paragraph type="secondary">
         Designers mark a property or parameter with <code>x-data-term: customer.email</code>; the term gives its class and whether it is personal data (masked in debug sessions).
         Aliases let the portal suggest the term for unmarked fields with that name.
@@ -234,7 +238,7 @@ function CatalogueTab() {
           { title: 'Version', dataIndex: 'version', render: (v: number) => `v${v}` },
         ]} />
       {open && <TermDrawer name={open} onClose={() => setOpen(null)} onEdit={(t) => { setOpen(null); setEditing(t); }} />}
-      <Drawer open={editing !== null} width={640} title={editing === 'new' ? 'Add term' : editing ? `Edit ${editing.name}` : ''} onClose={() => setEditing(null)} destroyOnClose>
+      <Drawer open={editing !== null} width={640} title={editing === 'new' ? 'Add term' : editing ? `Edit ${editing.name}` : ''} onClose={() => setEditing(null)} destroyOnHidden>
         {editing !== null && <TermEditor term={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       </Drawer>
     </Card>
@@ -293,7 +297,7 @@ function PoliciesTab() {
           { title: 'Version', render: (_: unknown, r) => <><span className="nowrap">v{r.version} · {r.updatedBy ?? 'seed'}</span><div><Typography.Text type="secondary" className="nowrap">{fmtDate(r.updatedAt).split(' ')[0]}</Typography.Text></div></> },
           ...(hasRole(...DATA_OWNERS) ? [{ title: '', render: (_: unknown, r: DataPolicy) => <Button size="small" onClick={() => setEdit(r)}>Edit</Button> }] : []),
         ]} />
-      <Drawer open={!!edit} width={560} title={edit ? `Edit ${edit.class}` : ''} onClose={() => setEdit(null)} destroyOnClose>
+      <Drawer open={!!edit} width={560} title={edit ? `Edit ${edit.class}` : ''} onClose={() => setEdit(null)} destroyOnHidden>
         {edit && <PolicyEditor p={edit} onClose={() => setEdit(null)} />}
       </Drawer>
     </Card>

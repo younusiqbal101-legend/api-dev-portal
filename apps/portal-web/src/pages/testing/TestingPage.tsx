@@ -100,7 +100,7 @@ function SuiteDrawer({ proxy, onClose }: { proxy: string | null; onClose: () => 
     URL.revokeObjectURL(url);
   };
   return (
-    <Drawer title={proxy ? `Generated tests – ${proxy}` : ''} width={980} open={!!proxy} onClose={onClose} destroyOnClose extra={s.data && <Button onClick={download}>Download {s.data.path.split('/').pop()}</Button>}>
+    <Drawer title={proxy ? `Generated tests – ${proxy}` : ''} width={980} open={!!proxy} onClose={onClose} destroyOnHidden extra={s.data && <Button onClick={download}>Download {s.data.path.split('/').pop()}</Button>}>
       {s.isError ? <Alert type="warning" showIcon message={errorBody(s.error).message} /> : !s.data ? <ListSkeleton /> : (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Alert type="info" showIcon message={<>Generated from the approved contract of <b>{s.data.title} v{s.data.version}</b> and committed as <Typography.Text code>{s.data.path}</Typography.Text> at every provisioning. The pipelines run it after each deployment. Scenario suites of the testers live in <Typography.Text code>{s.data.functionalDir}</Typography.Text>.</>} />
@@ -238,7 +238,7 @@ function ScenarioDrawer({ id, creating, onClose }: { id: string | null; creating
     return act(() => (x ? api.testing.updateScenario(x.id, body) : api.testing.createScenario(body)), x ? 'Saved – submit it again for acceptance' : 'Scenario created', !x);
   };
   return (
-    <Drawer title={x ? x.title : 'New business scenario'} width={680} open={!!id || creating} onClose={onClose} destroyOnClose>
+    <Drawer title={x ? x.title : 'New business scenario'} width={680} open={!!id || creating} onClose={onClose} destroyOnHidden>
       {id && !x ? <ListSkeleton /> : (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           {x && (
@@ -338,7 +338,7 @@ function DefectDrawer({ id, creating, onClose }: { id: string | null; creating: 
   };
   const x = d.data;
   return (
-    <Drawer title={x ? x.title : 'Report a defect'} width={640} open={!!id || creating} onClose={onClose} destroyOnClose>
+    <Drawer title={x ? x.title : 'Report a defect'} width={640} open={!!id || creating} onClose={onClose} destroyOnHidden>
       {!x && !creating ? <ListSkeleton /> : !x ? (
         <Form layout="vertical" initialValues={{ category: 'FUNCTIONAL', severity: 'MEDIUM' }}
           onFinish={(v: DefectBody) => act(() => api.testing.reportDefect({ ...v, revision: v.revision || undefined, testId: v.testId || undefined, link: v.link || undefined, description: v.description || undefined }), 'Defect reported', true)}>

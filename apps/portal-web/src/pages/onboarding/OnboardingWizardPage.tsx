@@ -58,7 +58,8 @@ export default function OnboardingWizardPage() {
     }
   };
 
-  const v = form.getFieldsValue(true);
+  // read for the review step only: before the <Form> is on the page the form has no fields (antd warns)
+  const v = step === 3 ? form.getFieldsValue(true) : {};
   return (
     <>
       <PageHeader title="Onboard a consumer" subtitle="Credentials are provisioned automatically after security approval" />

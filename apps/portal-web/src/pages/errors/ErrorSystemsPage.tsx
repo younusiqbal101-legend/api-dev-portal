@@ -65,7 +65,7 @@ export default function ErrorSystemsPage() {
             </Space>
           ) },
         ]} />
-      <Modal open={!!editing} title={editing === 'new' ? 'Add error system' : `Edit ${(editing as ErrorSystem | null)?.code ?? ''}`} destroyOnClose
+      <Modal open={!!editing} title={editing === 'new' ? 'Add error system' : `Edit ${(editing as ErrorSystem | null)?.code ?? ''}`} destroyOnHidden
         onCancel={() => setEditing(null)}
         onOk={async () => {
           const v = await form.validateFields();

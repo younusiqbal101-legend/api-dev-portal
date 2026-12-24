@@ -120,7 +120,7 @@ export function LintReportView({ report, compact, apiName }: { report?: LintRepo
         </Space>
       )}
       {report.violations.length > 0 && (
-        <Table size="small" rowKey={(r, i) => `${r.ruleId}-${i}`} pagination={compact ? { pageSize: 8 } : false} dataSource={report.violations}
+        <Table size="small" pagination={compact ? { pageSize: 8 } : false} dataSource={report.violations.map((r, i) => ({ ...r, key: `${r.ruleId}-${i}` }))}
           rowClassName={(r) => (r.waived ? 'row-muted' : '')}
           columns={[
             { title: 'Severity', dataIndex: 'severity', width: 110, render: (s: keyof typeof SEV_COLOR, r: LintViolation) => (

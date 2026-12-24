@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, InputNumber, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
-import { Descriptions, Hint } from '../../components/ui';
+import { Descriptions, Hint, NumberWithUnit } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react';
@@ -222,7 +222,7 @@ function PayloadLoggingCard({ env, s, production }: { env: string; s: ObsSetting
       <Space wrap align="center">
         <Switch disabled={!canDecide} checked={enabled} onChange={setEnabled} checkedChildren="on" unCheckedChildren="off" />
         <Typography.Text>Limit per body</Typography.Text>
-        <InputNumber disabled={!canDecide} min={256} max={32768} step={1024} value={maxBytes} onChange={(v) => setMaxBytes(Number(v ?? 8192))} addonAfter="characters" style={{ width: 200 }} />
+        <NumberWithUnit unit="characters" disabled={!canDecide} min={256} max={32768} step={1024} value={maxBytes} onChange={(v) => setMaxBytes(Number(v ?? 8192))} style={{ width: 200 }} />
       </Space>
       {(needsReason || reason) && (
         <Input.TextArea disabled={!canDecide} style={{ marginTop: 8 }} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)}

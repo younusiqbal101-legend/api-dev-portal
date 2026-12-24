@@ -14,7 +14,7 @@ export default function AuditPage() {
       <Flex vertical gap={16}><Space wrap>
         <Select allowClear placeholder="Entity type" style={{ width: 200 }} onChange={setEntityType}
           options={['design', 'dev_request', 'onboarding', 'credential', 'ruleset', 'template', 'user'].map((v) => ({ value: v, label: v }))} />
-        <Input.Search allowClear placeholder="Entity id" style={{ width: 320 }} onSearch={(v) => setEntityId(v || undefined)} />
+        <Input.Search allowClear placeholder="Entity id" style={{ width: 320, maxWidth: '100%' }} onSearch={(v) => setEntityId(v || undefined)} />
       </Space>
       <Table rowKey="id" size="small" loading={isLoading} dataSource={data}
         columns={[

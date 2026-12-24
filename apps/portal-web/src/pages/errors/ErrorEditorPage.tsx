@@ -216,7 +216,7 @@ export default function ErrorEditorPage() {
                 )}
               </Form.List>
 
-              <Divider orientation="left" orientationMargin={0} plain style={{ marginTop: 20 }}>Backend error details for the API consumer</Divider>
+              <Divider orientation="left" orientationMargin={0} plain style={{ marginTop: 20, whiteSpace: 'normal' }}>Backend error details for the API consumer</Divider>
               <Row gutter={12}>
                 <Col xs={24} sm={12}>
                   <Form.Item name="returnActualCode" label="Return actual error code" valuePropName="checked"

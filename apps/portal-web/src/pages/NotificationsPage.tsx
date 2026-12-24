@@ -20,7 +20,7 @@ export default function NotificationsPage() {
             <List.Item>
               <List.Item.Meta
                 title={<Badge dot={!n.read}>{n.link ? <Link to={n.link} onClick={() => api.notifications.markRead(n.id)}>{n.title}</Link> : n.title}</Badge>}
-                description={<>{n.body}<br /><small>{fmtDate(n.created_at)}</small></>} />
+                description={<span style={{ overflowWrap: 'anywhere' }}>{n.body}<br /><small>{fmtDate(n.created_at)}</small></span>} />
             </List.Item>
           )} />
       </Card>

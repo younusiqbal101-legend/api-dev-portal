@@ -13,6 +13,8 @@ import type { TrafficDeployment, TrafficSelection, TrafficSetPreview } from '../
 import { DEPLOYERS } from './trafficCommon';
 
 const KEYS = ['apps', 'proxies', 'products', 'tasks'] as const;
+/** Tags holding long keys (consumer hashes, app names) wrap on narrow screens instead of running off the page. */
+const WRAP_TAG = { whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' } as const;
 
 /**
  * Deploy approved limits: choose consumer apps, proxies, products or APIM tasks (combined: anything any of them
@@ -220,7 +222,7 @@ export function TrafficDeploymentDetailPage() {
         <Col xs={24} xl={12}>
           <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
-              <Descriptions.Item label="Selection">{sel.length ? sel.map(([k, v]) => <Tag key={k}>{k}: {(v as string[]).join(', ')}</Tag>) : <Tag>all approved limits</Tag>}</Descriptions.Item>
+              <Descriptions.Item label="Selection">{sel.length ? sel.map(([k, v]) => <Tag key={k} style={WRAP_TAG}>{k}: {(v as string[]).join(', ')}</Tag>) : <Tag>all approved limits</Tag>}</Descriptions.Item>
               <Descriptions.Item label="Repo file"><Typography.Text code>traffic/sets/{d.set_name}.json</Typography.Text> on <Typography.Text code>{d.branch ?? '–'}</Typography.Text></Descriptions.Item>
               <Descriptions.Item label="Commit">{d.commit_sha?.slice(0, 10) ?? '–'}</Descriptions.Item>
               <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">{d.pr_url}</a> : '–'}</Descriptions.Item>
@@ -238,8 +240,8 @@ export function TrafficDeploymentDetailPage() {
             <Table size="small" rowKey="key" pagination={{ pageSize: 15 }} dataSource={d.entries}
               columns={[{ title: 'Key', dataIndex: 'key', render: (k: string) => <KeyText size="small">{k}</KeyText> }, { title: 'Version', dataIndex: 'version', width: 140 }]} />
           </Card>
-          {!!d.lookups?.length && <Card size="small" title="Apps looked up in the target org">{d.lookups.map((l) => <Tag key={l.app}>{l.app}</Tag>)}</Card>}
-          {d.removals.length > 0 && <Card size="small" title={`Removed (${d.removals.length})`}>{d.removals.map((k) => <Tag key={k}>{k}</Tag>)}</Card>}</Flex>
+          {!!d.lookups?.length && <Card size="small" title="Apps looked up in the target org">{d.lookups.map((l) => <Tag key={l.app} style={WRAP_TAG}>{l.app}</Tag>)}</Card>}
+          {d.removals.length > 0 && <Card size="small" title={`Removed (${d.removals.length})`}>{d.removals.map((k) => <Tag key={k} style={WRAP_TAG}>{k}</Tag>)}</Card>}</Flex>
         </Col>
       </Row></Flex>
     </>

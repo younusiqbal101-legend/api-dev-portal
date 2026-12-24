@@ -11,19 +11,21 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@ant-design/charts": "^2.6.7",
     "@ant-design/icons": "^5.5.2",
     "@fontsource-variable/google-sans-flex": "^5.3.5",
     "@material-symbols-svg/react": "^0.19.4",
     "@monaco-editor/react": "^4.6.0",
     "@tanstack/react-query": "^5.62.8",
-    "antd": "^5.22.5",
+    "antd": "^5.25.0",
     "axios": "^1.7.9",
     "dayjs": "^1.11.13",
     "lucide-react": "^1.92.0",
+    "monaco-editor": "^0.58.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-icons": "^5.7.0",
-    "react-router-dom": "^6.28.0",
+    "react-router-dom": "^7.18.8",
     "swagger-ui-react": "^5.18.2"
   },
   "devDependencies": {
@@ -34,5 +36,8 @@
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.7.2",
     "vite": "^6.0.5"
+  },
+  "overrides": {
+    "dompurify": "^3.5.2"
   }
 }
