@@ -4,11 +4,11 @@ import { signIn } from './helpers';
 test.describe('API lifecycle tracker', () => {
   test('lists every API and draws the selected journey as a graph', async ({ page }) => {
     await signIn(page);
-    await page.getByRole('button', { name: 'API Lifecycle', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'API Lifecycle', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'API Lifecycle' })).toBeVisible();
 
     await page.getByRole('radio', { name: /^All/ }).click();
-    const first = page.locator('.lc-item').first();
+    const first = page.locator('section[aria-label="APIs"] [role="button"]').first();
     await expect(first).toBeVisible();
     await first.click();
     await expect(page).toHaveURL(/\/lifecycle\/[0-9a-f-]{36}$/);
@@ -29,7 +29,7 @@ test.describe('API lifecycle tracker', () => {
     await signIn(page);
     await page.goto('/lifecycle');
     await page.getByRole('radio', { name: /^All/ }).click();
-    await page.locator('.lc-item').first().click();
+    await page.locator('section[aria-label="APIs"] [role="button"]').first().click();
     await page.getByRole('link', { name: 'Open design' }).click();
     await page.getByRole('tab', { name: 'Journey' }).click();
     await expect(page.getByRole('list', { name: /API journey/ })).toBeVisible();

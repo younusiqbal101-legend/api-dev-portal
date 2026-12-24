@@ -1,7 +1,8 @@
 import { Fragment } from 'react';
 import { Table, Tag, Tooltip, Typography } from 'antd';
+import { Tags } from '../../components/common';
+import { KeyText } from '../../components/ui';
 import type { ErrorMessages } from '../../types';
-import './errors.css';
 
 export const AUTHOR_ROLES = ['DESIGNER', 'DEVELOPER'] as const;
 export const REVIEWER_ROLES = ['REVIEWER', 'APPROVER'] as const;
@@ -24,21 +25,14 @@ export const LANGUAGES: { value: string; label: string }[] = [
 export const HttpTag = ({ status }: { status: number }) => <Tag color={status >= 500 ? 'red' : status >= 409 ? 'orange' : 'gold'}>{status}</Tag>;
 
 export const ListTags = ({ values, color }: { values?: string[]; color?: string }) =>
-  values?.length ? <span className="err-tags">{values.map((v) => <Tag key={v} color={color}>{v}</Tag>)}</span> : <Typography.Text type="secondary">–</Typography.Text>;
+  values?.length ? <Tags>{values.map((v) => <Tag key={v} color={color} style={{ marginInlineEnd: 0 }}>{v}</Tag>)}</Tags> : <Typography.Text type="secondary">–</Typography.Text>;
 
 /**
  * An error key, reason or code (APIM.API_400_MISSING_PARAMETERS) as a monospace chip. Long values wrap only after
  * ".", "_" or "-", never in the middle of a word. `size` small for secondary lines, large for page titles.
  */
-export function ErrorKey({ value, size, plain }: { value?: string | null; size?: 'small' | 'large'; plain?: boolean }) {
-  if (!value) return <Typography.Text type="secondary">–</Typography.Text>;
-  const parts = value.split(/(?<=[._-])/);
-  return (
-    <code className={`err-key${size ? ` is-${size}` : ''}${plain ? ' is-plain' : ''}`}>
-      {parts.map((p, i) => <Fragment key={i}>{p}{i < parts.length - 1 && <wbr />}</Fragment>)}
-    </code>
-  );
-}
+export const ErrorKey = ({ value, size, plain }: { value?: string | null; size?: 'small' | 'large'; plain?: boolean }) =>
+  <KeyText size={size} plain={plain}>{value}</KeyText>;
 
 export const firstMessage = (m: ErrorMessages, lang: string) => m[lang]?.message ?? Object.values(m)[0]?.message ?? '';
 

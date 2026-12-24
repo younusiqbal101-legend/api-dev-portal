@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, AutoComplete, Button, Card, Col, Divider, Form, Input, List, Row, Select, Space, Switch, Tag, Typography } from 'antd';
+import { Alert, App, AutoComplete, Button, Card, Col, Divider, Form, Input, List, Row, Select, Space, Switch, Tag, Typography, Flex } from 'antd';
+import { POPUP_STYLES } from '../../theme/ThemeMode';
+import { CodeBlock } from '../../components/ui';
 import { ListSkeleton } from '../../components/feedback';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -130,12 +132,12 @@ export default function ErrorEditorPage() {
         subtitle="Every change belongs to an APIM task, which is how the portal tracks what each task introduced or modified."
         extra={existing.data && <StatusTag status={existing.data.status} />}
       />
-      {locked && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={`This error is ${existing.data!.status} and cannot be edited.`} />}
+      <Flex vertical gap={16}>{locked && <Alert type="warning" showIcon message={`This error is ${existing.data!.status} and cannot be edited.`} />}
       {existing.data?.status === 'APPROVED' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }}
+        <Alert type="info" showIcon
           message={`Saving creates version ${existing.data.version + 1} as a draft. Approved version ${existing.data.approved_version} stays deployable until the new version is approved.`} />
       )}
-      {serverErrors.length > 0 && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={serverErrors[0]} description={serverErrors.slice(1).map((s) => <div key={s}>{s}</div>)} />}
+      {serverErrors.length > 0 && <Alert type="error" showIcon message={serverErrors[0]} description={serverErrors.slice(1).map((s) => <div key={s}>{s}</div>)} />}
       <Row gutter={16}>
         <Col xs={24} xl={15}>
           <Form form={form} layout="vertical" disabled={!!locked}
@@ -190,7 +192,7 @@ export default function ErrorEditorPage() {
                       <Row gutter={8} key={f.key} align="top">
                         <Col span={5}>
                           <Form.Item {...f} name={[f.name, 'lang']} label={f.name === 0 ? 'Language' : undefined} rules={[{ required: true, message: 'Language' }]}>
-                            <AutoComplete options={LANGUAGES} placeholder="en" filterOption={(i: string, o: any) => o.value.startsWith(i.toLowerCase())} />
+                            <AutoComplete styles={POPUP_STYLES} options={LANGUAGES} placeholder="en" filterOption={(i: string, o: any) => o.value.startsWith(i.toLowerCase())} />
                           </Form.Item>
                         </Col>
                         <Col span={7}>
@@ -240,7 +242,7 @@ export default function ErrorEditorPage() {
                 <Col span={8}>
                   <Form.Item name="apimTask" label="APIM task" rules={[{ required: true, message: 'Every change needs an APIM task' }, { pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/, message: 'Task id such as APIM-1234' }]}
                     extra={editing ? 'Task for THIS change' : undefined}>
-                    <AutoComplete options={(facets.data?.tasks ?? []).map((t) => ({ value: t }))} placeholder="APIM-1234" filterOption />
+                    <AutoComplete styles={POPUP_STYLES} options={(facets.data?.tasks ?? []).map((t) => ({ value: t }))} placeholder="APIM-1234" filterOption />
                   </Form.Item>
                 </Col>
                 <Col span={8}>
@@ -265,7 +267,7 @@ export default function ErrorEditorPage() {
         </Col>
 
         <Col xs={24} xl={9}>
-          <Card size="small" title="Possible duplicates" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Possible duplicates">
             {check.sameReason?.length > 0 && (
               <Alert type="warning" showIcon style={{ marginBottom: 8 }}
                 message={`Same reason already used in ${systemCode}: ${check.sameReason.map((r: any) => `${r.error_key} (${r.reason})`).join(', ')}`} />
@@ -287,15 +289,15 @@ export default function ErrorEditorPage() {
             {kvmPreview ? (
               <>
                 <Typography.Text type="secondary">Key</Typography.Text> <ErrorKey value={key} />
-                <pre className="err-code-block">{JSON.stringify(kvmPreview, null, 2)}</pre>
+                <CodeBlock>{JSON.stringify(kvmPreview, null, 2)}</CodeBlock>
                 <Typography.Text type={bytes > MAX_BYTES ? 'danger' : 'secondary'}>{bytes} / {MAX_BYTES} bytes</Typography.Text>
               </>
             ) : (
               <Typography.Text type="secondary">Select a system and enter a code.</Typography.Text>
             )}
-          </Card>
+          </Card></Flex>
         </Col>
-      </Row>
+      </Row></Flex>
     </>
   );
 }

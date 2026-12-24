@@ -1,4 +1,4 @@
-import { Alert, App, Badge, Button, Card, Col, Descriptions, Empty, List, Row, Space, Spin, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Badge, Button, Card, Col, Descriptions, Empty, List, Row, Space, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -114,7 +114,7 @@ export default function SpecGenJobPage() {
         subtitle={<>Created {fmtDate(job.created_at)} · <ConsumerTypeTag type={job.input.consumerType} /> · {job.input.dataClassification} · analyzer: {job.analyzer ?? '…'}</>}
         extra={job.status === 'FAILED' && <Button danger onClick={async () => { await api.specGen.retry(job.id); qc.invalidateQueries({ queryKey: ['spec-generation', id] }); }}>Retry</Button>}
       />
-      {job.status === 'FAILED' && <Alert type="error" showIcon message="Generation failed" description={job.error} style={{ marginBottom: 16 }} />}
+      <Flex vertical gap={16}>{job.status === 'FAILED' && <Alert type="error" showIcon message="Generation failed" description={job.error} />}
       <Tabs
         defaultActiveKey={job.status === 'COMPLETED' ? 'results' : 'progress'}
         items={[
@@ -171,7 +171,7 @@ export default function SpecGenJobPage() {
             ),
           },
         ]}
-      />
+      /></Flex>
     </>
   );
 }

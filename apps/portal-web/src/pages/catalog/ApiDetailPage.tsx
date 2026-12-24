@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Descriptions, Skeleton, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Skeleton, Space, Table, Tabs, Tag, Typography, Flex } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Download } from 'lucide-react';
@@ -59,8 +59,8 @@ export default function ApiDetailPage() {
           <Button type="primary" disabled={!products.length} onClick={() => nav(`/onboarding/new?products=${products.join(',')}`)}>Request access</Button>
         </>}
       />
-      {data.lifecycle_status === 'DEPRECATED' && (
-        <Alert showIcon type="warning" style={{ marginBottom: 16 }}
+      <Flex vertical gap={16}>{data.lifecycle_status === 'DEPRECATED' && (
+        <Alert showIcon type="warning"
           message={`This API is deprecated and will be switched off on ${fmtDate(data.sunset_date).slice(0, 11)}`}
           description={<>
             {data.replacement_design_id && <div>Use <Link to={`/catalog/${data.replacement_design_id}`}>{data.replacement_title} v{data.replacement_version}</Link> instead.</div>}
@@ -124,7 +124,7 @@ export default function ApiDetailPage() {
           ...(data.scorecard ? [{ key: 'quality', label: 'Quality', children: <ScorecardPanel score={data.scorecard} /> }] : []),
           { key: 'versions', label: 'Versions & changes', children: <VersionsPanel id={data.id} /> },
         ]}
-      />
+      /></Flex>
     </>
   );
 }

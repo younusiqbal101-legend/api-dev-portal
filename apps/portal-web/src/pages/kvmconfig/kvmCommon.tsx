@@ -38,7 +38,7 @@ export function DeployState({ e }: { e: KvcEntry }) {
 export function ValueCell({ e }: { e: Pick<KvcEntry, 'secret' | 'value' | 'secret_ref'> }) {
   if (e.secret) return <Tooltip title={e.secret_ref ?? 'no value yet'}><Tag color={e.secret_ref ? 'purple' : 'red'}>{e.secret_ref ? 'secret (Secret Manager)' : 'secret – value needed'}</Tag></Tooltip>;
   const v = e.value ?? '';
-  return <Typography.Text code title={v}>{v.length > 60 ? `${v.slice(0, 60)}…` : v}</Typography.Text>;
+  return <Typography.Text code title={v}>{v.length > 28 ? `${v.slice(0, 28)}…` : v}</Typography.Text>;
 }
 
 const LIVE_COLORS: Record<string, string> = {

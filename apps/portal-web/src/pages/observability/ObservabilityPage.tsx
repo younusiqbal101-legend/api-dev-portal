@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Flex, Form, Input, InputNumber, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Hint } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react';
@@ -7,10 +8,9 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { PageHeader, StatusTag, Tags, fmtDate, linkLabel } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
 import type { ObsDeployment, ObsFindResult, ObsLogField, ObsOperatorSettings, ObsSettings, Role } from '../../types';
-import '../errors/errors.css';
 
 /** Who does what (F5 RACI): ARCH accountable, OPS responsible; SECURITY / DATA decide payload logging; the API team reads. ADMIN passes every check. */
 export const OBS_OPERATORS: Role[] = ['OPS', 'ARCHITECT'];
@@ -44,19 +44,21 @@ function StatusTab({ env }: { env: string }) {
       {s.mocked && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Apigee is mocked: nothing can be read back. Live values appear with INTEGRATIONS_MODE=live." />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Checks" extra={<Button size="small" loading={isFetching} onClick={() => refetch()}>Check again</Button>} style={{ marginBottom: 16 }}>
-            <List size="small" dataSource={s.checks} renderItem={(c) => <List.Item><Space><Ok ok={c.ok} />{c.text}</Space></List.Item>} />
+          <Flex vertical gap={16}><Card size="small" title="Checks" extra={<Button size="small" loading={isFetching} onClick={() => refetch()}>Check again</Button>}>
+            <List size="small" dataSource={s.checks} renderItem={(c) => <List.Item><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><span style={{ display: 'inline-flex', flex: 'none', paddingTop: 3 }}><Ok ok={c.ok} /></span><span style={{ minWidth: 0 }}>{c.text}</span></div></List.Item>} />
           </Card>
-          <Card size="small" title="Flow hooks" style={{ marginBottom: 16 }}>
-            {s.flowHooks?.error && <Alert type="warning" showIcon message={s.flowHooks.error} style={{ marginBottom: 8 }} />}
-            <Table size="small" rowKey="hook" pagination={false} dataSource={s.flowHooks?.items}
-              columns={[
-                { title: 'Hook', dataIndex: 'hook' },
-                { title: 'Live', dataIndex: 'live', render: (v: string | null) => (v === null ? '–' : v ? <code>{v}</code> : <Tag>empty</Tag>) },
-                { title: `Wanted (${s.settings.flowHookMode})`, dataIndex: 'expected', render: (v: string) => (s.settings.flowHookMode === 'LEAVE' ? 'not managed' : v ? <code>{v}</code> : <Tag>empty</Tag>) },
-                { title: '', dataIndex: 'ok', width: 40, render: (ok: boolean | null) => <Ok ok={ok} /> },
-              ]} />
-          </Card>
+          <Card size="small" title="Data collectors and Cloud Trace">
+            <Descriptions size="small" column={1}>
+              <Descriptions.Item label="Data collectors">
+                {s.dataCollectors?.error ?? (s.dataCollectors?.missing === null ? '–' : s.dataCollectors?.missing?.length ? <>Missing: {s.dataCollectors.missing.map((m) => <Tag key={m} color="red">{m}</Tag>)}</> : <Tag color="green">all present</Tag>)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Trace config (live)">{s.trace?.error ?? (s.trace?.live ? (Object.keys(s.trace.live).length ? <code>{JSON.stringify(s.trace.live)}</code> : 'Apigee default') : '–')}</Descriptions.Item>
+              <Descriptions.Item label="Trace sampling (settings)">{s.trace?.wanted === null || s.trace?.wanted === undefined ? 'not managed' : `${s.trace.wanted * 100} %`}</Descriptions.Item>
+              <Descriptions.Item label="Last deployment">
+                {s.lastDeployment ? <Link to={`/observability/deployments/${s.lastDeployment.id}`}>{fmtDate(s.lastDeployment.created_at)} – {s.lastDeployment.status}</Link> : 'none yet'}
+              </Descriptions.Item>
+            </Descriptions>
+          </Card></Flex>
         </Col>
         <Col xs={24} xl={12}>
           <Card size="small" title="F5 shared flows (deployed revisions)" style={{ marginBottom: 16 }}>
@@ -66,20 +68,18 @@ function StatusTab({ env }: { env: string }) {
                 { title: 'Revisions', render: (_: unknown, r) => (r.error ? <Tag color="orange">{r.error}</Tag> : r.revisions === null ? '–' : r.revisions.length ? r.revisions.join(', ') : <Tag color="red">not deployed</Tag>) },
               ]} />
           </Card>
-          <Card size="small" title="Data collectors and Cloud Trace" style={{ marginBottom: 16 }}>
-            <Descriptions size="small" column={1}>
-              <Descriptions.Item label="Data collectors">
-                {s.dataCollectors?.error ?? (s.dataCollectors?.missing === null ? '–' : s.dataCollectors?.missing?.length ? <>Missing: {s.dataCollectors.missing.map((m) => <Tag key={m} color="red">{m}</Tag>)}</> : <Tag color="green">all present</Tag>)}
-              </Descriptions.Item>
-              <Descriptions.Item label="Trace config (live)">{s.trace?.error ?? (s.trace?.live ? <code>{JSON.stringify(s.trace.live)}</code> : '–')}</Descriptions.Item>
-              <Descriptions.Item label="Trace sampling (settings)">{s.trace?.wanted === null || s.trace?.wanted === undefined ? 'not managed' : `${s.trace.wanted * 100} %`}</Descriptions.Item>
-              <Descriptions.Item label="Last deployment">
-                {s.lastDeployment ? <Link to={`/observability/deployments/${s.lastDeployment.id}`}>{fmtDate(s.lastDeployment.created_at)} – {s.lastDeployment.status}</Link> : 'none yet'}
-              </Descriptions.Item>
-            </Descriptions>
-          </Card>
         </Col>
       </Row>
+      <Card size="small" title="Flow hooks" style={{ marginBottom: 16 }}>
+            <Flex vertical gap={8}>{s.flowHooks?.error && <Alert type="warning" showIcon message={s.flowHooks.error} />}
+            <Table size="small" rowKey="hook" pagination={false} dataSource={s.flowHooks?.items}
+              columns={[
+                { title: 'Hook', dataIndex: 'hook', render: (h: string) => <span className="nowrap">{h}</span> },
+                { title: 'Live', dataIndex: 'live', render: (v: string | null) => (v === null ? '–' : v ? <code>{v}</code> : <Tag>empty</Tag>) },
+                { title: `Wanted (${s.settings.flowHookMode.toLowerCase()})`, dataIndex: 'expected', render: (v: string) => (s.settings.flowHookMode === 'LEAVE' ? 'not managed' : v ? <code>{v}</code> : <Tag>empty</Tag>) },
+                { title: '', dataIndex: 'ok', width: 40, render: (ok: boolean | null) => <Ok ok={ok} /> },
+              ]} /></Flex>
+          </Card>
     </>
   );
 }
@@ -136,8 +136,8 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
         <Col xs={24} xl={12}>
           <Card size="small" title="Runtime (Apigee)" style={{ marginBottom: 16 }}>
             <Form.Item name="flowHookMode" label="Flow hooks" rules={[{ required: true }]}
-              extra="ATTACH: every proxy in the environment gets trace context, logging and dimensions. DETACH: rollback (only removes the F5 shared flows). LEAVE: do not touch the hooks.">
-              <Radio.Group optionType="button" options={['ATTACH', 'DETACH', 'LEAVE'].map((x) => ({ value: x, label: x }))} />
+              extra="Attach: every proxy in the environment gets trace context, logging and dimensions. Detach: rollback (only removes the F5 shared flows). Leave: do not touch the hooks.">
+              <Radio.Group optionType="button" options={['ATTACH', 'DETACH', 'LEAVE'].map((x) => ({ value: x, label: x[0] + x.slice(1).toLowerCase() }))} />
             </Form.Item>
             <Form.Item name="traceSamplingPct" label="Cloud Trace sampling (%)" extra="Empty = leave the environment's trace configuration unchanged; 0 = off. Typical: 10 % in non-production, 1 % in production (max 20 %).">
               <InputNumber min={0} max={100} step={1} style={{ width: 160 }} />
@@ -157,11 +157,12 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
             <Form.Item name="notificationChannels" label="Notification channels" extra="projects/<project>/notificationChannels/<id> – created by OPS in Cloud Monitoring (e-mail, chat, paging). Empty = alerts show in the console only.">
               <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="projects/my-project/notificationChannels/123" />
             </Form.Item>
+            <Typography.Text strong style={{ display: "block", margin: "4px 0 14px" }}>Alert thresholds</Typography.Text>
             <Row gutter={12}>
-              <Col span={12}><Form.Item name="errorRatePct" label="5xx error rate alert (%)" rules={[{ required: true }]}><InputNumber min={0.1} max={100} step={0.5} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="latencyP95Ms" label="p95 latency alert (ms)" rules={[{ required: true }]}><InputNumber min={50} max={120000} step={100} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="authFailuresPerMin" label="AUTH failures alert (per min)" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="traffic429PerMin" label="429 rejections alert (per min)" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col span={12}><Form.Item name="errorRatePct" label="5xx error rate (%)" rules={[{ required: true }]}><InputNumber min={0.1} max={100} step={0.5} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col span={12}><Form.Item name="latencyP95Ms" label="p95 latency (ms)" rules={[{ required: true }]}><InputNumber min={50} max={120000} step={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col span={12}><Form.Item name="authFailuresPerMin" label="AUTH failures per min" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col span={12}><Form.Item name="traffic429PerMin" label="429 rejections per min" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
             </Row>
           </Card>
         </Col>
@@ -243,7 +244,7 @@ function SchemaTable({ fields }: { fields: ObsLogField[] }) {
         { title: 'Field', dataIndex: 'name', render: (n: string) => <code>{n}</code> },
         { title: 'Type', dataIndex: 'type', width: 110 },
         { title: 'Meaning', dataIndex: 'description' },
-        { title: 'Source', dataIndex: 'source', render: (t: string) => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t}</Typography.Text> },
+        { title: 'Source', dataIndex: 'source', render: (t: string) => <Hint>{t}</Hint> },
         { title: 'Class', dataIndex: 'classification', width: 110, render: (c: string) => <Tag color={c === 'Confidential' ? 'orange' : c === 'Public' ? 'green' : 'blue'}>{c}</Tag> },
       ]} />
   );
@@ -272,21 +273,23 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
     }
   };
   return (
-    <>
-      <Card size="small" title={`Deploy observability to ${env}`} style={{ marginBottom: 16 }}>
+    <Flex vertical gap={16}>
+      <Card size="small" title={`Deploy observability to ${env}`}>
         <Row gutter={16}>
           <Col xs={24} xl={14}>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
               Commits the saved settings of {env}, the data collectors, the log metric, the platform alerts and the dashboard and alerts of {preview.data?.proxies.length ?? '…'} provisioned proxies to the APIM repo, then
               {env === prod ? ' prepares the manual production job.' : ` runs ${preview.data?.job ?? 'the pipeline'} and checks what is live.`}
             </Typography.Paragraph>
-            <Table size="small" rowKey={(f) => f} pagination={{ pageSize: 8 }} dataSource={preview.data?.files ?? []} columns={[{ title: 'Files', render: (_: unknown, f: string) => <code>{f}</code> }]} />
-          </Col>
-          <Col xs={24} xl={10}>
             <Input.TextArea rows={2} maxLength={500} placeholder="Comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} style={{ marginBottom: 12 }} />
             {env === prod && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: merge the pull request, then run the -prod job in Jenkins (it asks for approval)." />}
             <Button type="primary" loading={busy} disabled={!hasRole(...OBS_OPERATORS)} onClick={deploy}>{env === prod ? 'Prepare production deployment' : `Deploy to ${env}`}</Button>
             {!hasRole(...OBS_OPERATORS) && <div><Typography.Text type="secondary">Deploying needs the OPS or architect role.</Typography.Text></div>}
+          </Col>
+          <Col xs={24} xl={10}>
+            <Typography.Text strong>Files committed ({preview.data?.files.length ?? 0})</Typography.Text>
+            <List size="small" split style={{ maxHeight: 320, overflowY: 'auto', marginTop: 8 }} dataSource={preview.data?.files ?? []}
+              renderItem={(f) => <List.Item style={{ paddingInline: 0 }}><Typography.Text code>{f.replace(/^observability\//, '')}</Typography.Text></List.Item>} />
           </Col>
         </Row>
       </Card>
@@ -301,7 +304,7 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
             { title: 'Requested by', dataIndex: 'requested_by_name' },
           ]} />
       </Card>
-    </>
+    </Flex>
   );
 }
 
@@ -312,8 +315,8 @@ function StandardTab() {
   if (!s) return <ListSkeleton rows={6} />;
   return (
     <Row gutter={16}>
-      <Col xs={24} xl={16}>
-        <Card size="small" title="Log entries" extra={<code>{s.logName}</code>} style={{ marginBottom: 16 }}>
+      <Col xs={24} xxl={16}>
+        <Flex vertical gap={16}><Card size="small" title={<Space direction="vertical" size={0} style={{ padding: '4px 0' }}><span>Log entries</span><Hint style={{ fontWeight: 400, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{s.logName}</Hint></Space>}>
           <Typography.Paragraph type="secondary">
             One log, three kinds of entries – all with the same <code>correlationId</code>: search Find a call (or <code>jsonPayload.correlationId</code>) to see
             the call, each backend call and each service callout together. Label <code>schema</code>: {Object.values(s.logLabels).map((l) => <Tag key={l}>{l}</Tag>)}
@@ -324,37 +327,37 @@ function StandardTab() {
             { key: 'callout', label: 'Service callout (apim-callout v1)', children: <SchemaTable fields={s.calloutLogSchema} /> },
           ]} />
         </Card>
-        <Card size="small" title="Service callouts – add the log step" style={{ marginBottom: 16 }}>
+        <Card size="small" title="Service callouts – add the log step">
           <Typography.Paragraph>
             Add this FlowCallout <b>right after every ServiceCallout</b>, in the same flow, with the policy's name and its request / response variables.
             The quality gate <code>calloutLogging</code> blocks a bundle without it. Never pass a <code>private.*</code> variable.
           </Typography.Paragraph>
           <Typography.Paragraph copyable={{ text: s.calloutSnippet }}><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{s.calloutSnippet}</pre></Typography.Paragraph>
-        </Card>
+        </Card></Flex>
       </Col>
-      <Col xs={24} xl={8}>
-        <Card size="small" title="Never logged" style={{ marginBottom: 16 }}>
+      <Col xs={24} xxl={8}>
+        <Flex vertical gap={16}><Card size="small" title="Never logged">
           <List size="small" dataSource={s.neverLogged} renderItem={(x) => <List.Item>{x}</List.Item>} />
         </Card>
-        <Card size="small" title="Always redacted (***)" style={{ marginBottom: 16 }}>
-          {s.alwaysRedacted.map((x) => <Tag key={x} style={{ marginBottom: 4 }}>{x}</Tag>)}
+        <Card size="small" title="Always redacted (***)">
+          <Flex wrap gap={4}>{s.alwaysRedacted.map((x) => <Tag key={x} style={{ marginInlineEnd: 0, whiteSpace: 'normal' }}>{x}</Tag>)}</Flex>
           <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
             Payloads (when switched on per environment): masked, cut at {s.payloadMaxBytes.default} characters by default ({s.payloadMaxBytes.min}–{s.payloadMaxBytes.max}), never for RESTRICTED APIs.
           </Typography.Paragraph>
         </Card>
-        <Card size="small" title="Analytics dimensions (data collectors)" style={{ marginBottom: 16 }}>
+        <Card size="small" title="Analytics dimensions (data collectors)">
           <Table size="small" rowKey="name" pagination={false} dataSource={s.dataCollectors}
             columns={[{ title: 'Collector', dataIndex: 'name', render: (n: string) => <code>{n}</code> }, { title: 'Meaning', dataIndex: 'description' }]} />
         </Card>
-        <Card size="small" title="Runtime" style={{ marginBottom: 16 }}>
+        <Card size="small" title="Runtime">
           <Descriptions size="small" column={1}>
             {Object.entries(s.flowHooks).map(([h, sf]) => <Descriptions.Item key={h} label={h}><code>{sf}</code></Descriptions.Item>)}
-            <Descriptions.Item label="Shared flows">{s.sharedFlows.map((x) => <Tag key={x}>{x}</Tag>)}</Descriptions.Item>
-            <Descriptions.Item label="Latency buckets">{s.latencyBuckets.map((b) => <Tag key={b.label}>{b.label}</Tag>)}</Descriptions.Item>
+            <Descriptions.Item label="Shared flows"><Tags>{s.sharedFlows.map((x) => <Tag key={x}>{x}</Tag>)}</Tags></Descriptions.Item>
+            <Descriptions.Item label="Latency buckets"><Tags>{s.latencyBuckets.map((b) => <Tag key={b.label}>{b.label}</Tag>)}</Tags></Descriptions.Item>
             <Descriptions.Item label="Runtime service account">{s.proxyServiceAccount ?? <Tag color="red">not set</Tag>}</Descriptions.Item>
-            <Descriptions.Item label="Jenkins">{[s.jobs.portal, s.jobs.production, s.jobs.anyBranch].map((j) => <div key={j}><code>{j}</code></div>)}</Descriptions.Item>
+            <Descriptions.Item label="Jenkins"><div>{[s.jobs.portal, s.jobs.production, s.jobs.anyBranch].map((j) => <div key={j}><code>{j}</code></div>)}</div></Descriptions.Item>
           </Descriptions>
-        </Card>
+        </Card></Flex>
       </Col>
     </Row>
   );
@@ -451,26 +454,26 @@ export function ObservabilityDeploymentDetailPage() {
     <>
       <PageHeader title={<>Observability → {d.environment}</>}
         extra={<Space><StatusTag status={d.status} />{d.status === 'FAILED' && hasRole(...OBS_OPERATORS) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
-      {d.status === 'AWAITING_MANUAL' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Waiting for the production run"
+      <Flex vertical gap={16}>{d.status === 'AWAITING_MANUAL' && (
+        <Alert type="info" showIcon message="Waiting for the production run"
           description={<>1. Merge {d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run <Typography.Text code>{d.manual_job}</Typography.Text> and approve. 3. Check the job log for the flow hooks and data collectors it set.</>} />
       )}
-      {d.error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deployment failed" description={d.error} />}
+      {d.error && <Alert type="error" showIcon message="Deployment failed" description={d.error} />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Deployment" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="Branch"><Typography.Text code>{d.branch ?? '–'}</Typography.Text></Descriptions.Item>
               <Descriptions.Item label="Commit">{d.commit_sha?.slice(0, 10) ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">{d.pr_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer" title={d.pr_url}>{linkLabel(d.pr_url)}</a> : '–'}</Descriptions.Item>
               <Descriptions.Item label="Pipeline">{d.job_name ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Build">{d.build_url ? <a href={d.build_url} target="_blank" rel="noreferrer">{d.build_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Build">{d.build_url ? <a href={d.build_url} target="_blank" rel="noreferrer" title={d.build_url}>{linkLabel(d.build_url)}</a> : '–'}</Descriptions.Item>
               {d.manual_job && <Descriptions.Item label="Production job">{d.manual_job}</Descriptions.Item>}
               <Descriptions.Item label="Requested"><span className="nowrap">{fmtDate(d.created_at)}</span>&nbsp;by {d.requested_by_name}</Descriptions.Item>
               {d.comment && <Descriptions.Item label="Comment">{d.comment}</Descriptions.Item>}
             </Descriptions>
           </Card>
-          <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={d.run} /></Card>
+          <Card size="small" title="Steps"><ProvisioningTimeline run={d.run} /></Card></Flex>
         </Col>
         <Col xs={24} xl={12}>
           <Card size="small" title={`Settings (version ${s.version})`} style={{ marginBottom: 16 }}>
@@ -483,9 +486,35 @@ export function ObservabilityDeploymentDetailPage() {
             </Descriptions>
           </Card>
           <Card size="small" title={`Dashboards and alerts (${d.proxies.length} proxies)`} style={{ marginBottom: 16 }}>{d.proxies.map((p) => <Tag key={p}>{p}</Tag>)}</Card>
-          {d.readback && <Card size="small" title="Read back from Apigee"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(d.readback, null, 2)}</pre></Card>}
+          {d.readback && <ReadBack r={d.readback} />}
         </Col>
-      </Row>
+      </Row></Flex>
     </>
+  );
+}
+
+/** What the pipeline read back from Apigee after the deployment: flow hooks as a table, the rest as facts. */
+function ReadBack({ r }: { r: any }) {
+  const hooks: any[] = Array.isArray(r?.flowHooks) ? r.flowHooks : [];
+  const rest = Object.entries(r ?? {}).filter(([k]) => k !== 'flowHooks');
+  return (
+    <Card size="small" title="Read back from Apigee" extra={r?.verified === true ? <Tag color="green">verified</Tag> : r?.verified === false ? <Tag color="red">not verified</Tag> : null}>
+      <Flex vertical gap={12}>{hooks.length > 0 && (
+        <Table size="small" rowKey="hook" pagination={false} dataSource={hooks}
+          columns={[
+            { title: 'Flow hook', dataIndex: 'hook', render: (h: string) => <span className="nowrap">{h}</span> },
+            { title: 'Live', dataIndex: 'live', render: (v: string | null) => (v ? <code>{v}</code> : <Tag>empty</Tag>) },
+            { title: 'Continue on error', dataIndex: 'continueOnError', render: (v: boolean) => (v ? 'yes' : 'no') },
+            { title: '', dataIndex: 'ok', width: 40, render: (ok: boolean) => <Ok ok={ok} /> },
+          ]} />
+      )}
+      <Descriptions size="small" column={1}>
+        {rest.filter(([k]) => k !== 'verified').map(([k, v]) => (
+          <Descriptions.Item key={k} label={k === 'dataCollectors' ? 'Data collectors' : k === 'trace' ? 'Trace config' : k}>
+            {typeof v === 'object' ? (v && Object.keys(v as object).length ? <code>{JSON.stringify(v)}</code> : 'unchanged') : String(v)}
+          </Descriptions.Item>
+        ))}
+      </Descriptions></Flex>
+    </Card>
   );
 }

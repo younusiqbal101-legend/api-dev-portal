@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, App, Button, Card, Col, DatePicker, Descriptions, Drawer, Empty, Form, Input, List, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography,
-} from 'antd';
+  Alert, App, Button, Card, Col, DatePicker, Descriptions, Drawer, Empty, Form, Input, List, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -107,7 +106,7 @@ function RequestWaiverDrawer({ open, onClose, initial }: { open: boolean; onClos
   };
   return (
     <Drawer title="Request a rule waiver" width={560} open={open} onClose={onClose} destroyOnClose>
-      <Alert showIcon type="info" style={{ marginBottom: 16 }}
+      <Flex vertical gap={16}><Alert showIcon type="info"
         message="A waiver accepts a lint finding for a limited time"
         description={`It covers one rule on one API (all its versions), optionally only below a path. ARCHITECT decides design rules, SECURITY the security rules, DATA the DATA-* rules – never the person who asks. At most ${max} days; the spec must parse, be valid OpenAPI and resolve every library $ref (not waivable).`} />
       <Form form={form} layout="vertical" onFinish={submit}>
@@ -131,7 +130,7 @@ function RequestWaiverDrawer({ open, onClose, initial }: { open: boolean; onClos
           <DatePicker disabledDate={(d) => d.isBefore(dayjs().add(1, 'day'), 'day') || d.isAfter(dayjs().add(max, 'day'), 'day')} />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={busy}>Request waiver</Button>
-      </Form>
+      </Form></Flex>
     </Drawer>
   );
 }

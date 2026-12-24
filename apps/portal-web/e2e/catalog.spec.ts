@@ -13,9 +13,9 @@ test('API page: scorecard, code samples, mock response and version history', asy
   await expect(page.getByRole('navigation').getByRole('link', { name: 'API Catalog' })).toBeVisible(); // breadcrumb
 
   await page.getByRole('tab', { name: 'Code samples & try it' }).click();
-  await expect(page.locator('.tryit-code').first()).toContainText('curl -X');
+  await expect(page.locator('pre[aria-label$=" sample"]').first()).toContainText('curl -X');
   await page.getByText('Python', { exact: true }).click();
-  await expect(page.locator('.tryit-code').first()).toContainText('import requests');
+  await expect(page.locator('pre[aria-label$=" sample"]').first()).toContainText('import requests');
   await expect(page.getByText('Mock response')).toBeVisible();
 
   await page.getByRole('tab', { name: 'Quality' }).click();

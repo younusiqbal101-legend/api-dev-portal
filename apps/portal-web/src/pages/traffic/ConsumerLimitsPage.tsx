@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Col, Input, Row, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Input, Row, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, Flex } from 'antd';
+import { Hint, KeyText } from '../../components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -45,7 +46,7 @@ export default function ConsumerLimitsPage() {
             {hasRole('SECURITY') && <Button danger onClick={() => nav('/traffic/consumers/new?emergency=1')}>Emergency suspension</Button>}
           </Space>
         } />
-      <Card size="small" style={{ marginBottom: 16 }}>
+      <Flex vertical gap={16}><Card size="small">
         <Row gutter={[12, 12]} align="middle">
           <Col>
             <Segmented value={view} onChange={(v) => set('view', String(v))}
@@ -66,7 +67,7 @@ export default function ConsumerLimitsPage() {
         <Table<ConsumerLimit> rowKey="id" size="small" loading={list.isLoading} dataSource={list.data} pagination={{ pageSize: 25 }}
           locale={{ emptyText: view === 'awaiting' ? 'Nothing waits for your decision' : 'No consumer limits' }}
           columns={[
-            { title: 'App', dataIndex: 'app_name', render: (a: string, r) => <><Link to={`/traffic/consumers/${r.id}`}>{a}</Link><div><Typography.Text type="secondary" className="trf-small">{r.consumer_name}</Typography.Text></div></> },
+            { title: 'App', dataIndex: 'app_name', render: (a: string, r) => <><Link to={`/traffic/consumers/${r.id}`}>{a}</Link><Hint block>{r.consumer_name}</Hint></> },
             { title: 'Target', render: (_: unknown, r) => <Space size={4} wrap><LevelTag level={r.level} />{targetLabel(r)}</Space> },
             { title: 'Limit', render: (_: unknown, r) => <QuotaText quota={r.quota} spike={r.spike} /> },
             { title: 'Valid', render: (_: unknown, r) => r.valid_to ? <span className="nowrap">until {fmtDate(r.valid_to)}{r.expired && <Tag color="red" style={{ marginLeft: 4 }}>ended</Tag>}</span> : r.valid_from ? `from ${fmtDate(r.valid_from)}` : 'permanent' },
@@ -81,9 +82,9 @@ export default function ConsumerLimitsPage() {
               </Space>
             ) },
             { title: 'Task', dataIndex: 'apim_task', render: (t: string) => <Link to={`/traffic/tasks/${encodeURIComponent(t)}`}>{t}</Link> },
-            { title: 'Changed', dataIndex: 'updated_at', render: (v: string, r) => <span className="nowrap">{fmtDate(v)}<div><Typography.Text type="secondary" className="trf-small">{r.updated_by_name ?? r.created_by_name}</Typography.Text></div></span> },
+            { title: 'Changed', dataIndex: 'updated_at', render: (v: string, r) => <span className="nowrap">{fmtDate(v)}<Hint block>{r.updated_by_name ?? r.created_by_name}</Hint></span> },
           ]} />
-      </Card>
+      </Card></Flex>
     </>
   );
 }
@@ -97,7 +98,7 @@ export function TrafficTaskPage() {
   const link = (r: any) => r.entity_type === 'CONSUMER_LIMIT' ? `/traffic/consumers/${r.entity_id}` : r.entity_type === 'PROXY_LIMITS' ? `/traffic/proxies/${r.ref}` : '/traffic/tiers';
   return (
     <>
-      <PageHeader title={<>APIM task <code className="err-key is-large">{task}</code></>} subtitle="Traffic changes recorded under this task"
+      <PageHeader title={<>APIM task <KeyText size="large">{task}</KeyText></>} subtitle="Traffic changes recorded under this task"
         extra={<Link to={`/traffic/deployments?tasks=${encodeURIComponent(task!)}`}><Button type="primary">Deploy this task…</Button></Link>} />
       <Card size="small">
         <Table rowKey={(r: any, i) => `${r.entity_id}-${i}`} size="small" dataSource={data.changes} pagination={{ pageSize: 25 }}

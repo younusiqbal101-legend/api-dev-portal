@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
-import { Badge, Button, Card, Form, Input, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Badge, Button, Card, Col, Flex, Form, Input, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Hint } from '../../components/ui';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ChevronDown, ChevronUp, SearchX } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -66,35 +67,35 @@ export default function ErrorCataloguePage() {
           </Space>
         }
       />
-      <Card size="small" className="err-filters">
+      <Flex vertical gap={16}><Card size="small" styles={{ body: { paddingBottom: 2 } }}>
         <Form form={form} layout="vertical" initialValues={initial} onFinish={apply}>
-          <div className="err-filter-grid">
-            <Form.Item name="text" label="Search">
+          <Row gutter={12}>
+            <Col xs={24} md={12} xl={9}><Form.Item name="text" label="Search">
               <Input allowClear prefix={<SearchOutlined />} placeholder="Message, reason, key or notes – e.g. payment not found" />
-            </Form.Item>
-            <Form.Item name="systems" label="Error system"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="All systems" options={(systems.data ?? []).map((s) => ({ value: s.code, label: s.code }))} /></Form.Item>
-            <Form.Item name="statuses" label="Status"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any status" options={opts(STATUSES)} /></Form.Item>
-            <Form.Item name="httpStatus" label="HTTP status"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any status code" options={HTTP_STATUSES.map((h) => ({ value: String(h.value), label: h.label }))} /></Form.Item>
-          </div>
+            </Form.Item></Col>
+            <Col xs={24} md={12} xl={5}><Form.Item name="systems" label="Error system"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="All systems" options={(systems.data ?? []).map((s) => ({ value: s.code, label: s.code }))} /></Form.Item></Col>
+            <Col xs={24} md={12} xl={5}><Form.Item name="statuses" label="Status"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any status" options={opts(STATUSES)} /></Form.Item></Col>
+            <Col xs={24} md={12} xl={5}><Form.Item name="httpStatus" label="HTTP status"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any status code" options={HTTP_STATUSES.map((h) => ({ value: String(h.value), label: h.label }))} /></Form.Item></Col>
+          </Row>
           {showMore && (
-            <div className="err-filter-grid is-more">
-              <Form.Item name="codes" label="Error code"><Select mode="tags" allowClear maxTagCount="responsive" tokenSeparators={[',', ' ']} placeholder="E1001" /></Form.Item>
-              <Form.Item name="proxies" label="Proxy"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any proxy" options={opts(facets.data?.proxies)} /></Form.Item>
-              <Form.Item name="tasks" label="APIM task" tooltip="The task of the current or of any earlier change"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any task" options={opts(facets.data?.tasks)} /></Form.Item>
-              <Form.Item name="tags" label="Tag"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any tag" options={opts(facets.data?.tags)} /></Form.Item>
-              <Form.Item name="language" label="Has language"><Select allowClear placeholder="Any language" options={LANGUAGES} /></Form.Item>
-            </div>
+            <Row gutter={12}>
+              <Col xs={24} md={8} xl={{ flex: '20%' }}><Form.Item name="codes" label="Error code"><Select mode="tags" allowClear maxTagCount="responsive" tokenSeparators={[',', ' ']} placeholder="E1001" /></Form.Item></Col>
+              <Col xs={24} md={8} xl={{ flex: '20%' }}><Form.Item name="proxies" label="Proxy"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any proxy" options={opts(facets.data?.proxies)} /></Form.Item></Col>
+              <Col xs={24} md={8} xl={{ flex: '20%' }}><Form.Item name="tasks" label="APIM task" tooltip="The task of the current or of any earlier change"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any task" options={opts(facets.data?.tasks)} /></Form.Item></Col>
+              <Col xs={24} md={8} xl={{ flex: '20%' }}><Form.Item name="tags" label="Tag"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any tag" options={opts(facets.data?.tags)} /></Form.Item></Col>
+              <Col xs={24} md={8} xl={{ flex: '20%' }}><Form.Item name="language" label="Has language"><Select allowClear placeholder="Any language" options={LANGUAGES} /></Form.Item></Col>
+            </Row>
           )}
-          <div className="err-filter-actions">
+          <Flex wrap align="center" gap="small" style={{ margin: '-4px 0 12px' }}>
             <Button type="text" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}
               icon={showMore ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}>
               {showMore ? 'Fewer filters' : 'More filters'}
-              {!showMore && moreActive > 0 && <Badge count={moreActive} size="small" color="#0b57d0" style={{ marginLeft: 6 }} />}
+              {!showMore && moreActive > 0 && <Badge count={moreActive} size="small" color="blue" style={{ marginLeft: 6 }} />}
             </Button>
-            <span className="err-filter-count">{activeCount ? `${activeCount} filter${activeCount > 1 ? 's' : ''} applied` : ''}</span>
+            <Typography.Text type="secondary" style={{ marginRight: 'auto' }}>{activeCount ? `${activeCount} filter${activeCount > 1 ? 's' : ''} applied` : ''}</Typography.Text>
             {activeCount > 0 && <Button onClick={reset}>Clear filters</Button>}
             <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Search</Button>
-          </div>
+          </Flex>
         </Form>
       </Card>
       <Table<ErrorDefinition> rowKey="id" size="middle" loading={isLoading} dataSource={data?.items}
@@ -103,12 +104,12 @@ export default function ErrorCataloguePage() {
           ? <EmptyState icon={SearchX} title="No errors match these filters" description="Try fewer filters or other words." action={<Button onClick={reset}>Clear filters</Button>} />
           : <EmptyState title="No errors yet" description="Errors you add here are returned by the sf-error-handler-v1 shared flow." /> }}
         columns={[
-          { title: 'Key', dataIndex: 'error_key', render: (k: string, r: ErrorDefinition) => <Link className="err-key-cell" to={`/errors/${r.id}`}><ErrorKey value={k} /></Link> },
+          { title: 'Key', dataIndex: 'error_key', render: (k: string, r: ErrorDefinition) => <Link style={{ display: 'inline-block', minWidth: 140 }} to={`/errors/${r.id}`}><ErrorKey value={k} /></Link> },
           { title: 'HTTP', dataIndex: 'http_status', width: 76, render: (s: number) => <HttpTag status={s} /> },
           { title: 'Message', render: (_: unknown, r: ErrorDefinition) => (
-            <div className="err-message">
+            <div style={{ minWidth: 150 }}>
               <div>{firstMessage(r.messages, r.default_language)}</div>
-              <span className="err-sub"><ErrorKey value={r.messages[r.default_language]?.reason} size="small" plain /> · {Object.keys(r.messages).join(', ')}</span>
+              <Hint block style={{ marginTop: 2 }}><ErrorKey value={r.messages[r.default_language]?.reason} size="small" plain /> · {Object.keys(r.messages).join(', ')}</Hint>
             </div>
           ) },
           { title: 'Proxies', dataIndex: 'proxies', render: (p: string[]) => <ListTags values={p} color="geekblue" /> },
@@ -121,8 +122,8 @@ export default function ErrorCataloguePage() {
               {r.pendingChange && <Tooltip title={`Approved v${r.approved_version} is still the deployable version`}><Tag color="orange">pending change</Tag></Tooltip>}
             </Space>
           ) },
-          { title: 'Updated', dataIndex: 'updated_at', render: (d: string) => <Tooltip title={fmtDate(d)}><span className="nowrap">{dayjs(d).format('DD MMM YYYY')}</span></Tooltip> },
-        ]} />
+          { title: 'Updated', dataIndex: 'updated_at', responsive: ['xxl'], render: (d: string) => <Tooltip title={fmtDate(d)}><span className="nowrap">{dayjs(d).format('DD MMM YYYY')}</span></Tooltip> },
+        ]} /></Flex>
     </>
   );
 }

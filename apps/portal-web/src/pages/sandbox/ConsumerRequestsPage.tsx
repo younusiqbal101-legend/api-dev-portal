@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Radio, Row, Spin, Table, Tag } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Radio, Row, Spin, Table, Tag, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -67,7 +67,7 @@ export function ConsumerRequestDetailPage() {
           {r.can_finish && <Button type="primary" onClick={() => act(() => api.consumerRequests.finish(r.id), 'Removing the old certificate')}>Finish renewal</Button>}
           {r.status === 'FAILED' && r.kind === 'CERT_RENEWAL' && hasRole('SECURITY') && <Button danger onClick={() => act(() => api.consumerRequests.retry(r.id), 'Retrying')}>Retry</Button>}
         </>} />
-      {STATUS_HELP[r.status] && <Alert showIcon type={r.status === 'OVERLAP' ? 'warning' : 'info'} style={{ marginBottom: 16 }} message={STATUS_HELP[r.status]} />}
+      <Flex vertical gap={16}>{STATUS_HELP[r.status] && <Alert showIcon type={r.status === 'OVERLAP' ? 'warning' : 'info'} message={STATUS_HELP[r.status]} />}
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={16}>
           <Card title="Request">
@@ -99,13 +99,13 @@ export function ConsumerRequestDetailPage() {
         <Col xs={24} xl={8}>
           {r.can_decide && (
             <Card title={r.kind === 'QUOTA' ? 'Your approval: product owner' : 'Your approval: Security'} style={{ marginBottom: 16 }}>
-              {r.kind === 'CERT_RENEWAL' && !r.renewal_enabled && (
-                <Alert showIcon type="warning" style={{ marginBottom: 12 }}
+              <Flex vertical gap={12}>{r.kind === 'CERT_RENEWAL' && !r.renewal_enabled && (
+                <Alert showIcon type="warning"
                   message="Renewal cannot be approved yet"
                   description={<>The platform shared flow <code>sf-mtls-cert-binding-v1</code> that accepts both certificates during the overlap must be deployed first (then <code>APIGEE_CERT_BINDING_MULTI=true</code>). You can still reject.</>} />
               )}
               {r.kind === 'CERT_RENEWAL' && (
-                <Alert showIcon type="info" style={{ marginBottom: 12 }} message="Check: leaf certificate, subject matches the organisation and app, reasonable validity, key size, SHA-256 fingerprint." />
+                <Alert showIcon type="info" message="Check: leaf certificate, subject matches the organisation and app, reasonable validity, key size, SHA-256 fingerprint." />
               )}
               <Form layout="vertical" initialValues={{ decision: r.kind === 'CERT_RENEWAL' && !r.renewal_enabled ? 'REJECTED' : 'APPROVED' }}
                 onFinish={(v) => act(() => api.consumerRequests.review(r.id, v.decision, v.comments), 'Decision recorded')}>
@@ -117,13 +117,13 @@ export function ConsumerRequestDetailPage() {
                   <Input.TextArea rows={3} />
                 </Form.Item>
                 <Button type="primary" htmlType="submit" block>Submit</Button>
-              </Form>
+              </Form></Flex>
             </Card>
           )}
           {r.kind === 'CERT_RENEWAL' && <Card title="Automation" size="small"><ProvisioningTimeline run={r.provisioning} /></Card>}
           <div style={{ marginTop: 16 }}><Link to="/consumer-requests">All requests</Link></div>
         </Col>
-      </Row>
+      </Row></Flex>
     </>
   );
 }

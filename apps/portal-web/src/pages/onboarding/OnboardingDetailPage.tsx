@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Popconfirm, Radio, Row, Spin, Table, Tag } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Popconfirm, Radio, Row, Spin, Table, Tag, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -75,11 +75,11 @@ export default function OnboardingDetailPage() {
           </Card>
         </Col>
         <Col xs={24} xl={8}>
-          {o.my_step && (
-            <Card title={`Your approval: ${STEP_LABEL[o.my_step]}`} style={{ marginBottom: 16 }}>
-              {o.my_step === 'PRODUCT_OWNER' && <Alert showIcon type="info" style={{ marginBottom: 12 }} message="Check the purpose, that this is the right API product and that the volume is realistic. For partner or restricted APIs a contract must exist." />}
+          <Flex vertical gap={16}>{o.my_step && (
+            <Card title={`Your approval: ${STEP_LABEL[o.my_step]}`}>
+              <Flex vertical gap={12}>{o.my_step === 'PRODUCT_OWNER' && <Alert showIcon type="info" message="Check the purpose, that this is the right API product and that the volume is realistic. For partner or restricted APIs a contract must exist." />}
               {o.my_step === 'SECURITY' && (
-                <Alert showIcon type="info" style={{ marginBottom: 12 }}
+                <Alert showIcon type="info"
                   message={o.cert_fingerprint ? 'Check the client certificate: leaf certificate, subject matches the organisation and app, reasonable validity, SHA-256 fingerprint.' : 'Check the security of this request.'} />
               )}
               <Form layout="vertical" initialValues={{ decision: 'APPROVED' }} onFinish={review}>
@@ -106,10 +106,10 @@ export default function OnboardingDetailPage() {
                   <Input.TextArea rows={3} />
                 </Form.Item>
                 <Button type="primary" htmlType="submit" block>Submit</Button>
-              </Form>
+              </Form></Flex>
             </Card>
           )}
-          <Card title="Approvals" size="small" style={{ marginBottom: 16 }}>
+          <Card title="Approvals" size="small">
             <List size="small" dataSource={o.approvals ?? []} locale={{ emptyText: 'No approvals recorded' }}
               renderItem={(a: any) => (
                 <List.Item>
@@ -124,7 +124,7 @@ export default function OnboardingDetailPage() {
                 </List.Item>
               )} />
           </Card>
-          <Card title="Automation" size="small"><ProvisioningTimeline run={o.provisioning} /></Card>
+          <Card title="Automation" size="small"><ProvisioningTimeline run={o.provisioning} /></Card></Flex>
         </Col>
       </Row>
     </>

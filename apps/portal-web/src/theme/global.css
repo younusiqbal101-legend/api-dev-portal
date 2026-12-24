@@ -1,52 +1,10 @@
-/* Global base: bundled Inter font (same look on every machine), no default page margin. */
+/* Global base: bundled Google Sans font (same look on every machine), no default page margin. */
 html,
 body {
   margin: 0;
-  font-family: "Inter Variable", Inter, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: "Google Sans Flex Variable", "Google Sans", "Segoe UI", Roboto, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-/* Empty states (components/feedback.tsx): what the area is for and what to do next. */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 32px 16px;
-  text-align: center;
-  color: var(--muted, #5f6368);
-}
-.empty-state.is-compact {
-  padding: 16px 8px;
-}
-.empty-state-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 4px;
-  border-radius: 50%;
-  background: var(--accent-soft, #e8f0fe);
-  color: var(--accent, #0b57d0);
-}
-.empty-state-icon svg {
-  width: 24px;
-  height: 24px;
-}
-.empty-state strong {
-  color: var(--ink, #202124);
-  font-size: 15px;
-  font-weight: 600;
-}
-.empty-state p {
-  max-width: 420px;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.empty-state-action {
-  margin-top: 10px;
 }
 
 /* WCAG 2.2 target size: clickable tags and small links are at least 24px tall. */
@@ -58,34 +16,39 @@ a.ant-tag,
   align-items: center;
 }
 
-/* Page header: title on the left, actions on the right; actions move below the title
-   (and wrap) when there is not enough room, so the title never gets squeezed. */
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px 24px;
-  margin-bottom: 16px;
-}
-.page-header-text {
-  flex: 1 1 320px;
-  min-width: 0;
-}
-.page-header-actions {
-  flex: 0 1 auto;
-  justify-content: flex-start;
-}
-
 /* ---------- Responsive safety nets (all pages) ---------- */
 
-/* Tables: header labels stay on one line, and a table wider than its card scrolls
-   sideways inside the card instead of running past the page edge. */
+/* Tables: a long header label may wrap at its spaces (never inside a word), so it does not force its column wide;
+   a table still wider than its card scrolls sideways inside the card instead of running past the page edge. */
 .shell-main .ant-table-thead > tr > th {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .shell-main .ant-table-content {
   overflow-x: auto;
+}
+/* Names in tables (proxies, shared flows, keys, files) stay whole: "sf-error-handler-v1", never "sf-error-/handler-v1".
+   Error keys have their own break points (ErrorKey). */
+.shell-main .ant-table-tbody > tr > td code:not(.err-key) {
+  white-space: nowrap;
+}
+.shell-main .ant-table-tbody > tr > td code.code-wrap {
+  white-space: normal;
+}
+/* Catalog cards: a long API name wraps onto a second line instead of being cut off */
+.shell-main .catalog-card .ant-card-head-title {
+  white-space: normal;
+  line-height: 1.35;
+  padding-block: 12px;
+}
+/* Environment cards: org, environment and folder names stay whole */
+.shell-main .cfg-env-card code {
+  white-space: nowrap;
+}
+/* A table with a single page shows no lonely "1" pager */
+.shell-main .ant-table-pagination:has(.ant-pagination-item-1.ant-pagination-item-active):not(:has(.ant-pagination-item-2)) {
+  display: none;
 }
 /* Short values that must never break (ids, dates, codes) */
 .nowrap {
@@ -156,3 +119,92 @@ a.ant-tag,
 
 /* F1: lint findings covered by an approved rule waiver */
 .row-muted td { opacity: 0.6; }
+
+/* ---------- Controls in the style of the Google Cloud console ---------- */
+/* Outlined fields: in vertical forms the label sits on the field's border ("notched" outline). Only items whose control
+   is a single text field, select, number or date field; switches, radios, tables and composite controls keep the label
+   above. The label's lower half takes the field's background, so it reads as a notch on any surface. */
+:root { --fl-dis: rgba(0, 0, 0, 0.04); --fl-bg: #ffffff; --fl-ink: #44506e; --fl-focus: #314f9b; }
+.theme-dark { --fl-dis: rgba(255, 255, 255, 0.08); --fl-bg: #16203a; --fl-ink: #a7b3c6; --fl-focus: #a8c0f5; }
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) {
+  position: relative;
+}
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label {
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  z-index: 3;
+  max-width: calc(100% - 16px);
+  padding: 0 4px;
+  line-height: 16px;
+  background: linear-gradient(to bottom, transparent 5px, var(--fl-bg) 5px);
+  pointer-events: none;
+}
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label > label {
+  display: block;
+  height: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--fl-ink);
+}
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label .ant-form-item-tooltip {
+  pointer-events: auto;
+}
+.ant-form-vertical .ant-form-item-row:has(:is(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused, .ant-input-number-focused, .ant-picker-focused)) > .ant-form-item-label > label {
+  color: var(--fl-focus);
+}
+/* Disabled field: the notch takes the disabled fill too (this selector must outrank the notch rule above). */
+.ant-form-vertical .ant-form-item .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input-disabled, .ant-input-affix-wrapper-disabled, .ant-select-disabled, .ant-input-number-disabled, .ant-input-number-affix-wrapper-disabled, .ant-input-group-wrapper-disabled, .ant-input-number-group-wrapper-disabled, .ant-picker-disabled)) > .ant-form-item-label {
+  background: linear-gradient(to bottom, transparent 5px, var(--fl-dis) 5px), linear-gradient(to bottom, transparent 5px, var(--fl-bg) 5px);
+}
+.ant-form-vertical .ant-form-item-has-error .ant-form-item-row > .ant-form-item-label > label { color: var(--ant-color-error, #d93025); }
+/* The field under a notched label gets a little more room at the top so typed text never touches the label. */
+.ant-form-vertical .ant-form-item-control-input-content > .ant-input-number,
+.ant-form-vertical .ant-form-item-control-input-content > .ant-picker { width: 100%; }
+.req-mark { margin-inline-start: 3px; color: inherit; }
+
+/* Select pop-ups (padding, shadow, colours: ConfigProvider + tokens in ThemeMode.tsx): the option rows run edge to edge and the
+   selected one carries a bar on the left, as in the reference. Ant Design has no token or prop for either (checked in the
+   5.29 token list and docs): the Select's own borderRadiusSM would also square the tags of multi-selects. */
+.ant-select-dropdown .ant-select-item { border-radius: 0; }
+.ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) { box-shadow: inset 3px 0 0 var(--ant-color-primary-active, #174ea6); }
+
+/* Tags are pills: outlined by default, the coloured status tags keep their colour. */
+.ant-tag { padding-inline: 10px; }
+.ant-tag:not([class*='ant-tag-']):not([style*='background']) { border-color: #8496c1; }
+.theme-dark .ant-tag:not([class*='ant-tag-']):not([style*='background']) { border-color: #53669a; }
+
+/* Buttons as in the Cloud console (shape, colours and the disabled look are theme tokens): slight letter spacing, and a
+   soft lift when pointing at a filled primary (no token for a hover-only shadow). */
+.ant-btn { letter-spacing: 0.1px; }
+.ant-btn-variant-solid.ant-btn-color-primary:not(:disabled):hover { box-shadow: 0 1px 3px rgb(27 46 93 / 0.25); }
+
+
+/* One control height everywhere (36 px): fields, selects and buttons line up in every toolbar and filter row. */
+/* Fields joined with buttons (Space.Compact, input addons, search buttons): the button takes the field's corners,
+   not the pill shape, and a disabled button keeps the field's border instead of a grey block. */
+.ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-picker) > .ant-btn.ant-btn-compact-last-item,
+.ant-input-group-addon .ant-btn,
+.ant-input-search .ant-input-search-button {
+  border-start-end-radius: 8px !important;
+  border-end-end-radius: 8px !important;
+}
+.ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-picker) > .ant-btn.ant-btn-compact-first-item {
+  border-start-start-radius: 8px !important;
+  border-end-start-radius: 8px !important;
+}
+.ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-picker) > .ant-btn:disabled {
+  background: var(--ant-color-bg-container-disabled, rgba(0, 0, 0, 0.04));
+  border-color: #8496c1;
+}
+.theme-dark .ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-picker) > .ant-btn:disabled { border-color: #53669a; }
+
+/* Card headers that hold a search box, select or button get room above and below the control. */
+.ant-card .ant-card-head:has(.ant-card-extra :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-picker, .ant-btn, .ant-segmented, .ant-radio-group)) {
+  padding-block: 10px;
+}
+.ant-card-small .ant-card-head:has(.ant-card-extra :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-picker, .ant-btn, .ant-segmented, .ant-radio-group)) {
+  padding-block: 8px;
+}

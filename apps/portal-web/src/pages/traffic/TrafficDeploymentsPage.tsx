@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Row, Select, Space, Table, Tag, Typography, Flex } from 'antd';
+import { Hint, KeyText } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -102,7 +103,7 @@ export default function TrafficDeploymentsPage() {
       <PageHeader title="Traffic Deployments"
         subtitle={`Write approved limits into the "${envs.data?.kvm ?? 'traffic-limits'}" KVM through the pipeline. Live within 5 minutes (KVM cache). Non-production runs from here; production from Jenkins.`} />
       <Form form={form} layout="vertical" onValuesChange={(c: Record<string, unknown>) => { if (KEYS.some((k) => k in c)) setPreview(null); }}>
-        <Card size="small" title="1. Choose what to deploy" extra={<span className="trf-small">Several fields = everything any of them touches. Nothing = full export (set "all").</span>} style={{ marginBottom: 16 }}>
+        <Card size="small" title="1. Choose what to deploy" extra={<Hint>Several fields = everything any of them touches. Nothing = full export (set "all").</Hint>} style={{ marginBottom: 16 }}>
           <Row gutter={12}>
             <Col xs={24} md={12} xl={6}><Form.Item name="apps" label="Consumer apps"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any app" options={(apps.data ?? []).map((a) => ({ value: a.app, label: a.app }))} /></Form.Item></Col>
             <Col xs={24} md={12} xl={6}><Form.Item name="proxies" label="Proxies" tooltip="The proxy's defaults (X.<proxy>) and every consumer with a limit on it"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any proxy" options={(proxies.data ?? []).map((p) => ({ value: p.proxyName, label: p.proxyName }))} /></Form.Item></Col>
@@ -119,7 +120,7 @@ export default function TrafficDeploymentsPage() {
                 <Table size="small" rowKey="key" pagination={{ pageSize: 10 }} dataSource={preview.entries}
                   title={() => <><b>{preview.entries.length}</b> KVM entr{preview.entries.length === 1 ? 'y' : 'ies'} (approved versions) · {preview.apps.length} app{preview.apps.length === 1 ? '' : 's'} · {preview.proxies.length} prox{preview.proxies.length === 1 ? 'y' : 'ies'}</>}
                   columns={[
-                    { title: 'Key', dataIndex: 'key', render: (k: string) => <code className="err-key is-small">{k}</code> },
+                    { title: 'Key', dataIndex: 'key', render: (k: string) => <KeyText size="small">{k}</KeyText> },
                     { title: 'Kind', dataIndex: 'key', render: (k: string) => k.startsWith('C.') ? <Tag color="gold">consumer</Tag> : <Tag color="blue">proxy defaults</Tag> },
                     { title: 'Version', dataIndex: 'version' },
                   ]} />
@@ -143,7 +144,7 @@ export default function TrafficDeploymentsPage() {
                 <Form.Item name="comment" label="Comment" style={{ marginTop: 12 }}><Input.TextArea rows={2} maxLength={500} /></Form.Item>
                 {isProd && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: the portal commits the set and creates the job. Merge the pull request, then run the -prod job in Jenkins (it asks for approval)." />}
                 <Button type="primary" loading={busy} disabled={!hasRole(...DEPLOYERS) || !!nothing} onClick={deploy}>{isProd ? 'Prepare production deployment' : 'Deploy'}</Button>
-                {!hasRole(...DEPLOYERS) && <div><Typography.Text type="secondary" className="trf-small">Deploying needs the developer, architect or security role.</Typography.Text></div>}
+                {!hasRole(...DEPLOYERS) && <Hint block>Deploying needs the developer, architect or security role.</Hint>}
               </Col>
             </Row>
           </Card>
@@ -157,8 +158,8 @@ export default function TrafficDeploymentsPage() {
             {allEnvs.map((e) => <Button key={e} size="small" loading={verifying === e} disabled={!hasRole(...DEPLOYERS, 'PRODUCT_OWNER')} onClick={() => verify(e)}>{e}</Button>)}
           </Space>
         }>
-        {verifyResult && (
-          <Alert style={{ marginBottom: 12 }} closable onClose={() => setVerifyResult(null)} showIcon
+        <Flex vertical gap={12}>{verifyResult && (
+          <Alert closable onClose={() => setVerifyResult(null)} showIcon
             type={!verifyResult.verified || verifyResult.outdated.length || verifyResult.notDeployed.length || verifyResult.shouldBeRemoved.length ? 'warning' : 'success'}
             message={verifyResult.verified
               ? `${verifyResult.environment}: ${verifyResult.kvmEntries} KVM entries, ${verifyResult.inSync} in sync, ${verifyResult.outdated.length} outdated, ${verifyResult.notDeployed.length} approved but not deployed, ${verifyResult.shouldBeRemoved.length} to remove`
@@ -180,7 +181,7 @@ export default function TrafficDeploymentsPage() {
             { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
             { title: 'Requested by', dataIndex: 'requested_by_name' },
             { title: 'Requested', dataIndex: 'created_at', render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
-          ]} />
+          ]} /></Flex>
       </Card>
     </>
   );
@@ -208,16 +209,16 @@ export function TrafficDeploymentDetailPage() {
   const sel = Object.entries(d.selection).filter(([, v]) => Array.isArray(v) && v.length);
   return (
     <>
-      <PageHeader title={<Space size={10} wrap>Traffic set <code className="err-key is-large">{d.set_name}</code> → {d.environment}</Space>}
+      <PageHeader title={<Space size={10} wrap>Traffic set <KeyText size="large">{d.set_name}</KeyText> → {d.environment}</Space>}
         extra={<Space><StatusTag status={d.status} />{d.status === 'FAILED' && hasRole(...DEPLOYERS) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
-      {d.status === 'AWAITING_MANUAL' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Waiting for the production run"
+      <Flex vertical gap={16}>{d.status === 'AWAITING_MANUAL' && (
+        <Alert type="info" showIcon message="Waiting for the production run"
           description={<>1. Merge {d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run <Typography.Text code>{d.manual_job}</Typography.Text> and approve. 3. Click "Check what is live → prod" on Traffic Deployments.</>} />
       )}
-      {d.error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deployment failed" description={d.error} />}
+      {d.error && <Alert type="error" showIcon message="Deployment failed" description={d.error} />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Deployment" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="Selection">{sel.length ? sel.map(([k, v]) => <Tag key={k}>{k}: {(v as string[]).join(', ')}</Tag>) : <Tag>all approved limits</Tag>}</Descriptions.Item>
               <Descriptions.Item label="Repo file"><Typography.Text code>traffic/sets/{d.set_name}.json</Typography.Text> on <Typography.Text code>{d.branch ?? '–'}</Typography.Text></Descriptions.Item>
@@ -230,17 +231,17 @@ export function TrafficDeploymentDetailPage() {
               {d.comment && <Descriptions.Item label="Comment">{d.comment}</Descriptions.Item>}
             </Descriptions>
           </Card>
-          <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={d.run} /></Card>
+          <Card size="small" title="Steps"><ProvisioningTimeline run={d.run} /></Card></Flex>
         </Col>
         <Col xs={24} xl={12}>
-          <Card size="small" title={`Entries written (${d.entries?.length ?? 0})`} style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title={`Entries written (${d.entries?.length ?? 0})`}>
             <Table size="small" rowKey="key" pagination={{ pageSize: 15 }} dataSource={d.entries}
-              columns={[{ title: 'Key', dataIndex: 'key', render: (k: string) => <code className="err-key is-small">{k}</code> }, { title: 'Version', dataIndex: 'version', width: 140 }]} />
+              columns={[{ title: 'Key', dataIndex: 'key', render: (k: string) => <KeyText size="small">{k}</KeyText> }, { title: 'Version', dataIndex: 'version', width: 140 }]} />
           </Card>
-          {!!d.lookups?.length && <Card size="small" title="Apps looked up in the target org" style={{ marginBottom: 16 }}>{d.lookups.map((l) => <Tag key={l.app}>{l.app}</Tag>)}</Card>}
-          {d.removals.length > 0 && <Card size="small" title={`Removed (${d.removals.length})`}>{d.removals.map((k) => <Tag key={k}>{k}</Tag>)}</Card>}
+          {!!d.lookups?.length && <Card size="small" title="Apps looked up in the target org">{d.lookups.map((l) => <Tag key={l.app}>{l.app}</Tag>)}</Card>}
+          {d.removals.length > 0 && <Card size="small" title={`Removed (${d.removals.length})`}>{d.removals.map((k) => <Tag key={k}>{k}</Tag>)}</Card>}</Flex>
         </Col>
-      </Row>
+      </Row></Flex>
     </>
   );
 }

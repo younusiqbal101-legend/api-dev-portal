@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Row, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Row, Select, Space, Switch, Table, Tag, Tooltip, Typography, Flex } from 'antd';
+import { Hint } from '../../components/ui';
 import { ListSkeleton } from '../../components/feedback';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -7,7 +8,7 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { PageHeader, StatusTag, Tags, fmtDate } from '../../components/common';
 import type { ErrorDeployment, ErrorSelection, ErrorSetPreview } from '../../types';
 import { ErrorKey, AUTHOR_ROLES, HttpTag, REVIEWER_ROLES } from './errorsCommon';
 
@@ -104,7 +105,7 @@ export default function ErrorDeploymentsPage() {
       <PageHeader title="Error Deployments"
         subtitle={`Write approved errors into the "${envs.data?.kvm ?? 'error-catalog'}" KVM of an environment through the pipeline. Non-production runs from here; production runs from Jenkins.`} />
       <Form form={form} layout="vertical" onValuesChange={(changed: Record<string, unknown>) => { if (!('environment' in changed) && !('setName' in changed) && !('comment' in changed)) setPreview(null); }}>
-        <Card size="small" title="1. Choose the errors" extra={<span className="err-card-hint">All fields are combined; several values in one field match any of them</span>} style={{ marginBottom: 16 }}>
+        <Card size="small" title="1. Choose the errors" extra={<Hint>All fields are combined; several values in one field match any of them</Hint>} style={{ marginBottom: 16 }}>
           <Row gutter={12}>
             <Col xs={24} md={12} xl={6}><Form.Item name="proxies" label="Proxy"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any proxy" options={opts(facets.data?.proxies)} /></Form.Item></Col>
             <Col xs={24} md={12} xl={6}><Form.Item name="tasks" label="APIM task"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="Any task" options={opts(facets.data?.tasks)} /></Form.Item></Col>
@@ -175,8 +176,8 @@ export default function ErrorDeploymentsPage() {
             {allEnvs.map((e) => <Button key={e} size="small" loading={verifying === e} disabled={!hasRole(...AUTHOR_ROLES, ...REVIEWER_ROLES)} onClick={() => verify(e)}>{e}</Button>)}
           </Space>
         }>
-        {verifyResult && (
-          <Alert style={{ marginBottom: 12 }} closable onClose={() => setVerifyResult(null)} showIcon
+        <Flex vertical gap={12}>{verifyResult && (
+          <Alert closable onClose={() => setVerifyResult(null)} showIcon
             type={!verifyResult.verified ? 'warning' : verifyResult.outdated.length || verifyResult.notDeployed.length ? 'warning' : 'success'}
             message={verifyResult.verified
               ? `${verifyResult.environment}: ${verifyResult.kvmEntries} KVM entries, ${verifyResult.inSync} in sync with the approved version, ${verifyResult.outdated.length} outdated, ${verifyResult.notDeployed.length} approved but not deployed`
@@ -196,7 +197,7 @@ export default function ErrorDeploymentsPage() {
             { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
             { title: 'Requested by', dataIndex: 'requested_by_name' },
             { title: 'Requested', dataIndex: 'created_at', render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
-          ]} />
+          ]} /></Flex>
       </Card>
     </>
   );
@@ -226,16 +227,16 @@ export function ErrorDeploymentDetailPage() {
     <>
       <PageHeader title={<Space size={10} wrap>Error set <ErrorKey value={d.set_name} size="large" /> → {d.environment}</Space>}
         extra={<Space><StatusTag status={d.status} />{d.status === 'FAILED' && hasRole(...AUTHOR_ROLES) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
-      {d.status === 'AWAITING_MANUAL' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Waiting for the production run"
+      <Flex vertical gap={16}>{d.status === 'AWAITING_MANUAL' && (
+        <Alert type="info" showIcon message="Waiting for the production run"
           description={<>1. Merge {d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'} into the default branch. 2. In Jenkins run <Typography.Text code>{d.manual_job}</Typography.Text> and approve. 3. Click "Check what is live → prod" on the deployments page.</>} />
       )}
-      {d.error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deployment failed" description={d.error} />}
+      {d.error && <Alert type="error" showIcon message="Deployment failed" description={d.error} />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Deployment" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
-              <Descriptions.Item label="Selection"><span className="err-tags">{sel.length ? sel.map(([k, v]) => <Tag key={k}>{k}: {Array.isArray(v) ? v.join(', ') : String(v)}</Tag>) : <Tag>all approved errors</Tag>}{d.selection.includeDefaults !== false && <Tag color="blue">+ defaults</Tag>}</span></Descriptions.Item>
+              <Descriptions.Item label="Selection"><Tags>{sel.length ? sel.map(([k, v]) => <Tag key={k}>{k}: {Array.isArray(v) ? v.join(', ') : String(v)}</Tag>) : <Tag>all approved errors</Tag>}{d.selection.includeDefaults !== false && <Tag color="blue">+ defaults</Tag>}</Tags></Descriptions.Item>
               <Descriptions.Item label="Repo file"><Typography.Text code>errors/sets/{d.set_name}.json</Typography.Text> on <Typography.Text code>{d.branch ?? '–'}</Typography.Text></Descriptions.Item>
               <Descriptions.Item label="Commit">{d.commit_sha?.slice(0, 10) ?? '–'}</Descriptions.Item>
               <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">{d.pr_url}</a> : '–'}</Descriptions.Item>
@@ -246,16 +247,16 @@ export function ErrorDeploymentDetailPage() {
               {d.comment && <Descriptions.Item label="Comment">{d.comment}</Descriptions.Item>}
             </Descriptions>
           </Card>
-          <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={d.run} /></Card>
+          <Card size="small" title="Steps"><ProvisioningTimeline run={d.run} /></Card></Flex>
         </Col>
         <Col xs={24} xl={12}>
-          <Card size="small" title={`Errors written (${d.entries?.length ?? 0})`} style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title={`Errors written (${d.entries?.length ?? 0})`}>
             <Table size="small" rowKey="key" pagination={{ pageSize: 15 }} dataSource={d.entries}
               columns={[{ title: 'Key', dataIndex: 'key', render: (k: string) => <ErrorKey value={k} /> }, { title: 'Version', dataIndex: 'version', width: 90, render: (v: number) => `v${v}` }]} />
           </Card>
-          {d.removals.length > 0 && <Card size="small" title={`Removed (${d.removals.length})`}><span className="err-tags">{d.removals.map((k) => <ErrorKey key={k} value={k} />)}</span></Card>}
+          {d.removals.length > 0 && <Card size="small" title={`Removed (${d.removals.length})`}><Tags>{d.removals.map((k) => <ErrorKey key={k} value={k} />)}</Tags></Card>}</Flex>
         </Col>
-      </Row>
+      </Row></Flex>
     </>
   );
 }

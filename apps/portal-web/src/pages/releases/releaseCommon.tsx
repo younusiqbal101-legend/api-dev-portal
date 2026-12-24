@@ -1,5 +1,9 @@
 import { Card, Col, Row, Statistic, Tag, Tooltip, Typography } from 'antd';
 import type { RelDora, Role } from '../../types';
+import { ROLE_LABEL } from '../../components/journey/journeyFormat';
+
+/** A role as people read it: PRODUCT_OWNER → Product owner. */
+export const roleName = (r: string) => ROLE_LABEL[r] ?? r.toLowerCase().replace(/_/g, ' ');
 
 /** F8 RACI (mirror services/portal-api/src/modules/releases/release.standard.ts). ADMIN passes every check. */
 export const REL_STAFF: Role[] = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRODUCT_OWNER'];
@@ -41,8 +45,8 @@ export function DoraCards({ d }: { d: RelDora }) {
   return (
     <Row gutter={[12, 12]}>
       {items.map((i) => (
-        <Col key={i.title} xs={12} md={8} xl={4}>
-          <Tooltip title={i.tip}><Card size="small"><Statistic title={i.title} value={i.value} /></Card></Tooltip>
+        <Col key={i.title} xs={12} md={8} xl={{ flex: '20%' }}>
+          <Tooltip title={i.tip}><Card size="small" style={{ height: '100%' }}><Statistic title={i.title} value={i.value} /></Card></Tooltip>
         </Col>
       ))}
     </Row>

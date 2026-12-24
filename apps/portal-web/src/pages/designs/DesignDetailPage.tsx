@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography, Flex } from 'antd';
 import { CompatView } from '../../components/lifecycle/CompatView';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -143,7 +143,7 @@ export default function DesignDetailPage() {
         }
       />
       <Row gutter={[16, 16]}>
-        <Col xs={24} xl={17}>
+        <Col xs={24} xxl={17}>
           <Tabs
             activeKey={params.get('tab') ?? 'overview'}
             onChange={(k) => { const p = new URLSearchParams(params); p.set('tab', k); setParams(p, { replace: true }); }}
@@ -215,7 +215,7 @@ export default function DesignDetailPage() {
               ...(hasRole(...DATA_STAFF) ? [{ key: 'data', label: 'Data', children: <DesignDataTab designId={d.id} /> }] : []),
               { key: 'spec', label: 'Specification', children: <Card><SwaggerUI spec={d.spec_json} supportedSubmitMethods={[]} /></Card> },
               { key: 'yaml', label: 'YAML', children: <SpecEditor value={d.spec_yaml} readOnly /> },
-              { key: 'lint', label: `Governance report (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} apiName={(isOwner || hasRole('ARCHITECT', 'SECURITY', 'DATA')) ? d.name : undefined} /></Card> },
+              { key: 'lint', label: `Governance (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} apiName={(isOwner || hasRole('ARCHITECT', 'SECURITY', 'DATA')) ? d.name : undefined} /></Card> },
               { key: 'confluence', label: 'Confluence pages', children: (
                 <Card extra={d.confluence?.url && <a href={d.confluence.url} target="_blank" rel="noreferrer">Open in Confluence</a>}>
                   {!d.confluence && <Alert showIcon type="info" message="No Confluence pages yet. They are created when the approved API is published to Confluence. Below is a preview of what they will contain." />}
@@ -230,7 +230,7 @@ export default function DesignDetailPage() {
             ]}
           />
         </Col>
-        <Col xs={24} xl={7}>
+        <Col xs={24} xxl={7}>
           <Card title="Review history" size="small">
             <List size="small" dataSource={d.reviews} locale={{ emptyText: 'No reviews yet' }}
               renderItem={(r) => <List.Item><List.Item.Meta title={<><StatusTag status={r.decision} /> {r.reviewer_name}</>} description={<>{r.comments}{r.checklist && <div><small>Checklist v{r.checklist.version}: {r.checklist.items.length} item(s) confirmed</small></div>}<br /><small>{fmtDate(r.created_at)}</small></>} /></List.Item>} />
@@ -281,7 +281,7 @@ export default function DesignDetailPage() {
       </Modal>
 
       <Modal title={`Deprecate ${d.title} v${d.version}`} open={deprecateOpen} onCancel={() => setDeprecateOpen(false)} footer={null} destroyOnClose>
-        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+        <Flex vertical gap={12}><Alert showIcon type="info"
           message={`Consumers get at least ${life.noticeMonths} months' notice (${life.noticeMonths === 6 ? 'partner / public API' : 'internal API'})`}
           description={`${life.activeConsumers} consumer app(s) use this API; their owners are notified now. The API stays in the catalog, marked deprecated, until you retire it.`} />
         <Form layout="vertical" initialValues={{ sunsetDate: dayjs(life.earliestSunset) }}
@@ -303,11 +303,11 @@ export default function DesignDetailPage() {
             <Input.TextArea rows={3} placeholder="e.g. Replaced by v2 with cursor pagination and the new address model" />
           </Form.Item>
           <Button danger type="primary" htmlType="submit" loading={busy}>Deprecate and notify consumers</Button>
-        </Form>
+        </Form></Flex>
       </Modal>
 
       <Modal title="Security review" open={securityOpen} onCancel={() => setSecurityOpen(false)} footer={null} destroyOnClose>
-        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+        <Flex vertical gap={12}><Alert showIcon type="info"
           message={`${d.data_classification ?? 'INTERNAL'} data · ${d.consumer_type} consumers`}
           description="Check the security scheme for the consumer type, least-privilege scopes, no personal data in paths or query strings, minimal data exposure, how the backend checks object ownership, and limits (maxLength, maxItems, pagination). The design reviewer decides approval." />
         <Form layout="vertical" initialValues={{ decision: 'SECURITY_OK' }}
@@ -326,11 +326,11 @@ export default function DesignDetailPage() {
             <Input.TextArea rows={4} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Record security review</Button>
-        </Form>
+        </Form></Flex>
       </Modal>
 
       <Modal title="Data review" open={dataOpen} onCancel={() => setDataOpen(false)} footer={null} destroyOnClose width={640}>
-        <Alert showIcon type="info" style={{ marginBottom: 12 }}
+        <Flex vertical gap={12}><Alert showIcon type="info"
           message={`${d.data_classification ?? 'INTERNAL'} data · ${d.consumer_type} consumers`}
           description="Check on the Data tab: every personal or sensitive field is marked (x-pii / x-data-term) and masked, nothing is classified above the API, the API returns only the data its purpose needs, restricted data is not cached, and the retention of the class fits. The design reviewer decides approval." />
         <Form layout="vertical" initialValues={{ decision: 'DATA_OK' }}
@@ -343,7 +343,7 @@ export default function DesignDetailPage() {
             <Input.TextArea rows={4} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy}>Record data review</Button>
-        </Form>
+        </Form></Flex>
       </Modal>
 
       <Modal title="Publish API" open={publishOpen} onCancel={() => setPublishOpen(false)} footer={null} destroyOnClose>

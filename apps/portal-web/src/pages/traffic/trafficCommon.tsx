@@ -1,10 +1,9 @@
 import { Col, Form, InputNumber, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { CodeBlock, Hint, KeyText } from '../../components/ui';
 import type { Rule } from 'antd/es/form';
 import { Link } from 'react-router-dom';
 import { fmtDate } from '../../components/common';
 import type { LimitSource, Role, TrafficHistoryRow, TrafficLevel, TrafficQuota } from '../../types';
-import '../errors/errors.css';
-import './traffic.css';
 
 /** Who does what (F4.6). ADMIN passes every check. Mirrors traffic.service.ts. */
 export const PO: Role = 'PRODUCT_OWNER';
@@ -32,10 +31,10 @@ export const QuotaText = ({ quota, spike }: { quota?: TrafficQuota | null; spike
   if (quota?.limit === 0) return <Tag color="red">suspended</Tag>;
   if (!quota && !spike) return <Typography.Text type="secondary">–</Typography.Text>;
   return (
-    <span className="trf-limit">
+    <Space size={[6, 4]} wrap>
       {quota && <span className="nowrap">{fmtQuota(quota)}</span>}
-      {spike && <Tag className="trf-spike">spike {spike}</Tag>}
-    </span>
+      {spike && <Tag>spike {spike}</Tag>}
+    </Space>
   );
 };
 
@@ -84,14 +83,14 @@ export function HistoryTable({ rows }: { rows?: TrafficHistoryRow[] }) {
   return (
     <Table size="small" rowKey="id" pagination={{ pageSize: 8 }} dataSource={rows ?? []}
       columns={[
-        { title: 'When', dataIndex: 'created_at', width: 150, render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
+        { title: 'When', dataIndex: 'created_at', width: 110, render: (v: string) => fmtDate(v) },
         { title: 'Action', dataIndex: 'action', width: 140, render: (a: string, r: TrafficHistoryRow) => <Space size={4}><Tag>{a.replace(/_/g, ' ').toLowerCase()}</Tag>{r.version ? `v${r.version}` : ''}</Space> },
         { title: 'Task', dataIndex: 'apim_task', width: 120, render: (t: string | null) => t ? <Link to={`/traffic/tasks/${encodeURIComponent(t)}`}>{t}</Link> : '–' },
         { title: 'By', dataIndex: 'actor_name', width: 140 },
         { title: 'Comment / changes', render: (_: unknown, r: TrafficHistoryRow) => (
           <>
             {r.comment && <div>{r.comment}</div>}
-            {r.changes && Object.keys(r.changes).length > 0 && <Typography.Text type="secondary" className="trf-small">changed: {Object.keys(r.changes).join(', ')}</Typography.Text>}
+            {r.changes && Object.keys(r.changes).length > 0 && <Hint>changed: {Object.keys(r.changes).join(', ')}</Hint>}
           </>
         ) },
       ]} />
@@ -104,12 +103,12 @@ export function EnvironmentsTable({ rows, expected }: { rows?: { entry_key: stri
     <Table size="small" rowKey={(r) => `${r.entry_key}-${r.environment}`} pagination={false} dataSource={rows}
       columns={[
         { title: 'Environment', dataIndex: 'environment', render: (e: string) => <Tag color="blue">{e}</Tag> },
-        { title: 'Key', dataIndex: 'entry_key', render: (k: string) => <code className="err-key is-small">{k}</code> },
+        { title: 'Key', dataIndex: 'entry_key', render: (k: string) => <KeyText size="small">{k}</KeyText> },
         { title: 'Live version', dataIndex: 'version', render: (v: string) => <>{v}{expected && (v === expected ? <Tag color="green" style={{ marginLeft: 6 }}>current</Tag> : <Tag color="orange" style={{ marginLeft: 6 }}>outdated</Tag>)}</> },
         { title: 'Set', dataIndex: 'set_name', render: (s: string | null) => s ?? '–' },
-        { title: 'Verified', dataIndex: 'verified_at', render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
+        { title: 'Verified', dataIndex: 'verified_at', render: (v: string) => fmtDate(v) },
       ]} />
   );
 }
 
-export const KvmPreview = ({ value }: { value: unknown }) => <pre className="trf-kvm">{JSON.stringify(value, null, 2)}</pre>;
+export const KvmPreview = ({ value }: { value: unknown }) => <CodeBlock>{JSON.stringify(value, null, 2)}</CodeBlock>;

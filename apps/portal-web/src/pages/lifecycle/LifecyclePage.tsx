@@ -1,7 +1,7 @@
-import { Alert, Button, Grid, Input, Tag } from 'antd';
+import { Alert, Badge, Button, Card, Col, Flex, Grid, Input, List, Row, Tag, Typography, theme } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, ExternalLink, GitBranch, SearchX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type JourneySummary } from '../../api';
 import { errorBody } from '../../api/client';
@@ -10,7 +10,7 @@ import { PageHeader } from '../../components/common';
 import { EmptyState, ListSkeleton } from '../../components/feedback';
 import JourneyView, { MilestoneBar } from '../../components/journey/JourneyView';
 import { PHASE, waitingFor } from '../../components/journey/journeyFormat';
-import './LifecyclePage.css';
+import { Hint } from '../../components/ui';
 
 type Filter = 'mine' | 'blocked' | 'progress' | 'live' | 'all';
 
@@ -31,6 +31,8 @@ export default function LifecyclePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const wide = !!Grid.useBreakpoint().xl;
+  const { token } = theme.useToken();
+  const detailRef = useRef<HTMLElement>(null);
   const [filter, setFilter] = useState<Filter | null>(null);
   const [search, setSearch] = useState('');
   const q = useQuery({ queryKey: ['journey'], queryFn: api.journey.list, refetchInterval: 60_000 });
@@ -50,8 +52,8 @@ export default function LifecyclePage() {
   // Picking an API further down the list: bring its journey (beside the list) back into view.
   useEffect(() => {
     if (!wide || !selectedId) return;
-    const detail = document.querySelector('.lc-detail');
-    const main = document.querySelector('.shell-main');
+    const detail = detailRef.current;
+    const main = document.getElementById('main-content');
     if (detail && main && detail.getBoundingClientRect().top < main.getBoundingClientRect().top) {
       detail.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
@@ -59,18 +61,21 @@ export default function LifecyclePage() {
   const showDetail = wide || !!designId;
 
   const listPane = (
-    <section className="lc-list" aria-label="APIs">
-      <div className="lc-filters">
-        <div className="lc-chips" role="radiogroup" aria-label="Show">
-          {FILTERS.map((f) => (
-            <button key={f.value} type="button" role="radio" aria-checked={active === f.value}
-              className={`lc-chip ${active === f.value ? 'is-active' : ''}`} onClick={() => setFilter(f.value)}>
-              {active === f.value && <Check size={14} aria-hidden />}{f.label}<b>{counts[f.value] ?? 0}</b>
-            </button>
-          ))}
-        </div>
+    <section aria-label="APIs">
+      <Flex vertical gap={8} style={{ marginBottom: 10 }}>
+        <Flex wrap gap={6} role="radiogroup" aria-label="Show">
+          {FILTERS.map((f) => {
+            const on = active === f.value;
+            return (
+              <Button key={f.value} role="radio" aria-checked={on} onClick={() => setFilter(f.value)}
+                color={on ? 'primary' : 'default'} variant={on ? 'filled' : 'outlined'} icon={on ? <Check size={14} aria-hidden /> : undefined}>
+                {f.label}<Badge count={counts[f.value] ?? 0} showZero size="small" color={on ? token.colorPrimary : token.colorTextQuaternary} />
+              </Button>
+            );
+          })}
+        </Flex>
         <Input.Search allowClear placeholder="Search APIs or people" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search APIs or people" />
-      </div>
+      </Flex>
       {q.isLoading ? <ListSkeleton rows={5} />
         : q.error ? <Alert type="error" showIcon message="Could not load the APIs" description={errorBody(q.error).message} />
         : !list.length ? (
@@ -78,63 +83,75 @@ export default function LifecyclePage() {
             title={search ? 'No API matches the search' : active === 'mine' ? 'Nothing is waiting on you' : 'No APIs here'}
             description={active === 'all' ? 'APIs appear here as soon as a designer saves a first draft.' : 'Choose “All” to see every API.'} />
         ) : (
-          <ul className="lc-items">
-            {list.map((j) => {
-              const w = j.waiting[0];
-              const people = w?.people ?? [];
-              const phase = PHASE[j.phase];
-              return (
-                <li key={j.designId}>
-                  <button type="button" className={`lc-item ${j.designId === selectedId ? 'is-selected' : ''} ${j.blocked ? 'is-blocked' : ''}`}
-                    aria-current={j.designId === selectedId ? 'true' : undefined} onClick={() => navigate(`/lifecycle/${j.designId}`)}>
-                    <span className="lc-item-top">
-                      <span className="lc-title">{j.title}</span>
-                      <span className="lc-ver">v{j.version}</span>
-                      <Tag color={phase.color}>{phase.label}</Tag>
-                      {j.blocked && <Tag color="red">Blocked</Tag>}
-                    </span>
-                    <span className="lc-next">{j.headline}</span>
+          <List split={false} dataSource={list} rowKey="designId" renderItem={(j) => {
+            const w = j.waiting[0];
+            const people = w?.people ?? [];
+            const phase = PHASE[j.phase];
+            const isSel = j.designId === selectedId;
+            const open = () => navigate(`/lifecycle/${j.designId}`);
+            return (
+              <List.Item style={{ padding: '3px 0' }}>
+                <Card hoverable size="small" role="button" tabIndex={0} aria-current={isSel ? 'true' : undefined} onClick={open}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }}
+                  style={{
+                    width: '100%',
+                    ...(isSel ? { borderColor: token.colorPrimary, background: token.colorPrimaryBg } : null),
+                    ...(j.blocked ? { borderInlineStart: `4px solid ${token.colorError}` } : null),
+                  }}
+                  styles={{ body: { padding: '10px 12px' } }}>
+                  <Flex vertical align="flex-start" gap={4}>
+                    <Flex wrap align="center" gap="4px 8px">
+                      <Typography.Text style={{ fontWeight: 500 }}>{j.title}</Typography.Text>
+                      <Hint>v{j.version}</Hint>
+                      <Tag color={phase.color} style={{ marginInlineEnd: 0 }}>{phase.label}</Tag>
+                      {j.blocked && <Tag color="red" style={{ marginInlineEnd: 0 }}>Blocked</Tag>}
+                    </Flex>
+                    <Typography.Text style={{ overflowWrap: 'anywhere' }}>{j.headline}</Typography.Text>
                     {w && (
-                      <span className="lc-who">
+                      <Hint>
                         {w.kind === 'automation' ? 'Automation' : people.length ? people.slice(0, 2).map((p) => p.name).join(', ') + (people.length > 2 ? ` +${people.length - 2}` : '') : 'Nobody holds the role'}
                         {w.since && ` · waiting ${waitingFor(w.since)}`}
-                      </span>
+                      </Hint>
                     )}
                     <MilestoneBar compact milestones={j.milestones} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                  </Flex>
+                </Card>
+              </List.Item>
+            );
+          }} />
         )}
     </section>
   );
 
   const detailPane = (
-    <section className="lc-detail" aria-label="Journey">
-      {!wide && (
-        <Link to="/lifecycle" className="lc-back"><ArrowLeft size={16} aria-hidden /> All APIs</Link>
-      )}
-      {selectedId ? (
-        <>
-          <div className="lc-detail-head">
-            <div className="lc-detail-title">
-              <h2>{selected?.title ?? 'API'}{selected && <span className="lc-ver">v{selected.version}</span>}</h2>
-              {selected && (
-                <div className="lc-detail-meta">
-                  <Tag color={PHASE[selected.phase].color}>{PHASE[selected.phase].label}</Tag>
-                  <span>{selected.name}</span>
-                  <span>Designer: {selected.owner.name}</span>
-                </div>
-              )}
-            </div>
-            <Link to={`/designs/${selectedId}`}><Button icon={<ExternalLink size={15} />}>Open design</Button></Link>
-          </div>
-          <JourneyView key={selectedId} designId={selectedId} hideLink={`/designs/${selectedId}`} />
-        </>
-      ) : !q.isLoading && (
-        <EmptyState icon={GitBranch} title="Choose an API" description="Its journey from the first draft to its consumers is shown here." />
-      )}
+    <section ref={detailRef} aria-label="Journey" style={{ scrollMarginTop: 16 }}>
+      <Card>
+        {!wide && (
+          <Link to="/lifecycle"><Flex align="center" gap={6} style={{ marginBottom: 12 }}><ArrowLeft size={16} aria-hidden /> All APIs</Flex></Link>
+        )}
+        {selectedId ? (
+          <>
+            <Flex wrap justify="space-between" align="flex-start" gap="small middle" style={{ marginBottom: 14 }}>
+              <div style={{ minWidth: 0 }}>
+                <Typography.Title level={4} style={{ margin: 0, fontWeight: 500 }}>
+                  {selected?.title ?? 'API'}{selected && <Hint style={{ marginLeft: 6 }}>v{selected.version}</Hint>}
+                </Typography.Title>
+                {selected && (
+                  <Flex wrap align="center" gap="4px 12px" style={{ marginTop: 4 }}>
+                    <Tag color={PHASE[selected.phase].color} style={{ marginInlineEnd: 0 }}>{PHASE[selected.phase].label}</Tag>
+                    <Hint>{selected.name}</Hint>
+                    <Hint>Designer: {selected.owner.name}</Hint>
+                  </Flex>
+                )}
+              </div>
+              <Link to={`/designs/${selectedId}`}><Button icon={<ExternalLink size={15} />}>Open design</Button></Link>
+            </Flex>
+            <JourneyView key={selectedId} designId={selectedId} hideLink={`/designs/${selectedId}`} />
+          </>
+        ) : !q.isLoading && (
+          <EmptyState icon={GitBranch} title="Choose an API" description="Its journey from the first draft to its consumers is shown here." />
+        )}
+      </Card>
     </section>
   );
 
@@ -142,10 +159,10 @@ export default function LifecyclePage() {
     <>
       <PageHeader title="API Lifecycle"
         subtitle="Every API from the first draft to its consumers: where it stands, who has to act next, and where rejected work goes back to." />
-      <div className={`lc ${wide ? 'is-wide' : ''}`}>
-        {showList && listPane}
-        {showDetail && detailPane}
-      </div>
+      <Row gutter={16} align="top" wrap={!wide}>
+        {showList && <Col flex={wide ? '0 0 360px' : '1 1 100%'} style={{ minWidth: 0 }}>{listPane}</Col>}
+        {showDetail && <Col flex="1 1 0" style={{ minWidth: 0 }}>{detailPane}</Col>}
+      </Row>
     </>
   );
 }

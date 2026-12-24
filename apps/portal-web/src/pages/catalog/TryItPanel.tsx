@@ -1,9 +1,9 @@
-import { App, Alert, Button, Card, Col, Empty, Row, Segmented, Select, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Empty, Flex, Row, Segmented, Select, Tag, Typography } from 'antd';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, FlaskConical } from 'lucide-react';
 import { LANGUAGES, buildRequest, codeSample, listOperations, mockResponse, responseCodes, type Language, type Spec } from './specSamples';
-import './TryItPanel.css';
+import { CodeBlock, MethodTag } from '../../components/ui';
 
 /**
  * Code samples for every operation (curl, JavaScript, Python, Java) and a mock response built from the spec's examples,
@@ -37,25 +37,25 @@ export default function TryItPanel({ spec, deployments }: { spec: Spec; deployme
 
   return (
     <Card>
-      <div className="tryit-pickers">
+      <Flex vertical gap={16}><Flex wrap gap="small">
         <Select showSearch style={{ width: 420, maxWidth: '100%' }} value={opKey} onChange={(v) => { setOpKey(v); setCode(undefined); }}
           aria-label="Operation"
-          options={ops.map((o) => ({ value: `${o.method} ${o.path}`, label: <><Tag className={`method-tag method-${o.method.toLowerCase()}`}>{o.method}</Tag>{o.path}{o.summary ? ` – ${o.summary}` : ''}</> }))}
+          options={ops.map((o) => ({ value: `${o.method} ${o.path}`, label: <><MethodTag method={o.method} />{o.path}{o.summary ? ` – ${o.summary}` : ''}</> }))}
           filterOption={(input, opt) => String(opt?.value).toLowerCase().includes(input.toLowerCase())} />
         {deployments.length > 1 && (
           <Select style={{ width: 160 }} value={env} onChange={setEnv} aria-label="Environment" options={deployments.map((d) => ({ value: d.environment, label: d.environment }))} />
         )}
-      </div>
-      {!deployments.length && <Alert showIcon type="info" style={{ marginBottom: 16 }} message="Not deployed yet: the samples use the server from the specification." />}
+      </Flex>
+      {!deployments.length && <Alert showIcon type="info" message="Not deployed yet: the samples use the server from the specification." />}
 
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={13}>
-          <div className="tryit-head">
+          <Flex justify="space-between" align="center" gap="small" style={{ marginBottom: 8 }}>
             <Segmented size="small" value={lang} onChange={(v) => setLang(v as Language)} options={[...LANGUAGES]} />
             <Button size="small" icon={<Copy size={14} />} onClick={copy}>Copy</Button>
-          </div>
-          <pre className="tryit-code" aria-label={`${lang} sample`}>{sample}</pre>
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          </Flex>
+          <CodeBlock label={`${lang} sample`}>{sample}</CodeBlock>
+          <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 8 }}>
             Put your credentials in the environment (<code>ACCESS_TOKEN</code> or <code>API_KEY</code>) – never in source code.
             {request.mtls && ' This API requires mutual TLS: use the client certificate you registered during onboarding.'}
           </Typography.Paragraph>
@@ -67,17 +67,17 @@ export default function TryItPanel({ spec, deployments }: { spec: Spec; deployme
           )}
         </Col>
         <Col xs={24} xl={11}>
-          <div className="tryit-head">
+          <Flex justify="space-between" align="center" gap="small" style={{ marginBottom: 8 }}>
             <Typography.Text strong><FlaskConical size={16} style={{ verticalAlign: '-3px' }} /> Mock response</Typography.Text>
             <Select size="small" style={{ width: 120 }} value={shownCode} onChange={setCode} aria-label="Response status"
               options={codes.map((c) => ({ value: c, label: c }))} />
-          </div>
-          <pre className="tryit-code">{mock !== undefined ? JSON.stringify(mock, null, 2) : '(no body)'}</pre>
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          </Flex>
+          <CodeBlock>{mock !== undefined ? JSON.stringify(mock, null, 2) : '(no body)'}</CodeBlock>
+          <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 8 }}>
             Built from the specification's examples – no call is made. Use it to start coding before you have credentials.
           </Typography.Paragraph>
         </Col>
-      </Row>
+      </Row></Flex>
     </Card>
   );
 }

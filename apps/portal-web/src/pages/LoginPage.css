@@ -1,12 +1,6 @@
-/* Login page – split card: blue welcome panel (left) + sign-in panel (right).
-   The page is pinned to the viewport and never scrolls.
-   Sizing: the card's width follows the viewport (keeping a 16:9-ish ratio); everything inside it is
-   expressed in --s, one "design pixel" of the 820px-wide base design, so the whole card scales as one. */
+/* Login page: the card, panels, form and buttons are Ant Design components (LoginPage.tsx). This file holds only what no
+   component draws: the full-window backdrop with its decoration, the two shapes on the card, and the browser-autofill fix. */
 .login-page {
-  --login-blue: #2f7ff6;
-  --login-ink: #4a5568;
-  --login-muted: #8a94a6;
-
   position: fixed;
   inset: 0;
   display: grid;
@@ -15,24 +9,19 @@
   overflow: hidden;
   background: linear-gradient(160deg, #f7f9fd 0%, #eef3fa 50%, #e6edf6 100%);
 }
-.login-page,
-.login-page .login-bg,
-.login-card,
-.login-welcome,
-.login-form-panel,
-.login-ring,
-.login-diamond {
-  box-sizing: border-box;
+@media (max-width: 768px) {
+  .login-page {
+    padding: 16px 16px 40px;
+  }
 }
 
-/* ---------------- Background ---------------- */
+/* Backdrop: a faint dot grid fading towards the centre, three slowly drifting soft blobs, a large faint ring and diamond */
 .login-bg {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
-/* faint dot grid, fading out towards the centre so it never competes with the card */
 .login-bg::before {
   content: '';
   position: absolute;
@@ -75,7 +64,6 @@
   animation-duration: 30s;
   animation-delay: -15s;
 }
-/* large faint outline shapes echoing the card's ring and diamond */
 .login-bg-ring {
   position: absolute;
   top: 8vh;
@@ -97,247 +85,41 @@
 }
 @keyframes login-float {
   from { transform: translate(0, 0) scale(1); }
-  to   { transform: translate(4vmax, 3vmax) scale(1.08); }
+  to { transform: translate(4vmax, 3vmax) scale(1.08); }
 }
 @media (prefers-reduced-motion: reduce) {
   .login-blob { animation: none; }
 }
 
-/* ---------------- Card ---------------- */
-.login-card {
-  position: relative;
-  z-index: 1;
-  /* ~70% of the viewport width, but never taller than ~78% of the viewport height */
-  width: min(max(70vw, 740px), calc(100vw - 48px), calc(78vh * 820 / 460), 1520px);
-  aspect-ratio: 820 / 460;
-  container-type: inline-size;
-  --s: calc(100cqw / 820);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  border-radius: clamp(16px, 1.9vw, 32px);
-  overflow: hidden;
-  background: #f8f9fb;
-  box-shadow:
-    0 2px 6px rgba(30, 41, 59, 0.04),
-    0 30px 80px rgba(31, 79, 191, 0.18);
-}
-
-/* ---- Left: welcome panel ---- */
-.login-welcome {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: calc(40 * var(--s)) calc(48 * var(--s)) calc(40 * var(--s)) calc(60 * var(--s));
-  color: #fff;
-  background: var(--login-blue);
-}
-/* Brand: the logo on a white badge (its blue arcs would disappear on the blue panel) + company name */
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: calc(12 * var(--s));
-  margin-bottom: calc(26 * var(--s));
-}
-.login-brand-badge {
-  display: grid;
-  place-items: center;
-  width: max(40px, calc(48 * var(--s)));
-  height: max(40px, calc(48 * var(--s)));
-  padding: calc(6 * var(--s));
-  border-radius: calc(12 * var(--s));
-  background: #fff;
-  color: #171717;
-  box-shadow: 0 4px 14px rgba(15, 40, 100, 0.22);
-}
-.login-brand-badge .brand-mark {
-  width: 100%;
-  height: 100%;
-}
-.login-brand-name {
-  font-size: max(16px, calc(19 * var(--s)));
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: #fff;
-}
-.login-footer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 14px;
-  z-index: 1;
-  text-align: center;
-  font-size: 12px;
-  color: var(--login-ink);
-}
-
-.login-welcome h1 {
-  margin: 0;
-  font-size: calc(25 * var(--s));
-  font-weight: 600;
-  line-height: 1.3;
-  color: #fff;
-}
-.login-welcome .login-rule {
-  width: calc(64 * var(--s));
-  height: max(2px, calc(3 * var(--s)));
-  margin: calc(12 * var(--s)) 0 calc(24 * var(--s));
-  border-radius: 2px;
-  background: #fff;
-}
-.login-welcome p {
-  max-width: calc(290 * var(--s));
-  margin: 0 0 calc(28 * var(--s));
-  font-size: max(12px, calc(13 * var(--s)));
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.9);
-}
-.login-know-more {
-  align-self: flex-start;
-  padding: calc(7 * var(--s)) calc(20 * var(--s));
-  font-size: max(12px, calc(13 * var(--s)));
-  font-weight: 500;
-  color: #fff;
-  background: transparent;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 0.2s, color 0.2s;
-}
-.login-know-more:hover,
-.login-know-more:focus-visible {
-  color: var(--login-blue);
-  background: #fff;
-  outline: none;
-}
-
-/* ---- Right: sign-in panel ---- */
-.login-form-panel {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: calc(36 * var(--s)) calc(88 * var(--s));
-  overflow-y: auto; /* only if validation messages need room; the page itself never scrolls */
-}
-.login-form-panel h2 {
-  margin: 0;
-  text-align: center;
-  font-size: calc(22 * var(--s));
-  font-weight: 600;
-  color: var(--login-ink);
-}
-.login-form-panel .login-rule {
-  width: calc(28 * var(--s));
-  height: max(2px, calc(3 * var(--s)));
-  margin: calc(8 * var(--s)) auto calc(36 * var(--s));
-  border-radius: 2px;
-  background: var(--login-blue);
-}
-/* Underline-only fields on the panel background: no fill in any state (hover, focus, error) */
-.login-form-panel .ant-input,
-.login-form-panel .ant-input-affix-wrapper,
-.login-form-panel .ant-input:hover,
-.login-form-panel .ant-input:focus,
-.login-form-panel .ant-input-affix-wrapper:hover,
-.login-form-panel .ant-input-affix-wrapper-focused,
-.login-form-panel .ant-input-status-error,
-.login-form-panel .ant-input-affix-wrapper-status-error {
-  background: transparent;
-  box-shadow: none;
-}
-.login-form-panel .ant-input,
-.login-form-panel .ant-input-affix-wrapper {
-  padding: calc(7 * var(--s)) 0;
-  font-size: max(13px, calc(15 * var(--s)));
-}
-.login-form-panel .ant-input-affix-wrapper .ant-input {
-  padding: 0;
-  font-size: inherit;
-}
-/* Browser autofill paints its own (white/blue) box: cover it with the panel colour */
-.login-form-panel input:-webkit-autofill,
-.login-form-panel input:-webkit-autofill:hover,
-.login-form-panel input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #f8f9fb inset;
-  -webkit-text-fill-color: var(--login-ink);
-  caret-color: var(--login-ink);
-  transition: background-color 9999s ease-out 0s;
-}
-/* spacing between email, password and LOGIN, as in the reference design */
-.login-form-panel .ant-form-item {
-  margin-bottom: calc(34 * var(--s));
-}
-.login-submit.ant-btn {
-  height: calc(42 * var(--s));
-  min-height: 36px;
-  margin-top: calc(14 * var(--s));
-  font-size: max(13px, calc(14 * var(--s)));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  border-radius: 999px;
-  box-shadow: 0 calc(10 * var(--s)) calc(22 * var(--s)) rgba(47, 127, 246, 0.35);
-}
-
-/* ---- Decorations ---- */
-/* Ring: centred on the seam, lower down; only the half over the blue panel is drawn. */
+/* Card shapes (desktop and tablet): a white ring on the seam, drawn over the blue half only, and a grey rounded diamond on the
+   right edge that the card clips to a "<" */
 .login-ring {
   position: absolute;
   z-index: 2;
   left: 50%;
   top: 75%;
-  width: calc(110 * var(--s));
-  height: calc(110 * var(--s));
-  transform: translate(-50%, -50%);
-  border: calc(25 * var(--s)) solid #fff;
+  transform: translate(-50%, -50%); /* size and border width: scaled with the card (LoginPage.tsx) */
+  border: 0 solid #fff;
   border-radius: 50%;
   clip-path: inset(0 50% 0 0);
   pointer-events: none;
 }
-/* Rounded diamond: centred on the card's right edge, so the card clips it to a "<". */
 .login-diamond {
   position: absolute;
   z-index: 0;
   right: 0;
   top: 31%;
-  width: calc(128 * var(--s));
-  height: calc(128 * var(--s));
-  transform: translate(50%, -50%) rotate(45deg);
-  border: calc(26 * var(--s)) solid #e6e9ee;
-  border-radius: calc(38 * var(--s));
+  transform: translate(50%, -50%) rotate(45deg); /* size, border width and corners: scaled with the card */
+  border: 0 solid #e6e9ee;
   pointer-events: none;
 }
 
-/* ---- Phones / narrow windows: stack the panels at fixed sizes;
-        the card scrolls inside if it must, never the page ---- */
-@media (max-width: 768px) {
-  .login-page {
-    padding: 16px 16px 40px;
-  }
-  .login-card {
-    --s: 1px;
-    container-type: normal;
-    width: min(440px, 100%);
-    aspect-ratio: auto;
-    max-height: 100%;
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
-  .login-welcome {
-    padding: 28px 28px 24px;
-  }
-  .login-welcome h1 {
-    font-size: 21px;
-  }
-  .login-welcome p {
-    margin-bottom: 18px;
-  }
-  .login-form-panel {
-    padding: 28px;
-    overflow: visible;
-  }
-  .login-ring,
-  .login-diamond {
-    display: none;
-  }
+/* Browser autofill paints its own white/blue box over the underlined fields: cover it with the panel colour */
+.login-card input:-webkit-autofill,
+.login-card input:-webkit-autofill:hover,
+.login-card input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #f8f9fb inset;
+  -webkit-text-fill-color: #4a5568;
+  caret-color: #4a5568;
+  transition: background-color 9999s ease-out 0s;
 }

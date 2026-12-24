@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Flex, Form, Input, Modal, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -8,7 +8,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
 import type { RelApiEnvironment } from '../../types';
-import { GateTag, Hash, REL_REQUESTERS, SourceTag } from './releaseCommon';
+import { GateTag, Hash, REL_REQUESTERS, SourceTag, roleName } from './releaseCommon';
 
 type Action = { type: 'promote'; env: RelApiEnvironment } | { type: 'rollback'; env: RelApiEnvironment };
 
@@ -72,18 +72,19 @@ export default function ApiReleasesPage() {
           const prev = data.environments.find((x) => x.name === e.previous);
           return (
             <Col key={e.name} xs={24} md={12} xl={Math.max(6, Math.floor(24 / Math.max(envs.length, 1)))}>
-              <Card size="small" title={<Space>{e.name}{e.production && <Tag color="red">production</Tag>}</Space>}
+              <Card size="small" style={{ height: '100%', display: 'flex', flexDirection: 'column' }} styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', gap: 8 } }} title={<Space>{e.name}{e.production && <Tag color="red">production</Tag>}</Space>}
                 extra={e.inStep === false ? <Tag color="red">Apigee: r{e.liveInApigee?.join(', r') || 'none'}</Tag> : null}>
                 {c ? (
                   <Descriptions size="small" column={1}>
-                    <Descriptions.Item label="Revision"><b>r{c.revision}</b> <SourceTag source={c.source} /></Descriptions.Item>
-                    <Descriptions.Item label="Release"><Hash h={c.bundle_hash} /> {c.spec_version && <Tag>spec {c.spec_version}</Tag>} <GateTag g={c.gates} /></Descriptions.Item>
-                    <Descriptions.Item label="Since">{fmtDate(c.deployed_at)}{c.build_url && <> · <a href={c.build_url} target="_blank" rel="noreferrer">build</a></>}</Descriptions.Item>
+                    <Descriptions.Item label="Revision"><Space size={6} wrap><b>r{c.revision}</b><SourceTag source={c.source} /></Space></Descriptions.Item>
+                    <Descriptions.Item label="Release"><Space size={6} wrap><Hash h={c.bundle_hash} />{c.spec_version && <Tag>spec {c.spec_version}</Tag>}<GateTag g={c.gates} /></Space></Descriptions.Item>
+                    <Descriptions.Item label="Since"><Space size={6} wrap><span className="nowrap">{fmtDate(c.deployed_at)}</span>{c.build_url && <a href={c.build_url} target="_blank" rel="noreferrer">build</a>}</Space></Descriptions.Item>
                   </Descriptions>
-                ) : <Typography.Text type="secondary">Nothing recorded{e.liveInApigee?.length ? ` (Apigee: r${e.liveInApigee.join(', r')})` : ''}</Typography.Text>}
+                ) : <Typography.Text type="secondary">Nothing deployed here yet{e.liveInApigee?.length ? ` (Apigee: r${e.liveInApigee.join(', r')})` : ''}</Typography.Text>}
                 {e.liveError && <Alert type="warning" showIcon style={{ marginTop: 8 }} message={`Cannot read Apigee: ${e.liveError}`} />}
+                <Flex vertical gap={8} style={{ marginTop: 'auto' }}>
                 {canRequest && (
-                  <Space style={{ marginTop: 8 }} wrap>
+                  <Space wrap>
                     {e.previous && prev?.current && (
                       <Button size="small" type="primary" onClick={() => { form.resetFields(); setAction({ type: 'promote', env: e }); }}>
                         Promote from {e.previous}{!e.production && prev.current ? ` (r${prev.current.revision})` : ''}
@@ -93,13 +94,14 @@ export default function ApiReleasesPage() {
                   </Space>
                 )}
                 {e.previous && (
-                  <div style={{ marginTop: 8 }}>
+                  <div>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      Promotion needs: {e.requiredApprovals.length ? e.requiredApprovals.join(' + ') : 'no approval'}
+                      Promotion needs: {e.requiredApprovals.length ? e.requiredApprovals.map(roleName).join(' + ') : 'no approval'}
                       {e.rule?.changeTicket ? ' · change ticket' : ''}{e.rule?.evidence ? ' · test evidence' : ''}{e.rule?.tests ? ' · passing API tests' : ''}
                     </Typography.Text>
                   </div>
                 )}
+                </Flex>
               </Card>
             </Col>
           );
@@ -111,9 +113,9 @@ export default function ApiReleasesPage() {
           {
             key: 'deployments', label: 'Deployments',
             children: (
-              <Table size="small" rowKey="id" dataSource={data.deployments} pagination={{ pageSize: 20 }}
+              <Table size="small" rowKey="id" dataSource={data.deployments} pagination={{ pageSize: 20, hideOnSinglePage: true }}
                 columns={[
-                  { title: 'When', dataIndex: 'deployed_at', render: (d: string) => fmtDate(d) },
+                  { title: 'When', dataIndex: 'deployed_at', render: (d: string) => <span className="nowrap">{fmtDate(d)}</span> },
                   { title: 'Environment', dataIndex: 'environment' },
                   { title: 'Revision', dataIndex: 'revision', render: (r: string) => `r${r}` },
                   { title: 'Release', dataIndex: 'bundle_hash', render: (h: string | null) => <Hash h={h} /> },
@@ -127,7 +129,7 @@ export default function ApiReleasesPage() {
           {
             key: 'releases', label: `Releases (${data.releases.length})`,
             children: data.releases.length === 0 ? <Empty description="No release recorded yet" /> : (
-              <Table size="small" rowKey="id" dataSource={data.releases} pagination={{ pageSize: 20 }}
+              <Table size="small" rowKey="id" dataSource={data.releases} pagination={{ pageSize: 20, hideOnSinglePage: true }}
                 expandable={{ rowExpandable: (r) => !!r.gates?.gates?.length, expandedRowRender: (r) => (
                   <Table size="small" rowKey="name" pagination={false} dataSource={r.gates?.gates ?? []}
                     columns={[{ title: 'Gate', dataIndex: 'name' }, { title: 'Result', dataIndex: 'status', render: (s: string) => <GateTag g={s} /> }, { title: 'Detail', dataIndex: 'detail' }]} />
@@ -145,7 +147,7 @@ export default function ApiReleasesPage() {
           {
             key: 'requests', label: `Requests (${data.requests.length})`,
             children: (
-              <Table size="small" rowKey="id" dataSource={data.requests} pagination={{ pageSize: 20 }}
+              <Table size="small" rowKey="id" dataSource={data.requests} pagination={{ pageSize: 20, hideOnSinglePage: true }}
                 columns={[
                   { title: 'Requested', dataIndex: 'created_at', render: (d: string, r) => <Link to={`/releases/requests/${r.id}`}>{fmtDate(d)}</Link> },
                   { title: 'Type', dataIndex: 'type', render: (t: string) => <Tag color={t === 'ROLLBACK' ? 'volcano' : 'green'}>{t.toLowerCase()}</Tag> },
@@ -162,8 +164,8 @@ export default function ApiReleasesPage() {
       <Modal open={!!action} onCancel={() => setAction(null)} onOk={submit} confirmLoading={busy}
         okText={action?.type === 'promote' ? 'Request promotion' : 'Request rollback'} okButtonProps={{ danger: action?.type === 'rollback' }}
         title={action?.type === 'promote' ? `Promote ${proxy} from ${action.env.previous} to ${action.env.name}` : `Roll back ${proxy} in ${action?.env.name}`}>
-        {action?.type === 'promote' && (
-          <Alert type="info" showIcon style={{ marginBottom: 12 }}
+        <Flex vertical gap={12}>{action?.type === 'promote' && (
+          <Alert type="info" showIcon
             message={action.env.production ? 'Production is built by the -prod job from the default branch; the portal checks that it is the bundle tested before.' : 'The same revision is deployed – nothing is rebuilt.'}
             description={<>Needs: {action.env.requiredApprovals.length ? action.env.requiredApprovals.join(' + ') : 'no approval'}{action.env.rule?.changeTicket ? ' · change ticket' : ''}{action.env.rule?.evidence ? ' · test evidence' : ''}{action.env.rule?.tests ? ' · passing API tests in the previous environment (F9)' : ''}. The configuration of {action.env.name} must be complete (F7).</>} />
         )}
@@ -187,7 +189,7 @@ export default function ApiReleasesPage() {
             </>
           )}
           <Form.Item name="notes" label={action?.type === 'rollback' ? 'Why' : 'Notes'}><Input.TextArea rows={3} /></Form.Item>
-        </Form>
+        </Form></Flex>
       </Modal>
     </>
   );

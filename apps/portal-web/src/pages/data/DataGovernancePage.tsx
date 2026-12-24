@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Alert, App, Button, Card, Checkbox, Col, Descriptions, Drawer, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Statistic, Table, Tabs, Tag,
-  Timeline, Typography,
-} from 'antd';
+  Timeline, Typography, Flex } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react';
@@ -10,8 +9,8 @@ import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
-import { PageHeader, StatusTag, fmtDate } from '../../components/common';
-import { ListSkeleton } from '../../components/feedback';
+import { Lines, PageHeader, ReadBackFacts, StatusTag, Tags, fmtDate, linkLabel } from '../../components/common';
+import { EmptyState, ListSkeleton } from '../../components/feedback';
 import { DATA_CLASS_LIST, type DataClass, type DataCoverageApi, type DataDeployment, type DataExposureRow, type DataMask, type DataPolicy, type DataTerm, type Role } from '../../types';
 
 /** Who does what (F3 RACI): DATA accountable (catalogue, class policies, design reviews), DES + DEV responsible, SEC consulted, OPS deploys. ADMIN passes every check. */
@@ -40,11 +39,15 @@ export function MaskView({ mask }: { mask: DataMask }) {
     ['Fault JSON paths', mask.faultJSONPaths],
     ['Variables', mask.variables],
   ];
+  const used = groups.filter(([, v]) => v.length);
+  if (!used.length) return <Typography.Text type="secondary">Nothing is masked.</Typography.Text>;
+  const empty = groups.filter(([, v]) => !v.length).map(([l]) => l.toLowerCase());
   return (
-    <Descriptions size="small" column={1}>
-      {groups.map(([label, v]) => (
-        <Descriptions.Item key={label} label={label}>{v.length ? v.map((x) => <Tag key={x} style={{ marginBottom: 4 }}><code>{x}</code></Tag>) : '–'}</Descriptions.Item>
+    <Descriptions size="small" column={1} layout="vertical" className="dg-mask">
+      {used.map(([label, v]) => (
+        <Descriptions.Item key={label} label={label}>{v.length ? <Tags>{v.map((x) => <Tag key={x} style={{ margin: 0 }}><code>{x}</code></Tag>)}</Tags> : '–'}</Descriptions.Item>
       ))}
+      {empty.length > 0 && <Descriptions.Item key="none" label="Nothing masked in">{empty.join(', ')}</Descriptions.Item>}
     </Descriptions>
   );
 }
@@ -56,15 +59,15 @@ function CoverageTab() {
   if (isLoading || !c) return <ListSkeleton rows={6} />;
   const k = c.kpis;
   return (
-    <>
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="APIs with a classification" value={k.apisClassifiedPct} suffix="%" /><Typography.Text type="secondary">of {k.apis} approved APIs</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Fields classified explicitly" value={k.fieldsExplicitPct} suffix="%" /><Typography.Text type="secondary">of {k.fields} fields · {k.terms} catalogue terms</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Unmarked personal data (suspected)" value={k.suspectedUnmarked} valueStyle={k.suspectedUnmarked ? { color: '#d46b08' } : undefined} /><Typography.Text type="secondary">{k.restrictedWithoutApproval} restricted APIs without DATA approval</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small"><Statistic title="Debug-mask coverage (lowest env)" value={k.maskingCoveragePct} suffix="%" /><Typography.Text type="secondary">PII in log scans: {k.piiLogFindings ?? 'not measured (DLP scan is Advanced)'}</Typography.Text></Card></Col>
+    <Flex vertical gap={16}>
+      <Row gutter={[16, 16]}>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="APIs with a classification" value={k.apisClassifiedPct} suffix="%" /><Typography.Text type="secondary">of {k.apis} approved APIs</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Fields classified explicitly" value={k.fieldsExplicitPct} suffix="%" /><Typography.Text type="secondary">of {k.fields} fields · {k.terms} catalogue terms</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Unmarked personal data (suspected)" value={k.suspectedUnmarked} valueStyle={k.suspectedUnmarked ? { color: '#d46b08' } : undefined} /><Typography.Text type="secondary">{k.restrictedWithoutApproval} restricted API{k.restrictedWithoutApproval === 1 ? '' : 's'} without DATA approval</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Debug-mask coverage (lowest env)" value={k.maskingCoveragePct} suffix="%" /><Typography.Text type="secondary">PII in log scans: {k.piiLogFindings ?? 'not measured (DLP scan is Advanced)'}</Typography.Text></Card></Col>
       </Row>
       <Row gutter={16}>
-        <Col xs={24} xl={16}>
+        <Col xs={24} xxl={16}>
           <Card size="small" title="Approved APIs" style={{ marginBottom: 16 }}>
             <Table<DataCoverageApi> size="small" rowKey="designId" dataSource={c.apis} pagination={{ pageSize: 15 }}
               columns={[
@@ -78,7 +81,7 @@ function CoverageTab() {
               ]} />
           </Card>
         </Col>
-        <Col xs={24} xl={8}>
+        <Col xs={24} xxl={8}>
           <Card size="small" title="Debug masks per environment">
             <List size="small" dataSource={c.masking} renderItem={(m) => (
               <List.Item>
@@ -96,7 +99,7 @@ function CoverageTab() {
           </Card>
         </Col>
       </Row>
-    </>
+    </Flex>
   );
 }
 
@@ -162,9 +165,9 @@ function TermEditor({ term, onClose }: { term: DataTerm | null; onClose: () => v
 
 function ExposureTable({ rows, showTerm }: { rows: DataExposureRow[]; showTerm?: boolean }) {
   return (
-    <Table<DataExposureRow> size="small" rowKey={(r) => `${r.designId}:${r.operationId}:${r.direction}:${r.location}:${r.jsonPath ?? r.name}`} dataSource={rows} pagination={{ pageSize: 10 }}
+    <Table<DataExposureRow> size="small" rowKey={(r) => `${r.designId}:${r.operationId}:${r.direction}:${r.location}:${r.jsonPath ?? r.name}`} dataSource={rows} pagination={{ pageSize: 10 }} locale={{ emptyText: <EmptyState compact title="Not found in any API yet" /> }}
       columns={[
-        { title: 'API', render: (_: unknown, r) => <Link to={`/designs/${r.designId}?tab=data`}>{r.title} v{r.version}</Link> },
+        { title: 'API', render: (_: unknown, r) => <Link className="nowrap" to={`/designs/${r.designId}?tab=data`}>{r.title} v{r.version}</Link> },
         { title: 'Proxies', dataIndex: 'proxies', render: (p: string[]) => p.map((x) => <Tag key={x}><code>{x}</code></Tag>) },
         { title: 'Operation', dataIndex: 'operationId' },
         { title: 'Field', render: (_: unknown, r) => <><Tag>{r.direction} {r.location}</Tag><code>{r.jsonPath ?? r.name}</code></> },
@@ -226,7 +229,7 @@ function CatalogueTab() {
           { title: 'Class', dataIndex: 'class', render: (c: DataClass, r) => <><ClassTag cls={c} />{r.pii && <Tag color="purple">PII</Tag>}</>, filters: DATA_CLASS_LIST.map((x) => ({ text: x, value: x })), onFilter: (v, r) => r.class === v },
           { title: 'Category', dataIndex: 'category', filters: CATEGORIES.map((x) => ({ text: x, value: x })), onFilter: (v, r) => r.category === v },
           { title: 'Aliases', dataIndex: 'aliases', render: (a: string[]) => a.slice(0, 4).join(', ') + (a.length > 4 ? ` +${a.length - 4}` : '') },
-          { title: 'Owner', dataIndex: 'ownerTeam' },
+          { title: 'Owner', dataIndex: 'ownerTeam', responsive: ['xxl' as const] },
           { title: 'Version', dataIndex: 'version', render: (v: number) => `v${v}` },
         ]} />
       {open && <TermDrawer name={open} onClose={() => setOpen(null)} onEdit={(t) => { setOpen(null); setEditing(t); }} />}
@@ -286,7 +289,7 @@ function PoliciesTab() {
           { title: 'Log retention', dataIndex: 'logRetentionDays', render: (n: number) => `${n} days` },
           { title: 'DATA review', dataIndex: 'dataReview', render: (b: boolean) => (b ? <Tag color="purple">required</Tag> : 'no') },
           { title: 'Caching', dataIndex: 'cache', render: (c: DataPolicy['cache']) => CACHE_LABEL[c] },
-          { title: 'Version', render: (_: unknown, r) => <>v{r.version}<div><Typography.Text type="secondary">{r.updatedBy ?? 'seed'} · {fmtDate(r.updatedAt)}</Typography.Text></div></> },
+          { title: 'Version', render: (_: unknown, r) => <><span className="nowrap">v{r.version} · {r.updatedBy ?? 'seed'}</span><div><Typography.Text type="secondary" className="nowrap">{fmtDate(r.updatedAt).split(' ')[0]}</Typography.Text></div></> },
           ...(hasRole(...DATA_OWNERS) ? [{ title: '', render: (_: unknown, r: DataPolicy) => <Button size="small" onClick={() => setEdit(r)}>Edit</Button> }] : []),
         ]} />
       <Drawer open={!!edit} width={560} title={edit ? `Edit ${edit.class}` : ''} onClose={() => setEdit(null)} destroyOnClose>
@@ -322,9 +325,9 @@ function ExposuresTab() {
         Fields of submitted, approved and deprecated APIs. A term matches fields marked with it and unmarked fields named like one of its aliases (shown as <i>name only</i>: mark them).
         A class matches fields that are classified explicitly or masked. Consumers per field are part of the full data flow register (Advanced).
       </Typography.Paragraph>
-      {!term && !cls ? <Empty description="Choose a term or a class" /> : !data ? <ListSkeleton rows={4} /> : (
+      {!term && !cls ? <EmptyState compact title="Choose a term or a class" description="The fields that carry it are listed here, API by API." /> : !data ? <ListSkeleton rows={4} /> : (
         <>
-          <Typography.Text>{data.fields} fields in {data.apis} APIs{isFetching ? ' …' : ''}</Typography.Text>
+          <Typography.Text>{data.fields} field{data.fields === 1 ? '' : 's'} in {data.apis} API{data.apis === 1 ? '' : 's'}{isFetching ? ' …' : ''}</Typography.Text>
           <ExposureTable rows={data.rows} showTerm />
         </>
       )}
@@ -339,7 +342,7 @@ function EnvironmentStatus({ env }: { env: string }) {
   return (
     <Card size="small" title={`What is live in ${env}`} style={{ marginBottom: 16 }}>
       {s.note && <Alert type="info" showIcon message={s.note} style={{ marginBottom: 8 }} />}
-      <List size="small" dataSource={s.checks} renderItem={(c) => <List.Item><Space><Ok ok={c.ok} />{c.text}</Space></List.Item>} />
+      <List size="small" dataSource={s.checks} renderItem={(c) => <List.Item><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><span style={{ display: 'inline-flex', flex: 'none', paddingTop: 3 }}><Ok ok={c.ok} /></span><span style={{ minWidth: 0 }}>{c.text}</span></div></List.Item>} />
       <Typography.Text type="secondary">Expected: {s.expected.apis.length} APIs, {s.expected.masked} masked paths / variables.</Typography.Text>
     </Card>
   );
@@ -380,9 +383,9 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
             </Typography.Paragraph>
             {p && (
               <Descriptions size="small" column={1}>
-                <Descriptions.Item label="Files">{p.files.map((f) => <div key={f}><code>{f}</code></div>)}</Descriptions.Item>
-                <Descriptions.Item label="APIs">{p.content.apis.length ? p.content.apis.map((a) => <Tag key={a.proxy} color={CLASS_COLOR[a.class]}>{a.proxy} · {a.class} · {a.masked}</Tag>) : '–'}</Descriptions.Item>
-                <Descriptions.Item label="Log retention">{p.retention.classes.map((c) => <Tag key={c.class}>{c.class}: {c.retentionDays} d → {c.bucket}</Tag>)}</Descriptions.Item>
+                <Descriptions.Item label="Files"><Lines items={p.files} /></Descriptions.Item>
+                <Descriptions.Item label="APIs">{p.content.apis.length ? <Tags>{p.content.apis.map((a) => <Tag key={a.proxy} color={CLASS_COLOR[a.class]} style={{ margin: 0 }} title={`${a.masked} masked fields`}>{a.proxy} · {a.masked} masked</Tag>)}</Tags> : '–'}</Descriptions.Item>
+                <Descriptions.Item label="Log retention"><Tags>{p.retention.classes.map((c) => <Tag key={c.class} style={{ margin: 0 }} title={c.bucket}>{c.class}: {c.retentionDays} days</Tag>)}</Tags></Descriptions.Item>
               </Descriptions>
             )}
             <Input.TextArea rows={2} maxLength={500} placeholder="Comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} style={{ margin: '12px 0' }} />
@@ -418,45 +421,47 @@ function StandardTab() {
   const s = std.data;
   if (!s) return <ListSkeleton rows={6} />;
   return (
-    <Row gutter={16}>
-      <Col xs={24} xl={14}>
-        <Card size="small" title="Markers in the OpenAPI document" style={{ marginBottom: 16 }}>
-          <Table size="small" rowKey="name" pagination={false} dataSource={s.markers}
-            columns={[{ title: 'Marker', dataIndex: 'name', render: (n: string) => <code>{n}</code> }, { title: 'Where', dataIndex: 'where', width: 160 }, { title: 'Meaning', dataIndex: 'meaning' }]} />
-          <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0 }}>
-            <pre style={{ margin: 0, fontSize: 12 }}>{`email:
+    <Flex vertical gap={16}>
+      <Card size="small" title="Markers in the OpenAPI document">
+        <Table size="small" rowKey="name" pagination={false} dataSource={s.markers}
+          columns={[{ title: 'Marker', dataIndex: 'name', render: (n: string, r: { where: string }) => <><code>{n}</code><div><Typography.Text type="secondary">on {r.where}</Typography.Text></div></> }, { title: 'Meaning', dataIndex: 'meaning' }]} />
+        <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0 }}>
+          <pre style={{ margin: 0, fontSize: 12 }}>{`email:
   type: string
   format: email
   maxLength: 254
   x-pii: true
   x-data-term: customer.email   # gives CONFIDENTIAL, masked`}</pre>
-          </Typography.Paragraph>
-        </Card>
-        <Card size="small" title="Governance rules (errors block the upload)" style={{ marginBottom: 16 }}>
-          <Table size="small" rowKey="id" pagination={false} dataSource={s.rules}
-            columns={[{ title: '', dataIndex: 'id', width: 90 }, { title: 'Severity', dataIndex: 'severity', width: 90, render: (v: string) => <Tag color={v === 'error' ? 'red' : 'gold'}>{v}</Tag> }, { title: 'Rule', dataIndex: 'text' }]} />
-        </Card>
-        <Card size="small" title="Masked in every environment (baseline)"><MaskView mask={s.baselineMask} /></Card>
-      </Col>
-      <Col xs={24} xl={10}>
-        <Card size="small" title="Runtime" style={{ marginBottom: 16 }}>
-          <Descriptions size="small" column={1}>
-            <Descriptions.Item label="KVM"><code>{s.runtime.kvm}</code>: {s.runtime.keys}</Descriptions.Item>
-            <Descriptions.Item label="Log">{s.runtime.logField}</Descriptions.Item>
-            <Descriptions.Item label="Debug mask">{s.runtime.debugMask}</Descriptions.Item>
-            <Descriptions.Item label="Caching">{s.runtime.cache}</Descriptions.Item>
-            <Descriptions.Item label="Files">{Object.values(s.files).map((f) => <div key={f}><code>{f}</code></div>)}</Descriptions.Item>
-            <Descriptions.Item label="Jenkins">{[s.jenkins.job, s.jenkins.prod].map((j) => <div key={j}><code>{j}</code></div>)}</Descriptions.Item>
-            <Descriptions.Item label="Owners">{s.roles.owners.join(', ')} · deploy: {s.roles.deployers.join(', ')}</Descriptions.Item>
-          </Descriptions>
-        </Card>
-        <Card size="small" title="Default class policies">
-          <Table size="small" rowKey="class" pagination={false} dataSource={s.defaults}
-            columns={[{ title: 'Class', dataIndex: 'class', render: (c: DataClass) => <ClassTag cls={c} /> }, { title: 'Logs', dataIndex: 'logRetentionDays', render: (n: number) => `${n} d` },
-              { title: 'Review', dataIndex: 'dataReview', render: (b: boolean) => (b ? 'DATA' : '–') }, { title: 'Cache', dataIndex: 'cache' }]} />
-        </Card>
-      </Col>
-    </Row>
+        </Typography.Paragraph>
+      </Card>
+      <Row gutter={16}>
+        <Col xs={24} xl={12}>
+          <Flex vertical gap={16}><Card size="small" title="Governance rules (errors block the upload)">
+            <Table size="small" rowKey="id" pagination={false} dataSource={s.rules}
+              columns={[{ title: '', dataIndex: 'id', width: 90 }, { title: 'Severity', dataIndex: 'severity', width: 90, render: (v: string) => <Tag color={v === 'error' ? 'red' : 'gold'}>{v}</Tag> }, { title: 'Rule', dataIndex: 'text' }]} />
+          </Card>
+          <Card size="small" title="Masked in every environment (baseline)"><MaskView mask={s.baselineMask} /></Card></Flex>
+        </Col>
+        <Col xs={24} xl={12}>
+          <Flex vertical gap={16}><Card size="small" title="Runtime">
+            <Descriptions size="small" column={1}>
+              <Descriptions.Item label="KVM"><span><code>{s.runtime.kvm}</code>: {s.runtime.keys}</span></Descriptions.Item>
+              <Descriptions.Item label="Log">{s.runtime.logField}</Descriptions.Item>
+              <Descriptions.Item label="Debug mask">{s.runtime.debugMask}</Descriptions.Item>
+              <Descriptions.Item label="Caching">{s.runtime.cache}</Descriptions.Item>
+              <Descriptions.Item label="Files"><Lines items={Object.values(s.files)} /></Descriptions.Item>
+              <Descriptions.Item label="Jenkins"><Lines items={[s.jenkins.job, s.jenkins.prod]} /></Descriptions.Item>
+              <Descriptions.Item label="Owners"><span>{s.roles.owners.join(', ')} · deploy: {s.roles.deployers.join(', ')}</span></Descriptions.Item>
+            </Descriptions>
+          </Card>
+          <Card size="small" title="Default class policies">
+            <Table size="small" rowKey="class" pagination={false} dataSource={s.defaults}
+              columns={[{ title: 'Class', dataIndex: 'class', render: (c: DataClass) => <ClassTag cls={c} /> }, { title: 'Logs', dataIndex: 'logRetentionDays', render: (n: number) => `${n} d` },
+                { title: 'Review', dataIndex: 'dataReview', render: (b: boolean) => (b ? 'DATA' : '–') }, { title: 'Cache', dataIndex: 'cache' }]} />
+          </Card></Flex>
+        </Col>
+      </Row>
+    </Flex>
   );
 }
 
@@ -516,43 +521,46 @@ export function DataDeploymentDetailPage() {
     <>
       <PageHeader title={<>Data governance → {d.environment}{d.scope !== 'all' ? ` (${d.scope})` : ''}</>}
         extra={<Space><StatusTag status={d.status} />{d.status === 'FAILED' && d.scope === 'all' && hasRole(...DATA_DEPLOYERS) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
-      {d.status === 'AWAITING_MANUAL' && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Waiting for the production run"
+      <Flex vertical gap={16}>{d.status === 'AWAITING_MANUAL' && (
+        <Alert type="info" showIcon message="Waiting for the production run"
           description={<>1. Merge {d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run <Typography.Text code>{d.manual_job}</Typography.Text> and approve. 3. Check the job log: it prints the mask it set and every KVM entry it wrote and deleted. 4. OPS applies data/logging/retention.json (log buckets and sinks).</>} />
       )}
-      {d.scope !== 'all' && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Registration by a development request" description={<>Written by the provisioning of <Link to={`/dev-requests/${d.dev_request_id}`}>the development request</Link> (added to the live mask, nothing removed); retry it there.</>} />}
-      {d.error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deployment failed" description={d.error} />}
+      {d.scope !== 'all' && <Alert type="info" showIcon message="Registration by a development request" description={<>Written by the provisioning of <Link to={`/dev-requests/${d.dev_request_id}`}>the development request</Link> (added to the live mask, nothing removed); retry it there.</>} />}
+      {d.error && <Alert type="error" showIcon message="Deployment failed" description={d.error} />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
-          <Card size="small" title="Deployment" style={{ marginBottom: 16 }}>
+          <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="File"><code>{d.file_path}</code></Descriptions.Item>
               <Descriptions.Item label="Branch"><Typography.Text code>{d.branch ?? '–'}</Typography.Text></Descriptions.Item>
-              <Descriptions.Item label="Commit">{d.commit_sha?.slice(0, 10) ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">{d.pr_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Commit">{d.commit_sha ? <code>{d.commit_sha.slice(0, 10)}</code> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer" title={d.pr_url}>{linkLabel(d.pr_url)}</a> : '–'}</Descriptions.Item>
               <Descriptions.Item label="Pipeline">{d.job_name ?? '–'}</Descriptions.Item>
-              <Descriptions.Item label="Build">{d.build_url ? <a href={d.build_url} target="_blank" rel="noreferrer">{d.build_url}</a> : '–'}</Descriptions.Item>
+              <Descriptions.Item label="Build">{d.build_url ? <a href={d.build_url} target="_blank" rel="noreferrer" title={d.build_url}>{linkLabel(d.build_url)}</a> : '–'}</Descriptions.Item>
               {d.manual_job && <Descriptions.Item label="Production job">{d.manual_job}</Descriptions.Item>}
               <Descriptions.Item label="Requested"><span className="nowrap">{fmtDate(d.created_at)}</span>&nbsp;by {d.requested_by_name ?? '–'}</Descriptions.Item>
               {d.comment && <Descriptions.Item label="Comment">{d.comment}</Descriptions.Item>}
             </Descriptions>
           </Card>
-          {d.run && <Card size="small" title="Steps" style={{ marginBottom: 16 }}><ProvisioningTimeline run={d.run} /></Card>}
-          <Card size="small" title={`Debug mask (${d.masked} paths / variables${d.content.prune ? ', replaces the live mask' : ', added to the live mask'})`} style={{ marginBottom: 16 }}>
+          {d.run && <Card size="small" title="Steps"><ProvisioningTimeline run={d.run} /></Card>}
+          <Card size="small" title={`Debug mask (${d.masked} paths / variables${d.content.prune ? ', replaces the live mask' : ', added to the live mask'})`}>
             <MaskView mask={d.content.debugMask} />
-          </Card>
+          </Card></Flex>
         </Col>
         <Col xs={24} xl={12}>
           <Card size="small" title={`KVM entries (${d.content.entries.length}${d.content.prune ? ', other A.* keys deleted' : ''})`} style={{ marginBottom: 16 }}>
             <Table size="small" rowKey="key" pagination={{ pageSize: 10 }} dataSource={d.content.entries}
               columns={[
-                { title: 'Key', dataIndex: 'key', render: (k: string) => <code>{k}</code> },
-                { title: 'Value', dataIndex: 'value', render: (v: any) => <><ClassTag cls={v.class} />logs {v.retentionDays} d · {v.masked} masked · v{v.version}</> },
+                { title: 'Key', dataIndex: 'key', render: (k: string, r: any) => <><code>{k}</code><div><Typography.Text type="secondary">API v{r.value.version}</Typography.Text></div></> },
+                { title: 'Class', dataIndex: 'value', render: (v: any) => <ClassTag cls={v.class} /> },
+                { title: 'Logs kept', dataIndex: 'value', render: (v: any) => <span className="nowrap">{v.retentionDays} days</span> },
+                { title: 'Masked', dataIndex: 'value', render: (v: any) => v.masked },
               ]} />
           </Card>
-          {d.readback && <Card size="small" title="Read back from Apigee"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(d.readback, null, 2)}</pre></Card>}
+          {d.readback && <ReadBackFacts r={d.readback} labels={{ masked: 'Masked paths / variables', entries: 'KVM entries' }} />}
         </Col>
-      </Row>
+      </Row></Flex>
     </>
   );
 }
+

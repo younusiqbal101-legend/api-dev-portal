@@ -1,0 +1,59 @@
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
+import { Tag, Typography, theme } from 'antd';
+
+/**
+ * Small building blocks made only of Ant Design components and theme tokens – use these instead of page CSS classes.
+ * Spacing: <Flex vertical gap="middle"> / <Space>; text: Typography; colours and sizes: theme tokens.
+ */
+
+/** Secondary small text (hints under labels, sub-lines in table cells). `block` puts it on its own line. */
+export function Hint({ children, block, style }: { children: ReactNode; block?: boolean; style?: CSSProperties }) {
+  const { token } = theme.useToken();
+  return (
+    <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, ...(block ? { display: 'block' } : null), ...style }}>
+      {children}
+    </Typography.Text>
+  );
+}
+
+/** A preformatted block (JSON, KVM content, logs): Ant Design Typography styles <pre>; scrolls past `maxHeight`. */
+export function CodeBlock({ children, maxHeight = 360, height, label }: { children: ReactNode; maxHeight?: number; height?: number; label?: string }) {
+  const { token } = theme.useToken();
+  return (
+    <Typography style={{ marginBottom: 0 }}>
+      <pre aria-label={label} style={{ margin: 0, maxHeight: height ?? maxHeight, height, overflow: 'auto', fontSize: token.fontSizeSM, whiteSpace: 'pre' }}>{children}</pre>
+    </Typography>
+  );
+}
+
+const METHOD_COLOR: Record<string, string> = { GET: 'green', POST: 'blue', PUT: 'orange', PATCH: 'orange', DELETE: 'red' };
+/** An HTTP method as a coloured tag (GET green, POST blue, PUT / PATCH orange, DELETE red). */
+export const MethodTag = ({ method }: { method?: string }) => (
+  <Tag color={METHOD_COLOR[method?.toUpperCase() ?? ''] ?? 'default'} style={{ minWidth: 58, textAlign: 'center', fontWeight: 600 }}>{method?.toUpperCase()}</Tag>
+);
+
+/** A bullet list with Typography spacing (inside alerts, cards and descriptions). */
+export function Bullets({ items, compact }: { items: ReactNode[]; compact?: boolean }) {
+  return (
+    <Typography>
+      <ul style={{ margin: 0, ...(compact ? { paddingInlineStart: 18 } : null) }}>
+        {items.map((it, i) => <li key={i}>{it}</li>)}
+      </ul>
+    </Typography>
+  );
+}
+
+/**
+ * A key, reason, code or name (APIM.API_400_MISSING_PARAMETERS, sf-cache-v1) in Ant Design's code style. Long values
+ * wrap only after ".", "_" or "-". `size` small for secondary lines, large for page titles; `plain` without the chip.
+ */
+export function KeyText({ children, size, plain }: { children?: string | null; size?: 'small' | 'large'; plain?: boolean }) {
+  const { token } = theme.useToken();
+  if (!children) return <Typography.Text type="secondary">–</Typography.Text>;
+  const parts = children.split(/(?<=[._-])/);
+  const text = parts.map((p, i) => <Fragment key={i}>{p}{i < parts.length - 1 && <wbr />}</Fragment>);
+  const fontSize = size === 'small' ? token.fontSizeSM : size === 'large' ? token.fontSizeHeading4 : undefined;
+  return plain
+    ? <Typography.Text style={{ fontFamily: token.fontFamilyCode, fontSize }}>{text}</Typography.Text>
+    : <Typography.Text code strong={size === 'large'} style={{ fontSize }}>{text}</Typography.Text>;
+}

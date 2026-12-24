@@ -6,7 +6,7 @@ import { App as AntApp } from 'antd';
 import { AuthProvider } from './auth/AuthContext';
 import { ThemeModeProvider } from './theme/ThemeMode';
 import App from './App';
-import '@fontsource-variable/inter';
+import '@fontsource-variable/google-sans-flex';
 import './theme/global.css';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });

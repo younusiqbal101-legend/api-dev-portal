@@ -1,4 +1,5 @@
 import { Alert, Button, Card, Empty, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Hint, KeyText } from '../../components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
@@ -22,7 +23,7 @@ export function EffectiveLimitsTable({ data }: { data: AppEffectiveLimits }) {
   return (
     <Table size="small" pagination={false} rowKey={(r) => `${r.proxy}-${r.operation ?? ''}`} dataSource={data.rows}
       columns={[
-        { title: 'API', render: (_: unknown, r) => <>{r.operation ? <><code className="err-key is-small">{r.operation}</code><div><Typography.Text type="secondary" className="trf-small">{r.verb} {r.path}</Typography.Text></div></> : <><b>{r.proxy}</b><div><Typography.Text type="secondary" className="trf-small">product {r.product} · all operations</Typography.Text></div></>}</> },
+        { title: 'API', render: (_: unknown, r) => <>{r.operation ? <><KeyText size="small">{r.operation}</KeyText><Hint block>{r.verb} {r.path}</Hint></> : <><b>{r.proxy}</b><Hint block>product {r.product} · all operations</Hint></>}</> },
         ...LEVELS.map((l) => ({
           title: <LevelTag level={l} />,
           render: (_: unknown, r: AppEffectiveLimits['rows'][number]) => (l === 'RESOURCE' && !r.operation) ? <Typography.Text type="secondary">–</Typography.Text> : <LevelCell e={r.levels[l]} />,
@@ -62,7 +63,7 @@ export default function MyLimitsPage() {
           {a.rows.length === 0 && <Typography.Text type="secondary">No APIs found for this app's products.</Typography.Text>}
         </Card>
       ))}
-      <Typography.Paragraph type="secondary" className="trf-small">Product quotas count all calls of your app to every API of the product together; e.g. {fmtQuota({ limit: 10000, interval: 1, unit: 'day' })} means 10,000 calls per day in total (the window starts at midnight UTC).</Typography.Paragraph>
+      <Typography.Paragraph><Hint>Product quotas count all calls of your app to every API of the product together; e.g. {fmtQuota({ limit: 10000, interval: 1, unit: 'day' })} means 10,000 calls per day in total (the window starts at midnight UTC).</Hint></Typography.Paragraph>
     </>
   );
 }

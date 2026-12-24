@@ -1,4 +1,6 @@
-import { Alert, App, Button, Card, Col, DatePicker, Dropdown, Empty, Form, Grid, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, DatePicker, Dropdown, Empty, Flex, Form, Grid, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { CodeBlock } from '../../components/ui';
+import { MENU_STYLE } from '../../theme/ThemeMode';
 import { DownOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -7,8 +9,6 @@ import dayjs from 'dayjs';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
-import '../catalog/TryItPanel.css';
-import './MyAppsPage.css';
 
 type Dialog = { kind: 'QUOTA' | 'CERT'; cred: any } | null;
 const appKey = (c: any) => `${c.app_name}|${c.environment}`;
@@ -166,32 +166,32 @@ export default function MyAppsPage() {
       <PageHeader title="My apps & sandbox" subtitle="Your API credentials, self-service (rotate, revoke, quota, certificate) and a console to test against the sandbox gateway"
         extra={<Link to="/consumer-requests">My quota & certificate requests</Link>} />
       <Card title="Credentials">
-        <Table size="small" rowKey="id" className="creds-table" loading={creds.isLoading} dataSource={creds.data} scroll={{ x: 'max-content' }}
+        <Table size="small" rowKey="id" loading={creds.isLoading} dataSource={creds.data} scroll={{ x: 'max-content' }}
           locale={{ emptyText: <Empty description="No credentials yet – request access from the API Catalog" /> }}
           rowSelection={{ type: 'radio', selectedRowKeys: selected ? [selected] : [], onChange: (k) => setSelected(k[0] as string), getCheckboxProps: (r) => ({ disabled: r.status !== 'ACTIVE' }) }}
           columns={[
             { title: 'App', dataIndex: 'app_name', render: (a, r: any) => (
-              <div className="creds-app">
-                <span className="creds-app-name">{a}{r.rotated_from && r.status === 'ACTIVE' && <Tag color="blue" style={{ marginLeft: 6 }}>rotated</Tag>}</span>
+              <Flex vertical>
+                <Typography.Text style={{ fontWeight: 500 }}>{a}{r.rotated_from && r.status === 'ACTIVE' && <Tag color="blue" style={{ marginLeft: 6 }}>rotated</Tag>}</Typography.Text>
                 <Typography.Text type="secondary">{r.consumer_name}</Typography.Text>
-              </div>
+              </Flex>
             ) },
             { title: 'Environment', dataIndex: 'environment', render: (e) => <Tag>{e}</Tag> },
             { title: 'Client ID', dataIndex: 'client_id', render: (c: string, r: any) => (
               <Tooltip title={c}>
-                <Typography.Text code className="nowrap" copyable={r.status === 'ACTIVE' ? { text: c, tooltips: ['Copy full client ID', 'Copied'] } : false} delete={r.status !== 'ACTIVE'}>
+                <Typography.Text code copyable={r.status === 'ACTIVE' ? { text: c, tooltips: ['Copy full client ID', 'Copied'] } : false} delete={r.status !== 'ACTIVE'}>
                   {c && c.length > 14 ? `${c.slice(0, 6)}…${c.slice(-4)}` : c}
                 </Typography.Text>
               </Tooltip>
             ) },
             { title: 'APIs', dataIndex: 'api_products', render: (p: string[]) => p?.map((x) => <Tag key={x}>{x}</Tag>) },
             { title: 'Status', dataIndex: 'status', render: (s, r: any) => (
-              <div className="creds-status">
+              <Flex vertical align="flex-start" gap={4}>
                 <Tooltip title={r.revoked_at ? `revoked ${fmtDate(r.revoked_at)}` : undefined}><span><StatusTag status={s} /></span></Tooltip>
                 {r.openRequests?.map((x: any) => (
                   <Link key={x.id} to={`/consumer-requests/${x.id}`}><Tag color="processing">{KIND_LABEL[x.kind]}: {x.status.toLowerCase()}</Tag></Link>
                 ))}
-              </div>
+              </Flex>
             ) },
             // Only partner apps have a client certificate: show the column when at least one does.
             ...(creds.data?.some((c: any) => c.certificate)
@@ -201,7 +201,7 @@ export default function MyAppsPage() {
             { title: '', key: 'actions', fixed: wide ? 'right' : undefined, render: (_, r: any) => r.status === 'ACTIVE' && (
               <Space size={4}>
                 <Button size="small" onClick={() => reveal(r.id)}>Show secret</Button>
-                <Dropdown menu={{ items: actions(r) }} trigger={['click']}><Button size="small">Manage <DownOutlined /></Button></Dropdown>
+                <Dropdown menu={{ items: actions(r), style: MENU_STYLE }} trigger={['click']}><Button size="small">Manage <DownOutlined /></Button></Dropdown>
               </Space>
             ) },
           ]} />
@@ -249,12 +249,12 @@ export default function MyAppsPage() {
 
       <Card title="Sandbox console" style={{ marginTop: 16 }}>
         {!selected && <Alert type="info" showIcon message="Select an active sandbox credential above" style={{ marginBottom: 12 }} />}
-        <div className="sandbox-request">
-          <Select aria-label="HTTP method" value={method} onChange={setMethod} className="sandbox-method" options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m }))} />
-          <Input aria-label="Path" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/customer-accounts/v1/accounts" className="sandbox-path" />
-          <Select aria-label="Authentication" value={authType} onChange={setAuthType} className="sandbox-auth" options={[{ value: 'OAUTH2_CC', label: 'OAuth2 client credentials' }, { value: 'API_KEY', label: 'API key' }]} />
+        <Flex wrap gap="small">
+          <Select aria-label="HTTP method" value={method} onChange={setMethod} style={{ width: 110 }} options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m }))} />
+          <Input aria-label="Path" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/customer-accounts/v1/accounts" style={{ flex: '1 1 260px', minWidth: 0 }} />
+          <Select aria-label="Authentication" value={authType} onChange={setAuthType} style={{ width: 220 }} options={[{ value: 'OAUTH2_CC', label: 'OAuth2 client credentials' }, { value: 'API_KEY', label: 'API key' }]} />
           <Button type="primary" loading={busy} disabled={!selected} onClick={invoke}>Send</Button>
-        </div>
+        </Flex>
         <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
           <Col xs={24} lg={12}>
             <Typography.Text strong>Request body (JSON)</Typography.Text>
@@ -262,7 +262,7 @@ export default function MyAppsPage() {
           </Col>
           <Col xs={24} lg={12}>
             <Typography.Text strong>Response {result && <Tag color={result.status < 400 ? 'green' : 'red'}>{result.status} · {result.durationMs} ms</Tag>}</Typography.Text>
-            <pre className="tryit-code" style={{ height: 270 }}>{result ? JSON.stringify(result.body, null, 2) : ''}</pre>
+            <CodeBlock height={270}>{result ? JSON.stringify(result.body, null, 2) : ''}</CodeBlock>
           </Col>
         </Row>
       </Card>

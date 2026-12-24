@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Row, Space, Table, Tag, Timeline, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Row, Space, Table, Tag, Timeline, Typography, Flex } from 'antd';
+import { CodeBlock, Hint } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -77,11 +78,11 @@ export default function ErrorDetailPage() {
       {e.status === 'DEPRECATED' && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Deprecated – the next deployment that selects this error removes its key from the KVM." />}
 
       <Row gutter={16}>
-        <Col xs={24} xl={15}>
-          <Card size="small" title="Messages" style={{ marginBottom: 16 }}>
+        <Col xs={24} xl={14}>
+          <Flex vertical gap={16}><Card size="small" title="Messages">
             <MessagesTable messages={e.messages} defaultLanguage={e.default_language} />
           </Card>
-          <Card size="small" title="Details" style={{ marginBottom: 16 }}>
+          <Card size="small" title="Details">
             <Descriptions size="small" column={DESC_COLUMNS_BESIDE_PANEL}>
               <Descriptions.Item label="Error system">{e.system_code}</Descriptions.Item>
               <Descriptions.Item label="Error code"><ErrorKey value={e.error_code} /></Descriptions.Item>
@@ -109,7 +110,7 @@ export default function ErrorDetailPage() {
               {e.notes && <Descriptions.Item label="Notes" span="filled">{e.notes}</Descriptions.Item>}
             </Descriptions>
           </Card>
-          <Card size="small" title="History" extra={<span className="err-card-hint">Every change with its APIM task</span>} style={{ marginBottom: 16 }}>
+          <Card size="small" title="History" extra={<Hint>Every change with its APIM task</Hint>}>
             <Timeline items={(e.history ?? []).map((h) => ({
               color: ACTION_COLOR[h.action] ?? 'gray',
               children: (
@@ -129,26 +130,26 @@ export default function ErrorDetailPage() {
                 </>
               ),
             }))} />
-          </Card>
+          </Card></Flex>
         </Col>
-        <Col xs={24} xl={9}>
-          <Card size="small" title="Live in environments" style={{ marginBottom: 16 }} extra={<Link to="/error-deployments">Deploy</Link>}>
+        <Col xs={24} xl={10}>
+          <Flex vertical gap={16}><Card size="small" title="Live in environments" extra={<Link to="/error-deployments">Deploy</Link>}>
             {e.environments?.length ? (
               <Table size="small" pagination={false} rowKey="environment" dataSource={e.environments}
                 columns={[
                   { title: 'Environment', dataIndex: 'environment' },
                   { title: 'Version', dataIndex: 'version', render: (v: number | null) => (v === null ? <Tag>removed</Tag> : <Tag color={v === e.approved_version ? 'green' : 'orange'}>v{v}</Tag>) },
                   { title: 'Set', dataIndex: 'set_name', render: (s?: string) => s ?? '–' },
-                  { title: 'Checked', dataIndex: 'verified_at', render: (d: string) => <span className="nowrap">{fmtDate(d)}</span> },
+                  { title: 'Checked', dataIndex: 'verified_at', render: (d: string) => fmtDate(d) },
                 ]} />
             ) : (
               <Empty description="Not deployed yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             )}
           </Card>
-          <Card size="small" title="KVM entry" extra={<span className="err-card-hint">current version</span>}>
+          <Card size="small" title="KVM entry" extra={<Hint>current version</Hint>}>
             <ErrorKey value={e.kvm.key} />
-            <pre className="err-code-block">{JSON.stringify(e.kvm.value, null, 2)}</pre>
-          </Card>
+            <CodeBlock>{JSON.stringify(e.kvm.value, null, 2)}</CodeBlock>
+          </Card></Flex>
         </Col>
       </Row>
 

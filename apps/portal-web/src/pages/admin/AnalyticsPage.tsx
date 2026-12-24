@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import { SearchX } from 'lucide-react';
 import { api, type AnalyticsSummary } from '../../api';
 import { PageHeader } from '../../components/common';
-import { EmptyState, StatSkeleton } from '../../components/feedback';
+import { EmptyState } from '../../components/feedback';
 import './AnalyticsPage.css';
 
 /**
@@ -30,7 +30,7 @@ export default function AnalyticsPage() {
           ['Searches', data?.totals.searches],
         ] as const).map(([label, value]) => (
           <Col xs={12} lg={6} key={label}>
-            <Card>{isLoading ? <><Typography.Text type="secondary">{label}</Typography.Text><br /><StatSkeleton /></> : <Statistic title={label} value={value ?? 0} />}</Card>
+            <Card><Statistic title={label} value={value ?? 0} loading={isLoading} /></Card>
           </Col>
         ))}
       </Row>
