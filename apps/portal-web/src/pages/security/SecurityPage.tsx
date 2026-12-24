@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, List, Modal, Radio, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag,
-  Timeline, Typography, Flex } from 'antd';
+  Alert, App, Button, Card, Checkbox, Col, DatePicker, Drawer, Empty, Form, Input, InputNumber, List, Modal, Radio, Row, Select, Space, Statistic,
+  Switch, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import dayjs from 'dayjs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -140,12 +141,12 @@ function ProfileEditor({ profile, envs, onClose }: { profile: SecProfile; envs: 
     <Modal open title={`Edit profile ${profile.name}`} width={820} onCancel={onClose} onOk={save} okText="Save" confirmLoading={busy} destroyOnClose>
       <Form form={form} layout="vertical">
         <Row gutter={16}>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="status" label="Status" extra="DEPRECATED: no new APIs. RETIRED: only when no proxy uses it.">
               <Radio.Group optionType="button" options={['ACTIVE', 'DEPRECATED', 'RETIRED'].map((x) => ({ value: x, label: x }))} />
             </Form.Item>
           </Col>
-          <Col span={12}>
+          <Col xs={24} sm={12}>
             <Form.Item name="maxPayloadKb" label="Payload ceiling (KB)" rules={[{ required: true }]} extra="A proxy may set a lower limit, never a higher one.">
               <InputNumber min={1} max={10240} style={{ width: 160 }} />
             </Form.Item>
@@ -164,9 +165,9 @@ function ProfileEditor({ profile, envs, onClose }: { profile: SecProfile; envs: 
             <Form.List name="idp">
               {(fields) => fields.map((f) => (
                 <Row key={f.key} gutter={8} align="middle">
-                  <Col span={4}><Form.Item name={[f.name, 'env']} noStyle><Input disabled /></Form.Item></Col>
-                  <Col span={10}><Form.Item name={[f.name, 'issuer']} rules={[{ pattern: /^https:\/\/\S+$/, message: 'https URL' }]} style={{ marginBottom: 8 }}><Input placeholder="Issuer (iss), https://…" /></Form.Item></Col>
-                  <Col span={10}><Form.Item name={[f.name, 'jwksUri']} rules={[{ pattern: /^https:\/\/\S+$/, message: 'https URL' }]} style={{ marginBottom: 8 }}><Input placeholder="JWKS URI, https://…/jwks" /></Form.Item></Col>
+                  <Col xs={24} sm={4}><Form.Item name={[f.name, 'env']} noStyle><Input disabled /></Form.Item></Col>
+                  <Col xs={24} sm={10}><Form.Item name={[f.name, 'issuer']} rules={[{ pattern: /^https:\/\/\S+$/, message: 'https URL' }]} style={{ marginBottom: 8 }}><Input placeholder="Issuer (iss), https://…" /></Form.Item></Col>
+                  <Col xs={24} sm={10}><Form.Item name={[f.name, 'jwksUri']} rules={[{ pattern: /^https:\/\/\S+$/, message: 'https URL' }]} style={{ marginBottom: 8 }}><Input placeholder="JWKS URI, https://…/jwks" /></Form.Item></Col>
                 </Row>
               ))}
             </Form.List>
@@ -362,15 +363,15 @@ function ExceptionRequest({ envs, onClose }: { envs: string[]; onClose: () => vo
     <Modal open title="Request a security exception" width={720} onCancel={onClose} onOk={submit} okText="Request" confirmLoading={busy} destroyOnClose>
       <Form form={form} layout="vertical" initialValues={{ rule: 'NO_PROFILE', environments: envs.slice(0, 1) }}>
         <Row gutter={16}>
-          <Col span={12}><Form.Item name="proxyName" label="Proxy" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/, message: 'Proxy name' }]}><Input placeholder="orders-v1" /></Form.Item></Col>
-          <Col span={12}><Form.Item name="apimTask" label="APIM task / ticket" rules={[{ required: true }]}><Input placeholder="APIM-1234" /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="proxyName" label="Proxy" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{2,62}$/, message: 'Proxy name' }]}><Input placeholder="orders-v1" /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="apimTask" label="APIM task / ticket" rules={[{ required: true }]}><Input placeholder="APIM-1234" /></Form.Item></Col>
         </Row>
         <Form.Item name="rule" label="Deviation" extra={std.data ? std.data.exceptionRules[form.getFieldValue('rule') as 'NO_PROFILE'] : undefined}>
           <Radio.Group optionType="button" options={Object.entries(RULE_LABEL).map(([value, label]) => ({ value, label }))} />
         </Form.Item>
         <Row gutter={16}>
-          <Col span={14}><Form.Item name="environments" label="Environments" rules={[{ required: true, type: 'array', min: 1 }]}><Checkbox.Group options={envs} /></Form.Item></Col>
-          <Col span={10}>
+          <Col xs={24} sm={14}><Form.Item name="environments" label="Environments" rules={[{ required: true, type: 'array', min: 1 }]}><Checkbox.Group options={envs} /></Form.Item></Col>
+          <Col xs={24} sm={10}>
             <Form.Item name="validTo" label={`Valid until (max ${max} days)`} rules={[{ required: true }]}>
               <DatePicker disabledDate={(d) => d.isBefore(dayjs().add(1, 'day'), 'day') || d.isAfter(dayjs().add(max, 'day'), 'day')} />
             </Form.Item>

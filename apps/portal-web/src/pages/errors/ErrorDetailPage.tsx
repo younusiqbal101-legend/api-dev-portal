@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Row, Space, Table, Tag, Timeline, Typography, Flex } from 'antd';
-import { CodeBlock, Hint } from '../../components/ui';
+import { Alert, App, Button, Card, Col, Empty, Form, Input, Modal, Row, Space, Table, Tag, Timeline, Typography, Flex, theme } from 'antd';
+import { CodeBlock, Descriptions, Hint } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -8,12 +8,18 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { DESC_COLUMNS_BESIDE_PANEL, PageHeader, StatusTag, fmtDate } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
+import { useScreen } from '../../layout/shellTheme';
 import { AUTHOR_ROLES, ErrorKey, HttpTag, ListTags, MessagesTable, REVIEWER_ROLES } from './errorsCommon';
 
 const ACTION_COLOR: Record<string, string> = { CREATED: 'green', UPDATED: 'blue', SUBMITTED: 'gray', APPROVED: 'green', REJECTED: 'red', DEPRECATED: 'red', DEPLOYED: 'purple' };
 
+
 export default function ErrorDetailPage() {
   const { id } = useParams();
+  const { token } = theme.useToken();
+  const { phone } = useScreen();
+  // Sentence-long tags: on phones they wrap (Ant Design tags never do) with small corners instead of the pill
+  const WRAP_TAG = phone ? { whiteSpace: 'normal', borderRadius: token.borderRadiusSM } as const : undefined;
   const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
@@ -89,10 +95,10 @@ export default function ErrorDetailPage() {
               <Descriptions.Item label="Latest APIM task"><Link className="nowrap" to={`/errors/tasks/${encodeURIComponent(e.apim_task)}`}>{e.apim_task}</Link></Descriptions.Item>
               <Descriptions.Item label="Default language">{e.default_language}</Descriptions.Item>
               <Descriptions.Item label="Return actual error code">
-                {e.return_actual_code ? <Tag color="blue">Yes – code passed by the proxy</Tag> : <Tag>No – catalogue code</Tag>}
+                {e.return_actual_code ? <Tag style={WRAP_TAG} color="blue">Yes – code passed by the proxy</Tag> : <Tag style={WRAP_TAG}>No – catalogue code</Tag>}
               </Descriptions.Item>
               <Descriptions.Item label="Return actual error description">
-                {e.return_actual_message ? <Tag color="blue">Yes – description passed by the proxy</Tag> : <Tag>No – catalogue message</Tag>}
+                {e.return_actual_message ? <Tag style={WRAP_TAG} color="blue">Yes – description passed by the proxy</Tag> : <Tag style={WRAP_TAG}>No – catalogue message</Tag>}
               </Descriptions.Item>
               <Descriptions.Item label="Runbook">
                 <Space size={8} wrap>

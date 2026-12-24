@@ -890,7 +890,7 @@ export default function DevRequestFormPage() {
                   const n = problems.get(s.key) ?? 0;
                   const active = s.key === step;
                   return (
-                    <Col key={s.key} xs={12} md={8} xl={{ flex: '20%' }} style={{ minWidth: 0 }}>
+                    <Col key={s.key} xs={24} sm={12} md={8} xl={{ flex: '20%' }} style={{ minWidth: 0 }}>
                       <Button block role="tab" aria-selected={active} id={`drf-tab-${s.key}`} onClick={() => setStep(s.key)}
                         color={active ? 'primary' : n ? 'danger' : 'default'} variant={active ? 'filled' : 'outlined'}
                         style={{ justifyContent: 'flex-start', fontWeight: active ? 600 : 400, overflow: 'hidden', paddingInline: 10 }}>

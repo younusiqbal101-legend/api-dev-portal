@@ -54,19 +54,19 @@ export const targetLabel = (r: { level: TrafficLevel; product_name?: string | nu
 export function QuotaFields({ name, required, allowZero, disabled }: { name: (string | number)[]; required?: boolean; allowZero?: boolean; disabled?: boolean }) {
   return (
     <Row gutter={8}>
-      <Col span={10}>
+      <Col xs={24} sm={10}>
         <Form.Item name={[...name, 'limit']} noStyle rules={required ? [{ required: true, message: 'Limit' }] : []}>
           <InputNumber min={allowZero ? 0 : 1} max={1_000_000_000} placeholder="limit" style={{ width: '100%' }} disabled={disabled} />
         </Form.Item>
       </Col>
-      <Col span={5}>
+      <Col xs={24} sm={5}>
         <Tooltip title="Interval: e.g. 2 with unit hour = per 2 hours">
           <Form.Item name={[...name, 'interval']} noStyle>
             <InputNumber min={1} max={1000} placeholder="1" style={{ width: '100%' }} disabled={disabled} />
           </Form.Item>
         </Tooltip>
       </Col>
-      <Col span={9}>
+      <Col xs={24} sm={9}>
         <Form.Item name={[...name, 'unit']} noStyle>
           <Select options={TIME_UNITS} placeholder="unit" disabled={disabled} />
         </Form.Item>

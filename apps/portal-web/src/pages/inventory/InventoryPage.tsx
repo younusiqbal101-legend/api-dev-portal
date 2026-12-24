@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Alert, App, Button, Card, Col, DatePicker, Descriptions, Drawer, Form, Input, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, DatePicker, Drawer, Form, Input, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Dayjs } from 'dayjs';
@@ -84,9 +85,9 @@ function ApiDrawer({ designId, onClose }: { designId: string | null; onClose: ()
             key: 'impact', label: 'Consumer impact', children: impact.isLoading ? <ListSkeleton /> : impact.error ? <Alert type="error" showIcon message={errorBody(impact.error).message} /> : impact.data && (
               <Space direction="vertical" style={{ width: '100%' }}>
                 <Row gutter={16}>
-                  <Col span={8}><Statistic title="Consumer apps" value={impact.data.totals.consumers} /></Col>
-                  <Col span={8}><Statistic title="Calls, last 30 days" value={impact.data.totals.calls30 ?? '–'} /></Col>
-                  <Col span={8}><Statistic title="Calls, last 90 days" value={impact.data.totals.calls90 ?? '–'} /></Col>
+                  <Col xs={24} sm={8}><Statistic title="Consumer apps" value={impact.data.totals.consumers} /></Col>
+                  <Col xs={24} sm={8}><Statistic title="Calls, last 30 days" value={impact.data.totals.calls30 ?? '–'} /></Col>
+                  <Col xs={24} sm={8}><Statistic title="Calls, last 90 days" value={impact.data.totals.calls90 ?? '–'} /></Col>
                 </Row>
                 {impact.data.notes.map((n) => <Alert key={n} type="info" showIcon message={n} />)}
                 <Table size="small" rowKey="id" dataSource={impact.data.consumers} pagination={false}

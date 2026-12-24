@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
-import { Tag, Typography, theme } from 'antd';
+import { Descriptions as AntDescriptions, Grid, Tag, Typography, theme, type DescriptionsProps } from 'antd';
 
 /**
  * Small building blocks made only of Ant Design components and theme tokens – use these instead of page CSS classes.
@@ -25,6 +25,15 @@ export function CodeBlock({ children, maxHeight = 360, height, label }: { childr
     </Typography>
   );
 }
+
+/** Ant Design Descriptions that shows one item per row on phones (below `sm`, 576 px), so long values wrap instead of being cut.
+ *  Bordered boxes also put each label above its value (vertical layout); plain lists keep "label: value" on one line.
+ *  Use it instead of the antd import; `Descriptions.Item` works as before. */
+function ResponsiveDescriptions(props: DescriptionsProps) {
+  const phone = Grid.useBreakpoint().sm === false;
+  return <AntDescriptions {...props} {...(phone ? { column: 1, ...(props.bordered ? { layout: 'vertical' as const } : null) } : null)} />;
+}
+export const Descriptions = Object.assign(ResponsiveDescriptions, { Item: AntDescriptions.Item });
 
 const METHOD_COLOR: Record<string, string> = { GET: 'green', POST: 'blue', PUT: 'orange', PATCH: 'orange', DELETE: 'red' };
 /** An HTTP method as a coloured tag (GET green, POST blue, PUT / PATCH orange, DELETE red). */

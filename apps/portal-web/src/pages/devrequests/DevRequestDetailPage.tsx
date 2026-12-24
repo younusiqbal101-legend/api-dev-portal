@@ -1,4 +1,5 @@
-import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, List, Radio, Row, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
+import { App, Button, Card, Checkbox, Col, Form, Input, List, Radio, Row, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';

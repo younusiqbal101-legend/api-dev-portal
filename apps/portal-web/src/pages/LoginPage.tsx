@@ -1,4 +1,4 @@
-import { Alert, Avatar, Button, Card, Col, ConfigProvider, Divider, Flex, Form, Input, Modal, Row, Typography, theme } from 'antd';
+import { Alert, Avatar, Button, Card, Col, ConfigProvider, Divider, Flex, Form, Grid, Input, Modal, Row, Typography, theme } from 'antd';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -6,7 +6,7 @@ import { errorMessage } from '../api/client';
 import { FONT_FAMILY } from '../theme/ThemeMode';
 import { BRAND } from '../brand/brand';
 import { BrandMark } from '../brand/BrandMark';
-import { useMedia, useViewport } from '../layout/shellTheme';
+import { useViewport } from '../layout/shellTheme';
 import './LoginPage.css';
 
 const LOGIN_BLUE = '#2f7ff6';
@@ -20,7 +20,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const phone = useMedia('(max-width: 768px)');
+  const phone = Grid.useBreakpoint().md === false; // below 768 px: the card stacks its two halves and scrolls
   const { vw, vh } = useViewport();
   const [form] = Form.useForm<{ email: string; password: string }>();
   // Show the eye (show/hide) toggle only once something has been typed in the password field.
@@ -62,7 +62,7 @@ export default function LoginPage() {
         Card: { colorBgContainer: PANEL_BG },
       },
     }}>
-      <div className="login-page">
+      <div className="login-page" style={{ padding: phone ? '16px 16px 40px' : '24px 24px 44px' }}>
         {/* Background decoration only (soft blobs, dot grid, faint ring and diamond) */}
         <div className="login-bg" aria-hidden>
           <span className="login-blob login-blob--a" />

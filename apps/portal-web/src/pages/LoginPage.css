@@ -5,14 +5,9 @@
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 24px 24px 44px;
+  /* padding: by screen size (LoginPage.tsx) */
   overflow: hidden;
   background: linear-gradient(160deg, #f7f9fd 0%, #eef3fa 50%, #e6edf6 100%);
-}
-@media (max-width: 768px) {
-  .login-page {
-    padding: 16px 16px 40px;
-  }
 }
 
 /* Backdrop: a faint dot grid fading towards the centre, three slowly drifting soft blobs, a large faint ring and diamond */

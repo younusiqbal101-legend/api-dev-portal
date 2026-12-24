@@ -1,4 +1,5 @@
-import { Alert, App, Badge, Button, Card, Col, Descriptions, Empty, List, Row, Space, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
+import { Alert, App, Badge, Button, Card, Col, Empty, List, Row, Space, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -129,7 +130,7 @@ export default function SpecGenJobPage() {
           {
             key: 'analysis', label: 'Analysis', children: (
               <Row gutter={16}>
-                <Col span={14}>
+                <Col xs={24} sm={14}>
                   <Card title="APIs identified" size="small">
                     {bp ? (
                       <>
@@ -146,7 +147,7 @@ export default function SpecGenJobPage() {
                     ) : <Typography.Text type="secondary">Analysis not finished</Typography.Text>}
                   </Card>
                 </Col>
-                <Col span={10}>
+                <Col xs={24} sm={10}>
                   <Card title="Assumptions" size="small"><List size="small" dataSource={bp?.assumptions ?? []} renderItem={(a) => <List.Item>{a}</List.Item>} /></Card>
                   <Card title="Open questions – resolve before submitting" size="small" style={{ marginTop: 16 }}>
                     <List size="small" dataSource={bp?.openQuestions ?? []} locale={{ emptyText: 'None' }} renderItem={(q) => <List.Item>{q}</List.Item>} />

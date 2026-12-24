@@ -25,7 +25,7 @@ import AppearanceDialog from './AppearanceDialog';
 import ShortcutsDialog from './ShortcutsDialog';
 import Snackbar from './Snackbar';
 import { hint, readDisabledShortcuts, useKeyboardShortcuts, writeDisabledShortcuts, type ShortcutId } from './shortcuts';
-import { PHONE, SHELL, SMALL_SCREEN, ShellTheme, useMedia, useShellPalette } from './shellTheme';
+import { SHELL, ShellTheme, useScreen, useShellPalette, useViewport } from './shellTheme';
 import type { Role } from '../types';
 import './AppLayout.css';
 
@@ -126,8 +126,6 @@ const Tip = forwardRef<unknown, TipProps>(function Tip({ title, children, placem
     </Tooltip>
   );
 });
-
-const isSmallScreen = () => window.matchMedia(SMALL_SCREEN).matches;
 
 function readList(key: string): string[] {
   try {
@@ -234,20 +232,31 @@ function Shell() {
   const nav = useNavigate();
   const loc = useLocation();
   const qc = useQueryClient();
-  const small = useMedia(SMALL_SCREEN);
-  const phone = useMedia(PHONE);
+  const { small, phone, known: screenKnown } = useScreen();
+  // Narrow phones: when the company name would be cut, only the logo shows (Typography reports the cut); checked again on resize
+  // and when the web font has loaded; measured only once the breakpoints are known (the very first render uses desktop sizes).
+  const { vw } = useViewport();
+  const [nameCut, setNameCut] = useState(false);
+  useEffect(() => { // measured again once the web font has loaded (the fallback font is wider)
+    const again = () => setNameCut(false);
+    document.fonts?.ready.then(again);
+    document.fonts?.addEventListener('loadingdone', again);
+    return () => document.fonts?.removeEventListener('loadingdone', again);
+  }, []);
 
   // Live notifications (stream) with slow polling as a fallback.
   useNotificationStream(!!user);
   const { data: notif } = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list, refetchInterval: 120000 });
 
   // Sidebar: on large screens a full menu or a slim icon rail (remembered); on phones/tablets a drawer, closed by default.
-  const [collapsed, setCollapsed] = useState<boolean>(() => isSmallScreen() || localStorage.getItem(COLLAPSED_KEY) === '1');
-  const toggleSidebar = () => setCollapsed((c) => {
-    if (!isSmallScreen()) localStorage.setItem(COLLAPSED_KEY, c ? '0' : '1');
-    return !c;
-  });
-  const closeDrawerOnSmallScreen = () => { if (isSmallScreen()) setCollapsed(true); };
+  const [railPref, setRailPref] = useState<boolean>(() => localStorage.getItem(COLLAPSED_KEY) === '1');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = small ? !drawerOpen : railPref;
+  const toggleSidebar = () => {
+    if (small) setDrawerOpen((o) => !o);
+    else setRailPref((c) => { localStorage.setItem(COLLAPSED_KEY, c ? '0' : '1'); return !c; });
+  };
+  const closeDrawerOnSmallScreen = () => setDrawerOpen(false);
   // The Sider passes `collapsed` on to its menu one render later; switching the menu at the same moment keeps the full
   // menu from mounting as a collapsed one (which leaves a pop-up per group behind).
   const [rail, setRail] = useState(collapsed);
@@ -603,6 +612,8 @@ function Shell() {
 
   const iconColor = { color: token.colorTextSecondary };
   const unread = notif?.unread ?? 0;
+  // the bell (40 px) turns into the unread ring (32 px) once notifications load: the company name may fit then
+  useEffect(() => setNameCut(false), [vw, unread > 0]);
 
   const notificationsPanel = (
     <section aria-label="Notifications" style={{ width: phone ? 'calc(100vw - 48px)' : 380 }}>
@@ -717,18 +728,19 @@ function Shell() {
   );
 
   const header = (
-    <Layout.Header style={{ position: 'relative', zIndex: 20, lineHeight: 'normal' }}>
-      <Flex align="center" justify="space-between" gap={16} style={{ height: '100%' }}>
+    <Layout.Header style={{ position: 'relative', zIndex: 20, lineHeight: 'normal', ...(phone ? { paddingInlineEnd: 8 } : null) }}>
+      <Flex align="center" justify="space-between" gap={phone ? 8 : 16} style={{ height: '100%' }}>
         {!(phone && searchOpen) && (
-          <Flex align="center" gap={4} style={{ flex: 'none' }}>
+          // Narrow phones: this group gives way first – the company name drops out, the icons on the right always fit
+          <Flex align="center" gap={phone ? 0 : 4} style={{ flex: phone ? '0 1 auto' : 'none', minWidth: 0 }}>
             <Tip title={`Navigation menu${k('nav')}`}>
               <Button type="text" shape="circle" size="large" onClick={toggleSidebar} aria-label="Navigation menu" aria-expanded={!collapsed}
                 icon={<MenuIcon size={22} aria-hidden />} style={iconColor} />
             </Tip>
             <Tip title={`${BRAND.company} ${BRAND.product}: dashboard`}>
               <Button type="text" size="large" onClick={() => go('/')} aria-label={`${BRAND.company} ${BRAND.product}: go to the dashboard`}
-                icon={<BrandMark size={24} />} style={{ paddingInline: 8 }}>
-                <Typography.Text style={{ fontSize: phone ? 18 : 20, color: shell.head }}>{BRAND.company}</Typography.Text>
+                icon={<BrandMark size={24} />} style={{ paddingInline: phone ? 4 : 8, minWidth: 0, maxWidth: '100%' }}>
+                {screenKnown && !nameCut && <Typography.Text ellipsis={{ onEllipsis: setNameCut }} style={{ fontSize: phone ? 18 : 20, color: shell.head, minWidth: 0, overflow: 'hidden' }}>{BRAND.company}</Typography.Text>}
               </Button>
             </Tip>
           </Flex>
@@ -746,7 +758,7 @@ function Shell() {
         )}
 
         {!(phone && searchOpen) && (
-          <Flex align="center" gap={4} style={{ flex: 'none' }}>
+          <Flex align="center" gap={phone ? 0 : 4} style={{ flex: 'none' }}>
             <Popover trigger="click" placement="bottomRight" arrow={false} open={menu === 'notifications'} onOpenChange={menuOpenChange('notifications')}
               content={notificationsPanel}>
               <Tip title={`Notifications${k('notifications')}`} off={menu === 'notifications'}>
@@ -786,7 +798,7 @@ function Shell() {
       {header}
       <Layout hasSider style={{ minHeight: 0, flex: 1, paddingRight: SHELL.gap }}>
         {small ? (
-          <Drawer placement="left" open={!collapsed} onClose={() => setCollapsed(true)} closable={false} width={Math.min(288, window.innerWidth * 0.86)}
+          <Drawer placement="left" open={drawerOpen} onClose={() => setDrawerOpen(false)} closable={false} width="min(288px, 86vw)"
             styles={{ body: { padding: 0, background: shell.frame } }} aria-label="Main navigation">
             <nav aria-label="Main navigation" style={{ height: '100%' }}>{sideNav(false)}</nav>
           </Drawer>

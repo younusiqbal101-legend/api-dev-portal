@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Flex, Form, Input, InputNumber, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
-import { Hint } from '../../components/ui';
+import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, InputNumber, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Descriptions, Hint } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react';
@@ -159,10 +159,10 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
             </Form.Item>
             <Typography.Text strong style={{ display: "block", margin: "4px 0 14px" }}>Alert thresholds</Typography.Text>
             <Row gutter={12}>
-              <Col span={12}><Form.Item name="errorRatePct" label="5xx error rate (%)" rules={[{ required: true }]}><InputNumber min={0.1} max={100} step={0.5} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="latencyP95Ms" label="p95 latency (ms)" rules={[{ required: true }]}><InputNumber min={50} max={120000} step={100} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="authFailuresPerMin" label="AUTH failures per min" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="traffic429PerMin" label="429 rejections per min" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} sm={12}><Form.Item name="errorRatePct" label="5xx error rate (%)" rules={[{ required: true }]}><InputNumber min={0.1} max={100} step={0.5} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} sm={12}><Form.Item name="latencyP95Ms" label="p95 latency (ms)" rules={[{ required: true }]}><InputNumber min={50} max={120000} step={100} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} sm={12}><Form.Item name="authFailuresPerMin" label="AUTH failures per min" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+              <Col xs={24} sm={12}><Form.Item name="traffic429PerMin" label="429 rejections per min" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
             </Row>
           </Card>
         </Col>

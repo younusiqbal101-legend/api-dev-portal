@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Checkbox, Descriptions, Flex, Input, Select, Space, Switch, Table, Tag, Typography } from 'antd';
-import { Hint } from '../../components/ui';
+import { Alert, App, Button, Card, Checkbox, Flex, Input, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Descriptions, Hint } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';

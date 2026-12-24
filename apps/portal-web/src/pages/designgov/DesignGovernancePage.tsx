@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, App, Button, Card, Col, DatePicker, Descriptions, Drawer, Empty, Form, Input, List, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography, Flex } from 'antd';
+  Alert, App, Button, Card, Col, DatePicker, Drawer, Empty, Form, Input, List, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography, Flex } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';

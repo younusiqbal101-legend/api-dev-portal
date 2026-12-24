@@ -70,14 +70,6 @@ a.ant-tag,
   scrollbar-width: thin;
 }
 
-/* Phones: side-by-side grid columns (form fields, panels) stack to full width */
-@media (max-width: 640px) {
-  .shell-main .ant-row:not(.ant-form-item-row) > .ant-col {
-    flex: 0 0 100%;
-    max-width: 100%;
-  }
-}
-
 /* Name / title cells keep a readable width instead of being squeezed by other columns */
 .cell-title {
   display: inline-block;
@@ -90,31 +82,6 @@ a.ant-tag,
 .shell-main .ant-space-item {
   max-width: 100%;
   min-width: 0;
-}
-
-/* Phones: detail boxes put each label above its value, so long values wrap instead of being cut */
-@media (max-width: 640px) {
-  .shell-main .ant-descriptions-view > table,
-  .shell-main .ant-descriptions-view > table > tbody,
-  .shell-main .ant-descriptions-row {
-    display: block;
-    width: 100%;
-  }
-  .shell-main .ant-descriptions-row > th,
-  .shell-main .ant-descriptions-row > td {
-    display: block;
-    width: 100%;
-  }
-  .shell-main .ant-descriptions-item-label {
-    min-width: 0;
-  }
-  .shell-main .ant-descriptions-bordered .ant-descriptions-item-label {
-    border-inline-end: none !important;
-    padding-bottom: 4px !important;
-  }
-  .shell-main .ant-descriptions-item-content .ant-select {
-    max-width: 100%;
-  }
 }
 
 /* F1: lint findings covered by an approved rule waiver */

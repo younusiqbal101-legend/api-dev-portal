@@ -1,24 +1,16 @@
-import { ConfigProvider, type ThemeConfig } from 'antd';
+import { ConfigProvider, Grid, type ThemeConfig } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useThemeMode } from '../theme/ThemeMode';
 
 /** Sizes of the console-style shell: top bar, side menu, icon rail and the gap around the page panel. */
 export const SHELL = { headerH: 52, sideW: 267, railW: 64, gap: 8 } as const;
 
-/** Phones and tablets get the side menu as a drawer; phones also fold the search into an icon. */
-export const SMALL_SCREEN = '(max-width: 900px)';
-export const PHONE = '(max-width: 640px)';
-
-export function useMedia(query: string) {
-  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setMatch(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, [query]);
-  return match;
+/** Screen classes from Ant Design's breakpoints (Grid.useBreakpoint): below `lg` (992 px) the side menu is a drawer; below `sm`
+ *  (576 px, phones) the search also folds into an icon. Before the first layout effect (still before the first paint) the hook knows
+ *  no screen yet: `known` is false and both read false. */
+export function useScreen() {
+  const screens = Grid.useBreakpoint();
+  return { small: screens.lg === false, phone: screens.sm === false, known: screens.lg !== undefined };
 }
 
 /** The window's size, kept current on resize (Ant Design offers breakpoints only, not the size itself). */

@@ -74,23 +74,23 @@ export default function TrafficTiersPage() {
       <Modal open={!!editing} title={editing === 'new' ? 'New tier' : `Edit tier ${(editing as TrafficTier | null)?.code ?? ''}`} onOk={save} onCancel={() => setEditing(null)} okText="Save" width={640} destroyOnClose>
         <Form form={form} layout="vertical">
           <Row gutter={12}>
-            <Col span={8}><Form.Item name="code" label="Code" rules={[{ required: true }, { pattern: /^[A-Za-z][A-Za-z0-9_]{1,29}$/, message: 'Letters, digits, _' }]}><Input disabled={editing !== 'new'} placeholder="GOLD" /></Form.Item></Col>
-            <Col span={16}><Form.Item name="name" label="Name" rules={[{ required: true, min: 2 }]}><Input placeholder="Gold" /></Form.Item></Col>
+            <Col xs={24} sm={8}><Form.Item name="code" label="Code" rules={[{ required: true }, { pattern: /^[A-Za-z][A-Za-z0-9_]{1,29}$/, message: 'Letters, digits, _' }]}><Input disabled={editing !== 'new'} placeholder="GOLD" /></Form.Item></Col>
+            <Col xs={24} sm={16}><Form.Item name="name" label="Name" rules={[{ required: true, min: 2 }]}><Input placeholder="Gold" /></Form.Item></Col>
           </Row>
           <Form.Item name="description" label="Description"><Input.TextArea rows={2} maxLength={500} /></Form.Item>
           <Row gutter={12}>
-            <Col span={10}><Form.Item name="quotaLimit" label="Quota" rules={[{ required: true }]}><InputNumber min={1} max={1_000_000_000} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={5}><Form.Item name="quotaInterval" label="Interval"><InputNumber min={1} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={9}><Form.Item name="quotaUnit" label="Unit" rules={[{ required: true }]}><Select options={TIME_UNITS} /></Form.Item></Col>
+            <Col xs={24} sm={10}><Form.Item name="quotaLimit" label="Quota" rules={[{ required: true }]}><InputNumber min={1} max={1_000_000_000} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={5}><Form.Item name="quotaInterval" label="Interval"><InputNumber min={1} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={9}><Form.Item name="quotaUnit" label="Unit" rules={[{ required: true }]}><Select options={TIME_UNITS} /></Form.Item></Col>
           </Row>
           <Row gutter={12}>
-            <Col span={8}><Form.Item name="spike" label="Spike arrest" rules={[spikeRule]}><Input placeholder="50ps" /></Form.Item></Col>
-            <Col span={8}><Form.Item name="maxPayloadKb" label="Max payload (KB)"><InputNumber min={1} max={10240} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="sortOrder" label="Sort order"><InputNumber min={0} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={8}><Form.Item name="spike" label="Spike arrest" rules={[spikeRule]}><Input placeholder="50ps" /></Form.Item></Col>
+            <Col xs={24} sm={8}><Form.Item name="maxPayloadKb" label="Max payload (KB)"><InputNumber min={1} max={10240} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={8}><Form.Item name="sortOrder" label="Sort order"><InputNumber min={0} max={1000} style={{ width: '100%' }} /></Form.Item></Col>
           </Row>
           <Row gutter={12}>
-            <Col span={12}><Form.Item name="supportLevel" label="Support level"><Input placeholder="Business hours, 8h response" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="price" label="Commercial note" tooltip="Information only – monetization is not part of F4"><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="supportLevel" label="Support level"><Input placeholder="Business hours, 8h response" /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="price" label="Commercial note" tooltip="Information only – monetization is not part of F4"><Input /></Form.Item></Col>
           </Row>
           {editing !== 'new' && <Form.Item name="active" label="Active" valuePropName="checked"><Switch /></Form.Item>}
         </Form>

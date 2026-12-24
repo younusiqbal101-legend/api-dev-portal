@@ -1,4 +1,5 @@
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Radio, Row, Select, Steps, Table, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Card, Col, Form, Input, Radio, Row, Select, Steps, Table, Tag, Typography, Upload } from 'antd';
+import { Descriptions } from '../../components/ui';
 import { InboxOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -84,7 +85,8 @@ export default function SpecGenWizardPage() {
     }
   };
 
-  const v = form.getFieldsValue(true);
+  // read for the review step only: before the <Form> is on the page the form has no fields (antd warns)
+  const v = step === 2 ? form.getFieldsValue(true) : {};
   return (
     <>
       <PageHeader title="Generate YAML from documents" subtitle="API-first: derive governed OpenAPI contracts from requirements"
@@ -96,40 +98,40 @@ export default function SpecGenWizardPage() {
             authorizationUrl: 'https://idp.company.com/oauth2/authorize', tokenUrl: 'https://idp.company.com/oauth2/token' }}>
           <div style={{ display: step === 0 ? 'block' : 'none' }}>
             <Row gutter={16}>
-              <Col span={12}><Form.Item name="title" label="Project / capability title" rules={[{ required: true, min: 3 }]}><Input placeholder="Partner Order Fulfilment" /></Form.Item></Col>
-              <Col span={6}><Form.Item name="domain" label="Business domain" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{1,40}$/, message: 'lowercase kebab-case' }]}><Input placeholder="order" /></Form.Item></Col>
-              <Col span={6}><Form.Item name="version" label="Version" rules={[{ required: true, pattern: /^\d+\.\d+\.\d+$/, message: 'MAJOR.MINOR.PATCH' }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={12}><Form.Item name="title" label="Project / capability title" rules={[{ required: true, min: 3 }]}><Input placeholder="Partner Order Fulfilment" /></Form.Item></Col>
+              <Col xs={24} sm={6}><Form.Item name="domain" label="Business domain" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{1,40}$/, message: 'lowercase kebab-case' }]}><Input placeholder="order" /></Form.Item></Col>
+              <Col xs={24} sm={6}><Form.Item name="version" label="Version" rules={[{ required: true, pattern: /^\d+\.\d+\.\d+$/, message: 'MAJOR.MINOR.PATCH' }]}><Input /></Form.Item></Col>
             </Row>
             <Form.Item name="consumerType" label="Who will consume the API? (drives all security measures)" rules={[{ required: true }]}>
               <Radio.Group>
                 <Row gutter={[12, 12]}>
                   {CONSUMER_TYPES.map((t) => (
-                    <Col span={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: 'var(--muted, #5f6368)' }}>{t.desc}</div></Radio></Col>
+                    <Col xs={24} sm={12} key={t.value}><Radio value={t.value}><b>{t.label}</b><div style={{ fontSize: 12, color: 'var(--muted, #5f6368)' }}>{t.desc}</div></Radio></Col>
                   ))}
                 </Row>
               </Radio.Group>
             </Form.Item>
             <Row gutter={16}>
               {consumerType === 'INTERNAL' && (
-                <Col span={8}><Form.Item name="internalAuth" label="Internal authentication">
+                <Col xs={24} sm={8}><Form.Item name="internalAuth" label="Internal authentication">
                   <Select options={[{ value: 'OAUTH2_CC', label: 'OAuth 2.0 client credentials' }, { value: 'JWT', label: 'Corporate JWT (bearer)' }, { value: 'API_KEY', label: 'API key (header)' }]} />
                 </Form.Item></Col>
               )}
               {consumerType === 'BROWSER_APP' && (
                 <>
-                  <Col span={8}><Form.Item name="authorizationUrl" label="IdP authorization URL" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
-                  <Col span={8}><Form.Item name="tokenUrl" label="IdP token URL" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
+                  <Col xs={24} sm={8}><Form.Item name="authorizationUrl" label="IdP authorization URL" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
+                  <Col xs={24} sm={8}><Form.Item name="tokenUrl" label="IdP token URL" rules={[{ required: true, type: 'url' }]}><Input /></Form.Item></Col>
                 </>
               )}
-              <Col span={8}><Form.Item name="dataClassification" label="Data classification" rules={[{ required: true }]}>
+              <Col xs={24} sm={8}><Form.Item name="dataClassification" label="Data classification" rules={[{ required: true }]}>
                 <Select options={['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].map((c) => ({ value: c, label: c }))} />
               </Form.Item></Col>
             </Row>
             <Row gutter={16}>
-              <Col span={6}><Form.Item name="ownerTeam" label="Owner team" rules={[{ required: true, min: 2 }]}><Input /></Form.Item></Col>
-              <Col span={6}><Form.Item name="contactName" label="Contact name" rules={[{ required: true, min: 2 }]}><Input /></Form.Item></Col>
-              <Col span={6}><Form.Item name="contactEmail" label="Contact email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item></Col>
-              <Col span={6}><Form.Item name="gatewayHost" label="Gateway host" rules={[{ required: true, pattern: /^[a-z0-9.-]+$/i, message: 'host name only' }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={6}><Form.Item name="ownerTeam" label="Owner team" rules={[{ required: true, min: 2 }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={6}><Form.Item name="contactName" label="Contact name" rules={[{ required: true, min: 2 }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={6}><Form.Item name="contactEmail" label="Contact email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item></Col>
+              <Col xs={24} sm={6}><Form.Item name="gatewayHost" label="Gateway host" rules={[{ required: true, pattern: /^[a-z0-9.-]+$/i, message: 'host name only' }]}><Input /></Form.Item></Col>
             </Row>
             <Form.Item name="additionalInstructions" label="Additional instructions for the analysis (optional)">
               <Input.TextArea rows={3} placeholder="e.g. Treat order lines as a sub-resource of orders. Do not expose delete operations." />
