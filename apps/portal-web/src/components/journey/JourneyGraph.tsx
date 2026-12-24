@@ -1,11 +1,11 @@
 import { Badge, Button, Flex, Tag, Tooltip, Typography, theme } from 'antd';
 import { ExternalLink, Undo2, UserRound } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import type { JourneyNode, JourneyNodeState } from '../../api';
 import { useThemeMode } from '../../theme/ThemeMode';
 import { ago, fmtDate, ROLE_LABEL } from './journeyFormat';
 import './JourneyGraph.css';
+import { LinkButton } from '../ui';
 
 /**
  * The journey of one API as a commit graph, in the style of the VS Code Source Control graph: one column per lane
@@ -122,7 +122,6 @@ function Detail({ text }: { text: string }) {
 export default function JourneyGraph({ nodes, hideLink }: { nodes: JourneyNode[]; hideLink?: string }) {
   const { dark } = useThemeMode();
   const { token } = theme.useToken();
-  const nav = useNavigate();
   const small = { fontSize: 12.5, lineHeight: '18px', overflowWrap: 'anywhere' as const };
   const { col, cols } = useMemo(() => layout(nodes), [nodes]);
   const listRef = useRef<HTMLOListElement>(null);
@@ -223,7 +222,7 @@ export default function JourneyGraph({ nodes, hideLink }: { nodes: JourneyNode[]
               </Flex>
               {n.link && n.link !== hideLink && (
                 <Tooltip title="Open">
-                  <Button type="text" shape="circle" size="small" aria-label={`Open: ${n.title}`} onClick={() => nav(n.link!)}
+                  <LinkButton type="text" shape="circle" size="small" aria-label={`Open: ${n.title}`} to={n.link}
                     icon={<ExternalLink size={14} aria-hidden />} style={{ flex: 'none', color: token.colorTextSecondary }} />
                 </Tooltip>
               )}

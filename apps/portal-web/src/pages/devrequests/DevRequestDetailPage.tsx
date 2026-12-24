@@ -1,8 +1,8 @@
 import { App, Button, Card, Checkbox, Col, Form, Input, List, Radio, Row, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
@@ -27,7 +27,6 @@ const limitText = (l?: { quota?: { limit: number; interval?: number; timeUnit: s
 
 export default function DevRequestDetailPage() {
   const { id } = useParams();
-  const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
   const { user, hasRole } = useAuth();
@@ -62,7 +61,7 @@ export default function DevRequestDetailPage() {
         subtitle={<>Design <Link to={`/designs/${r.design_id}`}>{r.design_title} v{r.design_version}</Link> · developer {r.assignee_name}</>}
         extra={
           <>
-            {isAssignee && ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'].includes(r.status) && <Button type="primary" onClick={() => nav(`/dev-requests/${r.id}/edit`)}>Open development form</Button>}
+            {isAssignee && ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'].includes(r.status) && <LinkButton type="primary" to={`/dev-requests/${r.id}/edit`}>Open development form</LinkButton>}
             {r.status === 'FAILED' && (isAssignee || hasRole('REVIEWER')) && (
               <Button danger onClick={async () => { await api.devRequests.retry(r.id); qc.invalidateQueries({ queryKey: ['dev-request', id] }); }}>Retry provisioning</Button>
             )}

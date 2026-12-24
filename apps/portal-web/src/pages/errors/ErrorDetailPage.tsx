@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Alert, App, Button, Card, Col, Empty, Form, Input, Modal, Row, Space, Table, Tag, Timeline, Typography, Flex, theme } from 'antd';
-import { CodeBlock, Descriptions, Hint } from '../../components/ui';
+import { CodeBlock, Descriptions, Hint, LinkButton } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
@@ -20,7 +20,6 @@ export default function ErrorDetailPage() {
   const { phone } = useScreen();
   // Sentence-long tags: on phones they wrap (Ant Design tags never do) with small corners instead of the pill
   const WRAP_TAG = phone ? { whiteSpace: 'normal', borderRadius: token.borderRadiusSM } as const : undefined;
-  const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
   const { hasRole, user } = useAuth();
@@ -67,7 +66,7 @@ export default function ErrorDetailPage() {
         extra={
           <Space wrap>
             <StatusTag status={e.status} />
-            {isAuthor && ['DRAFT', 'REJECTED', 'APPROVED'].includes(e.status) && <Button onClick={() => nav(`/errors/${e.id}/edit`)}>Edit</Button>}
+            {isAuthor && ['DRAFT', 'REJECTED', 'APPROVED'].includes(e.status) && <LinkButton to={`/errors/${e.id}/edit`}>Edit</LinkButton>}
             {isAuthor && ['DRAFT', 'REJECTED'].includes(e.status) && <Button type="primary" loading={busy} onClick={() => act(() => api.errors.submit(e.id), 'Submitted for review')}>Submit for review</Button>}
             {isReviewer && e.status === 'SUBMITTED' && (
               <>

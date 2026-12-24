@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../api';
 import { TOKEN_KEY } from '../api/client';
+import { askOpenTabs, onSignOutElsewhere, signOutOpenTabs } from './tabSession';
 import type { Role, User } from '../types';
 
 interface AuthState {
@@ -18,12 +19,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!sessionStorage.getItem(TOKEN_KEY)) return setLoading(false);
-    api.auth
-      .me()
-      .then(setUser)
-      .catch(() => sessionStorage.removeItem(TOKEN_KEY))
-      .finally(() => setLoading(false));
+    let live = true;
+    (async () => {
+      // A new tab (e.g. "Open link in new tab") borrows the sign-in of an open portal tab
+      if (!sessionStorage.getItem(TOKEN_KEY)) {
+        const token = await askOpenTabs();
+        if (!live) return;
+        if (!token) return setLoading(false);
+        sessionStorage.setItem(TOKEN_KEY, token);
+      }
+      await api.auth.me().then((u) => live && setUser(u)).catch(() => sessionStorage.removeItem(TOKEN_KEY));
+      if (live) setLoading(false);
+    })();
+    onSignOutElsewhere(() => setUser(null));
+    return () => { live = false; onSignOutElsewhere(null); };
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -34,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     sessionStorage.removeItem(TOKEN_KEY);
+    signOutOpenTabs();
     setUser(null);
   }, []);
 

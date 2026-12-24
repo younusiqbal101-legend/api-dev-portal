@@ -2,18 +2,18 @@ import { useState } from 'react';
 import { Button, Card, Col, Input, Row, Space, Statistic, Table, Tag, Typography, Flex } from 'antd';
 import { Rocket } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
 import { ListSkeleton, EmptyState } from '../../components/feedback';
 import { ErrorKey, HttpTag, ListTags } from './errorsCommon';
+import { LinkButton } from '../../components/ui';
 
 const when = (d: string) => <span className="nowrap">{fmtDate(d)}</span>;
 
 /** Tracking: which errors each APIM task introduced or modified. */
 export function ErrorTasksPage() {
   const [q, setQ] = useState('');
-  const nav = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: ['error-tasks', q], queryFn: () => api.errors.tasks(q || undefined) });
   return (
     <>
@@ -31,7 +31,7 @@ export function ErrorTasksPage() {
           { title: 'First change', dataIndex: 'first_change', render: when },
           { title: 'Last change', dataIndex: 'last_change', render: when },
           { title: '', align: 'right', render: (_: unknown, r: any) => (
-            <Button size="small" icon={<Rocket size={14} aria-hidden />} onClick={() => nav(`/error-deployments?tasks=${encodeURIComponent(r.apim_task)}`)}>Deploy errors</Button>
+            <LinkButton size="small" icon={<Rocket size={14} aria-hidden />} to={`/error-deployments?tasks=${encodeURIComponent(r.apim_task)}`}>Deploy errors</LinkButton>
           ) },
         ]} /></Flex>
     </>
@@ -40,7 +40,6 @@ export function ErrorTasksPage() {
 
 export function ErrorTaskDetailPage() {
   const { task } = useParams();
-  const nav = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: ['error-task', task], queryFn: () => api.errors.task(task!) });
   if (isLoading || !data) return <ListSkeleton rows={4} />;
   const tiles = [
@@ -52,7 +51,7 @@ export function ErrorTaskDetailPage() {
     <>
       <PageHeader title={<Space size={10} wrap>APIM task <ErrorKey value={data.task} size="large" /></Space>}
         subtitle="Expand an error to see what this task changed"
-        extra={<Button type="primary" icon={<Rocket size={16} aria-hidden />} onClick={() => nav(`/error-deployments?tasks=${encodeURIComponent(data.task)}`)}>Deploy errors of this task</Button>} />
+        extra={<LinkButton type="primary" icon={<Rocket size={16} aria-hidden />} to={`/error-deployments?tasks=${encodeURIComponent(data.task)}`}>Deploy errors of this task</LinkButton>} />
       <Flex vertical gap={16}><Row gutter={[16, 16]}>
         {tiles.map((t) => (
           <Col key={t.label} xs={24} sm={8} lg={6}>

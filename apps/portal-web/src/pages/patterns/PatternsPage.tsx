@@ -47,7 +47,7 @@ function CatalogueTab() {
       <Table<MediationPattern> size="small" rowKey="name" dataSource={rows} pagination={false}
         onRow={(p) => ({ onClick: () => nav(`/patterns/${p.name}`), style: { cursor: 'pointer' } })}
         columns={[
-          { title: 'Pattern', dataIndex: 'name', render: (n: string, p) => <><b>{p.title}</b><br /><Typography.Text code>{n}</Typography.Text></> },
+          { title: 'Pattern', dataIndex: 'name', render: (n: string, p) => <><Link to={`/patterns/${n}`} onClick={(e) => e.stopPropagation()}><b>{p.title}</b></Link><br /><Typography.Text code>{n}</Typography.Text></> },
           { title: 'Status', dataIndex: 'status', width: 120, render: (s: keyof typeof STATUS_COLOR) => <Tag color={STATUS_COLOR[s]}>{s.toLowerCase()}</Tag> },
           { title: 'Attach point', dataIndex: 'attach', width: 200, render: (a: string) => ATTACH_LABEL[a] ?? a },
           { title: 'Purpose', dataIndex: 'purpose', render: (t: string, p) => <>{t} <Sensitive p={p} /></> },

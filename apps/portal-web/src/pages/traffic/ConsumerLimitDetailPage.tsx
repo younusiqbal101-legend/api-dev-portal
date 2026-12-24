@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Alert, App, Button, Card, Col, Form, Input, Modal, Row, Space, Steps, Tag, Tooltip, Typography, Flex } from 'antd';
-import { Descriptions, Hint, KeyText } from '../../components/ui';
+import { Descriptions, Hint, KeyText, LinkButton } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
@@ -15,7 +15,6 @@ const SOURCE_LABEL: Record<ConsumerLimit['source'], string> = { PORTAL: 'API tea
 
 export default function ConsumerLimitDetailPage() {
   const { id } = useParams();
-  const nav = useNavigate();
   const qc = useQueryClient();
   const { message, modal } = App.useApp();
   const { hasRole } = useAuth();
@@ -67,7 +66,7 @@ export default function ConsumerLimitDetailPage() {
           <Space wrap>
             <StatusTag status={r.status} />
             <Tag>v{r.version}{r.approved_version && r.approved_version !== r.version ? ` · v${r.approved_version} approved` : ''}</Tag>
-            {author && ['DRAFT', 'REJECTED', 'APPROVED'].includes(r.status) && <Button onClick={() => nav(`/traffic/consumers/${r.id}/edit`)}>{r.status === 'APPROVED' ? 'Change / renew' : 'Edit'}</Button>}
+            {author && ['DRAFT', 'REJECTED', 'APPROVED'].includes(r.status) && <LinkButton to={`/traffic/consumers/${r.id}/edit`}>{r.status === 'APPROVED' ? 'Change / renew' : 'Edit'}</LinkButton>}
             {author && ['DRAFT', 'REJECTED'].includes(r.status) && <Button type="primary" loading={busy} onClick={() => call(() => api.traffic.submitLimit(r.id), 'Submitted for approval')}>Submit</Button>}
             {r.canDecide && <Button type="primary" loading={busy} onClick={approve}>Approve</Button>}
             {r.canDecide && <Button danger onClick={() => setDialog('reject')}>Reject</Button>}

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
 import { Badge, Button, Card, Col, Flex, Form, Input, Row, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
-import { Hint } from '../../components/ui';
+import { Hint, LinkButton } from '../../components/ui';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ChevronDown, ChevronUp, SearchX } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
@@ -19,7 +19,6 @@ const MORE_FILTERS = ['codes', 'proxies', 'tasks', 'tags', 'language'] as const;
 
 /** Error Catalogue: search by text and any combination of criteria (also used to find existing errors before adding one). */
 export default function ErrorCataloguePage() {
-  const nav = useNavigate();
   const { hasRole } = useAuth();
   const [params, setParams] = useSearchParams();
   const [form] = Form.useForm();
@@ -61,9 +60,9 @@ export default function ErrorCataloguePage() {
         subtitle="Errors returned by the sf-error-handler-v1 shared flow. KVM key = ERRORSYSTEM.ERRORCODE. Search first to avoid duplicates."
         extra={
           <Space>
-            <Button onClick={() => nav('/errors/tasks')}>Task tracking</Button>
-            <Button onClick={() => nav('/error-deployments')}>Deploy errors</Button>
-            {hasRole(...AUTHOR_ROLES) && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/errors/new')}>New error</Button>}
+            <LinkButton to="/errors/tasks">Task tracking</LinkButton>
+            <LinkButton to="/error-deployments">Deploy errors</LinkButton>
+            {hasRole(...AUTHOR_ROLES) && <LinkButton type="primary" icon={<PlusOutlined />} to={'/errors/new'}>New error</LinkButton>}
           </Space>
         }
       />

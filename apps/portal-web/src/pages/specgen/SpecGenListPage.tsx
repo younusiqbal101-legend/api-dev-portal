@@ -1,13 +1,13 @@
 import { Alert, Button, Table, Flex } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { LinkButton } from '../../components/ui';
 
 /** Designer-only: history of YAML generations from requirement documents. */
 export default function SpecGenListPage() {
-  const nav = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: ['spec-generation'], queryFn: api.specGen.list, refetchInterval: 10000 });
   const settings = useQuery({ queryKey: ['spec-generation-settings'], queryFn: api.specGen.settings });
 
@@ -16,7 +16,7 @@ export default function SpecGenListPage() {
       <PageHeader
         title="YAML Generator"
         subtitle="Upload business requirements, user stories, solution and target design documents – the portal generates guideline-compliant OpenAPI YAML, one per integration point"
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/yaml-generator/new')}>New generation</Button>}
+        extra={<LinkButton type="primary" icon={<PlusOutlined />} to={'/yaml-generator/new'}>New generation</LinkButton>}
       />
       <Flex vertical gap={16}>{settings.data && (
         <Alert

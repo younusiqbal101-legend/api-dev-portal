@@ -26,7 +26,7 @@ export default function ConsumerRequestsPage() {
         <Table size="small" rowKey="id" loading={isLoading} dataSource={data} onRow={(r) => ({ onClick: () => nav(`/consumer-requests/${r.id}`), style: { cursor: 'pointer' } })}
           locale={{ emptyText: 'No requests – start one from My Apps & Sandbox' }}
           columns={[
-            { title: 'Request', dataIndex: 'kind', render: (k) => KIND_LABEL[k] ?? k },
+            { title: 'Request', dataIndex: 'kind', render: (k, r: any) => <Link to={`/consumer-requests/${r.id}`} onClick={(e) => e.stopPropagation()}>{KIND_LABEL[k] ?? k}</Link> },
             { title: 'App', dataIndex: 'app_name' },
             { title: 'Environment', dataIndex: 'environment', render: (e) => <Tag>{e}</Tag> },
             { title: 'Details', render: (_, r: any) => (r.kind === 'QUOTA' ? `${r.requested_limit} / ${r.time_unit} on ${r.api_product}` : r.cert_subject) },

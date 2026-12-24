@@ -1,7 +1,7 @@
 import { Alert, App, Button, Card, Checkbox, Col, Form, Input, List, Popconfirm, Radio, Row, Spin, Table, Tag, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
@@ -13,7 +13,6 @@ const CLASS_COLOR: Record<string, string> = { PUBLIC: 'green', INTERNAL: 'blue',
 
 export default function OnboardingDetailPage() {
   const { id } = useParams();
-  const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
   const { user, hasRole } = useAuth();
@@ -38,7 +37,7 @@ export default function OnboardingDetailPage() {
     <>
       <PageHeader title={<>{o.org_name} · {o.app_name} <StatusTag status={o.status} /></>} subtitle={`Requested by ${o.requester_name} on ${fmtDate(o.created_at)}`}
         extra={<>
-          {o.status === 'ACTIVE' && o.requester_id === user?.id && <Button type="primary" onClick={() => nav('/my-apps')}>Open sandbox</Button>}
+          {o.status === 'ACTIVE' && o.requester_id === user?.id && <LinkButton type="primary" to="/my-apps">Open sandbox</LinkButton>}
           {o.status === 'FAILED' && hasRole('SECURITY', 'APPROVER') && <Button danger onClick={async () => { await api.onboarding.retry(o.id); qc.invalidateQueries({ queryKey: ['onboarding', id] }); }}>Retry</Button>}
         </>} />
       <Row gutter={[16, 16]}>

@@ -2,7 +2,6 @@ import { Alert, Button, Card, Flex, Progress, Switch, Tag, Tooltip, Typography, 
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Bot, CircleCheck, CircleCheckBig, CircleDashed, Clock, ExternalLink, RotateCcw, Undo2, UserRound } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { api, type Journey, type JourneyNode, type JourneyWaiting } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
@@ -10,6 +9,7 @@ import { useThemeMode } from '../../theme/ThemeMode';
 import { ListSkeleton } from '../feedback';
 import JourneyGraph, { laneColor, NodeMark } from './JourneyGraph';
 import { fmtDate, ROLE_LABEL, waitingFor } from './journeyFormat';
+import { LinkButton } from '../ui';
 
 const KIND_ICON = { action: UserRound, rework: RotateCcw, failure: AlertTriangle, automation: Bot } as const;
 /** Read out by screen readers only (the tag's colour and icon already say it on screen). */
@@ -48,7 +48,6 @@ export function MilestoneBar({ milestones, compact }: { milestones: Journey['mil
 /** What is waiting now, one card per open step: the left edge and icon say what kind (action, rework, failure, automation). */
 function WaitingList({ waiting, userId, hideLink }: { waiting: JourneyWaiting[]; userId?: string; hideLink?: string }) {
   const { token } = theme.useToken();
-  const nav = useNavigate();
   const kindColor = { action: token.colorPrimary, rework: token.colorWarning, failure: token.colorError, automation: token.colorTextSecondary } as const;
   return (
     <Flex component="ul" vertical gap={8} aria-label="Waiting now" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -81,7 +80,7 @@ function WaitingList({ waiting, userId, hideLink }: { waiting: JourneyWaiting[];
                   )}
                 </Flex>
                 {w.link && w.link !== hideLink && (
-                  <Button size="small" icon={<ExternalLink size={14} aria-hidden />} onClick={() => nav(w.link!)}>Open</Button>
+                  <LinkButton size="small" icon={<ExternalLink size={14} aria-hidden />} to={w.link}>Open</LinkButton>
                 )}
               </Flex>
             </Card>
