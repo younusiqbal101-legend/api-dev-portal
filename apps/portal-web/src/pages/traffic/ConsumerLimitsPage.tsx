@@ -100,7 +100,7 @@ export function TrafficTaskPage() {
       <PageHeader title={<>APIM task <KeyText size="large">{task}</KeyText></>} subtitle="Traffic changes recorded under this task"
         extra={<Link to={`/traffic/deployments?tasks=${encodeURIComponent(task!)}`}><Button type="primary">Deploy this task…</Button></Link>} />
       <Card size="small">
-        <Table rowKey={(r: any, i) => `${r.entity_id}-${i}`} size="small" dataSource={data.changes} pagination={{ pageSize: 25 }}
+        <Table size="small" dataSource={data.changes.map((r: any, i: number) => ({ ...r, key: `${r.entity_id}-${i}` }))} pagination={{ pageSize: 25 }}
           columns={[
             { title: 'When', dataIndex: 'created_at', render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
             { title: 'What', dataIndex: 'entity_type', render: (t: string) => <Tag>{t.replace(/_/g, ' ').toLowerCase()}</Tag> },

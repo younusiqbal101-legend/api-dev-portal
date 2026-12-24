@@ -123,7 +123,7 @@ export default function PublishingPage() {
       />
 
       {/* designer: publish an approved design */}
-      <Modal title={`Request publishing: ${requestFor?.title ?? ''} v${requestFor?.version ?? ''}`} open={!!requestFor} onCancel={() => setRequestFor(undefined)} footer={null} destroyOnClose>
+      <Modal title={`Request publishing: ${requestFor?.title ?? ''} v${requestFor?.version ?? ''}`} open={!!requestFor} onCancel={() => setRequestFor(undefined)} footer={null} destroyOnHidden>
         <Form layout="vertical" initialValues={{ audience: requestFor?.live_audience }}
           onFinish={async (v) => (await run(() => api.publications.fromDesign(requestFor.id, v.audience, v.notes), 'Request sent to the publisher')) && setRequestFor(undefined)}>
           <Alert showIcon type="info" style={{ marginBottom: 16 }} message="The specification is checked against the API design guidelines again, then a publisher approves it before it appears on the developer portal." />
@@ -134,7 +134,7 @@ export default function PublishingPage() {
       </Modal>
 
       {/* designer: upload a YAML (API-first, or a modified spec) */}
-      <Modal title="Upload YAML and publish" width={900} open={uploadOpen} onCancel={() => setUploadOpen(false)} footer={null} destroyOnClose>
+      <Modal title="Upload YAML and publish" width={900} open={uploadOpen} onCancel={() => setUploadOpen(false)} footer={null} destroyOnHidden>
         <Form layout="vertical"
           onFinish={async (v) => {
             if (!yaml.trim()) return message.error('Paste or load the OpenAPI YAML first');
@@ -157,7 +157,7 @@ export default function PublishingPage() {
       </Modal>
 
       {/* request details + publisher decision */}
-      <Drawer width={900} open={!!openId} onClose={() => setParams({})} title={detail.data ? <>{detail.data.title} <Tag>v{detail.data.version}</Tag></> : 'Publishing request'} destroyOnClose>
+      <Drawer width={900} open={!!openId} onClose={() => setParams({})} title={detail.data ? <>{detail.data.title} <Tag>v{detail.data.version}</Tag></> : 'Publishing request'} destroyOnHidden>
         {detail.data && <RequestDetail p={detail.data} canDecide={isPublisher && detail.data.status === 'PENDING' && detail.data.requested_by !== user?.id} busy={busy}
           onDecide={(decision, comments) => run(() => api.publications.review(detail.data.id, decision, comments), decision === 'APPROVED' ? 'Approved – the API is on the developer portal' : 'Request rejected')} />}
       </Drawer>

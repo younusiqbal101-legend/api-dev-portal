@@ -1,5 +1,6 @@
 import { App, Button, Card, Tabs, Typography } from 'antd';
 import Editor from '@monaco-editor/react';
+import '../../components/monacoSetup';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, App, AutoComplete, Badge, Button, Card, Checkbox, Drawer, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
+  Alert, App, AutoComplete, Badge, Button, Card, Checkbox, Col, Drawer, Form, Input, Modal, Row, Select, Space, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
 import { Descriptions, LinkButton } from '../../components/ui';
 import { PlusOutlined } from '@ant-design/icons';
 import { POPUP_STYLES } from '../../theme/ThemeMode';
@@ -57,14 +57,14 @@ export default function KvmConfigPage() {
   const awaiting = (queue.data ?? []).filter((e) => !e.own).length;
 
   const columns = [
-    { title: 'Environment', dataIndex: 'environment', width: 110, render: (v: string) => <Tag>{v}</Tag> },
+    { title: 'Environment', dataIndex: 'environment', width: 110, responsive: ['sm' as const], render: (v: string) => <Tag>{v}</Tag> },
     { title: 'KVM', dataIndex: 'kvm_name', render: (v: string) => <Typography.Text strong className="nowrap">{v}</Typography.Text> },
     { title: 'Key', dataIndex: 'key_name', render: (v: string, e: KvcEntry) => <a className="nowrap" onClick={() => openEntry(e.id)}>{v}</a> },
-    { title: 'Value', key: 'value', render: (_: unknown, e: KvcEntry) => <ValueCell e={e} /> },
-    { title: 'APIM task', dataIndex: 'apim_task', render: (v: string) => <span className="nowrap">{v}</span> },
-    { title: 'Version', dataIndex: 'version', width: 80, render: (v: number) => `v${v}` },
+    { title: 'Value', key: 'value', responsive: ['md' as const], render: (_: unknown, e: KvcEntry) => <ValueCell e={e} /> },
+    { title: 'APIM task', dataIndex: 'apim_task', responsive: ['lg' as const], render: (v: string) => <span className="nowrap">{v}</span> },
+    { title: 'Version', dataIndex: 'version', width: 80, responsive: ['lg' as const], render: (v: number) => `v${v}` },
     { title: 'Status', key: 'status', width: 150, render: (_: unknown, e: KvcEntry) => <EntryStatus e={e} /> },
-    { title: 'Deployed', key: 'live', width: 170, render: (_: unknown, e: KvcEntry) => <DeployState e={e} /> },
+    { title: 'Deployed', key: 'live', width: 170, responsive: ['md' as const], render: (_: unknown, e: KvcEntry) => <DeployState e={e} /> },
     { title: 'Changed', dataIndex: 'updated_at', responsive: ['xxl' as const], width: 150, render: (v: string, e: KvcEntry) => <span title={e.updated_by_name ?? ''}>{fmtDate(v)}</span> },
   ];
 
@@ -87,17 +87,18 @@ export default function KvmConfigPage() {
           key: 'entries', label: 'Entries',
           children: (
             <>
-              <Space wrap style={{ marginBottom: 12 }}>
-                <Select allowClear placeholder="All environments" style={{ width: 150 }} value={filter.environment} onChange={(v) => setFilter({ ...filter, environment: v })}
-                  options={(std.data?.environments ?? []).map((e) => ({ value: e.name, label: e.name }))} />
-                <Select allowClear showSearch placeholder="All KVMs" style={{ width: 180 }} value={filter.kvm} onChange={(v) => setFilter({ ...filter, kvm: v })}
-                  options={kvmOptions.map((k) => ({ value: k, label: k }))} />
-                <Select allowClear showSearch placeholder="All APIM tasks" style={{ width: 160 }} value={filter.task} onChange={(v) => setFilter({ ...filter, task: v })}
-                  options={(facets.data?.tasks ?? []).map((t) => ({ value: t, label: t }))} />
-                <Select allowClear placeholder="Any status" style={{ width: 140 }} value={filter.status} onChange={(v) => setFilter({ ...filter, status: v })}
-                  options={['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'REMOVED'].map((s) => ({ value: s, label: `${s} (${facets.data?.statuses[s] ?? 0})` }))} />
-                <Input.Search allowClear placeholder="Search key, KVM or description" style={{ width: 260 }} onSearch={(q) => setFilter({ ...filter, q: q || undefined })} />
-              </Space>
+              {/* Filters on Ant Design's grid: one per row on phones, two on tablets, one line on wide screens */}
+              <Row gutter={[8, 8]} style={{ marginBottom: 12 }}>
+                <Col xs={24} sm={12} lg={6} xxl={4}><Select allowClear placeholder="All environments" style={{ width: '100%' }} value={filter.environment} onChange={(v) => setFilter({ ...filter, environment: v })}
+                  options={(std.data?.environments ?? []).map((e) => ({ value: e.name, label: e.name }))} /></Col>
+                <Col xs={24} sm={12} lg={6} xxl={4}><Select allowClear showSearch placeholder="All KVMs" style={{ width: '100%' }} value={filter.kvm} onChange={(v) => setFilter({ ...filter, kvm: v })}
+                  options={kvmOptions.map((k) => ({ value: k, label: k }))} /></Col>
+                <Col xs={24} sm={12} lg={6} xxl={4}><Select allowClear showSearch placeholder="All APIM tasks" style={{ width: '100%' }} value={filter.task} onChange={(v) => setFilter({ ...filter, task: v })}
+                  options={(facets.data?.tasks ?? []).map((t) => ({ value: t, label: t }))} /></Col>
+                <Col xs={24} sm={12} lg={6} xxl={4}><Select allowClear placeholder="Any status" style={{ width: '100%' }} value={filter.status} onChange={(v) => setFilter({ ...filter, status: v })}
+                  options={['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'REMOVED'].map((s) => ({ value: s, label: `${s} (${facets.data?.statuses[s] ?? 0})` }))} /></Col>
+                <Col xs={24} lg={24} xxl={8}><Input.Search allowClear placeholder="Search key, KVM or description" style={{ width: '100%' }} onSearch={(q) => setFilter({ ...filter, q: q || undefined })} /></Col>
+              </Row>
               {selected.length > 0 && (
                 <Alert type="info" style={{ marginBottom: 12 }} message={<Space wrap>
                   <span>{selected.length} selected</span>
@@ -107,7 +108,7 @@ export default function KvmConfigPage() {
                 </Space>} />
               )}
               {list.isLoading ? <ListSkeleton rows={6} /> : (
-                <Table size="small" rowKey="id" dataSource={list.data} columns={columns} pagination={{ pageSize: 25 }}
+                <Table size="small" rowKey="id" dataSource={list.data} columns={columns} pagination={{ pageSize: 25 }} scroll={{ x: 'max-content' }}
                   rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
                   locale={{ emptyText: <EmptyState compact title="No entries" description={canAuthor ? 'Add the first with "New entry".' : undefined} /> }} />
               )}

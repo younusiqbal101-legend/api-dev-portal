@@ -63,40 +63,25 @@ a.ant-tag,
   min-width: 120px;
 }
 
-/* Status filter strips (Segmented) with many options: scroll sideways within the page */
-.shell-main .ant-segmented {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
 /* Name / title cells keep a readable width instead of being squeezed by other columns */
 .cell-title {
   display: inline-block;
   min-width: 150px;
 }
-/* A Space and its items never get wider than the page (e.g. a long filter strip) */
-.shell-main .ant-space {
-  max-width: 100%;
-}
-.shell-main .ant-space-item {
-  max-width: 100%;
-  min-width: 0;
-}
-
 /* F1: lint findings covered by an approved rule waiver */
 .row-muted td { opacity: 0.6; }
 
 /* ---------- Controls in the style of the Google Cloud console ---------- */
 /* Outlined fields: in vertical forms the label sits on the field's border ("notched" outline). Only items whose control
    is a single text field, select, number or date field; switches, radios, tables and composite controls keep the label
-   above. The label's lower half takes the field's background, so it reads as a notch on any surface. */
+   above. The label's lower half takes the field's background, so it reads as a notch on any surface.
+   `.number-with-unit` is components/ui NumberWithUnit (a Space.Compact: `:has()` cannot be nested to find it). */
 :root { --fl-dis: rgba(0, 0, 0, 0.04); --fl-bg: #ffffff; --fl-ink: #44506e; --fl-focus: #314f9b; }
 .theme-dark { --fl-dis: rgba(255, 255, 255, 0.08); --fl-bg: #16203a; --fl-ink: #a7b3c6; --fl-focus: #a8c0f5; }
-.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) {
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .number-with-unit, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) {
   position: relative;
 }
-.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label {
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .number-with-unit, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label {
   position: absolute;
   top: -8px;
   left: 8px;
@@ -107,7 +92,7 @@ a.ant-tag,
   background: linear-gradient(to bottom, transparent 5px, var(--fl-bg) 5px);
   pointer-events: none;
 }
-.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label > label {
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .number-with-unit, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label > label {
   display: block;
   height: 16px;
   overflow: hidden;
@@ -116,14 +101,14 @@ a.ant-tag,
   font-size: 12px;
   color: var(--fl-ink);
 }
-.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label .ant-form-item-tooltip {
+.ant-form-vertical .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-input-number-group-wrapper, .number-with-unit, .ant-input-number-affix-wrapper, .ant-input-group-wrapper, .ant-picker):only-child) > .ant-form-item-label .ant-form-item-tooltip {
   pointer-events: auto;
 }
 .ant-form-vertical .ant-form-item-row:has(:is(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused, .ant-input-number-focused, .ant-picker-focused)) > .ant-form-item-label > label {
   color: var(--fl-focus);
 }
 /* Disabled field: the notch takes the disabled fill too (this selector must outrank the notch rule above). */
-.ant-form-vertical .ant-form-item .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input-disabled, .ant-input-affix-wrapper-disabled, .ant-select-disabled, .ant-input-number-disabled, .ant-input-number-affix-wrapper-disabled, .ant-input-group-wrapper-disabled, .ant-input-number-group-wrapper-disabled, .ant-picker-disabled)) > .ant-form-item-label {
+.ant-form-vertical .ant-form-item .ant-form-item-row:has(> .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > :is(.ant-input-disabled, .ant-input-affix-wrapper-disabled, .ant-select-disabled, .ant-input-number-disabled, .ant-input-number-affix-wrapper-disabled, .ant-input-group-wrapper-disabled, .ant-input-number-group-wrapper-disabled, .number-with-unit-disabled, .ant-picker-disabled)) > .ant-form-item-label {
   background: linear-gradient(to bottom, transparent 5px, var(--fl-dis) 5px), linear-gradient(to bottom, transparent 5px, var(--fl-bg) 5px);
 }
 .ant-form-vertical .ant-form-item-has-error .ant-form-item-row > .ant-form-item-label > label { color: var(--ant-color-error, #d93025); }
@@ -138,18 +123,18 @@ a.ant-tag,
 .ant-select-dropdown .ant-select-item { border-radius: 0; }
 .ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) { box-shadow: inset 3px 0 0 var(--ant-color-primary-active, #174ea6); }
 
-/* Tags are pills: outlined by default, the coloured status tags keep their colour. */
+/* Tags are pills (tokens in ThemeMode.tsx). Two things no token does (checked in 5.29): 10 px text inset (Ant Design fixes
+   the tag padding at 8 px internally) and a darker outline for plain tags only – the Tag's colorBorder token would also
+   darken the lighter outline of color="default" status tags (draft, pending, retired …), which stay as they are. */
 .ant-tag { padding-inline: 10px; }
 .ant-tag:not([class*='ant-tag-']):not([style*='background']) { border-color: #8496c1; }
 .theme-dark .ant-tag:not([class*='ant-tag-']):not([style*='background']) { border-color: #53669a; }
 
-/* Buttons as in the Cloud console (shape, colours and the disabled look are theme tokens): slight letter spacing, and a
-   soft lift when pointing at a filled primary (no token for a hover-only shadow). */
-.ant-btn { letter-spacing: 0.1px; }
+/* Buttons as in the Cloud console (shape, colours, disabled look: tokens; letter spacing: ConfigProvider in ThemeMode.tsx):
+   a soft lift when pointing at a filled primary (no token for a hover-only shadow). */
 .ant-btn-variant-solid.ant-btn-color-primary:not(:disabled):hover { box-shadow: 0 1px 3px rgb(27 46 93 / 0.25); }
 
 
-/* One control height everywhere (36 px): fields, selects and buttons line up in every toolbar and filter row. */
 /* Fields joined with buttons (Space.Compact, input addons, search buttons): the button takes the field's corners,
    not the pill shape, and a disabled button keeps the field's border instead of a grey block. */
 .ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-input-number, .ant-picker) > .ant-btn.ant-btn-compact-last-item,

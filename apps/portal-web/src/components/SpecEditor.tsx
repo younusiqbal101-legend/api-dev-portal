@@ -1,4 +1,5 @@
 import Editor from '@monaco-editor/react';
+import './monacoSetup';
 import { useThemeMode } from '../theme/ThemeMode';
 
 export default function SpecEditor({ value, onChange, height = '65vh', readOnly }: { value: string; onChange?: (v: string) => void; height?: string; readOnly?: boolean }) {

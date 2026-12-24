@@ -106,7 +106,7 @@ function RequestWaiverDrawer({ open, onClose, initial }: { open: boolean; onClos
     }
   };
   return (
-    <Drawer title="Request a rule waiver" width={560} open={open} onClose={onClose} destroyOnClose>
+    <Drawer title="Request a rule waiver" width={560} open={open} onClose={onClose} destroyOnHidden>
       <Flex vertical gap={16}><Alert showIcon type="info"
         message="A waiver accepts a lint finding for a limited time"
         description={`It covers one rule on one API (all its versions), optionally only below a path. ARCHITECT decides design rules, SECURITY the security rules, DATA the DATA-* rules – never the person who asks. At most ${max} days; the spec must parse, be valid OpenAPI and resolve every library $ref (not waivable).`} />
@@ -161,7 +161,7 @@ function WaiverDrawer({ id, onClose }: { id: string | null; onClose: () => void 
   const canDecide = !!x && x.status === 'REQUESTED' && hasRole(x.owner_role) && x.requested_by !== user?.id;
   const canRevoke = !!x && x.status === 'APPROVED' && hasRole(x.owner_role);
   return (
-    <Drawer title={x ? `Waiver: ${x.rule_id} on ${x.api_name}` : 'Waiver'} width={600} open={!!id} onClose={onClose} destroyOnClose>
+    <Drawer title={x ? `Waiver: ${x.rule_id} on ${x.api_name}` : 'Waiver'} width={600} open={!!id} onClose={onClose} destroyOnHidden>
       {!x ? <ListSkeleton /> : (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Descriptions column={1} size="small" bordered>

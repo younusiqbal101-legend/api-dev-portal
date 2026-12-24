@@ -60,10 +60,13 @@ export function QuotaFields({ name, required, allowZero, disabled }: { name: (st
         </Form.Item>
       </Col>
       <Col xs={24} sm={5}>
+        {/* the tooltip needs an element of its own: a Form.Item gives it none (React's findDOMNode warning) */}
         <Tooltip title="Interval: e.g. 2 with unit hour = per 2 hours">
-          <Form.Item name={[...name, 'interval']} noStyle>
-            <InputNumber min={1} max={1000} placeholder="1" style={{ width: '100%' }} disabled={disabled} />
-          </Form.Item>
+          <div>
+            <Form.Item name={[...name, 'interval']} noStyle>
+              <InputNumber min={1} max={1000} placeholder="1" style={{ width: '100%' }} disabled={disabled} />
+            </Form.Item>
+          </div>
         </Tooltip>
       </Col>
       <Col xs={24} sm={9}>

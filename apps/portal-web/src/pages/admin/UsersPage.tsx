@@ -36,7 +36,7 @@ export default function UsersPage() {
           { title: 'Active', dataIndex: 'active', render: (a) => (a ? <Tag color="green">active</Tag> : <Tag>disabled</Tag>) },
           { title: '', render: (_, u) => <Button size="small" onClick={() => setEditing(u)}>Edit</Button> },
         ]} />
-      <Modal open={!!editing} title={editing?.id ? 'Edit user' : 'Add user'} onCancel={() => setEditing(null)} footer={null} destroyOnClose>
+      <Modal open={!!editing} title={editing?.id ? 'Edit user' : 'Add user'} onCancel={() => setEditing(null)} footer={null} destroyOnHidden>
         <Form layout="vertical" initialValues={editing ?? {}} onFinish={save}>
           <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email' }]}><Input disabled={!!editing?.id} /></Form.Item>
           <Form.Item name="name" label="Name" rules={[{ required: true }]}><Input /></Form.Item>

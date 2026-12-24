@@ -749,7 +749,7 @@ function Shell() {
             </Tip>
             <Tip title={`${BRAND.company} ${BRAND.product}: dashboard`}>
               <Button type="text" size="large" onClick={() => go('/')} aria-label={`${BRAND.company} ${BRAND.product}: go to the dashboard`}
-                icon={<BrandMark size={24} />} style={{ paddingInline: phone ? 4 : 8, minWidth: 0, maxWidth: '100%' }}>
+                icon={<BrandMark size={24} dark={dark} />} style={{ paddingInline: phone ? 4 : 8, minWidth: 0, maxWidth: '100%' }}>
                 {screenKnown && !nameCut && <Typography.Text ellipsis={{ onEllipsis: setNameCut }} style={{ fontSize: phone ? 18 : 20, color: shell.head, minWidth: 0, overflow: 'hidden' }}>{BRAND.company}</Typography.Text>}
               </Button>
             </Tip>

@@ -71,7 +71,7 @@ export default function TrafficTiersPage() {
           ]} />
       </Card>
 
-      <Modal open={!!editing} title={editing === 'new' ? 'New tier' : `Edit tier ${(editing as TrafficTier | null)?.code ?? ''}`} onOk={save} onCancel={() => setEditing(null)} okText="Save" width={640} destroyOnClose>
+      <Modal open={!!editing} title={editing === 'new' ? 'New tier' : `Edit tier ${(editing as TrafficTier | null)?.code ?? ''}`} onOk={save} onCancel={() => setEditing(null)} okText="Save" width={640} destroyOnHidden>
         <Form form={form} layout="vertical">
           <Row gutter={12}>
             <Col xs={24} sm={8}><Form.Item name="code" label="Code" rules={[{ required: true }, { pattern: /^[A-Za-z][A-Za-z0-9_]{1,29}$/, message: 'Letters, digits, _' }]}><Input disabled={editing !== 'new'} placeholder="GOLD" /></Form.Item></Col>

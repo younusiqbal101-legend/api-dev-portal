@@ -26,7 +26,7 @@ export function CompatView({ c, compact }: { c: LcCompat | null | undefined; com
 
 export function FindingsTable({ findings }: { findings: LcFinding[] }) {
   return (
-    <Table size="small" rowKey={(f, i) => `${f.rule}${f.operation}${f.at}${i}`} dataSource={findings} pagination={findings.length > 15 ? { pageSize: 15 } : false}
+    <Table size="small" dataSource={findings.map((f, i) => ({ ...f, key: `${f.rule}${f.operation}${f.at}${i}` }))} pagination={findings.length > 15 ? { pageSize: 15 } : false}
       columns={[
         { title: 'Level', dataIndex: 'level', width: 110, render: (l: LcLevel) => <Tag color={LEVEL_COLOR[l]}>{l.toLowerCase()}</Tag> },
         { title: 'Rule', dataIndex: 'rule', width: 210, render: (r: string) => <code>{r}</code> },

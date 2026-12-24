@@ -119,7 +119,7 @@ export default function ConsumerLimitDetailPage() {
       </Row>
 
       <Modal open={!!dialog} title={dialog === 'reject' ? 'Reject the limit' : r.status === 'APPROVED' ? 'End the limit' : 'Withdraw the limit'} okText={dialog === 'reject' ? 'Reject' : 'End'}
-        okButtonProps={{ danger: true, loading: busy }} onOk={decide} onCancel={() => setDialog(null)} destroyOnClose>
+        okButtonProps={{ danger: true, loading: busy }} onOk={decide} onCancel={() => setDialog(null)} destroyOnHidden>
         <Form form={form} layout="vertical" initialValues={{ apimTask: r.apim_task }}>
           {dialog === 'end' && <Form.Item name="apimTask" label="APIM task" rules={APIM_TASK_RULES}><Input /></Form.Item>}
           <Form.Item name="comment" label="Comment" rules={[{ required: true, min: 3 }]}><Input.TextArea rows={3} maxLength={1000} /></Form.Item>

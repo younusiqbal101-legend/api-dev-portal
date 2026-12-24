@@ -18,7 +18,7 @@ export function CfgEnvPicker({ value, onChange, readableOnly }: { value?: string
   const { data } = useCfgStandard();
   const envs = (data?.environments ?? []).filter((e) => !readableOnly || e.readable);
   return (
-    <Radio.Group value={value} onChange={(e) => onChange(e.target.value)} optionType="button" size="small">
+    <Radio.Group value={value} onChange={(e) => onChange(e.target.value)} optionType="button">
       {envs.map((e) => <Radio.Button key={e.name} value={e.name}>{e.name}{e.production ? ' (production)' : ''}</Radio.Button>)}
     </Radio.Group>
   );
@@ -30,7 +30,7 @@ const CHECK_COLORS: Record<string, string> = {
 export const CheckTag = ({ status }: { status: string }) => <Tag color={CHECK_COLORS[status] ?? 'default'}>{status.replace(/_/g, ' ')}</Tag>;
 
 const SEV_COLORS: Record<string, string> = { HIGH: 'red', MEDIUM: 'orange', LOW: 'default' };
-export const SeverityTag = ({ s }: { s: string }) => <Tag color={SEV_COLORS[s]}>{s}</Tag>;
+export const SeverityTag = ({ s, n }: { s: string; n?: number }) => <Tag color={SEV_COLORS[s]}>{n !== undefined ? `${n} ${s.toLowerCase()}` : s}</Tag>;
 
 export const KIND_LABEL: Record<string, string> = {
   targetserver: 'Target server', kvm: 'KVM', propertyset: 'Property set',
