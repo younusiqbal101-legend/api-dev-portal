@@ -49,6 +49,7 @@ import './modules/provisioning/dataDeployment.workflow';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy); // client address the login rate limit counts per client
   app.use(helmet());
   app.use(cors({ origin: config.corsOrigins, credentials: false }));
   app.use(express.json({ limit: '2mb' }));
