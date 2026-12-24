@@ -2,14 +2,14 @@ import { Button, Input, Segmented, Space, Table, Flex } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { LinkButton } from '../../components/ui';
 
 export default function DesignListPage() {
   const { hasRole } = useAuth();
-  const nav = useNavigate();
   const [params] = useSearchParams(); // dashboard tiles link here with ?status=
   const [status, setStatus] = useState<string>(params.get('status') ?? 'ALL');
   const [q, setQ] = useState<string>();
@@ -24,7 +24,7 @@ export default function DesignListPage() {
       <PageHeader
         title="API Designs"
         subtitle="API-first: every API starts as a governed OpenAPI specification"
-        extra={hasRole('DESIGNER') && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/designs/new')}>New design</Button>}
+        extra={hasRole('DESIGNER') && <LinkButton type="primary" icon={<PlusOutlined />} to={'/designs/new'}>New design</LinkButton>}
       />
       <Flex vertical gap={16}><Space wrap>
         <Segmented value={status} onChange={(v) => setStatus(v as string)} options={['ALL', 'DRAFT', 'SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED']} />

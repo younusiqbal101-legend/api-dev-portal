@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Col, Form, Input, Row, Select, Space, Table, Tag, Typography, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -84,7 +84,7 @@ export default function KvmDeploymentsPage() {
   return (
     <>
       <PageHeader title="KVM Deployments" subtitle="Deploy approved KVM entries to an environment – through git, a pull request and the configuration pipeline"
-        extra={<Button onClick={() => nav('/kvm-config')}>KVM entries</Button>} />
+        extra={<LinkButton to="/kvm-config">KVM entries</LinkButton>} />
       <Flex vertical gap={16}>{canDeploy && (
         <Card size="small" title="New deployment" extra={<Typography.Text type="secondary">Pick KVMs, APIM tasks or single entries – they are combined</Typography.Text>}>
           <Form form={form} layout="vertical" onValuesChange={() => setPreview(null)}>

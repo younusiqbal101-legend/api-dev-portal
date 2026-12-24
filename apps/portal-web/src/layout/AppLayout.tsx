@@ -148,6 +148,11 @@ const SEGMENT_LABEL: Record<string, string> = { new: 'New', edit: 'Edit' };
 
 /** Keeps a click or key press inside a menu row's own control (the "⋮" button and its pop-up menu) from also opening the row. */
 const stop = (e: SyntheticEvent) => e.stopPropagation();
+/** A click the portal handles itself; with Ctrl / ⌘ / Shift / Alt or another button the browser opens the link (new tab / window). */
+const plainClick = (e: { button?: number; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }) =>
+  (e.button ?? 0) === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+/** Menu rows are real links (right-click "Open link in new tab", the address in the corner on hover); a plain click is left to the Menu. */
+const leaveToMenu = (e: ReactMouseEvent) => { if (plainClick(e)) e.preventDefault(); };
 
 interface SearchHit { key: string; label: string; hint?: string; to: string; icon: NI.NavIcon }
 type MenuName = 'notifications' | 'utilities' | 'profile';
@@ -179,7 +184,7 @@ function ProductRow({ rail, onToggle, onHome }: { rail: boolean; onToggle: () =>
   const showToggle = !rail || rowHot || toggleFocus;
   const rowTheme = useMemo(() => ({ components: { Button: { textHoverBg: c.hover, colorBgTextActive: c.press } } }), [c]);
   const home = (e: ReactMouseEvent) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // new tab / window: let the browser do it
+    if (!plainClick(e)) return; // new tab / window: let the browser do it
     e.preventDefault();
     onHome();
   };
@@ -478,7 +483,7 @@ function Shell() {
   const moreButton = (i: NavItem) => {
     const fav = pins.includes(i.key);
     return (
-      <span onClick={stop} onKeyDown={stop} style={{ display: 'flex' }}>
+      <span onClick={stop} onKeyDown={stop} style={{ display: 'flex', position: 'relative' }}>
         <Dropdown trigger={['click']} placement="bottomLeft" open={moreOpen === i.key}
           onOpenChange={(o) => setMoreOpen(o ? i.key : null)}
           menu={{
@@ -500,7 +505,9 @@ function Shell() {
     key: i.key,
     icon: <i.icon size={20} aria-hidden style={{ color: shell.navIcon }} />,
     // Full menu: a long name ends in "…" so its "⋮" always stays in view (the row's aria-label keeps the whole name)
-    label: rail ? i.label : <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} title={i.label}>{i.label}</span>,
+    // A link, as in the console: Ant Design stretches a menu row's link over the whole row
+    label: <Link to={i.key} onClick={leaveToMenu} tabIndex={-1} title={rail ? undefined : i.label}
+      style={rail ? undefined : { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', color: 'inherit' }}>{i.label}</Link>,
     extra: rail ? undefined : moreButton(i),
     'aria-label': i.label,
     'aria-current': selected === i.key ? 'page' : undefined,
@@ -557,7 +564,7 @@ function Shell() {
         return (
           <List.Item style={{ padding: 0 }}>
             <Flex align="center" gap={2} style={{ width: '100%' }}>
-              <Button block type="text" onClick={() => go(i.key)} aria-current={active ? 'page' : undefined}
+              <Button block type="text" href={i.key} onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); go(i.key); }} aria-current={active ? 'page' : undefined}
                 style={{ height: 'auto', minWidth: 0, padding: '4px 13px', borderRadius: 8, justifyContent: 'flex-start', textAlign: 'left', color: shell.navInk, ...(active ? { background: shell.navSel } : null) }}>
                 <Flex vertical style={{ minWidth: 0 }}>
                   <Typography.Text ellipsis style={{ color: 'inherit' }}>{i.label}</Typography.Text>
@@ -603,7 +610,10 @@ function Shell() {
             );
           }}
           {...(rail ? {} : { openKeys: openGroups, onOpenChange: onGroupsChange })}
-          onClick={({ key }) => { if (key.startsWith('gt:')) toggleGroup(key.slice(3)); else if (byKey.has(key)) go(key); }} />
+          onClick={({ key, domEvent }) => {
+            if (key.startsWith('gt:')) toggleGroup(key.slice(3));
+            else if (byKey.has(key) && plainClick(domEvent as ReactMouseEvent)) go(key);
+          }} />
       </div>
     </Flex>
   );

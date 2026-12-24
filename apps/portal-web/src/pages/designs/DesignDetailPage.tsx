@@ -1,5 +1,5 @@
 import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { CompatView } from '../../components/lifecycle/CompatView';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -118,7 +118,7 @@ export default function DesignDetailPage() {
           <>
             {isOwner && ['DRAFT', 'CHANGES_REQUESTED'].includes(d.status) && (
               <>
-                <Button onClick={() => nav(`/designs/${d.id}/edit`)}>Edit YAML</Button>
+                <LinkButton to={`/designs/${d.id}/edit`}>Edit YAML</LinkButton>
                 <Tooltip title={!d.product_owner_id && 'Choose the product owner on the Overview tab first'}>
                   <Button type="primary" loading={busy} disabled={!d.product_owner_id} onClick={() => run(() => api.designs.submit(d.id), 'Submitted for review')}>Submit for review</Button>
                 </Tooltip>

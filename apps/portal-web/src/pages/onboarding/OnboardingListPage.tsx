@@ -1,17 +1,17 @@
 import { Button, Table, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
+import { LinkButton } from '../../components/ui';
 
 export default function OnboardingListPage() {
-  const nav = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: ['onboarding'], queryFn: api.onboarding.list });
   return (
     <>
       <PageHeader title="Consumer onboarding" subtitle="Automated onboarding: request → security approval → credentials, no manual Apigee work"
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/onboarding/new')}>New onboarding request</Button>} />
+        extra={<LinkButton type="primary" icon={<PlusOutlined />} to={'/onboarding/new'}>New onboarding request</LinkButton>} />
       <Table rowKey="id" loading={isLoading} dataSource={data}
         columns={[
           { title: 'Organisation', dataIndex: 'org_name', render: (t, r) => <Link to={`/onboarding/${r.id}`}>{t}</Link> },

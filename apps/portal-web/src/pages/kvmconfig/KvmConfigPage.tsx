@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert, App, AutoComplete, Badge, Button, Card, Checkbox, Drawer, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { PlusOutlined } from '@ant-design/icons';
 import { POPUP_STYLES } from '../../theme/ThemeMode';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -79,7 +79,7 @@ export default function KvmConfigPage() {
     <>
       <PageHeader title="KVM Configuration" subtitle="Environment KVM entries read by proxies through sf-config-lookup-v1 – every change is approved by a second person, then deployed"
         extra={<Space>
-          {canDeploy && <Button onClick={() => nav('/kvm-config/deployments')}>Deployments</Button>}
+          {canDeploy && <LinkButton to="/kvm-config/deployments">Deployments</LinkButton>}
           {canAuthor && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor({})}>New entry</Button>}
         </Space>} />
       <Tabs items={[
@@ -299,7 +299,7 @@ function EntryDrawer({ id, userId, onClose, onEdit, onChanged }: { id: string; u
             </Card>
           )}
           {e.deployable && hasRole(...KVC_DEPLOYERS) && (
-            <Button style={{ marginBottom: 16 }} onClick={() => nav(`/kvm-config/deployments?environment=${encodeURIComponent(e.environment)}&ids=${e.id}`)}>Deploy the approved version…</Button>
+            <LinkButton style={{ marginBottom: 16 }} to={`/kvm-config/deployments?environment=${encodeURIComponent(e.environment)}&ids=${e.id}`}>Deploy the approved version…</LinkButton>
           )}
           <Card size="small" title="Use in a proxy" style={{ marginBottom: 16 }}>
             <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>Add this FlowCallout policy where the proxy needs the value{e.secret ? ' – a secret is returned in private.* only' : ''}:</Typography.Paragraph>

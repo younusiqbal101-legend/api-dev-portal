@@ -419,6 +419,7 @@ The app is wrapped in providers, from the outside in:
   * `login()` stores the token. `logout()` clears it.
   * `hasRole(...roles)` mirrors the backend rule: ADMIN always passes.
   * `sessionStorage` is used so the token disappears when the tab closes.
+  * `tabSession.ts`: a new tab ("Open link in new tab", Ctrl+click) has an empty `sessionStorage`, so it asks the open portal tabs for the token over a `BroadcastChannel` (same origin only). Signing out signs out every portal tab; once all portal tabs are closed the next tab needs a new sign-in.
 * `RequireRole.tsx`: `RequireAuth` shows a spinner while loading and redirects to `/login` (remembering where you came from). `RequireRole` shows a 403 result page.
 
 ### 8.4 `src/api/` — the data layer

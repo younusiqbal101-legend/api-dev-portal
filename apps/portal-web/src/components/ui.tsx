@@ -1,5 +1,6 @@
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
-import { Descriptions as AntDescriptions, Grid, Tag, Typography, theme, type DescriptionsProps } from 'antd';
+import { Fragment, forwardRef, type CSSProperties, type ReactNode } from 'react';
+import { Button, Descriptions as AntDescriptions, Grid, Tag, Typography, theme, type ButtonProps, type DescriptionsProps } from 'antd';
+import { useHref, useLinkClickHandler, type To } from 'react-router-dom';
 
 /**
  * Small building blocks made only of Ant Design components and theme tokens – use these instead of page CSS classes.
@@ -66,3 +67,12 @@ export function KeyText({ children, size, plain }: { children?: string | null; s
     ? <Typography.Text style={{ fontFamily: token.fontFamilyCode, fontSize }}>{text}</Typography.Text>
     : <Typography.Text code strong={size === 'large'} style={{ fontSize }}>{text}</Typography.Text>;
 }
+
+/** A Button that opens a portal page: a real link (right-click "Open link in new tab", the address shown on hover),
+ *  while a plain click stays in the app – react-router's hook for custom links. */
+export const LinkButton = forwardRef<HTMLAnchorElement | HTMLButtonElement, Omit<ButtonProps, 'href' | 'onClick'> & { to: To }>(
+  function LinkButton({ to, ...props }, ref) {
+    const href = useHref(to);
+    const onClick = useLinkClickHandler<HTMLElement>(to);
+    return <Button ref={ref} {...props} href={href} onClick={props.disabled ? undefined : onClick} />;
+  });

@@ -1,7 +1,7 @@
 import { Badge, Button, Card, Col, Input, Row, Select, Space, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Library, SearchX } from 'lucide-react';
 import { api } from '../../api';
 import { AudienceTag, DeprecatedTag, ConsumerTypeTag, PageHeader } from '../../components/common';
@@ -10,7 +10,6 @@ import { ScoreBadge } from './Scorecard';
 import { track } from '../../analytics/track';
 
 export default function CatalogPage() {
-  const nav = useNavigate();
   const [q, setQ] = useState<string>();
   const [domain, setDomain] = useState<string>();
   const [env, setEnv] = useState<string>();
@@ -46,7 +45,9 @@ export default function CatalogPage() {
           <Col xs={24} md={12} xl={8} key={a.id}>
             {/* The version rides on the card's corner (Ant Design's ribbon); orange once the API is deprecated */}
             <Badge.Ribbon text={`v${a.version}`} color={a.lifecycle_status === 'DEPRECATED' ? 'orange' : undefined}>
-            <Card hoverable className="catalog-card" onClick={() => nav(`/catalog/${a.id}`)} title={a.title}
+            {/* The whole card is a link (right-click "Open link in new tab", the address shown on hover) */}
+            <Link to={`/catalog/${a.id}`} style={{ display: 'block', height: '100%', color: 'inherit' }}>
+            <Card hoverable className="catalog-card" title={a.title}
               styles={{ title: { paddingInlineEnd: 64 } }}>
               <Typography.Paragraph ellipsis={{ rows: 3 }}>{a.description}</Typography.Paragraph>
               <Space wrap>
@@ -60,6 +61,7 @@ export default function CatalogPage() {
                 {!a.deployments.length && <Tag color="orange">specification only – not deployed yet</Tag>}
               </Space>
             </Card>
+            </Link>
             </Badge.Ribbon>
           </Col>
         ))}

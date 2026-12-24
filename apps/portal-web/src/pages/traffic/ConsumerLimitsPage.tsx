@@ -1,7 +1,7 @@
 import { Alert, Button, Card, Col, Input, Row, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, Flex } from 'antd';
-import { Hint, KeyText } from '../../components/ui';
+import { Hint, KeyText, LinkButton } from '../../components/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
@@ -16,7 +16,6 @@ const STATUSES = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'ENDED'];
  * architects what is above a ceiling, security can suspend at once. Filters live in the URL, so lists can be linked.
  */
 export default function ConsumerLimitsPage() {
-  const nav = useNavigate();
   const { hasRole } = useAuth();
   const [params, setParams] = useSearchParams();
   const view = params.get('view') ?? (hasRole('PRODUCT_OWNER', 'ARCHITECT') ? 'awaiting' : 'open');
@@ -42,8 +41,8 @@ export default function ConsumerLimitsPage() {
         subtitle="Higher, lower or suspended limits of one consumer app – per product, proxy or operation. Approved by the API's product owner; above a ceiling also by an architect."
         extra={
           <Space wrap>
-            {hasRole(...LIMIT_AUTHORS) && <Button type="primary" onClick={() => nav('/traffic/consumers/new')}>New consumer limit</Button>}
-            {hasRole('SECURITY') && <Button danger onClick={() => nav('/traffic/consumers/new?emergency=1')}>Emergency suspension</Button>}
+            {hasRole(...LIMIT_AUTHORS) && <LinkButton type="primary" to="/traffic/consumers/new">New consumer limit</LinkButton>}
+            {hasRole('SECURITY') && <LinkButton danger to="/traffic/consumers/new?emergency=1">Emergency suspension</LinkButton>}
           </Space>
         } />
       <Flex vertical gap={16}><Card size="small">

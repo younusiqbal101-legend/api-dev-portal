@@ -1,9 +1,9 @@
 import { Alert, App, Button, Card, Skeleton, Space, Table, Tabs, Tag, Typography, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Download } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import SwaggerUI from 'swagger-ui-react';
 import 'swagger-ui-react/swagger-ui.css';
 import { api } from '../../api';
@@ -33,7 +33,6 @@ function MonitoringLinks({ proxy }: { proxy: string }) {
 
 export default function ApiDetailPage() {
   const { id } = useParams();
-  const nav = useNavigate();
   const { message } = App.useApp();
   const { hasRole } = useAuth();
   const { data, isLoading } = useQuery({ queryKey: ['catalog', id], queryFn: () => api.catalog.get(id!) });
@@ -57,7 +56,7 @@ export default function ApiDetailPage() {
         subtitle={data.description}
         extra={<>
           <Button icon={<Download size={16} />} onClick={downloadMarkdown} title="The API as one Markdown file – for AI coding assistants or offline reading">Download as Markdown</Button>
-          <Button type="primary" disabled={!products.length} onClick={() => nav(`/onboarding/new?products=${products.join(',')}`)}>Request access</Button>
+          <LinkButton type="primary" disabled={!products.length} to={`/onboarding/new?products=${products.join(',')}`}>Request access</LinkButton>
         </>}
       />
       <Flex vertical gap={16}>{data.lifecycle_status === 'DEPRECATED' && (
