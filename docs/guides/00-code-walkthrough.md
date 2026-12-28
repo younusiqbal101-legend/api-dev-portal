@@ -499,7 +499,7 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | | `pages/sandbox/ConsumerRequestsPage.tsx` | Quota and certificate requests: list, detail, approval panel (product owner / Security), **Finish renewal**, automation timeline |
 | Admin | `pages/admin/RulesetPage.tsx` | Toggle rules and change severity, publish a new version, version history, **Export for Spectral / API hub** |
 | | `pages/admin/TemplatesPage.tsx` | Monaco editor for each Confluence template, with the variable reference |
-| | `pages/admin/UsersPage.tsx` | User table and a create/edit modal (roles multi-select, password reset, active switch) |
+| | `pages/admin/UsersPage.tsx` | User table and a create/edit modal (roles multi-select, password reset, active switch). **Delete** (not for your own account) disables the user at once and shows "Deleting in 24 h" with **Undo delete**; after 24 hours the scheduler's 5-minute job `user-deletions` (`completeUserDeletions`) hides the user from the portal and notifies the admin who deleted them. The row stays (`users.deleted_at`, migration 023), so history keeps pointing to it and the email can't be reused |
 | | `pages/admin/AuditPage.tsx` | Filter the audit log by entity type and id |
 | YAML Generator (DESIGNER) | `pages/specgen/SpecGenListPage.tsx` | History of generations; shows which analyzer is active |
 | | `pages/specgen/SpecGenWizardPage.tsx` | 3 steps: API context (consumer type drives security) → documents (drag & drop, type per file, "Load sample documents") → review & generate |

@@ -23,9 +23,13 @@ export const api = {
     me: () => d<User>(http.get('/auth/me')),
   },
   users: {
-    list: (role?: string) => d<User[]>(http.get('/users', { params: { role } })),
+    list: (role?: string, opts?: { withDeleted?: boolean }) =>
+      d<User[]>(http.get('/users', { params: { role, deleted: opts?.withDeleted ? 'include' : undefined } })),
     create: (u: Partial<User> & { password?: string }) => d<User>(http.post('/users', u)),
     update: (id: string, u: Partial<User> & { password?: string }) => d<User>(http.put(`/users/${id}`, u)),
+    /** Disables the user now; hidden from the portal after 24 hours unless undone. */
+    remove: (id: string) => d<User>(http.delete(`/users/${id}`)),
+    restore: (id: string) => d<User>(http.post(`/users/${id}/restore`)),
   },
   governance: {
     lint: (spec: string) => d<LintReport>(http.post('/governance/lint', { spec })),
