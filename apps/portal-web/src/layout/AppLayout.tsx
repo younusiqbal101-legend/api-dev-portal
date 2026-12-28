@@ -251,7 +251,7 @@ function Shell() {
   }, []);
 
   // Live notifications (stream) with slow polling as a fallback.
-  useNotificationStream(!!user);
+  useNotificationStream(user?.id ?? null);
   const { data: notif } = useQuery({ queryKey: ['notifications'], queryFn: api.notifications.list, refetchInterval: 120000 });
 
   // Sidebar: on large screens a full menu or a slim icon rail (remembered); on phones/tablets a drawer, closed by default.
@@ -723,8 +723,8 @@ function Shell() {
       ]} />
       <Divider style={{ margin: '8px 0 12px' }} />
       <Flex gap={8} justify="flex-end">
-        <Button onClick={() => { logout(); nav('/login', { state: { switchAccount: true } }); }}>Switch account</Button>
-        <Button onClick={() => { logout(); nav('/login'); }}>Sign out</Button>
+        <Button title="Signs out this tab only; your other tabs stay signed in" onClick={() => { logout({ thisTabOnly: true }); nav('/login', { state: { switchAccount: true } }); }}>Switch account</Button>
+        <Button title="Signs out this account in every tab; tabs with another account stay signed in" onClick={() => { logout(); nav('/login'); }}>Sign out</Button>
       </Flex>
     </section>
   );

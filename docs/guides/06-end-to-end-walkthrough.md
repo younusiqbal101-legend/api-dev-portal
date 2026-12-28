@@ -16,7 +16,7 @@ Version 1.1 · Roles: Designer → Security → Design Reviewer → Developer �
 * **Real use**: the same steps against your portal URL. The portal then creates real Apigee resources, commits and pipelines.
 
 ### 0.2 Users for the exercise
-Every role uses the password `Portal@12345`. Use a private browser window per user, or sign out between steps (user menu at top right → **Sign out**).
+Every role uses the password `Portal@12345`. Use one browser tab per user (user menu at top right → **Switch account** signs out only that tab, so the other tabs keep their users), a private browser window per user, or sign out between steps (user menu → **Sign out**).
 
 | Persona | Login | Role |
 |---|---|---|

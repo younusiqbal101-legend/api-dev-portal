@@ -4,28 +4,29 @@ import { TOKEN_KEY } from '../api/client';
 
 const LOCK = 'portal-notification-stream';
 const CHANNEL = 'portal-notifications';
+// Lock and channel are per account: tabs signed in with different accounts each get their own stream
 
 /**
  * Live notifications: keeps a Server-Sent Events stream open (fetch, so the Bearer token goes in a header, never in
  * the URL) and refreshes the bell as soon as something changes.
  *
- * Only ONE tab per browser holds the stream. A browser allows about 6 open HTTP/1.1 connections per host, so a stream
+ * Only ONE tab per browser and account holds the stream. A browser allows about 6 open HTTP/1.1 connections per host, so a stream
  * in every tab would use them up and every other request (login, page loads) would hang. One tab is elected with
  * the Web Locks API and forwards events to the other tabs over a BroadcastChannel; when it closes, another tab takes
  * over. Without Web Locks the stream is only kept open while the tab is visible. The bell's slower polling stays as a
  * fallback.
  */
-export function useNotificationStream(enabled: boolean) {
+export function useNotificationStream(userId: string | null) {
   const qc = useQueryClient();
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!userId) return;
     const stop = new AbortController();
     const refresh = () => {
       qc.invalidateQueries({ queryKey: ['notifications'] });
       qc.invalidateQueries({ queryKey: ['journey'] }); // a notification means a workflow moved: redraw open journeys
     };
-    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL) : null;
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(`${CHANNEL}:${userId}`) : null;
     if (channel) channel.onmessage = refresh;
 
     /** Runs the stream until `signal` aborts. */
@@ -69,7 +70,7 @@ export function useNotificationStream(enabled: boolean) {
     if (navigator.locks) {
       // Waits until no other tab holds the stream; the lock is released when this tab closes or signs out.
       navigator.locks
-        .request(LOCK, { signal: stop.signal }, () => stream(stop.signal))
+        .request(`${LOCK}:${userId}`, { signal: stop.signal }, () => stream(stop.signal))
         .catch(() => undefined); // AbortError when this tab unmounts while still waiting
     } else {
       // No Web Locks (e.g. plain http on a non-localhost host): stream only while the tab is visible.
@@ -96,5 +97,5 @@ export function useNotificationStream(enabled: boolean) {
       stop.abort();
       channel?.close();
     };
-  }, [enabled, qc]);
+  }, [userId, qc]);
 }
