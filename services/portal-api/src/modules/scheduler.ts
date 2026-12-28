@@ -7,6 +7,7 @@ import { releaseService } from './releases/release.service';
 import { securityService } from './security/security.service';
 import { designGovService } from './designgov/designgov.service';
 import { testingService } from './testing/testing.service';
+import { completeUserDeletions } from './users/users.routes';
 
 /**
  * Background jobs (every 6 hours, first run 1 minute after start). A Postgres advisory lock makes sure only one API
@@ -15,6 +16,9 @@ import { testingService } from './testing/testing.service';
 const INTERVAL_MS = 6 * 60 * 60 * 1000;
 const FIRST_RUN_MS = 60 * 1000;
 const LOCK_KEY = 820_301; // arbitrary, unique to this job runner
+/** Short jobs whose timing users see (e.g. "deleted in 24 hours") run every 5 minutes, under their own lock. */
+const FREQUENT_MS = 5 * 60 * 1000;
+const FREQUENT_LOCK_KEY = 820_302;
 
 interface Job {
   name: string;
@@ -37,13 +41,18 @@ const JOBS: Job[] = [
   { name: 'portal-events-retention', run: () => query(`DELETE FROM portal_events WHERE created_at < now() - interval '180 days'`) },
 ];
 
-async function runJobs() {
+const FREQUENT_JOBS: Job[] = [
+  // Users & roles: users deleted more than 24 hours ago are hidden; the admin who deleted them is notified
+  { name: 'user-deletions', run: () => completeUserDeletions() },
+];
+
+async function runJobs(jobs: Job[], lockKey: number) {
   const client = await pool.connect();
   try {
-    const { rows } = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1) AS locked', [LOCK_KEY]);
+    const { rows } = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1) AS locked', [lockKey]);
     if (!rows[0]?.locked) return; // another instance is running them
     try {
-      for (const job of JOBS) {
+      for (const job of jobs) {
         try {
           await job.run();
         } catch (e) {
@@ -51,7 +60,7 @@ async function runJobs() {
         }
       }
     } finally {
-      await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
+      await client.query('SELECT pg_advisory_unlock($1)', [lockKey]);
     }
   } finally {
     client.release();
@@ -61,8 +70,9 @@ async function runJobs() {
 let timers: NodeJS.Timeout[] = [];
 
 export function startScheduler() {
-  const tick = () => void runJobs().catch((e) => logger.error(e, 'scheduler run failed'));
-  timers = [setTimeout(tick, FIRST_RUN_MS), setInterval(tick, INTERVAL_MS)];
+  const tick = () => void runJobs(JOBS, LOCK_KEY).catch((e) => logger.error(e, 'scheduler run failed'));
+  const frequent = () => void runJobs(FREQUENT_JOBS, FREQUENT_LOCK_KEY).catch((e) => logger.error(e, 'scheduler run failed'));
+  timers = [setTimeout(tick, FIRST_RUN_MS), setInterval(tick, INTERVAL_MS), setTimeout(frequent, FIRST_RUN_MS), setInterval(frequent, FREQUENT_MS)];
   timers.forEach((t) => t.unref());
 }
 

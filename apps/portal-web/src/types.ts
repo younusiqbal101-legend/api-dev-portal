@@ -11,6 +11,13 @@ export interface User {
   active?: boolean;
   /** Admin view only: whether the user can sign in with a password. */
   has_password?: boolean;
+  /** Admin view only: set while the user is being deleted (hidden from the portal at delete_after). */
+  delete_requested_at?: string | null;
+  delete_after?: string | null;
+  /** Admin view only (Users page): when the user was removed from the portal, and who deleted them. */
+  deleted_at?: string | null;
+  deleted_by_name?: string | null;
+  created_at?: string;
 }
 
 export interface LintViolation {

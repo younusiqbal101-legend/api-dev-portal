@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UserCreate, UserUpdate } from '../src/modules/users/users.routes';
+import { selfEditRefusal, UserCreate, UserUpdate } from '../src/modules/users/users.routes';
 
 const base = { email: 'new.user@example.com', name: 'New User', roles: ['CONSUMER'] };
 
@@ -24,5 +24,17 @@ describe('admin user input', () => {
 
   it('still checks the length of a reset password', () => {
     expect(UserUpdate.safeParse({ password: 'short' }).success).toBe(false);
+  });
+});
+
+describe('editing your own account', () => {
+  it('refuses disabling yourself or dropping your own ADMIN role', () => {
+    expect(selfEditRefusal({ active: false })).toMatch(/disable/);
+    expect(selfEditRefusal({ roles: ['DEVELOPER'] })).toMatch(/Administrator/);
+  });
+
+  it('allows other changes to your own account', () => {
+    expect(selfEditRefusal({ active: true, roles: ['ADMIN', 'DEVELOPER'] })).toBeNull();
+    expect(selfEditRefusal({})).toBeNull();
   });
 });
