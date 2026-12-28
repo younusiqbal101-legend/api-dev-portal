@@ -1,14 +1,15 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../api';
 import { TOKEN_KEY } from '../api/client';
-import { askOpenTabs, onSignOutElsewhere, signOutOpenTabs } from './tabSession';
+import { askOpenTabs, onSignOutElsewhere, setTabUser, signOutAccountTabs } from './tabSession';
 import type { Role, User } from '../types';
 
 interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  /** Signs out this account in every tab; `thisTabOnly` (Switch account) signs out only this tab. */
+  logout: (opts?: { thisTabOnly?: boolean }) => void;
   hasRole: (...roles: Role[]) => boolean;
 }
 
@@ -35,17 +36,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { live = false; onSignOutElsewhere(null); };
   }, []);
 
+  // Another tab's sign-out reaches this tab only when it is signed in with the same account
+  useEffect(() => setTabUser(user?.id ?? null), [user]);
+
   const login = useCallback(async (email: string, password: string) => {
     const r = await api.auth.login(email, password);
     sessionStorage.setItem(TOKEN_KEY, r.token);
     setUser(r.user);
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback((opts?: { thisTabOnly?: boolean }) => {
     sessionStorage.removeItem(TOKEN_KEY);
-    signOutOpenTabs();
+    setTabUser(null);
+    if (user && !opts?.thisTabOnly) signOutAccountTabs(user.id);
     setUser(null);
-  }, []);
+  }, [user]);
 
   const hasRole = useCallback((...roles: Role[]) => !!user && (user.roles.includes('ADMIN') || roles.some((r) => user.roles.includes(r))), [user]);
 

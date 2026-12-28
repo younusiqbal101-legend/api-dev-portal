@@ -419,7 +419,7 @@ The app is wrapped in providers, from the outside in:
   * `login()` stores the token. `logout()` clears it.
   * `hasRole(...roles)` mirrors the backend rule: ADMIN always passes.
   * `sessionStorage` is used so the token disappears when the tab closes.
-  * `tabSession.ts`: a new tab ("Open link in new tab", Ctrl+click) has an empty `sessionStorage`, so it asks the open portal tabs for the token over a `BroadcastChannel` (same origin only). Signing out signs out every portal tab; once all portal tabs are closed the next tab needs a new sign-in.
+  * `tabSession.ts`: a new tab ("Open link in new tab", Ctrl+click) has an empty `sessionStorage`, so it asks the open portal tabs for the token over a `BroadcastChannel` (same origin only). Each tab can use its own account: the new tab takes the account of the tab used last (the one the link was clicked in). **Sign out** signs out every tab of the same account (tabs with another account stay signed in); **Switch account** signs out only its own tab. Live notifications hold one stream per account (`useNotificationStream`: Web Lock and channel named per user id). Once all portal tabs are closed the next tab needs a new sign-in.
 * `RequireRole.tsx`: `RequireAuth` shows a spinner while loading and redirects to `/login` (remembering where you came from). `RequireRole` shows a 403 result page.
 
 ### 8.4 `src/api/` — the data layer
@@ -438,7 +438,7 @@ The app is wrapped in providers, from the outside in:
 * The right side of the top bar follows the Cloud console. Icon buttons have navy name tooltips that include their shortcut.
   * **Notifications (G then N)**: the unread count shows in a green ring. The panel lists the latest five with a green, red or blue icon (done, problem, information; `notificationTone()`), the time as "2 hours ago", **Mark all read** and **View all notifications**.
   * **⋮ Settings and utilities (G then M)**: Appearance, Keyboard shortcuts, Guidelines & rules, Notification history, Integration health (admins) and About this portal.
-  * **Account (G then A)**: the tooltip shows "Account: name (email)". The panel shows a large avatar, roles and team, shortcuts to the same settings, and **Switch account** (signs out and opens the login page with an empty e-mail) and **Sign out**.
+  * **Account (G then A)**: the tooltip shows "Account: name (email)". The panel shows a large avatar, roles and team, shortcuts to the same settings, and **Switch account** (signs out this tab only and opens the login page with an empty e-mail; other tabs stay signed in) and **Sign out** (signs out this account in every tab).
 * Dialogs and messages, in `src/layout/` with styles in `ConsoleDialogs.css`:
   * `AppearanceDialog.tsx` offers Light, Dark or **Same as device** (the default; follows the operating system's setting live).
   * `ShortcutsDialog.tsx` turns single shortcuts on and off (kept under `portal.shortcutsOff`).
