@@ -2,13 +2,14 @@ import { Avatar, Card, Col, Flex, List, Row, Statistic, theme, Typography } from
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  AppWindow, BellOff, CircleCheck, Code, FilePlus2, Library, ListChecks, Sparkles, Upload, UserPlus, type LucideIcon,
+  AppWindow, BellOff, CircleCheck, Code, FilePlus2, Library, ListChecks, Rocket, Sparkles, Upload, UserPlus, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../components/common';
 import { EmptyState, ListSkeleton } from '../components/feedback';
 import type { Role } from '../types';
+import { useScreen } from '../layout/shellTheme';
 
 interface QuickAction { title: string; text: string; to: string; icon: LucideIcon; roles?: Role[] }
 
@@ -86,11 +87,12 @@ export default function DashboardPage() {
   const actions = ACTIONS.filter((a) => !a.roles || hasRole(...a.roles)).slice(0, 4);
   const canDesigns = hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DATA');
   const canDev = hasRole('DEVELOPER', 'REVIEWER', 'APPROVER', 'PRODUCT_OWNER');
+  const { phone } = useScreen();
   const tiles = [
-    { label: 'APIs in catalog', value: catalog.data?.length, loading: catalog.isLoading, to: '/catalog', show: true },
-    { label: 'Designs awaiting review', value: count(designs.data, 'SUBMITTED'), loading: designs.isLoading, to: '/designs?status=SUBMITTED', show: canDesigns },
-    { label: 'Dev requests in review', value: count(devReqs.data, 'SUBMITTED'), loading: devReqs.isLoading, to: '/dev-requests?status=SUBMITTED', show: canDev },
-    { label: 'Deployed to dev', value: count(devReqs.data, 'DEPLOYED_DEV'), loading: devReqs.isLoading, to: '/dev-requests?status=DEPLOYED_DEV', show: canDev },
+    { label: 'APIs in catalog', value: catalog.data?.length, loading: catalog.isLoading, to: '/catalog', show: true, icon: Library, waiting: false },
+    { label: 'Designs awaiting review', value: count(designs.data, 'SUBMITTED'), loading: designs.isLoading, to: '/designs?status=SUBMITTED', show: canDesigns, icon: ListChecks, waiting: true },
+    { label: 'Dev requests in review', value: count(devReqs.data, 'SUBMITTED'), loading: devReqs.isLoading, to: '/dev-requests?status=SUBMITTED', show: canDev, icon: Code, waiting: true },
+    { label: 'Deployed to dev', value: count(devReqs.data, 'DEPLOYED_DEV'), loading: devReqs.isLoading, to: '/dev-requests?status=DEPLOYED_DEV', show: canDev, icon: Rocket, waiting: false },
   ].filter((t) => t.show);
 
   return (
@@ -119,7 +121,12 @@ export default function DashboardPage() {
           <Col xs={12} lg={24 / tiles.length} key={t.label}>
             <Link to={t.to} aria-label={`${t.label}: ${t.value ?? 0}, open the list`}>
               <Card hoverable size="small" style={{ height: '100%' }}>
-                <Statistic title={t.label} value={t.value ?? 0} loading={t.loading} />
+                <Flex align="center" gap={12}>
+                  {!phone && <Avatar shape="square" size={36} icon={<t.icon size={18} />} aria-hidden
+                    style={{ flex: 'none', borderRadius: token.borderRadiusLG, background: token.colorFillTertiary, color: token.colorTextSecondary }} />}
+                  <Statistic title={t.label} value={t.value ?? 0} loading={t.loading}
+                    valueStyle={t.waiting && (t.value ?? 0) > 0 ? { color: token.colorWarningText } : undefined} />
+                </Flex>
               </Card>
             </Link>
           </Col>

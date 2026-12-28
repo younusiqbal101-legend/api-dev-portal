@@ -27,21 +27,21 @@ export default function DesignDataTab({ designId }: { designId: string }) {
           description={x.review.review ? `DATA review: ${x.review.review.decision === 'DATA_OK' ? 'cleared' : 'concerns'} by ${x.review.review.reviewer_name}${x.review.review.comments ? ` – ${x.review.review.comments}` : ''}` : undefined} />
       )}
       <Card size="small" title="Fields">
-        <Table<DataField> size="small" rowKey={(f) => `${f.operationId}:${f.direction}:${f.status ?? ''}:${f.location}:${f.jsonPath ?? f.name}`} dataSource={x.fields} pagination={{ pageSize: 20 }}
+        <Table<DataField> size="small" rowKey={(f) => `${f.operationId}:${f.direction}:${f.status ?? ''}:${f.location}:${f.jsonPath ?? f.name}`} dataSource={x.fields} pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
           columns={[
-            { title: 'Operation', render: (_: unknown, f) => <><Tag>{f.verb.toUpperCase()}</Tag><code>{f.path}</code></>, filters: [...new Set(x.fields.map((f) => f.operationId))].map((o) => ({ text: o, value: o })), onFilter: (v, f) => f.operationId === v },
-            { title: 'Field', render: (_: unknown, f) => <><Tag>{f.direction}{f.status ? ` ${f.status}` : ''} {f.location}</Tag><code>{f.jsonPath ?? f.name}</code></> },
-            { title: 'Class', dataIndex: 'effectiveClass', render: (cl: DataClass, f) => <><ClassTag cls={cl} />{!f.explicit && <Typography.Text type="secondary">inherited</Typography.Text>}</>,
+            { title: 'Operation', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (_: unknown, f) => <><Tag>{f.verb.toUpperCase()}</Tag><code>{f.path}</code></>, filters: [...new Set(x.fields.map((f) => f.operationId))].map((o) => ({ text: o, value: o })), onFilter: (v, f) => f.operationId === v },
+            { title: 'Field', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (_: unknown, f) => <><Tag style={{ whiteSpace: 'normal' }}>{f.direction}{f.status ? ` ${f.status}` : ''} {f.location}</Tag><code>{f.jsonPath ?? f.name}</code></> },
+            { title: 'Class', dataIndex: 'effectiveClass', render: (cl: DataClass, f) => <><ClassTag cls={cl} />{!f.explicit && <div><Typography.Text type="secondary">inherited</Typography.Text></div>}</>,
               filters: ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].map((v) => ({ text: v, value: v })), onFilter: (v, f) => f.effectiveClass === v },
-            { title: 'Marked as', render: (_: unknown, f) => (
+            { title: 'Marked as', responsive: ['md'], render: (_: unknown, f) => (
               <>
                 {f.term && <Tag color={f.unknownTerm ? 'red' : 'geekblue'}>{f.term}{f.unknownTerm ? ' (unknown)' : ''}</Tag>}
                 {f.explicitClass && <Tag>x-data-classification</Tag>}
                 {f.pii && <Tag color="purple">x-pii</Tag>}
               </>
             ) },
-            { title: 'Masked', dataIndex: 'masked', render: (m: boolean) => (m ? <CheckCircle2 size={16} color="#389e0d" /> : null) },
-            { title: 'Check', render: (_: unknown, f) => (
+            { title: 'Masked', dataIndex: 'masked', responsive: ['sm'], render: (m: boolean) => (m ? <CheckCircle2 size={16} color="#389e0d" /> : null) },
+            { title: 'Check', responsive: ['sm'], render: (_: unknown, f) => (
               <>
                 {f.suspect && <Tooltip title="The name looks like personal data. Mark it with x-pii and/or x-data-term, or leave it if it is not personal data (rule DATA-004)."><Tag color="orange">looks personal</Tag></Tooltip>}
                 {f.suggestedTerm && <Tooltip title="Suggested x-data-term: a catalogue term lists this name as alias"><Tag color="cyan">term: {f.suggestedTerm}</Tag></Tooltip>}

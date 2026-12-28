@@ -7,6 +7,7 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader } from '../../components/common';
 import type { TrafficTier } from '../../types';
+import { useScreen } from '../../layout/shellTheme';
 import { PO, QuotaText, spikeRule, TIME_UNITS } from './trafficCommon';
 
 /**
@@ -15,6 +16,7 @@ import { PO, QuotaText, spikeRule, TIME_UNITS } from './trafficCommon';
  */
 export default function TrafficTiersPage() {
   const { hasRole } = useAuth();
+  const sm = !useScreen().phone;
   const qc = useQueryClient();
   const { message } = App.useApp();
   const canEdit = hasRole(PO);
@@ -61,13 +63,13 @@ export default function TrafficTiersPage() {
       <Card size="small" extra={<span>Show inactive <Switch size="small" checked={showAll} onChange={setShowAll} /></span>}>
         <Table<TrafficTier> rowKey="id" size="small" loading={tiers.isLoading} dataSource={tiers.data} pagination={false}
           columns={[
-            { title: 'Code', dataIndex: 'code', render: (c: string, t) => <><KeyText>{c}</KeyText>{!t.active && <Tag style={{ marginLeft: 6 }}>inactive</Tag>}</> },
-            { title: 'Name', dataIndex: 'name', render: (n: string, t) => <>{n}{t.description && <Hint block>{t.description}</Hint>}</> },
+            { title: 'Code', dataIndex: 'code', responsive: ['sm'], render: (c: string, t) => <><KeyText>{c}</KeyText>{!t.active && <Tag style={{ marginLeft: 6 }}>inactive</Tag>}</> },
+            { title: 'Name', dataIndex: 'name', render: (n: string, t) => <div style={{ minWidth: sm ? 140 : 96 }}>{n}{/* Phones: the code (and inactive) beside the name instead of its own column */}{!sm && <> <KeyText size="small">{t.code}</KeyText>{!t.active && <Tag style={{ marginLeft: 6 }}>inactive</Tag>}</>}{t.description && <Hint block>{t.description}</Hint>}</div> },
             { title: 'Allowance', render: (_: unknown, t) => <QuotaText quota={{ limit: t.quota_limit, interval: t.quota_interval, unit: t.quota_unit }} spike={t.spike} /> },
-            { title: 'Max payload', dataIndex: 'max_payload_kb', render: (v: number | null) => (v ? `${v} KB` : '–') },
-            { title: 'Support', dataIndex: 'support_level', render: (v: string | null) => v ?? '–' },
-            { title: 'Commercial note', dataIndex: 'price', render: (v: string | null) => v ?? '–' },
-            ...(canEdit ? [{ title: '', width: 80, render: (_: unknown, t: TrafficTier) => <Button size="small" onClick={() => open(t)}>Edit</Button> }] : []),
+            { title: 'Max payload', dataIndex: 'max_payload_kb', responsive: ['md'], render: (v: number | null) => (v ? `${v} KB` : '–') },
+            { title: 'Support', dataIndex: 'support_level', responsive: ['lg'], render: (v: string | null) => v ?? '–' },
+            { title: 'Commercial note', dataIndex: 'price', responsive: ['lg'], render: (v: string | null) => v ?? '–' },
+            ...(canEdit ? [{ title: '', width: sm ? 80 : 56, render: (_: unknown, t: TrafficTier) => <Button size="small" onClick={() => open(t)}>Edit</Button> }] : []),
           ]} />
       </Card>
 

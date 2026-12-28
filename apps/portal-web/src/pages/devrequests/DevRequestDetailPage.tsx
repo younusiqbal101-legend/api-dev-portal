@@ -114,22 +114,22 @@ export default function DevRequestDetailPage() {
                     <Table size="small" style={{ marginTop: 16 }} pagination={false} rowKey="operationId" title={() => <b>Target endpoint and limits per resource</b>}
                       dataSource={(c.resources ?? []).filter((x: any) => x.enabled !== false)}
                       columns={[
-                        { title: 'Resource', render: (_: unknown, x: any) => <><Tag style={{ marginInlineEnd: 4 }}>{x.verb}</Tag><code>{x.path}</code></> },
-                        { title: 'TargetEndpoint', dataIndex: 'operationId' },
+                        { title: 'Resource', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (_: unknown, x: any) => <><Tag style={{ marginInlineEnd: 4 }}>{x.verb}</Tag><code>{x.path}</code></> },
+                        { title: 'TargetEndpoint', dataIndex: 'operationId', responsive: ['md'] },
                         { title: 'Target server + path', render: (_: unknown, x: any) => (x.target ? <code className="code-wrap">{x.target.serverName}<wbr />{x.target.path}</code> : <Typography.Text type="secondary">default: {c.target?.serverName}{c.target?.basePath}</Typography.Text>) },
-                        { title: 'Timeouts (ms)', render: (_: unknown, x: any) => `${x.target?.connectTimeoutMs ?? c.target?.connectTimeoutMs} / ${x.target?.ioTimeoutMs ?? c.target?.ioTimeoutMs}` },
+                        { title: 'Timeouts (ms)', responsive: ['lg'], render: (_: unknown, x: any) => `${x.target?.connectTimeoutMs ?? c.target?.connectTimeoutMs} / ${x.target?.ioTimeoutMs ?? c.target?.ioTimeoutMs}` },
                         ...(c.frameworks?.traffic
                           ? [
-                              { title: 'Resource default (F4)', render: (_: unknown, x: any) => limitText(x.limits?.default) || '–' },
-                              { title: 'Ceiling', render: (_: unknown, x: any) => limitText(x.limits?.ceiling) || '–' },
+                              { title: 'Resource default (F4)', responsive: ['lg'] as ('lg')[], render: (_: unknown, x: any) => limitText(x.limits?.default) || '–' },
+                              { title: 'Ceiling', responsive: ['lg'] as ('lg')[], render: (_: unknown, x: any) => limitText(x.limits?.ceiling) || '–' },
                             ]
-                          : [{ title: 'Quota override', render: (_: unknown, x: any) => (x.quotaOverride ? `${x.quotaOverride.limit} / ${x.quotaOverride.interval} ${x.quotaOverride.timeUnit}` : '–') }]),
+                          : [{ title: 'Quota override', responsive: ['lg'] as ('lg')[], render: (_: unknown, x: any) => (x.quotaOverride ? `${x.quotaOverride.limit} / ${x.quotaOverride.interval} ${x.quotaOverride.timeUnit}` : '–') }]),
                       ]} />
                   )}
                 </Card>
               ) },
               { key: 'prov', label: 'Provisioning', children: <Card><ProvisioningTimeline run={r.provisioning} /></Card> },
-              { key: 'json', label: 'Raw JSON', children: <Card><pre style={{ fontSize: 12 }}>{JSON.stringify(r.config, null, 2)}</pre></Card> },
+              { key: 'json', label: 'Raw JSON', children: <Card><pre style={{ fontSize: 12, overflowX: 'auto' }}>{JSON.stringify(r.config, null, 2)}</pre></Card> },
             ]}
           />
         </Col>

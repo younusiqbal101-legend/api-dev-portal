@@ -32,12 +32,12 @@ export default function SpecGenListPage() {
       <Table rowKey="id" loading={isLoading} dataSource={data}
         columns={[
           { title: 'Title', dataIndex: 'title', render: (t, r) => <Link to={`/yaml-generator/${r.id}`}>{t}</Link> },
-          { title: 'Consumer', dataIndex: 'consumer_type', render: (c) => <ConsumerTypeTag type={c} /> },
-          { title: 'Documents', dataIndex: 'document_count' },
-          { title: 'APIs generated', dataIndex: 'api_count' },
-          { title: 'Analyzer', dataIndex: 'analyzer', render: (a) => a ?? '–' },
+          { title: 'Consumer', dataIndex: 'consumer_type', responsive: ['md'], render: (c) => <ConsumerTypeTag type={c} /> },
+          { title: 'Documents', dataIndex: 'document_count', responsive: ['lg'] },
+          { title: 'APIs generated', dataIndex: 'api_count', responsive: ['sm'] },
+          { title: 'Analyzer', dataIndex: 'analyzer', responsive: ['lg'], render: (a) => a ?? '–' },
           { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} /> },
-          { title: 'Created', dataIndex: 'created_at', render: fmtDate },
+          { title: 'Created', dataIndex: 'created_at', responsive: ['sm'], render: fmtDate },
         ]} /></Flex>
     </>
   );

@@ -52,6 +52,7 @@ const ConsumerLimitDetailPage = lazy(() => import('./pages/traffic/ConsumerLimit
 const TrafficDeploymentsPage = lazy(() => import('./pages/traffic/TrafficDeploymentsPage'));
 const TrafficDeploymentDetailPage = lazy(() => import('./pages/traffic/TrafficDeploymentsPage').then((m) => ({ default: m.TrafficDeploymentDetailPage })));
 const MyLimitsPage = lazy(() => import('./pages/traffic/MyLimitsPage'));
+const AppUsagePage = lazy(() => import('./pages/usage/AppUsagePage'));
 const ObservabilityPage = lazy(() => import('./pages/observability/ObservabilityPage'));
 const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityDeploymentDetailPage })));
 const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
@@ -163,6 +164,7 @@ export default function App() {
         <Route path="traffic/deployments" element={<RequireRole roles={[...TRF_STAFF]}><TrafficDeploymentsPage /></RequireRole>} />
         <Route path="traffic/deployments/:id" element={<RequireRole roles={[...TRF_STAFF]}><TrafficDeploymentDetailPage /></RequireRole>} />
         <Route path="traffic/my-limits" element={<MyLimitsPage />} />
+        <Route path="usage" element={<AppUsagePage />} />
         <Route path="observability" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityPage /></RequireRole>} />
         <Route path="observability/deployments/:id" element={<RequireRole roles={[...OBS_STAFF]}><ObservabilityDeploymentDetailPage /></RequireRole>} />
         <Route path="security" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage /></RequireRole>} />

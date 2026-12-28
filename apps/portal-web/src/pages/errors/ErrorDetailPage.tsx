@@ -144,8 +144,8 @@ export default function ErrorDetailPage() {
                 columns={[
                   { title: 'Environment', dataIndex: 'environment' },
                   { title: 'Version', dataIndex: 'version', render: (v: number | null) => (v === null ? <Tag>removed</Tag> : <Tag color={v === e.approved_version ? 'green' : 'orange'}>v{v}</Tag>) },
-                  { title: 'Set', dataIndex: 'set_name', render: (s?: string) => s ?? '–' },
-                  { title: 'Checked', dataIndex: 'verified_at', render: (d: string) => fmtDate(d) },
+                  { title: 'Set', dataIndex: 'set_name', responsive: ['sm'], render: (s?: string) => s ?? '–' },
+                  { title: 'Checked', dataIndex: 'verified_at', responsive: ['md'], render: (d: string) => fmtDate(d) },
                 ]} />
             ) : (
               <Empty description="Not deployed yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />

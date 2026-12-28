@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, InputNumber, List, Radio, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, InputNumber, List, Radio, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd';
+import { useScreen } from '../../layout/shellTheme';
 import { Descriptions, Hint, NumberWithUnit } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -37,11 +38,33 @@ function EnvPicker({ value, onChange, envs, prod }: { value?: string; onChange: 
 // ---------------------------------------------------------------- What is live
 function StatusTab({ env }: { env: string }) {
   const { data: s, isLoading, refetch, isFetching } = useQuery({ queryKey: ['obs-status', env], queryFn: () => api.observability.status(env), enabled: !!env });
+  const { token } = theme.useToken();
   if (isLoading || !s) return <ListSkeleton rows={4} />;
   if (s.production) return <Alert type="info" showIcon message="Production" description={s.note} />;
+  /* Summary at a glance (as on the console's overview pages): x of y, green when complete, orange otherwise */
+  const checks = s.checks ?? [];
+  const flows = s.sharedFlows ?? [];
+  const hooks = s.flowHooks?.items ?? [];
+  const tone = (ok: number, all: number) => (all && ok === all ? { color: token.colorSuccessText } : all ? { color: token.colorWarningText } : undefined);
+  const summary = [
+    { title: 'Checks passing', ok: checks.filter((c) => c.ok).length, all: checks.length },
+    { title: 'F5 shared flows deployed', ok: flows.filter((f) => f.revisions?.length).length, all: flows.length },
+    { title: 'Flow hooks as wanted', ok: hooks.filter((h) => h.ok).length, all: hooks.length },
+  ];
   return (
     <>
       {s.mocked && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Apigee is mocked: nothing can be read back. Live values appear with INTEGRATIONS_MODE=live." />}
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        {summary.map((x) => (
+          <Col key={x.title} xs={12} md={6}><Card size="small" style={{ height: '100%' }}>
+            <Statistic title={x.title} value={x.all ? `${x.ok} / ${x.all}` : '–'} valueStyle={tone(x.ok, x.all)} />
+          </Card></Col>
+        ))}
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}>
+          <Statistic title="Last deployment" value={s.lastDeployment ? fmtDate(s.lastDeployment.created_at) : 'none yet'} valueStyle={{ fontSize: token.fontSizeLG }} />
+          {s.lastDeployment && <Link to={`/observability/deployments/${s.lastDeployment.id}`}><StatusTag status={s.lastDeployment.status} /></Link>}
+        </Card></Col>
+      </Row>
       <Row gutter={16}>
         <Col xs={24} xl={12}>
           <Flex vertical gap={16}><Card size="small" title="Checks" extra={<Button size="small" loading={isFetching} onClick={() => refetch()}>Check again</Button>}>
@@ -143,7 +166,7 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
               <InputNumber min={0} max={100} step={1} style={{ width: 160 }} />
             </Form.Item>
             <Form.Item name="ipSaltSecret" label="Client IP hash salt – Secret Manager reference"
-              extra="projects/<project>/secrets/<name>/versions/<n|latest>. The pipeline copies the secret into the encrypted KVM observability-config. Without it, client IPs are not logged at all."
+              extra={<span style={{ overflowWrap: 'anywhere' }}>{"projects/<project>/secrets/<name>/versions/<n|latest>. The pipeline copies the secret into the encrypted KVM observability-config. Without it, client IPs are not logged at all."}</span>}
               rules={[{ pattern: /^projects\/[a-z0-9-]+\/secrets\/[A-Za-z0-9_-]+\/versions\/([0-9]+|latest)$/, message: 'A Secret Manager reference, never the salt itself' }]}>
               <Input allowClear placeholder="projects/my-project/secrets/apim-obs-ip-salt/versions/latest" />
             </Form.Item>
@@ -242,10 +265,10 @@ function SchemaTable({ fields }: { fields: ObsLogField[] }) {
     <Table size="small" rowKey="name" pagination={false} dataSource={fields}
       columns={[
         { title: 'Field', dataIndex: 'name', render: (n: string) => <code>{n}</code> },
-        { title: 'Type', dataIndex: 'type', width: 110 },
+        { title: 'Type', dataIndex: 'type', width: 110, responsive: ['md'] },
         { title: 'Meaning', dataIndex: 'description' },
-        { title: 'Source', dataIndex: 'source', render: (t: string) => <Hint>{t}</Hint> },
-        { title: 'Class', dataIndex: 'classification', width: 110, render: (c: string) => <Tag color={c === 'Confidential' ? 'orange' : c === 'Public' ? 'green' : 'blue'}>{c}</Tag> },
+        { title: 'Source', dataIndex: 'source', responsive: ['lg'], render: (t: string) => <Hint>{t}</Hint> },
+        { title: 'Class', dataIndex: 'classification', width: 110, responsive: ['sm'], render: (c: string) => <Tag color={c === 'Confidential' ? 'orange' : c === 'Public' ? 'green' : 'blue'}>{c}</Tag> },
       ]} />
   );
 }
@@ -365,6 +388,7 @@ function StandardTab() {
 
 // ---------------------------------------------------------------- Find a call
 function FindTab({ envs }: { envs: string[] }) {
+  const { phone } = useScreen();
   const { message } = App.useApp();
   const [params] = useSearchParams();
   const [id, setId] = useState(params.get('id') ?? '');
@@ -384,8 +408,8 @@ function FindTab({ envs }: { envs: string[] }) {
         Paste the <code>X-Correlation-ID</code> from the consumer's response header or error body (<code>correlationId</code>), or a W3C trace id.
         The portal does not read logs itself: it opens Cloud Logging and Cloud Trace with your own Google access.
       </Typography.Paragraph>
-      <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
-        <Select allowClear placeholder="Any environment" style={{ width: 200 }} value={env} onChange={setEnv} options={envs.map((e) => ({ value: e, label: e }))} />
+      <Space.Compact direction={phone ? 'vertical' : 'horizontal'} style={{ width: '100%', marginBottom: 12 }}>
+        <Select allowClear placeholder="Any environment" style={{ width: phone ? '100%' : 200 }} value={env} onChange={setEnv} options={envs.map((e) => ({ value: e, label: e }))} />
         <Input placeholder="Correlation id or trace id" value={id} onChange={(e) => setId(e.target.value)} onPressEnter={find} />
         <Button type="primary" onClick={find} disabled={!id.trim()}>Find</Button>
       </Space.Compact>
@@ -414,15 +438,18 @@ export default function ObservabilityPage() {
     setParams(p, { replace: true });
   };
   const envBar = envs.length ? <EnvPicker value={env} onChange={(e) => set('env', e)} envs={envs} prod={prod} /> : null;
+  const { phone } = useScreen();
+  /** The environment picker: beside the tabs on wider screens, above the tab's content on phones (it would hide the tabs). */
+  const withEnv = (node: React.ReactNode) => <>{phone && envBar && <div style={{ marginBottom: 12 }}>{envBar}</div>}{node}</>;
   return (
     <>
       <PageHeader title="Observability"
         subtitle="F5: one correlation id end to end, one structured masked log per call, the same dashboards and alerts on every proxy. Flow hooks apply it to every proxy; no logging code in proxies." />
-      <Tabs activeKey={tab} onChange={(k) => set('tab', k)} tabBarExtraContent={['status', 'settings', 'deployments'].includes(tab) ? envBar : null}
+      <Tabs activeKey={tab} onChange={(k) => set('tab', k)} tabBarExtraContent={!phone && ['status', 'settings', 'deployments'].includes(tab) ? envBar : null}
         items={[
-          { key: 'status', label: 'What is live', children: env ? <StatusTab env={env} /> : <Empty /> },
-          { key: 'settings', label: 'Settings', children: env ? <SettingsTab env={env} prod={prod} /> : <Empty /> },
-          { key: 'deployments', label: 'Deployments', children: env ? <DeploymentsTab env={env} prod={prod} /> : <Empty /> },
+          { key: 'status', label: 'What is live', children: withEnv(env ? <StatusTab env={env} /> : <Empty />) },
+          { key: 'settings', label: 'Settings', children: withEnv(env ? <SettingsTab env={env} prod={prod} /> : <Empty />) },
+          { key: 'deployments', label: 'Deployments', children: withEnv(env ? <DeploymentsTab env={env} prod={prod} /> : <Empty />) },
           { key: 'standard', label: 'Log standard', children: <StandardTab /> },
           { key: 'find', label: 'Find a call', children: <FindTab envs={envs} /> },
         ]} />

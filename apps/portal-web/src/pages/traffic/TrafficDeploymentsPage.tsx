@@ -10,6 +10,7 @@ import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
 import type { TrafficDeployment, TrafficSelection, TrafficSetPreview } from '../../types';
+import { useScreen } from '../../layout/shellTheme';
 import { DEPLOYERS } from './trafficCommon';
 
 const KEYS = ['apps', 'proxies', 'products', 'tasks'] as const;
@@ -98,6 +99,14 @@ export default function TrafficDeploymentsPage() {
   const setName = Form.useWatch('setName', form) || preview?.setName;
   const isProd = env && env === envs.data?.production;
   const allEnvs = [...(envs.data?.nonProduction ?? []), ...(envs.data ? [envs.data.production] : [])];
+  const { phone } = useScreen();
+  /** The live check: in the card header on wider screens, at the top of the card on phones (the header has no room). */
+  const liveCheck = (
+    <Space size={6} wrap>
+      <Typography.Text type="secondary">Check what is live:</Typography.Text>
+      {allEnvs.map((e) => <Button key={e} size="small" loading={verifying === e} disabled={!hasRole(...DEPLOYERS, 'PRODUCT_OWNER')} onClick={() => verify(e)}>{e}</Button>)}
+    </Space>
+  );
   const nothing = preview && !preview.entries.length && !preview.lookups.length && !preview.removals.length;
 
   return (
@@ -153,14 +162,8 @@ export default function TrafficDeploymentsPage() {
         )}
       </Form>
 
-      <Card size="small" title="Deployments"
-        extra={
-          <Space size={6} wrap>
-            <Typography.Text type="secondary">Check what is live:</Typography.Text>
-            {allEnvs.map((e) => <Button key={e} size="small" loading={verifying === e} disabled={!hasRole(...DEPLOYERS, 'PRODUCT_OWNER')} onClick={() => verify(e)}>{e}</Button>)}
-          </Space>
-        }>
-        <Flex vertical gap={12}>{verifyResult && (
+      <Card size="small" title="Deployments" extra={!phone && liveCheck}>
+        <Flex vertical gap={12}>{phone && liveCheck}{verifyResult && (
           <Alert closable onClose={() => setVerifyResult(null)} showIcon
             type={!verifyResult.verified || verifyResult.outdated.length || verifyResult.notDeployed.length || verifyResult.shouldBeRemoved.length ? 'warning' : 'success'}
             message={verifyResult.verified
@@ -179,10 +182,10 @@ export default function TrafficDeploymentsPage() {
           columns={[
             { title: 'Set', dataIndex: 'set_name', render: (s: string, r) => <Link to={`/traffic/deployments/${r.id}`}>{s}</Link> },
             { title: 'Environment', dataIndex: 'environment', render: (e: string) => <Tag color={e === envs.data?.production ? 'red' : 'blue'}>{e}</Tag> },
-            { title: 'Entries', render: (_: unknown, r) => <>{r.entryCount} {r.removalCount ? <Tag color="orange">−{r.removalCount}</Tag> : null}</> },
+            { title: 'Entries', responsive: ['sm'], render: (_: unknown, r) => <>{r.entryCount} {r.removalCount ? <Tag color="orange">−{r.removalCount}</Tag> : null}</> },
             { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-            { title: 'Requested by', dataIndex: 'requested_by_name' },
-            { title: 'Requested', dataIndex: 'created_at', render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
+            { title: 'Requested by', dataIndex: 'requested_by_name', responsive: ['md'] },
+            { title: 'Requested', dataIndex: 'created_at', responsive: ['sm'], render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
           ]} /></Flex>
       </Card>
     </>
@@ -223,7 +226,7 @@ export function TrafficDeploymentDetailPage() {
           <Flex vertical gap={16}><Card size="small" title="Deployment">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="Selection">{sel.length ? sel.map(([k, v]) => <Tag key={k} style={WRAP_TAG}>{k}: {(v as string[]).join(', ')}</Tag>) : <Tag>all approved limits</Tag>}</Descriptions.Item>
-              <Descriptions.Item label="Repo file"><Typography.Text code>traffic/sets/{d.set_name}.json</Typography.Text> on <Typography.Text code>{d.branch ?? '–'}</Typography.Text></Descriptions.Item>
+              <Descriptions.Item label="Repo file"><span style={{ overflowWrap: 'anywhere' }}><Typography.Text code>traffic/sets/{d.set_name}.json</Typography.Text> on <Typography.Text code>{d.branch ?? '–'}</Typography.Text></span></Descriptions.Item>
               <Descriptions.Item label="Commit">{d.commit_sha?.slice(0, 10) ?? '–'}</Descriptions.Item>
               <Descriptions.Item label="Pull request">{d.pr_url ? <a href={d.pr_url} target="_blank" rel="noreferrer">{d.pr_url}</a> : '–'}</Descriptions.Item>
               <Descriptions.Item label="Pipeline">{d.job_name ?? '–'}</Descriptions.Item>

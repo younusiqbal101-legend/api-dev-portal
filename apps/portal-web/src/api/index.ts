@@ -135,6 +135,10 @@ export const api = {
     list: () => d<{ items: any[]; unread: number }>(http.get('/notifications')),
     markRead: (id?: string) => d(http.post('/notifications/read', { id })),
   },
+  usage: {
+    apps: () => d<UsageApp[]>(http.get('/usage/apps')),
+    app: (app: string, params: { env?: string; days: number }) => d<AppUsage>(http.get(`/usage/apps/${encodeURIComponent(app)}`, { params })),
+  },
   analytics: {
     send: (events: PortalEvent[]) => d(http.post('/analytics/events', { events })),
     summary: (days: number) => d<AnalyticsSummary>(http.get('/analytics/summary', { params: { days } })),
@@ -400,6 +404,34 @@ export interface CatalogVersion {
 }
 
 export interface PortalEvent { kind: 'PAGE_VIEW' | 'API_VIEW' | 'SEARCH'; path?: string; ref?: string; meta?: { results?: number } }
+/** Consumer usage dashboard (Apigee analytics; quota use is an estimate – the gateway's counter decides). */
+export interface UsageApp { app: string; consumerName: string; environments: string[]; mine: boolean }
+export interface AppUsage {
+  app: string;
+  consumerName: string;
+  environment: string;
+  environments: string[];
+  days: number;
+  from: string;
+  to: string;
+  source: 'apigee' | 'mock' | 'unavailable';
+  message?: string;
+  totals: { calls: number; errors: number; clientErrors: number; serverErrors: number; rateLimited: number; avgResponseMs: number | null };
+  daily: { date: string; calls: number; errors: number }[];
+  byApi: { proxy: string; calls: number; errors: number; rateLimited: number; avgResponseMs: number | null }[];
+  statusCodes: { code: string; calls: number }[];
+  quotas: {
+    level: 'PRODUCT' | 'PROXY';
+    target: string;
+    quota: { limit: number; interval: number; unit: 'minute' | 'hour' | 'day' | 'month' };
+    source: 'CONSUMER' | 'PRODUCT' | 'DEFAULT' | 'NONE';
+    windowStart: string;
+    used: number;
+    pct: number;
+    state: 'ok' | 'warn' | 'over';
+  }[];
+}
+
 export interface AnalyticsSummary {
   days: number;
   totals: { activeUsers: number; pageViews: number; apiViews: number; searches: number };

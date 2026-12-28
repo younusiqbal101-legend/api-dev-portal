@@ -89,7 +89,7 @@ export default function ReleasePolicyPage() {
       </Card>
 
       <Card size="small" title="Promoting into…" style={{ marginBottom: 16 }}>
-        <Table size="small" rowKey="env" pagination={false} dataSource={p.path.slice(1).map((env) => ({ env, rule: p.stages[env] ?? NO_RULE }))}
+        <Table size="small" rowKey="env" pagination={false} scroll={{ x: 'max-content' }} dataSource={p.path.slice(1).map((env) => ({ env, rule: p.stages[env] ?? NO_RULE }))}
           columns={[
             { title: 'Environment', dataIndex: 'env', render: (e: string) => <b>{e}</b> },
             { title: 'Approvals (one user per role, never the requester)', render: (_: unknown, x) => (
@@ -108,7 +108,7 @@ export default function ReleasePolicyPage() {
         </Space>
       </Card>
 
-      <Card size="small" title="Quality gates (every proxy and shared flow pipeline)">
+      <Card size="small" title="Quality gates (every proxy and shared flow pipeline)" styles={{ title: { whiteSpace: 'normal' } }}>
         <Descriptions size="small" column={1} colon={false} styles={{ label: { flex: '0 0 260px', whiteSpace: 'normal' }, content: { minWidth: 0 } }}>
           <Descriptions.Item label={<Flex vertical><span>Lint</span><Hint>apigeelint</Hint></Flex>}>always blocks · excluded rules{' '}
             <Input style={{ width: 200 }} disabled={!arch} value={p.gates.apigeelintExcluded} onChange={(e) => setP({ ...p, gates: { ...p.gates, apigeelintExcluded: e.target.value.toUpperCase() } })} placeholder="BN003" />

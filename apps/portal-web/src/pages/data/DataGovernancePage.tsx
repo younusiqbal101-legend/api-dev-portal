@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, App, Button, Card, Checkbox, Col, Drawer, Empty, Form, Input, InputNumber, List, Radio, Row, Select, Space, Statistic, Table, Tabs, Tag,
-  Timeline, Typography, Flex } from 'antd';
+  Alert, App, Button, Card, Checkbox, Col, Drawer, Empty, Form, Input, InputNumber, List, Progress, Radio, Row, Select, Space, Statistic, Table, Tabs, Tag,
+  Timeline, Typography, Flex, theme } from 'antd';
 import { Descriptions } from '../../components/ui';
 import { useScreen } from '../../layout/shellTheme';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -58,15 +58,20 @@ export function MaskView({ mask }: { mask: DataMask }) {
 function CoverageTab() {
   const { prod } = useEnvironments();
   const { data: c, isLoading } = useQuery({ queryKey: ['data-coverage'], queryFn: api.data.coverage });
+  const { token } = theme.useToken();
   if (isLoading || !c) return <ListSkeleton rows={6} />;
   const k = c.kpis;
+  const pct = (n: number | null | undefined, good = 100) => (
+    <Progress percent={n ?? 0} showInfo={false} size="small" status={(n ?? 0) >= good ? 'success' : 'normal'} style={{ margin: '0 0 4px' }} />
+  );
+  const tone = (n: number | null | undefined, good = 100) => ({ color: (n ?? 0) >= good ? token.colorSuccessText : token.colorWarningText });
   return (
     <Flex vertical gap={16}>
       <Row gutter={[16, 16]}>
-        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="APIs with a classification" value={k.apisClassifiedPct} suffix="%" /><Typography.Text type="secondary">of {k.apis} approved APIs</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Fields classified explicitly" value={k.fieldsExplicitPct} suffix="%" /><Typography.Text type="secondary">of {k.fields} fields · {k.terms} catalogue terms</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Unmarked personal data (suspected)" value={k.suspectedUnmarked} valueStyle={k.suspectedUnmarked ? { color: '#d46b08' } : undefined} /><Typography.Text type="secondary">{k.restrictedWithoutApproval} restricted API{k.restrictedWithoutApproval === 1 ? '' : 's'} without DATA approval</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Debug-mask coverage (lowest env)" value={k.maskingCoveragePct} suffix="%" /><Typography.Text type="secondary">PII in log scans: {k.piiLogFindings ?? 'not measured (DLP scan is Advanced)'}</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="APIs with a classification" value={k.apisClassifiedPct} suffix="%" valueStyle={tone(k.apisClassifiedPct)} />{pct(k.apisClassifiedPct)}<Typography.Text type="secondary">of {k.apis} approved APIs</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Fields classified explicitly" value={k.fieldsExplicitPct} suffix="%" />{pct(k.fieldsExplicitPct)}<Typography.Text type="secondary">of {k.fields} fields · {k.terms} catalogue terms</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Unmarked personal data (suspected)" value={k.suspectedUnmarked} valueStyle={k.suspectedUnmarked ? { color: token.colorWarningText } : { color: token.colorSuccessText }} /><Typography.Text type="secondary">{k.restrictedWithoutApproval} restricted API{k.restrictedWithoutApproval === 1 ? '' : 's'} without DATA approval</Typography.Text></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Debug-mask coverage (lowest env)" value={k.maskingCoveragePct} suffix="%" valueStyle={tone(k.maskingCoveragePct)} />{pct(k.maskingCoveragePct)}<Typography.Text type="secondary">PII in log scans: {k.piiLogFindings ?? 'not measured (DLP scan is Advanced)'}</Typography.Text></Card></Col>
       </Row>
       <Row gutter={16}>
         <Col xs={24} xxl={16}>
@@ -76,10 +81,10 @@ function CoverageTab() {
                 { title: 'API', render: (_: unknown, r) => <Link to={`/designs/${r.designId}?tab=data`}>{r.title} v{r.version}</Link>, sorter: (a, b) => a.title.localeCompare(b.title) },
                 { title: 'Class', dataIndex: 'apiClass', render: (cl: DataClass | undefined, r) => (r.readable ? <><ClassTag cls={cl} />{!r.classified && <Tag color="orange">default</Tag>}</> : <Tag color="red">spec unreadable</Tag>),
                   filters: DATA_CLASS_LIST.map((x) => ({ text: x, value: x })), onFilter: (v, r) => r.apiClass === v },
-                { title: 'Proxies', dataIndex: 'proxies', render: (p?: string[]) => (p ?? []).map((x) => <Tag key={x}><code>{x}</code></Tag>) },
-                { title: 'Fields (explicit / masked)', render: (_: unknown, r) => (r.readable ? `${r.fields} (${r.explicit} / ${r.masked})` : '–') },
-                { title: 'Suspected', dataIndex: 'suspects', render: (n?: number) => (n ? <Tag color="orange">{n}</Tag> : 0), sorter: (a, b) => (a.suspects ?? 0) - (b.suspects ?? 0) },
-                { title: 'DATA review', render: (_: unknown, r) => (!r.reviewRequired ? <Typography.Text type="secondary">not required</Typography.Text> : r.dataApproved ? <Tag color="green">approved</Tag> : <Tag color="red">missing</Tag>) },
+                { title: 'Proxies', dataIndex: 'proxies', responsive: ['lg'], render: (p?: string[]) => (p ?? []).map((x) => <Tag key={x}><code>{x}</code></Tag>) },
+                { title: 'Fields (explicit / masked)', responsive: ['md'], render: (_: unknown, r) => (r.readable ? `${r.fields} (${r.explicit} / ${r.masked})` : '–') },
+                { title: 'Suspected', dataIndex: 'suspects', responsive: ['sm'], render: (n?: number) => (n ? <Tag color="orange">{n}</Tag> : 0), sorter: (a, b) => (a.suspects ?? 0) - (b.suspects ?? 0) },
+                { title: 'DATA review', responsive: ['sm'], render: (_: unknown, r) => (!r.reviewRequired ? <Typography.Text type="secondary">not required</Typography.Text> : r.dataApproved ? <Tag color="green">approved</Tag> : <Tag color="red">missing</Tag>) },
               ]} />
           </Card>
         </Col>
@@ -170,13 +175,13 @@ function ExposureTable({ rows, showTerm }: { rows: DataExposureRow[]; showTerm?:
     <Table<DataExposureRow> size="small" rowKey={(r) => `${r.designId}:${r.operationId}:${r.direction}:${r.location}:${r.jsonPath ?? r.name}`} dataSource={rows} pagination={{ pageSize: 10 }} locale={{ emptyText: <EmptyState compact title="Not found in any API yet" /> }}
       columns={[
         { title: 'API', render: (_: unknown, r) => <Link className="nowrap" to={`/designs/${r.designId}?tab=data`}>{r.title} v{r.version}</Link> },
-        { title: 'Proxies', dataIndex: 'proxies', render: (p: string[]) => p.map((x) => <Tag key={x}><code>{x}</code></Tag>) },
-        { title: 'Operation', dataIndex: 'operationId' },
-        { title: 'Field', render: (_: unknown, r) => <><Tag>{r.direction} {r.location}</Tag><code>{r.jsonPath ?? r.name}</code></> },
-        ...(showTerm ? [{ title: 'Term', dataIndex: 'term', render: (t: string | null) => (t ? <code>{t}</code> : '–') }] : []),
-        { title: 'Match', dataIndex: 'match', render: (m: string) => <Tag color={m === 'alias' ? 'orange' : undefined}>{m === 'alias' ? 'name only – not marked' : m}</Tag> },
+        { title: 'Proxies', dataIndex: 'proxies', responsive: ['xl'], render: (p: string[]) => p.map((x) => <Tag key={x}><code>{x}</code></Tag>) },
+        { title: 'Operation', dataIndex: 'operationId', responsive: ['lg'] },
+        { title: 'Field', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (_: unknown, r) => <><Tag>{r.direction} {r.location}</Tag><code>{r.jsonPath ?? r.name}</code></> },
+        ...(showTerm ? [{ title: 'Term', dataIndex: 'term', responsive: ['md'] as ('md')[], render: (t: string | null) => (t ? <code>{t}</code> : '–') }] : []),
+        { title: 'Match', dataIndex: 'match', responsive: ['md'], render: (m: string) => <Tag color={m === 'alias' ? 'orange' : undefined}>{m === 'alias' ? 'name only – not marked' : m}</Tag> },
         { title: 'Class', dataIndex: 'effectiveClass', render: (c: DataClass) => <ClassTag cls={c} /> },
-        { title: 'Masked', dataIndex: 'masked', render: (m: boolean) => <Ok ok={m} /> },
+        { title: 'Masked', dataIndex: 'masked', responsive: ['sm'], render: (m: boolean) => <Ok ok={m} /> },
       ]} />
   );
 }
@@ -185,7 +190,7 @@ function TermDrawer({ name, onClose, onEdit }: { name: string; onClose: () => vo
   const { hasRole } = useAuth();
   const { data: t } = useQuery({ queryKey: ['data-term', name], queryFn: () => api.data.term(name) });
   return (
-    <Drawer open width={900} title={<code>{name}</code>} onClose={onClose} extra={t && hasRole(...DATA_OWNERS) && <Button onClick={() => onEdit(t)}>Edit</Button>}>
+    <Drawer open width="min(900px, 100vw)" title={<code>{name}</code>} onClose={onClose} extra={t && hasRole(...DATA_OWNERS) && <Button onClick={() => onEdit(t)}>Edit</Button>}>
       {!t ? <ListSkeleton rows={4} /> : (
         <>
           <Descriptions size="small" column={2} bordered style={{ marginBottom: 16 }}>
@@ -230,15 +235,15 @@ function CatalogueTab() {
         onRow={(r) => ({ onClick: () => setOpen(r.name), style: { cursor: 'pointer' } })}
         columns={[
           { title: 'Term', dataIndex: 'name', render: (n: string, r) => <><code>{n}</code>{r.status === 'DEPRECATED' && <Tag style={{ marginLeft: 6 }}>deprecated</Tag>}</> },
-          { title: 'Title', dataIndex: 'title' },
-          { title: 'Class', dataIndex: 'class', render: (c: DataClass, r) => <><ClassTag cls={c} />{r.pii && <Tag color="purple">PII</Tag>}</>, filters: DATA_CLASS_LIST.map((x) => ({ text: x, value: x })), onFilter: (v, r) => r.class === v },
-          { title: 'Category', dataIndex: 'category', filters: CATEGORIES.map((x) => ({ text: x, value: x })), onFilter: (v, r) => r.category === v },
-          { title: 'Aliases', dataIndex: 'aliases', render: (a: string[]) => a.slice(0, 4).join(', ') + (a.length > 4 ? ` +${a.length - 4}` : '') },
+          { title: 'Title', dataIndex: 'title', responsive: ['sm'] },
+          { title: 'Class', dataIndex: 'class', render: (c: DataClass, r) => <Space size={[0, 4]} wrap><ClassTag cls={c} />{r.pii && <Tag color="purple">PII</Tag>}</Space>, filters: DATA_CLASS_LIST.map((x) => ({ text: x, value: x })), onFilter: (v, r) => r.class === v },
+          { title: 'Category', dataIndex: 'category', responsive: ['md'], filters: CATEGORIES.map((x) => ({ text: x, value: x })), onFilter: (v, r) => r.category === v },
+          { title: 'Aliases', dataIndex: 'aliases', responsive: ['lg'], render: (a: string[]) => a.slice(0, 4).join(', ') + (a.length > 4 ? ` +${a.length - 4}` : '') },
           { title: 'Owner', dataIndex: 'ownerTeam', responsive: ['xxl' as const] },
-          { title: 'Version', dataIndex: 'version', render: (v: number) => `v${v}` },
+          { title: 'Version', dataIndex: 'version', responsive: ['md'], render: (v: number) => `v${v}` },
         ]} />
       {open && <TermDrawer name={open} onClose={() => setOpen(null)} onEdit={(t) => { setOpen(null); setEditing(t); }} />}
-      <Drawer open={editing !== null} width={640} title={editing === 'new' ? 'Add term' : editing ? `Edit ${editing.name}` : ''} onClose={() => setEditing(null)} destroyOnHidden>
+      <Drawer open={editing !== null} width="min(640px, 100vw)" title={editing === 'new' ? 'Add term' : editing ? `Edit ${editing.name}` : ''} onClose={() => setEditing(null)} destroyOnHidden>
         {editing !== null && <TermEditor term={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       </Drawer>
     </Card>
@@ -291,13 +296,13 @@ function PoliciesTab() {
         columns={[
           { title: 'Class', dataIndex: 'class', render: (c: DataClass) => <ClassTag cls={c} /> },
           { title: 'Description', dataIndex: 'description' },
-          { title: 'Log retention', dataIndex: 'logRetentionDays', render: (n: number) => `${n} days` },
-          { title: 'DATA review', dataIndex: 'dataReview', render: (b: boolean) => (b ? <Tag color="purple">required</Tag> : 'no') },
-          { title: 'Caching', dataIndex: 'cache', render: (c: DataPolicy['cache']) => CACHE_LABEL[c] },
-          { title: 'Version', render: (_: unknown, r) => <><span className="nowrap">v{r.version} · {r.updatedBy ?? 'seed'}</span><div><Typography.Text type="secondary" className="nowrap">{fmtDate(r.updatedAt).split(' ')[0]}</Typography.Text></div></> },
+          { title: 'Log retention', dataIndex: 'logRetentionDays', responsive: ['sm'], render: (n: number) => `${n} days` },
+          { title: 'DATA review', dataIndex: 'dataReview', responsive: ['md'], render: (b: boolean) => (b ? <Tag color="purple">required</Tag> : 'no') },
+          { title: 'Caching', dataIndex: 'cache', responsive: ['md'], render: (c: DataPolicy['cache']) => CACHE_LABEL[c] },
+          { title: 'Version', responsive: ['lg'], render: (_: unknown, r) => <><span className="nowrap">v{r.version} · {r.updatedBy ?? 'seed'}</span><div><Typography.Text type="secondary" className="nowrap">{fmtDate(r.updatedAt).split(' ')[0]}</Typography.Text></div></> },
           ...(hasRole(...DATA_OWNERS) ? [{ title: '', render: (_: unknown, r: DataPolicy) => <Button size="small" onClick={() => setEdit(r)}>Edit</Button> }] : []),
         ]} />
-      <Drawer open={!!edit} width={560} title={edit ? `Edit ${edit.class}` : ''} onClose={() => setEdit(null)} destroyOnHidden>
+      <Drawer open={!!edit} width="min(560px, 100vw)" title={edit ? `Edit ${edit.class}` : ''} onClose={() => setEdit(null)} destroyOnHidden>
         {edit && <PolicyEditor p={edit} onClose={() => setEdit(null)} />}
       </Drawer>
     </Card>
@@ -311,21 +316,23 @@ function ExposuresTab() {
   const cls = params.get('class') ?? '';
   const terms = useQuery({ queryKey: ['data-terms', ''], queryFn: () => api.data.terms() });
   const { data, isFetching } = useQuery({ queryKey: ['data-exposures', term, cls], queryFn: () => api.data.exposures({ term: term || undefined, class: cls || undefined }), enabled: !!(term || cls) });
+  const { phone } = useScreen();
   const set = (k: string, v?: string) => {
     const p = new URLSearchParams(params);
     if (v) p.set(k, v);
     else p.delete(k);
     setParams(p, { replace: true });
   };
-  return (
-    <Card size="small" title="Where data is exposed"
-      extra={
-        <Space>
-          <Select allowClear showSearch placeholder="Term" style={{ width: 240 }} value={term || undefined} onChange={(v) => set('term', v)}
+  const filters = (
+        <Space wrap>
+          <Select allowClear showSearch placeholder="Term" style={{ width: phone ? 180 : 240 }} value={term || undefined} onChange={(v) => set('term', v)}
             options={terms.data?.map((t) => ({ value: t.name, label: t.name }))} />
           <Select allowClear placeholder="Class" style={{ width: 160 }} value={cls || undefined} onChange={(v) => set('class', v)} options={DATA_CLASS_LIST.map((c) => ({ value: c, label: c }))} />
         </Space>
-      }>
+  );
+  return (
+    <Card size="small" title="Where data is exposed" extra={!phone && filters}>
+      {phone && <div style={{ marginBottom: 12 }}>{filters}</div>}
       <Typography.Paragraph type="secondary">
         Fields of submitted, approved and deprecated APIs. A term matches fields marked with it and unmarked fields named like one of its aliases (shown as <i>name only</i>: mark them).
         A class matches fields that are classified explicitly or masked. Consumers per field are part of the full data flow register (Advanced).
@@ -408,12 +415,12 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
         <Table<DataDeployment> rowKey="id" size="small" loading={list.isLoading} dataSource={list.data}
           columns={[
             { title: 'Requested', dataIndex: 'created_at', render: (v: string, r) => <Link className="nowrap" to={`/data/deployments/${r.id}`}>{fmtDate(v)}</Link> },
-            { title: 'Environment', dataIndex: 'environment', render: (e: string) => <Tag color={e === prod ? 'red' : 'blue'}>{e}</Tag> },
-            { title: 'Scope', dataIndex: 'scope', render: (s: string) => (s === 'all' ? 'environment' : <code>{s}</code>) },
-            { title: 'APIs', render: (_: unknown, r) => r.apis.length },
-            { title: 'Masked', dataIndex: 'masked' },
+            { title: 'Environment', dataIndex: 'environment', responsive: ['sm'], render: (e: string) => <Tag color={e === prod ? 'red' : 'blue'}>{e}</Tag> },
+            { title: 'Scope', dataIndex: 'scope', responsive: ['md'], render: (s: string) => (s === 'all' ? 'environment' : <code>{s}</code>) },
+            { title: 'APIs', responsive: ['lg'], render: (_: unknown, r) => r.apis.length },
+            { title: 'Masked', dataIndex: 'masked', responsive: ['md'] },
             { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-            { title: 'Requested by', dataIndex: 'requested_by_name' },
+            { title: 'Requested by', dataIndex: 'requested_by_name', responsive: ['lg'] },
           ]} />
       </Card>
     </>
@@ -429,7 +436,7 @@ function StandardTab() {
     <Flex vertical gap={16}>
       <Card size="small" title="Markers in the OpenAPI document">
         <Table size="small" rowKey="name" pagination={false} dataSource={s.markers}
-          columns={[{ title: 'Marker', dataIndex: 'name', render: (n: string, r: { where: string }) => <><code>{n}</code><div><Typography.Text type="secondary">on {r.where}</Typography.Text></div></> }, { title: 'Meaning', dataIndex: 'meaning' }]} />
+          columns={[{ title: 'Marker', dataIndex: 'name', render: (n: string, r: { where: string }) => <><code>{n}</code><div><Typography.Text type="secondary">on {r.where}</Typography.Text></div></> }, { title: 'Meaning', dataIndex: 'meaning', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }) }]} />
         <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0 }}>
           <pre style={{ margin: 0, fontSize: 12 }}>{`email:
   type: string
@@ -462,7 +469,7 @@ function StandardTab() {
           <Card size="small" title="Default class policies">
             <Table size="small" rowKey="class" pagination={false} dataSource={s.defaults}
               columns={[{ title: 'Class', dataIndex: 'class', render: (c: DataClass) => <ClassTag cls={c} /> }, { title: 'Logs', dataIndex: 'logRetentionDays', render: (n: number) => `${n} d` },
-                { title: 'Review', dataIndex: 'dataReview', render: (b: boolean) => (b ? 'DATA' : '–') }, { title: 'Cache', dataIndex: 'cache' }]} />
+                { title: 'Review', dataIndex: 'dataReview', render: (b: boolean) => (b ? 'DATA' : '–') }, { title: 'Cache', dataIndex: 'cache', responsive: ['sm'] }]} />
           </Card></Flex>
         </Col>
       </Row>
@@ -558,8 +565,8 @@ export function DataDeploymentDetailPage() {
               columns={[
                 { title: 'Key', dataIndex: 'key', render: (k: string, r: any) => <><code>{k}</code><div><Typography.Text type="secondary">API v{r.value.version}</Typography.Text></div></> },
                 { title: 'Class', dataIndex: 'value', render: (v: any) => <ClassTag cls={v.class} /> },
-                { title: 'Logs kept', dataIndex: 'value', render: (v: any) => <span className="nowrap">{v.retentionDays} days</span> },
-                { title: 'Masked', dataIndex: 'value', render: (v: any) => v.masked },
+                { title: 'Logs kept', dataIndex: 'value', responsive: ['sm'], render: (v: any) => <span className="nowrap">{v.retentionDays} days</span> },
+                { title: 'Masked', dataIndex: 'value', responsive: ['sm'], render: (v: any) => v.masked },
               ]} />
           </Card>
           {d.readback && <ReadBackFacts r={d.readback} labels={{ masked: 'Masked paths / variables', entries: 'KVM entries' }} />}

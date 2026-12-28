@@ -92,6 +92,7 @@ const NAV: NavGroup[] = [
     { key: '/my-apps', label: 'My Apps & Sandbox', icon: NI.Apps },
     { key: '/consumer-requests', label: 'Quota & Certificate Requests', icon: NI.SwapHoriz },
     { key: '/traffic/my-limits', label: 'My Limits', icon: NI.Speed, roles: ['CONSUMER'] },
+    { key: '/usage', label: 'App Usage', icon: NI.BarChart, roles: ['CONSUMER', 'PRODUCT_OWNER', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'APPROVER', 'SECURITY', 'DESIGNER'] },
   ] },
   { label: 'Administration', items: [
     { key: '/admin/rulesets', label: 'Governance Rulesets', icon: NI.VerifiedUser, roles: ['ARCHITECT', 'APPROVER', 'SECURITY'] },
@@ -272,6 +273,22 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false); // phones: the search field unfolds from its icon
   const [searchFocused, setSearchFocused] = useState(false);
   const [menu, setMenu] = useState<MenuName | null>(null);
+  // While a top-bar menu is open the page behind it stays still (as in the Cloud console): the wheel / touch scroll only
+  // works inside the menu's own scroll area; everywhere else it is swallowed. The scrollbar stays, so nothing shifts.
+  useEffect(() => {
+    if (!menu) return;
+    const hold = (e: Event) => {
+      const t = e.target as Element | null;
+      if (t?.closest?.('[data-scroll-area], .ant-dropdown-menu')) return;
+      e.preventDefault();
+    };
+    document.addEventListener('wheel', hold, { passive: false });
+    document.addEventListener('touchmove', hold, { passive: false });
+    return () => {
+      document.removeEventListener('wheel', hold);
+      document.removeEventListener('touchmove', hold);
+    };
+  }, [menu]);
   const toggleMenu = (m: MenuName) => setMenu((cur) => (cur === m ? null : m));
   const menuOpenChange = (m: MenuName) => (open: boolean) => setMenu((cur) => (open ? m : cur === m ? null : cur));
   const [dialog, setDialog] = useState<'appearance' | 'shortcuts' | 'about' | null>(null);
@@ -626,13 +643,18 @@ function Shell() {
   useEffect(() => setNameCut(false), [vw, unread > 0]);
 
   const notificationsPanel = (
-    <section aria-label="Notifications" style={{ width: phone ? 'calc(100vw - 48px)' : 380 }}>
-      <Flex align="center" justify="space-between" style={{ marginBottom: 8 }}>
+    // As in the Cloud console: never taller than the window below the top bar. The title and "View all" stay in place;
+    // only the list scrolls inside the panel, never the page behind it.
+    // The popover body has no padding (styles.body below) so the list's scrollbar sits on the panel's right edge, as in the console.
+    <section aria-label="Notifications" style={{ width: phone ? 'calc(100vw - 48px)' : 380, maxHeight: 'calc(100dvh - 96px)', display: 'flex', flexDirection: 'column' }}>
+      <Flex align="center" justify="space-between" style={{ flex: 'none', padding: '12px 16px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
         <Typography.Title level={5} style={{ margin: 0 }}>Notifications</Typography.Title>
         {!!notif?.unread && (
           <Button type="link" size="small" icon={<CheckCheck size={16} aria-hidden />} onClick={markAllRead}>Mark all read</Button>
         )}
       </Flex>
+      <div data-scroll-area style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 8px',
+        scrollbarWidth: 'thin', scrollbarColor: `${token.colorTextQuaternary} ${token.colorFillQuaternary}`, scrollbarGutter: 'stable' }}>
       <List split dataSource={recentNotifications} locale={{ emptyText: "You're all caught up. Updates about your designs, requests and apps appear here." }}
         renderItem={(n) => {
           const tone = notificationTone(n.title);
@@ -656,8 +678,10 @@ function Shell() {
             </List.Item>
           );
         }} />
-      <Divider style={{ margin: '4px 0 8px' }} />
-      <Button block onClick={() => { setMenu(null); go('/notifications'); }}>View all notifications</Button>
+      </div>
+      <div style={{ flex: 'none', padding: '10px 16px 12px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
+        <Button block onClick={() => { setMenu(null); go('/notifications'); }}>View all notifications</Button>
+      </div>
     </section>
   );
 
@@ -769,7 +793,7 @@ function Shell() {
 
         {!(phone && searchOpen) && (
           <Flex align="center" gap={phone ? 0 : 4} style={{ flex: 'none' }}>
-            <Popover trigger="click" placement="bottomRight" arrow={false} open={menu === 'notifications'} onOpenChange={menuOpenChange('notifications')}
+            <Popover trigger="click" placement="bottomRight" arrow={false} styles={{ body: { padding: 0, overflow: 'hidden' } }} open={menu === 'notifications'} onOpenChange={menuOpenChange('notifications')}
               content={notificationsPanel}>
               <Tip title={`Notifications${k('notifications')}`} off={menu === 'notifications'}>
                 {unread > 0 ? (

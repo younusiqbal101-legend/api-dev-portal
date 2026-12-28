@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, Modal, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Descriptions, LinkButton } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -66,7 +66,7 @@ export default function ApiReleasesPage() {
     <>
       <PageHeader title={<>Releases → {proxy}</>}
         subtitle={<>{data.api.title ?? ''}{data.api.specVersion ? ` · spec ${data.api.specVersion}` : ''}{data.api.sensitive ? ' · sensitive (Security approves production)' : ''}</>}
-        extra={<Space>{canRequest && <Button loading={syncing} onClick={sync}>Check what is live</Button>}<Link to="/releases">All APIs</Link></Space>} />
+        extra={<Space>{canRequest && <Button loading={syncing} onClick={sync}>Check what is live</Button>}<LinkButton to="/releases">All APIs</LinkButton></Space>} />
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         {envs.map((e) => {
           const c = e.current;
@@ -118,12 +118,12 @@ export default function ApiReleasesPage() {
                 columns={[
                   { title: 'When', dataIndex: 'deployed_at', render: (d: string) => <span className="nowrap">{fmtDate(d)}</span> },
                   { title: 'Environment', dataIndex: 'environment' },
-                  { title: 'Revision', dataIndex: 'revision', render: (r: string) => `r${r}` },
-                  { title: 'Release', dataIndex: 'bundle_hash', render: (h: string | null) => <Hash h={h} /> },
-                  { title: 'Source', dataIndex: 'source', render: (s: string) => <SourceTag source={s} /> },
-                  { title: 'Gates', dataIndex: 'gates', render: (g: string | null) => <GateTag g={g} /> },
+                  { title: 'Revision', dataIndex: 'revision', responsive: ['sm'], render: (r: string) => `r${r}` },
+                  { title: 'Release', dataIndex: 'bundle_hash', responsive: ['md'], render: (h: string | null) => <Hash h={h} /> },
+                  { title: 'Source', dataIndex: 'source', responsive: ['md'], render: (s: string) => <SourceTag source={s} /> },
+                  { title: 'Gates', dataIndex: 'gates', responsive: ['lg'], render: (g: string | null) => <GateTag g={g} /> },
                   { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-                  { title: '', render: (_: unknown, d) => <Space>{d.build_url && <a href={d.build_url} target="_blank" rel="noreferrer">build</a>}{d.request_id && <Link to={`/releases/requests/${d.request_id}`}>request</Link>}</Space> },
+                  { title: '', responsive: ['sm'], render: (_: unknown, d) => <Space>{d.build_url && <a href={d.build_url} target="_blank" rel="noreferrer">build</a>}{d.request_id && <Link to={`/releases/requests/${d.request_id}`}>request</Link>}</Space> },
                 ]} />
             ),
           },
@@ -137,10 +137,10 @@ export default function ApiReleasesPage() {
                 ) }}
                 columns={[
                   { title: 'First seen', dataIndex: 'created_at', render: (d: string) => fmtDate(d) },
-                  { title: 'Bundle', dataIndex: 'bundle_hash', render: (h: string) => <Hash h={h} /> },
-                  { title: 'Spec', dataIndex: 'spec_version' },
-                  { title: 'Commit', dataIndex: 'git_commit', render: (c: string | null) => (c ? <Typography.Text code>{c.slice(0, 12)}</Typography.Text> : '–') },
-                  { title: 'Gates', dataIndex: 'gates', render: (g: any) => <GateTag g={g?.result} /> },
+                  { title: 'Bundle', dataIndex: 'bundle_hash', responsive: ['sm'], render: (h: string) => <Hash h={h} /> },
+                  { title: 'Spec', dataIndex: 'spec_version', responsive: ['md'] },
+                  { title: 'Commit', dataIndex: 'git_commit', responsive: ['lg'], render: (c: string | null) => (c ? <Typography.Text code>{c.slice(0, 12)}</Typography.Text> : '–') },
+                  { title: 'Gates', dataIndex: 'gates', responsive: ['md'], render: (g: any) => <GateTag g={g?.result} /> },
                   { title: 'Live in', render: (_: unknown, r) => data.deployments.filter((d) => d.release_id === r.id && d.status === 'LIVE').map((d) => <Tag key={d.id}>{d.environment}</Tag>) },
                 ]} />
             ),
@@ -151,11 +151,11 @@ export default function ApiReleasesPage() {
               <Table size="small" rowKey="id" dataSource={data.requests} pagination={{ pageSize: 20, hideOnSinglePage: true }}
                 columns={[
                   { title: 'Requested', dataIndex: 'created_at', render: (d: string, r) => <Link to={`/releases/requests/${r.id}`}>{fmtDate(d)}</Link> },
-                  { title: 'Type', dataIndex: 'type', render: (t: string) => <Tag color={t === 'ROLLBACK' ? 'volcano' : 'green'}>{t.toLowerCase()}</Tag> },
+                  { title: 'Type', dataIndex: 'type', responsive: ['sm'], render: (t: string) => <Tag color={t === 'ROLLBACK' ? 'volcano' : 'green'}>{t.toLowerCase()}</Tag> },
                   { title: 'Environment', render: (_: unknown, r) => (r.source_env ? `${r.source_env} → ${r.target_env}` : r.target_env) },
-                  { title: 'Revision', dataIndex: 'revision', render: (v: string | null) => (v ? `r${v}` : '–') },
+                  { title: 'Revision', dataIndex: 'revision', responsive: ['md'], render: (v: string | null) => (v ? `r${v}` : '–') },
                   { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-                  { title: 'By', dataIndex: 'requested_by_name' },
+                  { title: 'By', dataIndex: 'requested_by_name', responsive: ['md'] },
                 ]} />
             ),
           },

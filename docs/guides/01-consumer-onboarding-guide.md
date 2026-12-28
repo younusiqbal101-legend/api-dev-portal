@@ -287,6 +287,7 @@ When you contact support, always give the **correlationId**, the time (with time
 | Access to another API | Submit a new onboarding request for that API (or for a new app) |
 | New client secret (regular rotation) | **Manage → Rotate secret**, then revoke the old credential (section 11.1) |
 | Lost or leaked secret | Rotate at once and revoke the old credential (section 11.1). If you cannot, contact Security: they can revoke it for you |
+| See how your app uses the APIs | **Consumers → App Usage** (section 11.5) |
 | Higher quota | **Manage → Request higher quota** (section 11.3) |
 | Certificate renewal | At least 30 days before expiry: **Manage → Renew client certificate** (section 11.4) |
 | App no longer needed | **Manage → Delete app** (section 11.2) |
@@ -327,6 +328,14 @@ The **Certificate** column shows the days left: orange at 30 days or less, red w
 Do not click **Finish renewal** before your application uses the new certificate: calls with the old one then fail with 403 `CERTIFICATE_MISMATCH`.
 
 ---
+
+### 11.5 Watch your usage (App Usage)
+**Consumers → App Usage** shows, per app and environment, for today or the last 7, 30 or 90 days:
+- **Calls**, **error rate** (client errors 4xx and server errors 5xx), **rate-limited calls (429)** and the **average response time**.
+- **Quota use – current window**: for every hourly, daily or monthly quota of your API products and APIs, how many calls count against it now. The bar turns orange from 80 % and red at 100 % (calls then get 429 until the window resets) – request a higher quota in time (section 11.3).
+- **Calls per day** (chart or table), and the calls, errors and response time **per API** and **per status code**.
+
+The figures come from Apigee analytics and lag a few minutes behind; days are UTC. Quota use is an estimate – the gateway's own counter decides when a call gets 429. Per-minute and per-endpoint limits are listed under **My Limits**. You see your own apps only; API staff see every app.
 
 ## 12. Quick checklist
 

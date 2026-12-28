@@ -126,8 +126,8 @@ export function LintReportView({ report, compact, apiName }: { report?: LintRepo
             { title: 'Severity', dataIndex: 'severity', width: 110, render: (s: keyof typeof SEV_COLOR, r: LintViolation) => (
                 <Space size={2} wrap><Tag color={r.waived ? 'default' : SEV_COLOR[s]}>{s}</Tag>{r.waived && <Tag color="purple">waived</Tag>}</Space>),
               sorter: (a, b) => a.severity.localeCompare(b.severity) },
-            { title: 'Rule', dataIndex: 'ruleId', width: 100 },
-            { title: 'Message', dataIndex: 'message', render: (m: string, r: LintViolation) => (
+            { title: 'Rule', dataIndex: 'ruleId', width: 100, responsive: ['sm'] },
+            { title: 'Message', dataIndex: 'message', onCell: () => ({ style: { overflowWrap: 'anywhere' } }), render: (m: string, r: LintViolation) => (
                 <>
                   {m}
                   {r.waived && <div><Typography.Text type="secondary" style={{ fontSize: 12 }}>Waiver until {r.waived.validTo} – <Link to={`/design-governance?tab=waivers&waiver=${r.waived.id}`}>view</Link></Typography.Text></div>}
@@ -136,7 +136,7 @@ export function LintReportView({ report, compact, apiName }: { report?: LintRepo
                   )}
                 </>
               ) },
-            { title: 'Location', dataIndex: 'path', render: (p: string) => <Typography.Text code style={{ fontSize: 11 }}>{p}</Typography.Text> },
+            { title: 'Location', dataIndex: 'path', responsive: ['md'], onCell: () => ({ style: { overflowWrap: 'anywhere' } }), render: (p: string) => <Typography.Text code style={{ fontSize: 11 }}>{p}</Typography.Text> },
           ]} />
       )}
     </Space>

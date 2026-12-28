@@ -1,5 +1,6 @@
 import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography, Flex } from 'antd';
 import { Descriptions, LinkButton } from '../../components/ui';
+import { useScreen } from '../../layout/shellTheme';
 import { CompatView } from '../../components/lifecycle/CompatView';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -41,6 +42,7 @@ export default function DesignDetailPage() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const { phone } = useScreen();
   if (isLoading || !d) return <Spin />;
   const isOwner = d.owner_id === user?.id;
   const refresh = () => {
@@ -207,8 +209,8 @@ export default function DesignDetailPage() {
                   </Descriptions>
                   <Typography.Title level={5} style={{ marginTop: 16 }}>Resources</Typography.Title>
                   <Table size="small" rowKey="operationId" pagination={false} dataSource={d.resources}
-                    columns={[{ title: 'Method', dataIndex: 'verb', render: (v) => <Tag>{v}</Tag> }, { title: 'Path', dataIndex: 'path', render: (p) => <code>{p}</code> },
-                      { title: 'Operation', dataIndex: 'operationId' }, { title: 'Summary', dataIndex: 'summary', render: (t) => <span className="cell-title">{t}</span> }, { title: 'Scopes', dataIndex: 'scopes', render: (s: string[]) => s.join(', ') }]} />
+                    columns={[{ title: 'Method', dataIndex: 'verb', render: (v) => <Tag>{v}</Tag> }, { title: 'Path', dataIndex: 'path', onCell: () => ({ style: { overflowWrap: 'anywhere' } }), render: (p) => <code>{p}</code> },
+                      { title: 'Operation', dataIndex: 'operationId', responsive: ['lg'] }, { title: 'Summary', dataIndex: 'summary', responsive: ['sm'], render: (t) => <span className="cell-title">{t}</span> }, { title: 'Scopes', dataIndex: 'scopes', responsive: ['md'], render: (s: string[]) => s.join(', ') }]} />
                 </Card>
               ) },
               ...(hasRole('DESIGNER', 'APPROVER', 'SECURITY', 'DATA', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER')
@@ -225,7 +227,7 @@ export default function DesignDetailPage() {
                       renderItem={(p) => <List.Item><a href={p.url} target="_blank" rel="noreferrer">{p.title}</a></List.Item>} />
                   )}
                   <Typography.Title level={5} style={{ marginTop: 16 }}>Preview (Northbound / Mediation per resource / Southbound)</Typography.Title>
-                  <Tabs tabPosition="left" items={pages.map((p) => ({ key: p.key, label: p.title.split(' - ').pop(), children: <div className="confluence-preview" dangerouslySetInnerHTML={{ __html: p.body }} /> }))} />
+                  <Tabs tabPosition={phone ? 'top' : 'left'} items={pages.map((p) => ({ key: p.key, label: p.title.split(' - ').pop(), children: <div className="confluence-preview" style={{ overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: p.body }} /> }))} />
                 </Card>
               ) },
             ]}
