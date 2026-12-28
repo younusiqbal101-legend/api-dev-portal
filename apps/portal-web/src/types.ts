@@ -9,6 +9,8 @@ export interface User {
   roles: Role[];
   team?: string;
   active?: boolean;
+  /** Admin view only: whether the user can sign in with a password. */
+  has_password?: boolean;
 }
 
 export interface LintViolation {
