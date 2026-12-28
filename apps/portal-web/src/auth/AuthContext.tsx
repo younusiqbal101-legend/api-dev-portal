@@ -2,6 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useState 
 import { api } from '../api';
 import { TOKEN_KEY } from '../api/client';
 import { askOpenTabs, onSignOutElsewhere, setTabUser, signOutAccountTabs } from './tabSession';
+import { clearSignOut, noteSignOut } from './signOutState';
 import type { Role, User } from '../types';
 
 interface AuthState {
@@ -42,10 +43,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const r = await api.auth.login(email, password);
     sessionStorage.setItem(TOKEN_KEY, r.token);
+    clearSignOut(); // a later deep-link bounce may return the user to where they were headed again
     setUser(r.user);
   }, []);
 
   const logout = useCallback((opts?: { thisTabOnly?: boolean }) => {
+    // Remember this was an intentional sign-out: the next login must not be sent back to this account's page
+    // (the other account may not be allowed there) and the login form should reflect the account that left.
+    noteSignOut(user?.email ?? null, !!opts?.thisTabOnly);
     sessionStorage.removeItem(TOKEN_KEY);
     setTabUser(null);
     if (user && !opts?.thisTabOnly) signOutAccountTabs(user.id);
