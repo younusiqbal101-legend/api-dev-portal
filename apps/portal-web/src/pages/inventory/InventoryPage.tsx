@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, App, Button, Card, Col, DatePicker, Drawer, Form, Input, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, DatePicker, Drawer, Form, Input, Row, Select, Space, Statistic, Table, Tabs, Tag, theme, Typography } from 'antd';
 import { Descriptions } from '../../components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -130,10 +130,32 @@ function InventoryTab({ open }: { open: (id: string) => void }) {
       .filter((a) => (flag === 'no-owner' ? !a.productOwner : flag === 'past-sunset' ? a.pastSunset : true))
       .filter((a) => !t || [a.name, a.title, a.productOwner?.name ?? '', a.designer.name].some((s) => s.toLowerCase().includes(t)));
   }, [q.data, state, flag, search]);
+  const { token } = theme.useToken();
   if (q.error) return <Alert type="error" showIcon message={errorBody(q.error).message} />;
   if (!q.data) return <ListSkeleton />;
+  const live = q.data.apis.filter((a) => a.state !== 'REJECTED');
+  const noOwner = live.filter((a) => !a.productOwner).length;
+  const summary = [
+    ...(['DESIGN', 'BUILD', 'PUBLISHED', 'DEPRECATED'] as LcState[]).map((s) => ({
+      key: s, label: s[0] + s.slice(1).toLowerCase(), value: live.filter((a) => a.state === s).length,
+      active: state === s, warn: false, click: () => update({ state: state === s ? null : s }),
+    })),
+    { key: 'no-owner', label: 'Without product owner', value: noOwner, active: flag === 'no-owner', warn: noOwner > 0,
+      click: () => update({ flag: flag === 'no-owner' ? null : 'no-owner' }) },
+  ];
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 4 }}>
+        {summary.map((t) => (
+          <Col xs={8} lg={{ flex: '1 1 0' }} key={t.key}>
+            <Card hoverable size="small" onClick={t.click} aria-pressed={t.active} role="button" tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); } }}
+              style={{ height: '100%', borderColor: t.active ? token.colorPrimary : undefined, background: t.active ? token.colorPrimaryBg : undefined }}>
+              <Statistic title={t.label} value={t.value} valueStyle={t.warn ? { color: token.colorWarningText } : undefined} />
+            </Card>
+          </Col>
+        ))}
+      </Row>
       <Space wrap>
         <Select allowClear style={{ width: 180 }} placeholder="State (not rejected)" value={state ?? undefined} onChange={(v) => update({ state: v ?? null })}
           options={(['DESIGN', 'BUILD', 'PUBLISHED', 'DEPRECATED', 'RETIRED', 'REJECTED'] as LcState[]).map((s) => ({ value: s, label: s.toLowerCase() }))} />
@@ -145,13 +167,13 @@ function InventoryTab({ open }: { open: (id: string) => void }) {
       <Table size="small" rowKey="designId" dataSource={rows} pagination={{ pageSize: 25 }}
         columns={[
           { title: 'API', dataIndex: 'name', render: (n: string, a: LcApi) => <a onClick={() => open(a.designId)}><b>{n}</b> v{a.version}</a> },
-          { title: 'Title', dataIndex: 'title' },
+          { title: 'Title', dataIndex: 'title', responsive: ['md'] },
           { title: 'State', dataIndex: 'state', width: 110, render: (s: LcState) => <StateTag s={s} /> },
-          { title: 'Product owner', dataIndex: 'productOwner', render: (p: { name: string } | null) => p?.name ?? <Tag color="red">none</Tag> },
-          { title: 'Consumers', dataIndex: 'consumers', width: 95, align: 'right' as const },
-          { title: 'Environments', dataIndex: 'environments', render: (e: string[]) => e.join(', ') || '–' },
-          { title: 'Sunset', dataIndex: 'sunsetDate', width: 150, render: (s: string | null, a: LcApi) => (s ? <>{s}{a.pastSunset ? <Tag color="red" style={{ marginLeft: 4 }}>past</Tag> : a.daysToSunset !== null ? <Typography.Text type="secondary"> ({a.daysToSunset} d)</Typography.Text> : null}</> : '–') },
-          { title: 'Compatibility', key: 'c', width: 150, render: (_: unknown, a: LcApi) => (a.compat?.baselineVersion ? <Tag color={a.compat.counts.BREAKING ? 'red' : 'green'}>{a.compat.requiredBump} vs v{a.compat.baselineVersion}</Tag> : '–') },
+          { title: 'Product owner', dataIndex: 'productOwner', responsive: ['sm'], render: (p: { name: string } | null) => p?.name ?? <Tag color="red">none</Tag> },
+          { title: 'Consumers', dataIndex: 'consumers', width: 95, align: 'right' as const, responsive: ['md'] },
+          { title: 'Environments', dataIndex: 'environments', responsive: ['sm'], render: (e: string[]) => e.join(', ') || '–' },
+          { title: 'Sunset', dataIndex: 'sunsetDate', width: 150, responsive: ['lg'], render: (s: string | null, a: LcApi) => (s ? <>{s}{a.pastSunset ? <Tag color="red" style={{ marginLeft: 4 }}>past</Tag> : a.daysToSunset !== null ? <Typography.Text type="secondary"> ({a.daysToSunset} d)</Typography.Text> : null}</> : '–') },
+          { title: 'Compatibility', key: 'c', width: 150, responsive: ['lg'], render: (_: unknown, a: LcApi) => (a.compat?.baselineVersion ? <Tag color={a.compat.counts.BREAKING ? 'red' : 'green'}>{a.compat.requiredBump} vs v{a.compat.baselineVersion}</Tag> : '–') },
         ]} />
     </Space>
   );
@@ -196,10 +218,10 @@ function PlannedTab() {
       <Table size="small" rowKey="id" loading={q.isLoading} dataSource={q.data ?? []} pagination={{ pageSize: 25 }}
         columns={[
           { title: 'API', dataIndex: 'name', render: (n: string, p) => <><b>{n}</b><div><Typography.Text type="secondary">{p.title}</Typography.Text></div></> },
-          { title: 'Purpose', dataIndex: 'purpose', ellipsis: true },
-          { title: 'Consumers', dataIndex: 'consumer_type', width: 110 },
-          { title: 'Target', dataIndex: 'target_date', width: 110, render: (d: string | null) => d ?? '–' },
-          { title: 'Product owner', dataIndex: 'product_owner_name' },
+          { title: 'Purpose', dataIndex: 'purpose', ellipsis: true, responsive: ['md'] },
+          { title: 'Consumers', dataIndex: 'consumer_type', width: 110, responsive: ['lg'] },
+          { title: 'Target', dataIndex: 'target_date', width: 110, responsive: ['sm'], render: (d: string | null) => d ?? '–' },
+          { title: 'Product owner', dataIndex: 'product_owner_name', responsive: ['lg'] },
           { title: 'Status', dataIndex: 'status', width: 120, render: (s: string, p) => (s === 'STARTED' && p.design_id ? <Link to={`/designs/${p.design_id}`}><Tag color="green">started v{p.design_version}</Tag></Link> : <Tag color={s === 'PLANNED' ? 'purple' : 'default'}>{s.toLowerCase()}</Tag>) },
           { title: '', key: 'a', width: 90, render: (_: unknown, p) => (p.status === 'PLANNED' && (p.product_owner_id === user?.id || user?.roles.includes('ADMIN')) ? <Button size="small" danger onClick={() => cancel(p.id)}>Cancel</Button> : null) },
         ]} />
@@ -233,11 +255,11 @@ function DeprecationsTab({ open }: { open: (id: string) => void }) {
         columns={[
           { title: 'API', dataIndex: 'name', render: (n: string, a: LcApi) => <a onClick={() => open(a.designId)}><b>{n}</b> v{a.version}</a> },
           { title: 'Sunset', dataIndex: 'sunsetDate', render: (s: string | null, a: LcApi) => <>{s ?? '–'}{a.pastSunset && <Tag color="red" style={{ marginLeft: 4 }}>past – retire</Tag>}</> },
-          { title: 'Days left', dataIndex: 'daysToSunset', align: 'right' as const, render: (d: number | null) => (d === null ? '–' : d < 0 ? 0 : d) },
+          { title: 'Days left', dataIndex: 'daysToSunset', responsive: ['sm'], align: 'right' as const, render: (d: number | null) => (d === null ? '–' : d < 0 ? 0 : d) },
           { title: 'Consumers left', dataIndex: 'consumers', align: 'right' as const, render: (n: number) => (n ? <b>{n}</b> : <Tag color="green">0 – can retire</Tag>) },
-          { title: 'Replacement', dataIndex: 'replacement', render: (r: LcApi['replacement']) => (r ? <Link to={`/designs/${r.id}`}>v{r.version}</Link> : '–') },
-          { title: 'Product owner', dataIndex: 'productOwner', render: (p: { name: string } | null) => p?.name ?? <Tag color="red">none</Tag> },
-          { title: '', key: 'd', render: (_: unknown, a: LcApi) => <Link to={`/designs/${a.designId}`}>Design page</Link> },
+          { title: 'Replacement', dataIndex: 'replacement', responsive: ['md'], render: (r: LcApi['replacement']) => (r ? <Link to={`/designs/${r.id}`}>v{r.version}</Link> : '–') },
+          { title: 'Product owner', dataIndex: 'productOwner', responsive: ['lg'], render: (p: { name: string } | null) => p?.name ?? <Tag color="red">none</Tag> },
+          { title: '', key: 'd', responsive: ['md'], render: (_: unknown, a: LcApi) => <Link to={`/designs/${a.designId}`}>Design page</Link> },
         ]} />
     </Space>
   );
@@ -264,9 +286,9 @@ function TasksTable({ tasks }: { tasks: LcTask[] }) {
     <Table size="small" rowKey="id" dataSource={tasks} pagination={false} expandable={{ expandedRowRender: (t) => <Typography.Paragraph style={{ margin: 0 }}>{t.detail}{t.note && <><br /><b>Done:</b> {t.note}</>}</Typography.Paragraph> }}
       columns={[
         { title: 'Task', dataIndex: 'title' },
-        { title: 'Role', dataIndex: 'role', width: 80 },
+        { title: 'Role', dataIndex: 'role', width: 80, responsive: ['sm'] },
         { title: 'Status', dataIndex: 'status', width: 90, render: (s: string) => <Tag color={s === 'OPEN' ? 'gold' : 'green'}>{s.toLowerCase()}</Tag> },
-        { title: 'Done by', key: 'by', render: (_: unknown, t: LcTask) => (t.done_by_name ? <>{t.done_by_name} · {fmtDate(t.done_at ?? undefined)}</> : '–') },
+        { title: 'Done by', key: 'by', responsive: ['md'], render: (_: unknown, t: LcTask) => (t.done_by_name ? <>{t.done_by_name} · {fmtDate(t.done_at ?? undefined)}</> : '–') },
         { title: '', key: 'a', width: 100, render: (_: unknown, t: LcTask) => (t.status === 'OPEN' && user?.roles.some((r) => r === t.role || r === 'ADMIN') ? <Button size="small" type="primary" onClick={() => done(t)}>Mark done</Button> : null) },
       ]} />
   );
@@ -332,9 +354,9 @@ function PolicyTab() {
         <Table size="small" rowKey="key" pagination={false} dataSource={s.states}
           columns={[
             { title: 'State', dataIndex: 'key', width: 120, render: (k: LcState) => <StateTag s={k} /> },
-            { title: 'Owner', dataIndex: 'owner', width: 140 },
-            { title: 'Entry', dataIndex: 'entry' },
-            { title: 'Exit', dataIndex: 'exit' },
+            { title: 'Owner', dataIndex: 'owner', width: 140, responsive: ['sm'] },
+            { title: 'Entry', dataIndex: 'entry', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }) },
+            { title: 'Exit', dataIndex: 'exit', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }) },
           ]} />
       </Card>
       <Card title="Version rules">
@@ -343,9 +365,9 @@ function PolicyTab() {
       <Card title="Change classification (ci/scripts/oas-diff.js – the portal and the pipeline gate use the same file)">
         <Table size="small" rowKey="id" pagination={false} dataSource={s.rules}
           columns={[
-            { title: 'Rule', dataIndex: 'id', width: 240, render: (r: string) => <code>{r}</code> },
+            { title: 'Rule', dataIndex: 'id', onCell: () => ({ style: { wordBreak: 'break-all' as const } }), render: (r: string) => <code style={{ whiteSpace: 'normal' }}>{r}</code> },
             { title: 'Level', dataIndex: 'level', width: 120, render: (l: LcLevel) => <Tag color={LEVEL_COLOR[l]}>{l.toLowerCase()}</Tag> },
-            { title: 'Meaning', dataIndex: 'text' },
+            { title: 'Meaning', dataIndex: 'text', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }) },
           ]} />
       </Card>
     </Space>

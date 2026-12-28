@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { PageHeader, StatusTag, fmtDate } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
 import type { ProxyLimitsDetail, ProxyLimitsDoc, TrafficLimitSpec, TrafficProxySummary } from '../../types';
+import { useScreen } from '../../layout/shellTheme';
 import {
   APIM_TASK_RULES, ARCH, EnvironmentsTable, HistoryTable, KvmPreview, LevelTag, PROXY_AUTHORS, QuotaFields, QuotaText, spikeRule, targetLabel, toQuota,
 } from './trafficCommon';
@@ -22,13 +23,13 @@ export default function ProxyLimitsListPage() {
       <Card size="small">
         <Table<TrafficProxySummary> rowKey="proxyName" size="small" loading={proxies.isLoading} dataSource={proxies.data} pagination={{ pageSize: 20 }}
           columns={[
-            { title: 'Proxy', dataIndex: 'proxyName', render: (p: string, r) => <><Link to={`/traffic/proxies/${p}`}>{p}</Link>{r.title && <Hint block>{r.title}</Hint>}</> },
-            { title: 'Product', render: (_: unknown, r) => r.product ? <>{r.product}{r.tier && <Tag style={{ marginLeft: 6 }}>{r.tier}</Tag>}</> : '–' },
-            { title: 'Product quota', render: (_: unknown, r) => <QuotaText quota={r.productQuota} /> },
-            { title: 'Framework', dataIndex: 'trafficFramework', render: (on: boolean) => on ? <Tag color="green">sf-traffic-policy-v1</Tag> : <Tooltip title="The proxy still uses its own Quota / SpikeArrest policies; limits here take effect once it is regenerated with the traffic framework"><Tag>not yet</Tag></Tooltip> },
+            { title: 'Proxy', dataIndex: 'proxyName', render: (p: string, r) => <><Link to={`/traffic/proxies/${p}`} className="nowrap">{p}</Link>{r.title && <Hint block>{r.title}</Hint>}</> },
+            { title: 'Product', responsive: ['sm'], render: (_: unknown, r) => r.product ? <>{r.product}{r.tier && <Tag style={{ marginLeft: 6 }}>{r.tier}</Tag>}</> : '–' },
+            { title: 'Product quota', responsive: ['md'], render: (_: unknown, r) => <QuotaText quota={r.productQuota} /> },
+            { title: 'Framework', dataIndex: 'trafficFramework', responsive: ['lg'], render: (on: boolean) => on ? <Tag color="green">sf-traffic-policy-v1</Tag> : <Tooltip title="The proxy still uses its own Quota / SpikeArrest policies; limits here take effect once it is regenerated with the traffic framework"><Tag>not yet</Tag></Tooltip> },
             { title: 'Limits', render: (_: unknown, r) => r.limits ? <Space size={4}><StatusTag status={r.limits.status} />v{r.limits.version}{r.limits.approvedVersion && r.limits.approvedVersion !== r.limits.version && <Tag color="orange">v{r.limits.approvedVersion} live</Tag>}</Space> : <Typography.Text type="secondary">none</Typography.Text> },
-            { title: 'Heavy without default', dataIndex: 'heavyWithoutDefault', render: (ops: string[]) => ops.length ? <Tooltip title="x-traffic-class: heavy in the OAS – needs an approved resource default"><Tag color="red">{ops.join(', ')}</Tag></Tooltip> : '–' },
-            { title: 'Task', render: (_: unknown, r) => r.limits?.apimTask ?? '–' },
+            { title: 'Heavy without default', dataIndex: 'heavyWithoutDefault', responsive: ['xl'], render: (ops: string[]) => ops.length ? <Tooltip title="x-traffic-class: heavy in the OAS – needs an approved resource default"><Tag color="red">{ops.join(', ')}</Tag></Tooltip> : '–' },
+            { title: 'Task', responsive: ['lg'], render: (_: unknown, r) => r.limits?.apimTask ?? '–' },
           ]} />
       </Card>
     </>
@@ -62,6 +63,7 @@ function SpecRow({ label, name, ceiling, hint, canEdit, isArch }: { label: React
 /** One proxy: edit defaults (developer) and ceilings (architect), submit, approve / reject (architect). */
 export function ProxyLimitsDetailPage() {
   const { proxy } = useParams();
+  const { phone } = useScreen();
   const { hasRole, user } = useAuth();
   const qc = useQueryClient();
   const { message, modal } = App.useApp();
@@ -85,6 +87,8 @@ export function ProxyLimitsDetailPage() {
   }, [d]);
 
   if (isLoading || !d) return <ListSkeleton rows={6} />;
+  /** In the card header on wider screens, under it on phones (the header has no room next to the title). */
+  const rulesHint = <Hint>Empty = no limit at that level. Ceilings: architects only.</Hint>;
   const status = d.limits?.status;
   const isArch = hasRole(ARCH);
   const canEdit = hasRole(...PROXY_AUTHORS) && status !== 'SUBMITTED' && !!d.info;
@@ -151,8 +155,8 @@ export function ProxyLimitsDetailPage() {
       <Form form={form} layout="vertical" disabled={!canEdit}>
         <Row gutter={16}>
           <Col xs={24} xxl={16}>
-            <Card size="small" title="Defaults and ceilings" style={{ marginBottom: 16 }}
-              extra={<Hint>Empty = no limit at that level. Ceilings: architects only.</Hint>}>
+            <Card size="small" title="Defaults and ceilings" style={{ marginBottom: 16 }} extra={!phone && rulesHint}>
+              {phone && <div style={{ marginBottom: 8 }}>{rulesHint}</div>}
               <Row gutter={12}><Col xs={24} md={6}><Hint>Level</Hint></Col><Col xs={16} md={12}><Hint>Quota (limit · interval · unit)</Hint></Col><Col xs={8} md={6}><Hint>Spike arrest</Hint></Col></Row>
               <Divider style={{ margin: '8px 0' }} />
               <Row gutter={12} align="middle">
@@ -195,10 +199,10 @@ export function ProxyLimitsDetailPage() {
             <Table size="small" rowKey="id" pagination={{ pageSize: 8 }} dataSource={d.consumers}
               columns={[
                 { title: 'App', dataIndex: 'app_name', render: (a: string, r) => <Link to={`/traffic/consumers/${r.id}`}>{a}</Link> },
-                { title: 'Target', render: (_: unknown, r) => <Space size={4}><LevelTag level={r.level} />{r.level === 'RESOURCE' ? r.operation_id : targetLabel({ ...r, proxy_name: proxy })}</Space> },
+                { title: 'Target', responsive: ['sm'], render: (_: unknown, r) => <Space size={4}><LevelTag level={r.level} />{r.level === 'RESOURCE' ? r.operation_id : targetLabel({ ...r, proxy_name: proxy })}</Space> },
                 { title: 'Limit', render: (_: unknown, r) => <QuotaText quota={r.quota} spike={r.spike} /> },
                 { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-                { title: 'Until', dataIndex: 'valid_to', render: (v: string | null) => (v ? <span className="nowrap">{fmtDate(v)}</span> : '–') },
+                { title: 'Until', dataIndex: 'valid_to', responsive: ['md'], render: (v: string | null) => (v ? <span className="nowrap">{fmtDate(v)}</span> : '–') },
               ]} />
           </Card></Flex>
         </Col>

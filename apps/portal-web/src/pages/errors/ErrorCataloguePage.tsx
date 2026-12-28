@@ -104,17 +104,17 @@ export default function ErrorCataloguePage() {
           : <EmptyState title="No errors yet" description="Errors you add here are returned by the sf-error-handler-v1 shared flow." /> }}
         columns={[
           { title: 'Key', dataIndex: 'error_key', render: (k: string, r: ErrorDefinition) => <Link style={{ display: 'inline-block', minWidth: 140 }} to={`/errors/${r.id}`}><ErrorKey value={k} /></Link> },
-          { title: 'HTTP', dataIndex: 'http_status', width: 76, render: (s: number) => <HttpTag status={s} /> },
+          { title: 'HTTP', dataIndex: 'http_status', width: 76, responsive: ['sm'], render: (s: number) => <HttpTag status={s} /> },
           { title: 'Message', render: (_: unknown, r: ErrorDefinition) => (
             <div style={{ minWidth: 150 }}>
               <div>{firstMessage(r.messages, r.default_language)}</div>
               <Hint block style={{ marginTop: 2 }}><ErrorKey value={r.messages[r.default_language]?.reason} size="small" plain /> · {Object.keys(r.messages).join(', ')}</Hint>
             </div>
           ) },
-          { title: 'Proxies', dataIndex: 'proxies', render: (p: string[]) => <ListTags values={p} color="geekblue" /> },
-          { title: 'Tags', dataIndex: 'tags', render: (t: string[]) => <ListTags values={t} /> },
-          { title: 'Task', dataIndex: 'apim_task', render: (t: string) => <Link className="nowrap" to={`/errors/tasks/${encodeURIComponent(t)}`}>{t}</Link> },
-          { title: 'Status', dataIndex: 'status', render: (s: string, r: ErrorDefinition) => (
+          { title: 'Proxies', dataIndex: 'proxies', responsive: ['xl'], render: (p: string[]) => <ListTags values={p} color="geekblue" /> },
+          { title: 'Tags', dataIndex: 'tags', responsive: ['lg'], render: (t: string[]) => <ListTags values={t} /> },
+          { title: 'Task', dataIndex: 'apim_task', responsive: ['md'], render: (t: string) => <Link className="nowrap" to={`/errors/tasks/${encodeURIComponent(t)}`}>{t}</Link> },
+          { title: 'Status', dataIndex: 'status', responsive: ['sm'], render: (s: string, r: ErrorDefinition) => (
             <Space size={4} wrap>
               <StatusTag status={s} />
               <Tag>v{r.version}</Tag>

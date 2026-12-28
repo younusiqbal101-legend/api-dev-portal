@@ -22,6 +22,7 @@ import { analyticsRouter } from './modules/analytics/analytics.routes';
 import { journeyRouter } from './modules/journey/journey.routes';
 import { errorDeploymentsRouter, errorsRouter, errorSystemsRouter } from './modules/errors/errors.routes';
 import { trafficRouter } from './modules/traffic/traffic.routes';
+import { usageRouter } from './modules/usage/usage.routes';
 import { observabilityRouter } from './modules/observability/observability.routes';
 import { configRouter } from './modules/config/config.routes';
 import { releaseRouter } from './modules/releases/release.routes';
@@ -74,6 +75,7 @@ export function createApp() {
   api.use('/errors', errorsRouter);
   api.use('/error-deployments', errorDeploymentsRouter);
   api.use('/traffic', trafficRouter); // F4 Traffic & Consumption framework
+  api.use('/usage', usageRouter); // consumer usage dashboard (Apigee analytics, read only)
   api.use('/observability', observabilityRouter); // F5 Observability & Logging framework
   api.use('/config', configRouter); // F7 Configuration, Environments & Secrets framework
   api.use('/releases', releaseRouter); // F8 CI/CD & Release Management framework

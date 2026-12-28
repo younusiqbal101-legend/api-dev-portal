@@ -281,6 +281,8 @@ Watch 429 and 403 rates per proxy (Apigee Analytics) and the deployment notifica
 
 **Consumers → My Limits** shows, per app and API, the limit at each level and where it comes from: *product / tier*, *default*, or *consumer limit* (agreed for your app only). Operations with their own limit are listed separately. Every response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`.
 
+**Consumers → App Usage** shows how much of each hourly, daily or monthly quota your app has used in the current window (warning from 80 %), with calls, errors, 429s and response times per API ([consumer guide, section 11.5](01-consumer-onboarding-guide.md#115-watch-your-usage-app-usage)).
+
 When you get **429**: wait the number of seconds in `Retry-After`, then retry. The error body says which limit was reached (`QUOTA_PRODUCT`, `QUOTA_PROXY`, `QUOTA_RESOURCE` or `SPIKE`). A **403 `SUSPENDED`** means your app was suspended: contact the API team.
 
 ### 10.2 Ask for more

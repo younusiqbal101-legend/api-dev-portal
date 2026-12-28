@@ -1,4 +1,4 @@
-import { Alert, App, Badge, Button, Card, Drawer, Form, Input, Modal, Radio, Space, Table, Tabs, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Badge, Button, Card, Col, Drawer, Form, Input, Modal, Radio, Row, Space, Statistic, Table, Tabs, Tag, theme, Typography, Upload } from 'antd';
 import { Descriptions } from '../../components/ui';
 import { UploadOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -67,6 +67,8 @@ export default function PublishingPage() {
     }
   };
 
+  const { token } = theme.useToken();
+  const cand = candidates.data ?? [];
   const devState = (r: any) =>
     r.development_completed ? <Tag color="green">Completed (deployed)</Tag> : r.development_status ? <StatusTag status={r.development_status} /> : <Tag>Not started</Tag>;
 
@@ -77,6 +79,21 @@ export default function PublishingPage() {
         subtitle="Publish API specifications to the developer portal for internal and/or public developers. A publisher approves every publication."
         extra={isDesigner && <Button type="primary" icon={<UploadOutlined />} onClick={() => { setYaml(''); setViolations(undefined); setUploadOpen(true); }}>Upload YAML and publish</Button>}
       />
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        {[
+          { label: 'Approved designs', value: cand.length },
+          { label: 'Development completed', value: cand.filter((r) => r.development_completed).length },
+          { label: 'Published', value: cand.filter((r) => r.live_id).length, ok: true },
+          { label: 'Waiting for publisher', value: pendingCount, warn: pendingCount > 0 },
+        ].map((t) => (
+          <Col xs={12} lg={6} key={t.label}>
+            <Card size="small" style={{ height: '100%' }}>
+              <Statistic title={t.label} value={t.value} loading={candidates.isLoading}
+                valueStyle={t.warn ? { color: token.colorWarningText } : t.ok && t.value > 0 ? { color: token.colorSuccessText } : undefined} />
+            </Card>
+          </Col>
+        ))}
+      </Row>
       <Tabs
         defaultActiveKey={isPublisher && !isDesigner ? 'requests' : 'ready'}
         items={[
@@ -89,11 +106,11 @@ export default function PublishingPage() {
                 <Table size="small" rowKey="id" loading={candidates.isLoading} dataSource={candidates.data} pagination={{ pageSize: 20 }}
                   columns={[
                     { title: 'API', render: (_, r) => <Link className="cell-title" to={`/designs/${r.id}`}>{r.title}</Link> },
-                    { title: 'Version', dataIndex: 'version', render: (v) => <Tag>v{v}</Tag> },
-                    { title: 'Consumer type', dataIndex: 'consumer_type', render: (t) => <ConsumerTypeTag type={t} /> },
-                    { title: 'Development', render: (_, r) => devState(r) },
-                    { title: 'Published', render: (_, r) => (r.live_id ? <Space size={4} wrap><AudienceTag audience={r.live_audience} /><small>v{r.live_version}</small></Space> : <Tag>Not published</Tag>) },
-                    { title: 'Request', render: (_, r) => (r.pending_id ? <a onClick={() => setParams({ request: r.pending_id })}><Tag color="gold">Waiting for publisher</Tag></a> : '–') },
+                    { title: 'Version', dataIndex: 'version', responsive: ['sm'], render: (v) => <Tag>v{v}</Tag> },
+                    { title: 'Consumer type', dataIndex: 'consumer_type', responsive: ['lg'], render: (t) => <ConsumerTypeTag type={t} /> },
+                    { title: 'Development', responsive: ['md'], render: (_, r) => devState(r) },
+                    { title: 'Published', responsive: ['sm'], render: (_, r) => (r.live_id ? <Space size={4} wrap><AudienceTag audience={r.live_audience} /><small>v{r.live_version}</small></Space> : <Tag>Not published</Tag>) },
+                    { title: 'Request', responsive: ['lg'], render: (_, r) => (r.pending_id ? <a onClick={() => setParams({ request: r.pending_id })}><Tag color="gold">Waiting for publisher</Tag></a> : '–') },
                     ...(isDesigner
                       ? [{ title: '', render: (_: unknown, r: any) => <Button size="small" disabled={!!r.pending_id} title={r.live_id ? 'Republish this API' : 'Request publishing'} onClick={() => setRequestFor(r)}>{r.live_id ? 'Republish' : 'Request'}</Button> }]
                       : []),
@@ -110,11 +127,11 @@ export default function PublishingPage() {
                   onRow={(r) => ({ onClick: () => setParams({ request: r.id }), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: 'API', render: (_, r) => <span className="cell-title">{r.title} <Tag>v{r.version}</Tag></span> },
-                    { title: 'Source', dataIndex: 'source', render: (s) => (s === 'UPLOAD' ? <Tag color="blue">Uploaded YAML</Tag> : <Tag>From design</Tag>) },
-                    { title: 'Audience', dataIndex: 'audience', render: (a) => <AudienceTag audience={a} /> },
-                    { title: 'Requested by', render: (_, r) => <>{r.requested_by_name}<br /><small>{fmtDate(r.created_at)}</small></> },
+                    { title: 'Source', dataIndex: 'source', responsive: ['md'], render: (s) => (s === 'UPLOAD' ? <Tag color="blue">Uploaded YAML</Tag> : <Tag>From design</Tag>) },
+                    { title: 'Audience', dataIndex: 'audience', responsive: ['sm'], render: (a) => <AudienceTag audience={a} /> },
+                    { title: 'Requested by', responsive: ['md'], render: (_, r) => <>{r.requested_by_name}<br /><small>{fmtDate(r.created_at)}</small></> },
                     { title: 'Status', dataIndex: 'status', render: (s) => (s === 'PENDING' ? <Tag color="gold">WAITING FOR PUBLISHER</Tag> : <StatusTag status={s} />) },
-                    { title: 'Decision', render: (_, r) => (r.reviewed_by_name ? <>{r.reviewed_by_name}<br /><small>{fmtDate(r.reviewed_at)}</small></> : '–') },
+                    { title: 'Decision', responsive: ['lg'], render: (_, r) => (r.reviewed_by_name ? <>{r.reviewed_by_name}<br /><small>{fmtDate(r.reviewed_at)}</small></> : '–') },
                   ]} />
               </Card>
             ),
@@ -157,7 +174,7 @@ export default function PublishingPage() {
       </Modal>
 
       {/* request details + publisher decision */}
-      <Drawer width={900} open={!!openId} onClose={() => setParams({})} title={detail.data ? <>{detail.data.title} <Tag>v{detail.data.version}</Tag></> : 'Publishing request'} destroyOnHidden>
+      <Drawer width="min(900px, 100vw)" open={!!openId} onClose={() => setParams({})} title={detail.data ? <>{detail.data.title} <Tag>v{detail.data.version}</Tag></> : 'Publishing request'} destroyOnHidden>
         {detail.data && <RequestDetail p={detail.data} canDecide={isPublisher && detail.data.status === 'PENDING' && detail.data.requested_by !== user?.id} busy={busy}
           onDecide={(decision, comments) => run(() => api.publications.review(detail.data.id, decision, comments), decision === 'APPROVED' ? 'Approved – the API is on the developer portal' : 'Request rejected')} />}
       </Drawer>

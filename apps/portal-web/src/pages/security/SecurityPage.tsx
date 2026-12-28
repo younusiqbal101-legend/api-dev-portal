@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, App, Button, Card, Checkbox, Col, DatePicker, Drawer, Empty, Form, Input, InputNumber, List, Modal, Radio, Row, Select, Space, Statistic,
-  Switch, Table, Tabs, Tag, Timeline, Typography, Flex } from 'antd';
+  Alert, App, Button, Card, Checkbox, Col, DatePicker, Drawer, Empty, Form, Input, InputNumber, List, Modal, Progress, Radio, Row, Select, Space, Statistic,
+  Switch, Table, Tabs, Tag, Timeline, Typography, Flex, theme } from 'antd';
+import { useScreen } from '../../layout/shellTheme';
 import { Descriptions } from '../../components/ui';
 import dayjs from 'dayjs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -44,15 +45,22 @@ function EnvPicker({ value, onChange, envs, prod }: { value?: string; onChange: 
 function CoverageTab() {
   const { prod } = useEnvironments();
   const { data: c, isLoading } = useQuery({ queryKey: ['sec-coverage'], queryFn: api.security.coverage });
+  const { token } = theme.useToken();
   if (isLoading || !c) return <ListSkeleton rows={6} />;
   const k = c.kpis;
+  const warn = { color: token.colorWarningText };
   return (
     <Flex vertical gap={16}>
-      <Row gutter={16}>
-        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Proxies with a profile" value={k.enforcedPct} suffix="%" /><Typography.Text type="secondary">{k.withProfile} of {k.proxies}</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Legacy (own authentication)" value={k.legacy} /></Card></Col>
+      <Row gutter={[16, 16]}>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}>
+          <Statistic title="Proxies with a profile" value={k.enforcedPct} suffix="%" valueStyle={k.enforcedPct < 100 ? warn : undefined} />
+          {/* Coverage at a glance: the bar fills as proxies move to a profile */}
+          <Progress percent={k.enforcedPct} showInfo={false} size="small" status={k.enforcedPct === 100 ? 'success' : 'normal'} style={{ margin: '4px 0 0' }} />
+          <Typography.Text type="secondary">{k.withProfile} of {k.proxies}</Typography.Text>
+        </Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Legacy (own authentication)" value={k.legacy} valueStyle={k.legacy ? warn : undefined} />{k.legacy > 0 && <Typography.Text type="secondary">move them to a profile</Typography.Text>}</Card></Col>
         <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Exceptions open / active" value={`${k.openExceptionRequests} / ${k.activeExceptions}`} /><Typography.Text type="secondary">{k.exceptionsEndingIn14Days} end within 14 days</Typography.Text></Card></Col>
-        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Client certificates expiring ≤ 30 days" value={k.certificatesExpiringIn30Days} valueStyle={k.certificatesExpiringIn30Days ? { color: '#d46b08' } : undefined} /></Card></Col>
+        <Col xs={12} md={6}><Card size="small" style={{ height: '100%' }}><Statistic title="Client certificates expiring ≤ 30 days" value={k.certificatesExpiringIn30Days} valueStyle={k.certificatesExpiringIn30Days ? warn : undefined} /></Card></Col>
       </Row>
       <Row gutter={16}>
         <Col xs={24} xxl={16}>
@@ -62,15 +70,16 @@ function CoverageTab() {
                 { title: 'Proxy', dataIndex: 'proxyName', render: (p: string, r) => (r.devRequestId ? <Link to={`/dev-requests/${r.devRequestId}`}><code>{p}</code></Link> : <code>{p}</code>), sorter: (a, b) => a.proxyName.localeCompare(b.proxyName) },
                 { title: 'Profile', dataIndex: 'profile', render: (p: string | null, r) => <><ProfileTag name={p} />{r.profileVersion ? <Typography.Text type="secondary"> v{r.profileVersion}</Typography.Text> : null}</>,
                   filters: [{ text: 'no profile', value: '' }, ...['internal-apikey', 'internal-jwt', 'partner-mtls-oauth', 'public-pkce', 'system-gcp'].map((x) => ({ text: x, value: x }))], onFilter: (v, r) => (r.profile ?? '') === v },
-                { title: 'Consumer', dataIndex: 'consumerType', render: (t: string | null) => (t ? <ConsumerTypeTag type={t} /> : '–') },
-                { title: 'Live in', dataIndex: 'environments', render: (e: string[]) => e.map((x) => <Tag key={x} color={x === prod ? 'red' : undefined}>{x}</Tag>) },
-                { title: 'Registered', render: (_: unknown, r) => (r.profile ? (r.registeredIn.length ? r.registeredIn.map((x) => <Tag key={x} color="green">{x}</Tag>) : <Tag color="red">nowhere – deploy security</Tag>) : '–') },
-                { title: 'Exceptions', render: (_: unknown, r) => r.exceptions.map((e) => <Tag key={e.id} color="gold">{RULE_LABEL[e.rule]} until {e.validTo}</Tag>) },
+                { title: 'Consumer', dataIndex: 'consumerType', responsive: ['md'], render: (t: string | null) => (t ? <ConsumerTypeTag type={t} /> : '–') },
+                { title: 'Live in', dataIndex: 'environments', responsive: ['sm'], render: (e: string[]) => e.map((x) => <Tag key={x} color={x === prod ? 'red' : undefined}>{x}</Tag>) },
+                { title: 'Registered', responsive: ['lg'], render: (_: unknown, r) => (r.profile ? (r.registeredIn.length ? r.registeredIn.map((x) => <Tag key={x} color="green">{x}</Tag>) : <Tag color="red">nowhere – deploy security</Tag>) : '–') },
+                { title: 'Exceptions', responsive: ['lg'], render: (_: unknown, r) => r.exceptions.map((e) => <Tag key={e.id} color="gold">{RULE_LABEL[e.rule]} until {e.validTo}</Tag>) },
               ]} />
           </Card>
         </Col>
         <Col xs={24} xxl={8}>
-          <Flex vertical gap={16}><Card size="small" title="Last deployment per environment">
+          {/* Two short cards: side by side under the table, stacked beside it on very wide screens */}
+          <Row gutter={[16, 16]}><Col xs={24} md={12} xxl={24}><Card size="small" title="Last deployment per environment" style={{ height: '100%' }}>
             {c.deployments.length ? (
               <List size="small" dataSource={c.deployments} renderItem={(d) => (
                 <List.Item>
@@ -81,13 +90,13 @@ function CoverageTab() {
                 </List.Item>
               )} />
             ) : <Empty description="No security deployment yet" />}
-          </Card>
-          <Card size="small" title="Certificates expiring ≤ 30 days">
+          </Card></Col>
+          <Col xs={24} md={12} xxl={24}><Card size="small" title="Certificates expiring ≤ 30 days" style={{ height: '100%' }}>
             {c.certificates.length ? (
               <Table size="small" rowKey={(r) => `${r.app_name}:${r.environment}`} pagination={false} dataSource={c.certificates}
                 columns={[{ title: 'App', dataIndex: 'app_name' }, { title: 'Env', dataIndex: 'environment' }, { title: 'Expires', dataIndex: 'cert_not_after', render: (d: string) => fmtDate(d) }]} />
             ) : <Typography.Text type="secondary">None</Typography.Text>}
-          </Card></Flex>
+          </Card></Col></Row>
         </Col>
       </Row>
     </Flex>
@@ -214,7 +223,7 @@ function ProfilesTab() {
       <Row gutter={[16, 16]}>
         {data.map((p) => (
           <Col key={p.name} xs={24} xl={12}>
-            <Card size="small" title={<Space><code>{p.name}</code><StatusTag status={p.status} /><Typography.Text type="secondary">v{p.version}</Typography.Text></Space>}
+            <Card size="small" styles={{ title: { whiteSpace: 'normal' } }} title={<Space size={[8, 4]} wrap><code>{p.name}</code><StatusTag status={p.status} /><Typography.Text type="secondary">v{p.version}</Typography.Text></Space>}
               extra={<Space><Button size="small" onClick={() => setHistory(p.name)}>History</Button>{owner && <Button size="small" type="primary" onClick={() => setEdit(p)}>Edit</Button>}</Space>}>
               <Typography.Paragraph style={{ marginBottom: 8 }}><b>{p.title}</b> – {p.consumer}</Typography.Paragraph>
               <Descriptions size="small" column={1}>
@@ -426,12 +435,12 @@ function ExceptionsTab() {
         ) }}
         columns={[
           { title: 'Proxy', dataIndex: 'proxy_name', render: (p: string) => <code>{p}</code> },
-          { title: 'Deviation', dataIndex: 'rule', render: (r: string) => RULE_LABEL[r] ?? r },
-          { title: 'Environments', dataIndex: 'environments', render: (e: string[]) => e.map((x) => <Tag key={x}>{x}</Tag>) },
-          { title: 'Until', dataIndex: 'valid_to', render: (v: string) => <span className="nowrap">{v ? dayjs(v).format('DD MMM YYYY') : '–'}</span> },
-          { title: 'Task', dataIndex: 'apim_task' },
+          { title: 'Deviation', dataIndex: 'rule', responsive: ['sm'], render: (r: string) => RULE_LABEL[r] ?? r },
+          { title: 'Environments', dataIndex: 'environments', responsive: ['md'], render: (e: string[]) => e.map((x) => <Tag key={x}>{x}</Tag>) },
+          { title: 'Until', dataIndex: 'valid_to', responsive: ['sm'], render: (v: string) => <span className="nowrap">{v ? dayjs(v).format('DD MMM YYYY') : '–'}</span> },
+          { title: 'Task', dataIndex: 'apim_task', responsive: ['lg'] },
           { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-          { title: 'Requested by', dataIndex: 'requested_by_name' },
+          { title: 'Requested by', dataIndex: 'requested_by_name', responsive: ['lg'] },
           {
             title: '',
             render: (_: unknown, e) => owner && (
@@ -518,11 +527,11 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
         <Table<SecDeployment> rowKey="id" size="small" loading={list.isLoading} dataSource={list.data}
           columns={[
             { title: 'Requested', dataIndex: 'created_at', render: (v: string, r) => <Link className="nowrap" to={`/security/deployments/${r.id}`}>{fmtDate(v)}</Link> },
-            { title: 'Environment', dataIndex: 'environment', render: (e: string) => <Tag color={e === prod ? 'red' : 'blue'}>{e}</Tag> },
-            { title: 'Scope', dataIndex: 'scope', render: (s: string) => (s === 'all' ? 'environment' : <code>{s}</code>) },
-            { title: 'Proxies', render: (_: unknown, r) => r.proxies.length },
+            { title: 'Environment', dataIndex: 'environment', responsive: ['sm'], render: (e: string) => <Tag color={e === prod ? 'red' : 'blue'}>{e}</Tag> },
+            { title: 'Scope', dataIndex: 'scope', responsive: ['md'], render: (s: string) => (s === 'all' ? 'environment' : <code>{s}</code>) },
+            { title: 'Proxies', responsive: ['lg'], render: (_: unknown, r) => r.proxies.length },
             { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-            { title: 'Requested by', dataIndex: 'requested_by_name' },
+            { title: 'Requested by', dataIndex: 'requested_by_name', responsive: ['lg'] },
           ]} />
       </Card>
     </Flex>
@@ -532,6 +541,7 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
 // ---------------------------------------------------------------- Standard
 function StandardTab() {
   const { std } = useEnvironments();
+  const { phone } = useScreen();
   const s = std.data;
   if (!s) return <ListSkeleton rows={6} />;
   return (
@@ -539,10 +549,10 @@ function StandardTab() {
       <Card size="small" title="OWASP API Security Top 10 (2023) – controls">
         <Table size="small" rowKey="id" pagination={false} dataSource={s.owasp}
           columns={[
-            { title: '', dataIndex: 'id', width: 60 },
-            { title: 'Risk', dataIndex: 'risk', width: 240 },
+            { title: '', dataIndex: 'id', width: 60, responsive: ['sm'] },
+            { title: 'Risk', dataIndex: 'risk', width: phone ? 110 : 240 },
             { title: 'Controls', dataIndex: 'controls', render: (c: string[]) => <ul style={{ margin: 0, paddingLeft: 18 }}>{c.map((x) => <li key={x}>{x}</li>)}</ul> },
-            { title: 'Owner', dataIndex: 'owner', width: 110 },
+            { title: 'Owner', dataIndex: 'owner', width: 110, responsive: ['md'] },
           ]} />
       </Card>
       <Row gutter={16}>
@@ -580,17 +590,20 @@ export default function SecurityPage({ defaultTab = 'coverage' }: { defaultTab?:
     setParams(p, { replace: true });
   };
   const envBar = envs.length ? <EnvPicker value={env} onChange={(e) => set('env', e)} envs={envs} prod={prod} /> : null;
+  const { phone } = useScreen();
+  /** The environment picker: beside the tabs on wider screens, above the tab's content on phones (it would hide the tabs). */
+  const withEnv = (node: React.ReactNode) => <>{phone && envBar && <div style={{ marginBottom: 12 }}>{envBar}</div>}{node}</>;
   return (
     <>
       <PageHeader title="Security profiles"
         subtitle="F2: every API picks an approved profile instead of building its own security. sf-security-baseline-v1 applies it from the Pre-proxy flow hook; the proxy refuses calls the baseline did not authenticate." />
-      <Tabs activeKey={tab} onChange={(k) => set('tab', k)} tabBarExtraContent={['environments', 'deployments'].includes(tab) ? envBar : null}
+      <Tabs activeKey={tab} onChange={(k) => set('tab', k)} tabBarExtraContent={!phone && ['environments', 'deployments'].includes(tab) ? envBar : null}
         items={[
           { key: 'coverage', label: 'Coverage', children: <CoverageTab /> },
           { key: 'profiles', label: 'Profiles', children: <ProfilesTab /> },
-          { key: 'environments', label: 'Environments', children: env ? <EnvironmentTab env={env} prod={prod} /> : <Empty /> },
+          { key: 'environments', label: 'Environments', children: withEnv(env ? <EnvironmentTab env={env} prod={prod} /> : <Empty />) },
           { key: 'exceptions', label: 'Exceptions', children: <ExceptionsTab /> },
-          { key: 'deployments', label: 'Deployments', children: env ? <DeploymentsTab env={env} prod={prod} /> : <Empty /> },
+          { key: 'deployments', label: 'Deployments', children: withEnv(env ? <DeploymentsTab env={env} prod={prod} /> : <Empty />) },
           { key: 'standard', label: 'Standard & OWASP', children: <StandardTab /> },
         ]} />
     </>

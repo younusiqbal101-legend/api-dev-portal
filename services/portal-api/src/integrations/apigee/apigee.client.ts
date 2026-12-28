@@ -18,6 +18,12 @@ export interface AppCredential {
 
 const isStatus = (e: unknown, s: number) => (e as AxiosError)?.response?.status === s;
 
+/** One row of an Apigee stats response: the dimension value(s) ("proxy,status" when grouped by two) and its metrics. */
+export interface ApigeeStatsRow {
+  name: string;
+  metrics?: { name: string; values?: (string | number | { timestamp?: number; value?: string | number })[] }[];
+}
+
 class ApigeeClient {
   private auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
   private http: AxiosInstance = axios.create({ baseURL: `${config.apigee.baseUrl}/organizations/${config.apigee.org}`, timeout: 30000 });
@@ -392,6 +398,23 @@ class ApigeeClient {
         if (d.name) out[d.name] = (out[d.name] ?? 0) + Math.round(n);
       }
     return out;
+  }
+
+  /**
+   * Usage of one developer app in an environment (Apigee analytics stats API), grouped by `dimensions`
+   * (e.g. "apiproxy,response_status_code"); with `timeUnit` every metric holds one value per period.
+   * Returns the raw dimension rows, or null in mock mode. Read only; needs roles/apigee.analyticsViewer.
+   */
+  async appUsageStats(env: string, app: string, q: { dimensions: string; select: string; from: Date; to: Date; timeUnit?: 'hour' | 'day' }): Promise<ApigeeStatsRow[] | null> {
+    if (isMock('apigee')) return null;
+    const fmt = (d: Date) => {
+      const p = (n: number) => String(n).padStart(2, '0');
+      return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+    };
+    const { data } = await this.http.get(`/environments/${encodeURIComponent(env)}/stats/${q.dimensions}`, {
+      params: { select: q.select, timeRange: `${fmt(q.from)}~${fmt(q.to)}`, filter: `(developer_app eq '${app.replace(/'/g, '')}')`, ...(q.timeUnit ? { timeUnit: q.timeUnit } : {}) },
+    });
+    return (data?.environments ?? []).flatMap((e: { dimensions?: ApigeeStatsRow[] }) => e.dimensions ?? []);
   }
 
   async getProxyDeployment(proxy: string, env: string): Promise<{ revision?: string; state?: string }> {

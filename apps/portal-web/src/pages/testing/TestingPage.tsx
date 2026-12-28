@@ -111,11 +111,11 @@ function SuiteDrawer({ proxy, onClose }: { proxy: string | null; onClose: () => 
           </Descriptions>
           <Table<SuiteTest> size="small" rowKey="id" pagination={false} dataSource={s.data.suite.tests}
             columns={[
-              { title: 'Operation', dataIndex: 'operationId', render: (o: string, t) => <><b>{o}</b><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.method} {t.path}</Typography.Text></> },
+              { title: 'Operation', dataIndex: 'operationId', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (o: string, t) => <><b>{o}</b><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.method} {t.path}</Typography.Text></> },
               { title: 'Test', dataIndex: 'kind', render: (k: string, t) => <>{KIND_LABEL[k] ?? k}<br /><Tag>{t.category.toLowerCase()}</Tag></> },
-              { title: 'Expects', dataIndex: 'expect', width: 130, render: (e: SuiteTest['expect']) => <>{e.status.join(' | ')}{e.errorModel ? <><br /><small>error model</small></> : null}</> },
-              { title: 'Credential', dataIndex: 'auth', width: 100, render: (a: string) => (a === 'none' ? 'none' : a === 'limited' ? 'without scopes' : 'test app') },
-              { title: 'Note', key: 'note', render: (_: unknown, t) => (t.skip ? <Typography.Text type="warning">skipped: {t.skip}</Typography.Text> : t.note ?? (t.mutating ? 'creates / changes data – not run in production' : '')) },
+              { title: 'Expects', dataIndex: 'expect', width: 130, responsive: ['sm'], render: (e: SuiteTest['expect']) => <>{e.status.join(' | ')}{e.errorModel ? <><br /><small>error model</small></> : null}</> },
+              { title: 'Credential', dataIndex: 'auth', width: 100, responsive: ['md'], render: (a: string) => (a === 'none' ? 'none' : a === 'limited' ? 'without scopes' : 'test app') },
+              { title: 'Note', key: 'note', responsive: ['lg'], render: (_: unknown, t) => (t.skip ? <Typography.Text type="warning">skipped: {t.skip}</Typography.Text> : t.note ?? (t.mutating ? 'creates / changes data – not run in production' : '')) },
             ]} />
         </Space>
       )}
@@ -148,13 +148,13 @@ function ApisTab() {
       <Table<TestingApi> size="small" rowKey="proxy" loading={apis.isLoading} dataSource={apis.data ?? []}
         columns={[
           { title: 'API', dataIndex: 'proxy', render: (p: string, a) => <><b>{p}</b><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{a.title} v{a.version}</Typography.Text></> },
-          { title: 'Generated tests', dataIndex: 'tests', width: 120, align: 'right' },
+          { title: 'Generated tests', dataIndex: 'tests', width: 120, align: 'right', responsive: ['md'] },
           { title: 'Coverage', key: 'cov', width: 130, render: (_: unknown, a) => (a.coverage ? <Tag color={a.coverage.pct === 100 ? 'green' : 'orange'}>{a.coverage.covered}/{a.coverage.operations} ops</Tag> : <Tag>request incomplete</Tag>) },
-          { title: 'Missing examples', dataIndex: 'missingExamples', width: 120, render: (n: number) => (n ? <Tag color="orange">{n} skipped</Tag> : '–') },
-          { title: 'Latest runs', dataIndex: 'latestRuns', render: (r: TestingApi['latestRuns']) => (r.length ? <Space wrap>{r.map((x) => <span key={x.environment}>{x.environment} <ResultTag r={x.result} /></span>)}</Space> : <Typography.Text type="secondary">none recorded</Typography.Text>) },
-          { title: 'Open defects', dataIndex: 'openDefects', width: 100, render: (n: number, a) => (n ? <a onClick={() => update({ tab: 'defects', proxy: a.proxy })}>{n}</a> : '–') },
-          { title: '', key: 'a', width: 200, render: (_: unknown, a) => (
-            <Space>
+          { title: 'Missing examples', dataIndex: 'missingExamples', width: 120, responsive: ['lg'], render: (n: number) => (n ? <Tag color="orange">{n} skipped</Tag> : '–') },
+          { title: 'Latest runs', dataIndex: 'latestRuns', responsive: ['sm'], render: (r: TestingApi['latestRuns']) => (r.length ? <Space wrap>{r.map((x) => <span key={x.environment}>{x.environment} <ResultTag r={x.result} /></span>)}</Space> : <Typography.Text type="secondary">none recorded</Typography.Text>) },
+          { title: 'Open defects', dataIndex: 'openDefects', width: 100, responsive: ['md'], render: (n: number, a) => (n ? <a onClick={() => update({ tab: 'defects', proxy: a.proxy })}>{n}</a> : '–') },
+          { title: '', key: 'a', render: (_: unknown, a) => (
+            <Space wrap size={4}>
               <Button size="small" disabled={!a.coverage} onClick={() => update({ suite: a.proxy })}>Tests</Button>
               {hasRole(...SYNCERS) && <Button size="small" loading={syncing === a.proxy} onClick={() => sync(a.proxy)}>Sync runs</Button>}
             </Space>
@@ -190,12 +190,12 @@ function RunsTab() {
         columns={[
           { title: 'When', dataIndex: 'ran_at', width: 150, render: (d: string) => fmtDate(d) },
           { title: 'API', dataIndex: 'proxy_name' },
-          { title: 'Environment', dataIndex: 'environment', render: (e: string, r) => <>{e}{r.revision && <> · r{r.revision}</>}{r.profile && <> · <small>{r.profile}</small></>}</> },
+          { title: 'Environment', dataIndex: 'environment', responsive: ['md'], render: (e: string, r) => <>{e}{r.revision && <> · r{r.revision}</>}{r.profile && <> · <small>{r.profile}</small></>}</> },
           { title: 'Result', dataIndex: 'result', width: 80, render: (x: string) => <ResultTag r={x} /> },
-          { title: 'Pass / fail / skip', key: 'n', render: (_: unknown, r) => `${r.passed} / ${r.failed} / ${r.skipped}` },
-          { title: 'Contract', dataIndex: 'contract_violations', width: 80, align: 'right' },
-          { title: 'Security', dataIndex: 'security_failures', width: 80, align: 'right' },
-          { title: 'Coverage', dataIndex: 'coverage_pct', width: 90, render: (c: number | null) => (c === null ? '–' : `${c} %`) },
+          { title: 'Pass / fail / skip', key: 'n', responsive: ['sm'], render: (_: unknown, r) => `${r.passed} / ${r.failed} / ${r.skipped}` },
+          { title: 'Contract', dataIndex: 'contract_violations', width: 80, align: 'right', responsive: ['lg'] },
+          { title: 'Security', dataIndex: 'security_failures', width: 80, align: 'right', responsive: ['lg'] },
+          { title: 'Coverage', dataIndex: 'coverage_pct', width: 90, responsive: ['md'], render: (c: number | null) => (c === null ? '–' : `${c} %`) },
           { title: '', dataIndex: 'build_url', width: 70, render: (u: string | null) => (u ? <a href={u} target="_blank" rel="noreferrer">build</a> : null) },
         ]} />
     </Space>
@@ -298,8 +298,8 @@ function ScenariosTab() {
         columns={[
           { title: 'Scenario', dataIndex: 'title', render: (t: string, r) => <><b>{t}</b><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.proxy_name}{r.operations.length ? ` · ${r.operations.join(', ')}` : ''}</Typography.Text></> },
           { title: 'Status', dataIndex: 'status', width: 120, render: (s: string) => <Tag color={STATUS_COLOR[s]}>{s}</Tag> },
-          { title: 'Executable', dataIndex: 'feature_path', render: (p: string | null) => (p ? <Typography.Text code>{p}</Typography.Text> : <Typography.Text type="secondary">not yet</Typography.Text>) },
-          { title: 'Updated', dataIndex: 'updated_at', width: 150, render: (d: string) => fmtDate(d) },
+          { title: 'Executable', dataIndex: 'feature_path', responsive: ['md'], render: (p: string | null) => (p ? <Typography.Text code>{p}</Typography.Text> : <Typography.Text type="secondary">not yet</Typography.Text>) },
+          { title: 'Updated', dataIndex: 'updated_at', width: 150, responsive: ['sm'], render: (d: string) => fmtDate(d) },
         ]} />
       <ScenarioDrawer id={params.get('scenario')} creating={params.get('newScenario') === '1'} onClose={() => update({ scenario: null, newScenario: null })} />
     </Space>
@@ -419,9 +419,9 @@ function DefectsTab() {
         columns={[
           { title: 'Defect', dataIndex: 'title', render: (t: string, r) => <><b>{t}</b><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.proxy_name} · {r.category.toLowerCase()}</Typography.Text></> },
           { title: 'Severity', dataIndex: 'severity', width: 100, render: (s: Severity) => <Tag color={SEV_COLOR[s]}>{s.toLowerCase()}</Tag> },
-          { title: 'Found in', dataIndex: 'found_in', width: 130, render: (e: string, r) => <>{e}{r.escaped && <Tag color="magenta" style={{ marginLeft: 4 }}>escaped</Tag>}</> },
+          { title: 'Found in', dataIndex: 'found_in', width: 130, responsive: ['md'], render: (e: string, r) => <>{e}{r.escaped && <Tag color="magenta" style={{ marginLeft: 4 }}>escaped</Tag>}</> },
           { title: 'Status', dataIndex: 'status', width: 100, render: (s: string) => <Tag color={STATUS_COLOR[s]}>{s}</Tag> },
-          { title: 'Reported', dataIndex: 'created_at', width: 150, render: (d: string, r) => <>{fmtDate(d)}<br /><small>{r.reported_by_name}</small></> },
+          { title: 'Reported', dataIndex: 'created_at', width: 150, responsive: ['lg'], render: (d: string, r) => <>{fmtDate(d)}<br /><small>{r.reported_by_name}</small></> },
         ]} />
       <DefectDrawer id={params.get('defect')} creating={params.get('newDefect') === '1'} onClose={() => update({ defect: null, newDefect: null })} />
     </Space>

@@ -176,15 +176,15 @@ export default function MyAppsPage() {
                 <Typography.Text type="secondary">{r.consumer_name}</Typography.Text>
               </Flex>
             ) },
-            { title: 'Environment', dataIndex: 'environment', render: (e) => <Tag>{e}</Tag> },
-            { title: 'Client ID', dataIndex: 'client_id', render: (c: string, r: any) => (
+            { title: 'Environment', dataIndex: 'environment', responsive: ['sm'], render: (e) => <Tag>{e}</Tag> },
+            { title: 'Client ID', dataIndex: 'client_id', responsive: ['md'], render: (c: string, r: any) => (
               <Tooltip title={c}>
                 <Typography.Text code copyable={r.status === 'ACTIVE' ? { text: c, tooltips: ['Copy full client ID', 'Copied'] } : false} delete={r.status !== 'ACTIVE'}>
                   {c && c.length > 14 ? `${c.slice(0, 6)}…${c.slice(-4)}` : c}
                 </Typography.Text>
               </Tooltip>
             ) },
-            { title: 'APIs', dataIndex: 'api_products', render: (p: string[]) => p?.map((x) => <Tag key={x}>{x}</Tag>) },
+            { title: 'APIs', dataIndex: 'api_products', responsive: ['lg'], render: (p: string[]) => p?.map((x) => <Tag key={x}>{x}</Tag>) },
             { title: 'Status', dataIndex: 'status', render: (s, r: any) => (
               <Flex vertical align="flex-start" gap={4}>
                 <Tooltip title={r.revoked_at ? `revoked ${fmtDate(r.revoked_at)}` : undefined}><span><StatusTag status={s} /></span></Tooltip>
@@ -195,9 +195,9 @@ export default function MyAppsPage() {
             ) },
             // Only partner apps have a client certificate: show the column when at least one does.
             ...(creds.data?.some((c: any) => c.certificate)
-              ? [{ title: 'Certificate', dataIndex: 'certificate', render: (cert: any) => <CertExpiry cert={cert} /> }]
+              ? [{ title: 'Certificate', dataIndex: 'certificate', responsive: ['lg'] as ('lg')[], render: (cert: any) => <CertExpiry cert={cert} /> }]
               : []),
-            { title: 'Created', dataIndex: 'created_at', render: (d) => <Tooltip title={fmtDate(d)}><span className="nowrap">{dayjs(d).format('DD MMM YYYY')}</span></Tooltip> },
+            { title: 'Created', dataIndex: 'created_at', responsive: ['md'], render: (d) => <Tooltip title={fmtDate(d)}><span className="nowrap">{dayjs(d).format('DD MMM YYYY')}</span></Tooltip> },
             { title: '', key: 'actions', fixed: wide ? 'right' : undefined, render: (_, r: any) => r.status === 'ACTIVE' && (
               <Space size={4}>
                 <Button size="small" onClick={() => reveal(r.id)}>Show secret</Button>

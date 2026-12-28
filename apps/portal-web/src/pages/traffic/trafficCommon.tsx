@@ -88,8 +88,8 @@ export function HistoryTable({ rows }: { rows?: TrafficHistoryRow[] }) {
       columns={[
         { title: 'When', dataIndex: 'created_at', width: 110, render: (v: string) => fmtDate(v) },
         { title: 'Action', dataIndex: 'action', width: 140, render: (a: string, r: TrafficHistoryRow) => <Space size={4}><Tag>{a.replace(/_/g, ' ').toLowerCase()}</Tag>{r.version ? `v${r.version}` : ''}</Space> },
-        { title: 'Task', dataIndex: 'apim_task', width: 120, render: (t: string | null) => t ? <Link to={`/traffic/tasks/${encodeURIComponent(t)}`}>{t}</Link> : '–' },
-        { title: 'By', dataIndex: 'actor_name', width: 140 },
+        { title: 'Task', dataIndex: 'apim_task', width: 120, responsive: ['md'], render: (t: string | null) => t ? <Link to={`/traffic/tasks/${encodeURIComponent(t)}`}>{t}</Link> : '–' },
+        { title: 'By', dataIndex: 'actor_name', width: 140, responsive: ['sm'] },
         { title: 'Comment / changes', render: (_: unknown, r: TrafficHistoryRow) => (
           <>
             {r.comment && <div>{r.comment}</div>}
@@ -108,8 +108,8 @@ export function EnvironmentsTable({ rows, expected }: { rows?: { entry_key: stri
         { title: 'Environment', dataIndex: 'environment', render: (e: string) => <Tag color="blue">{e}</Tag> },
         { title: 'Key', dataIndex: 'entry_key', render: (k: string) => <KeyText size="small">{k}</KeyText> },
         { title: 'Live version', dataIndex: 'version', render: (v: string) => <>{v}{expected && (v === expected ? <Tag color="green" style={{ marginLeft: 6 }}>current</Tag> : <Tag color="orange" style={{ marginLeft: 6 }}>outdated</Tag>)}</> },
-        { title: 'Set', dataIndex: 'set_name', render: (s: string | null) => s ?? '–' },
-        { title: 'Verified', dataIndex: 'verified_at', render: (v: string) => fmtDate(v) },
+        { title: 'Set', dataIndex: 'set_name', responsive: ['lg'], render: (s: string | null) => s ?? '–' },
+        { title: 'Verified', dataIndex: 'verified_at', responsive: ['md'], render: (v: string) => fmtDate(v) },
       ]} />
   );
 }

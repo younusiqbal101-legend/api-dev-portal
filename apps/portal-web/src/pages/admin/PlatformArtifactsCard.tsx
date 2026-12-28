@@ -95,10 +95,10 @@ export default function PlatformArtifactsCard() {
               <div><Typography.Text type="secondary" style={{ fontSize: 12 }}>{a.description}</Typography.Text></div>
             </>
           ) },
-          { title: `In repo (${status.data?.branch ?? '…'})`, width: 140, render: (_: unknown, a) =>
+          { title: `In repo (${status.data?.branch ?? '…'})`, width: 140, responsive: ['sm'] as ('sm')[], render: (_: unknown, a) =>
             a.inRepo.ok === null ? <Tooltip title={a.inRepo.error}><Tag color="orange">unknown</Tag></Tooltip> : a.inRepo.ok ? <Tag color="green">yes</Tag> : <Tag color="red">missing</Tag> },
-          ...envs.map((e) => ({ title: e, width: 120, render: (_: unknown, a: PlatformArtifactStatus) => <DeployedTag d={a.deployments[e]} /> })),
-          { title: 'Jenkins jobs', dataIndex: 'job', render: (j: string, a) => (
+          ...envs.map((e) => ({ title: e, width: 120, responsive: ['md'] as ('md')[], render: (_: unknown, a: PlatformArtifactStatus) => <DeployedTag d={a.deployments[e]} /> })),
+          { title: 'Jenkins jobs', dataIndex: 'job', responsive: ['lg'], render: (j: string, a) => (
             <div style={{ fontSize: 12, lineHeight: 1.6 }}>
               <div><Typography.Text type="secondary">{j}</Typography.Text></div>
               {a.releaseJobs && (

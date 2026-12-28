@@ -68,7 +68,7 @@ function OverviewTab() {
               <Table size="small" rowKey="ruleId" pagination={false} dataSource={x.topRules}
                 columns={[
                   { title: 'Rule', dataIndex: 'ruleId', width: 110 },
-                  { title: 'Description', dataIndex: 'description' },
+                  { title: 'Description', dataIndex: 'description', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }) },
                   { title: 'Findings', dataIndex: 'count', width: 90, align: 'right' },
                 ]} />
             ) : <Empty description="No open findings" />}
@@ -106,7 +106,7 @@ function RequestWaiverDrawer({ open, onClose, initial }: { open: boolean; onClos
     }
   };
   return (
-    <Drawer title="Request a rule waiver" width={560} open={open} onClose={onClose} destroyOnHidden>
+    <Drawer title="Request a rule waiver" width="min(560px, 100vw)" open={open} onClose={onClose} destroyOnHidden>
       <Flex vertical gap={16}><Alert showIcon type="info"
         message="A waiver accepts a lint finding for a limited time"
         description={`It covers one rule on one API (all its versions), optionally only below a path. ARCHITECT decides design rules, SECURITY the security rules, DATA the DATA-* rules – never the person who asks. At most ${max} days; the spec must parse, be valid OpenAPI and resolve every library $ref (not waivable).`} />
@@ -161,7 +161,7 @@ function WaiverDrawer({ id, onClose }: { id: string | null; onClose: () => void 
   const canDecide = !!x && x.status === 'REQUESTED' && hasRole(x.owner_role) && x.requested_by !== user?.id;
   const canRevoke = !!x && x.status === 'APPROVED' && hasRole(x.owner_role);
   return (
-    <Drawer title={x ? `Waiver: ${x.rule_id} on ${x.api_name}` : 'Waiver'} width={600} open={!!id} onClose={onClose} destroyOnHidden>
+    <Drawer title={x ? `Waiver: ${x.rule_id} on ${x.api_name}` : 'Waiver'} width="min(600px, 100vw)" open={!!id} onClose={onClose} destroyOnHidden>
       {!x ? <ListSkeleton /> : (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Descriptions column={1} size="small" bordered>
@@ -241,12 +241,12 @@ function WaiversTab() {
         columns={[
           { title: 'API', dataIndex: 'api_name' },
           { title: 'Rule', dataIndex: 'rule_id', width: 110 },
-          { title: 'Scope', dataIndex: 'path_prefix', render: (p: string | null) => (p ? <Typography.Text code style={{ fontSize: 11 }}>{p}</Typography.Text> : 'whole API') },
+          { title: 'Scope', dataIndex: 'path_prefix', responsive: ['md'], render: (p: string | null) => (p ? <Typography.Text code style={{ fontSize: 11 }}>{p}</Typography.Text> : 'whole API') },
           { title: 'Status', dataIndex: 'status', width: 120, render: (s: string) => <StatusTag status={s} /> },
-          { title: 'Decided by', dataIndex: 'owner_role', width: 120, render: (o: RuleWaiver['owner_role']) => <Tag color={OWNER_COLOR[o]}>{o}</Tag> },
-          { title: 'Valid until', dataIndex: 'valid_to', width: 120,
+          { title: 'Decided by', dataIndex: 'owner_role', width: 120, responsive: ['lg'], render: (o: RuleWaiver['owner_role']) => <Tag color={OWNER_COLOR[o]}>{o}</Tag> },
+          { title: 'Valid until', dataIndex: 'valid_to', width: 120, responsive: ['sm'],
             render: (v: string, r) => (r.status === 'APPROVED' && dayjs(v).diff(dayjs(), 'day') <= 14 ? <Tag color="orange">{v}</Tag> : v) },
-          { title: 'Requested by', dataIndex: 'requested_by_name', render: (n: string | null, r) => <>{n ?? '–'}<br /><small>{fmtDate(r.created_at)}</small></> },
+          { title: 'Requested by', dataIndex: 'requested_by_name', responsive: ['lg'], render: (n: string | null, r) => <>{n ?? '–'}<br /><small>{fmtDate(r.created_at)}</small></> },
         ]} />
       <RequestWaiverDrawer open={requestOpen && canRequest} initial={initial} onClose={() => update({ request: null, api: null, rule: null, path: null })} />
       <WaiverDrawer id={params.get('waiver')} onClose={() => update({ waiver: null })} />
@@ -272,13 +272,13 @@ export function LibraryBrowser({ compact }: { compact?: boolean }) {
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       {!compact && (
-        <Alert showIcon type="info" message="Reuse, do not copy"
+        <Alert showIcon type="info" message="Reuse, do not copy" style={{ overflowWrap: 'anywhere' }}
           description={<>Refer to a component with <Typography.Text code>$ref: 'api-standards/v1/common.yaml#/components/schemas/Money'</Typography.Text>. The portal copies it into your
             spec at upload, marked <Typography.Text code>x-standard</Typography.Text>; keep the copy unchanged (rule LIB-002). The library is owned by the architects and changed by pull request in <Typography.Text code>templates/api-standards</Typography.Text>.</>} />
       )}
       <Space wrap>
         {lib.data.files.map((f) => (
-          <Tag key={f.path} style={{ padding: '4px 8px' }}>
+          <Tag key={f.path} style={{ padding: '4px 8px', whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' }}>
             <b>{f.path}</b> · release {f.release} · {f.components} components{' '}
             <Button size="small" type="link" icon={<Download size={14} />} onClick={() => download(f.version, f.file)}>Download</Button>
           </Tag>
@@ -289,14 +289,14 @@ export function LibraryBrowser({ compact }: { compact?: boolean }) {
         options={['schemas', 'parameters', 'responses', 'headers'].map((k) => ({ value: k, label: k }))} />
       <Table<LibraryComponent> size="small" rowKey="ref" dataSource={comps} pagination={compact ? { pageSize: 8 } : false}
         columns={[
-          { title: 'Component', dataIndex: 'name', render: (n: string, c) => <a onClick={() => setOpen(c)}>{n}</a> },
-          { title: 'Kind', dataIndex: 'kind', width: 100 },
-          ...(compact ? [] : [{ title: 'Description', dataIndex: 'description', render: (d: string | null) => d ?? '–' }]),
-          ...(compact ? [] : [{ title: 'Used by', dataIndex: 'usedBy', render: (u: string[]) => (u.length ? u.map((a) => <Tag key={a}>{a}</Tag>) : '–') }]),
-          { title: '', key: 'copy', width: 110, render: (_: unknown, c: LibraryComponent) => (
+          { title: 'Component', dataIndex: 'name', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (n: string, c) => <a onClick={() => setOpen(c)}>{n}</a> },
+          { title: 'Kind', dataIndex: 'kind', width: 100, responsive: ['sm'] },
+          ...(compact ? [] : [{ title: 'Description', dataIndex: 'description', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (d: string | null) => d ?? '–' }]),
+          ...(compact ? [] : [{ title: 'Used by', dataIndex: 'usedBy', responsive: ['lg'] as ('lg')[], render: (u: string[]) => (u.length ? u.map((a) => <Tag key={a}>{a}</Tag>) : '–') }]),
+          { title: '', key: 'copy', width: 84, render: (_: unknown, c: LibraryComponent) => (
               <Button size="small" icon={<Copy size={14} />} onClick={() => copy(`$ref: '${c.ref}'`, () => message.success('$ref copied'))}>$ref</Button>) },
         ]} />
-      <Drawer title={open?.name} width={560} open={!!open} onClose={() => setOpen(null)}>
+      <Drawer title={open?.name} width="min(560px, 100vw)" open={!!open} onClose={() => setOpen(null)}>
         {open && (
           <>
             <Typography.Paragraph copyable={{ text: `$ref: '${open.ref}'` }}><Typography.Text code>{open.ref}</Typography.Text></Typography.Paragraph>
@@ -355,8 +355,8 @@ function StandardTab() {
           <Table size="small" rowKey="id" pagination={{ pageSize: 15 }} dataSource={s.rules}
             columns={[
               { title: 'Rule', dataIndex: 'id', width: 100 },
-              { title: 'Description', dataIndex: 'description' },
-              { title: 'Default', dataIndex: 'defaultSeverity', width: 80 },
+              { title: 'Description', dataIndex: 'description', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }) },
+              { title: 'Default', dataIndex: 'defaultSeverity', width: 80, responsive: ['sm'] },
               { title: 'Waiver', dataIndex: 'waiverOwner', width: 120,
                 render: (o: keyof typeof OWNER_COLOR, r) => (NOT_WAIVABLE.includes(r.id) ? <Tag>never</Tag> : <Tag color={OWNER_COLOR[o]}>{o}</Tag>) },
             ]} />

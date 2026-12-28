@@ -67,9 +67,9 @@ export default function ConsumerLimitsPage() {
           locale={{ emptyText: view === 'awaiting' ? 'Nothing waits for your decision' : 'No consumer limits' }}
           columns={[
             { title: 'App', dataIndex: 'app_name', render: (a: string, r) => <><Link to={`/traffic/consumers/${r.id}`}>{a}</Link><Hint block>{r.consumer_name}</Hint></> },
-            { title: 'Target', render: (_: unknown, r) => <Space size={4} wrap><LevelTag level={r.level} />{targetLabel(r)}</Space> },
+            { title: 'Target', responsive: ['sm'], render: (_: unknown, r) => <Space size={4} wrap><LevelTag level={r.level} />{targetLabel(r)}</Space> },
             { title: 'Limit', render: (_: unknown, r) => <QuotaText quota={r.quota} spike={r.spike} /> },
-            { title: 'Valid', render: (_: unknown, r) => r.valid_to ? <span className="nowrap">until {fmtDate(r.valid_to)}{r.expired && <Tag color="red" style={{ marginLeft: 4 }}>ended</Tag>}</span> : r.valid_from ? `from ${fmtDate(r.valid_from)}` : 'permanent' },
+            { title: 'Valid', responsive: ['md'], render: (_: unknown, r) => r.valid_to ? <span className="nowrap">until {fmtDate(r.valid_to)}{r.expired && <Tag color="red" style={{ marginLeft: 4 }}>ended</Tag>}</span> : r.valid_from ? `from ${fmtDate(r.valid_from)}` : 'permanent' },
             { title: 'Status', render: (_: unknown, r) => (
               <Space size={4} wrap>
                 <StatusTag status={r.status} />
@@ -80,8 +80,8 @@ export default function ConsumerLimitsPage() {
                 {r.source === 'CONSUMER_REQUEST' && <Tag>quota request</Tag>}
               </Space>
             ) },
-            { title: 'Task', dataIndex: 'apim_task', render: (t: string) => <Link to={`/traffic/tasks/${encodeURIComponent(t)}`}>{t}</Link> },
-            { title: 'Changed', dataIndex: 'updated_at', render: (v: string, r) => <span className="nowrap">{fmtDate(v)}<Hint block>{r.updated_by_name ?? r.created_by_name}</Hint></span> },
+            { title: 'Task', dataIndex: 'apim_task', responsive: ['lg'], render: (t: string) => <Link to={`/traffic/tasks/${encodeURIComponent(t)}`}>{t}</Link> },
+            { title: 'Changed', dataIndex: 'updated_at', responsive: ['lg'], render: (v: string, r) => <span className="nowrap">{fmtDate(v)}<Hint block>{r.updated_by_name ?? r.created_by_name}</Hint></span> },
           ]} />
       </Card></Flex>
     </>
@@ -103,11 +103,11 @@ export function TrafficTaskPage() {
         <Table size="small" dataSource={data.changes.map((r: any, i: number) => ({ ...r, key: `${r.entity_id}-${i}` }))} pagination={{ pageSize: 25 }}
           columns={[
             { title: 'When', dataIndex: 'created_at', render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
-            { title: 'What', dataIndex: 'entity_type', render: (t: string) => <Tag>{t.replace(/_/g, ' ').toLowerCase()}</Tag> },
+            { title: 'What', dataIndex: 'entity_type', responsive: ['sm'], render: (t: string) => <Tag>{t.replace(/_/g, ' ').toLowerCase()}</Tag> },
             { title: 'Item', dataIndex: 'ref', render: (ref: string, r: any) => <Link to={link(r)}>{ref}</Link> },
-            { title: 'Action', dataIndex: 'action', render: (a: string, r: any) => <>{a.replace(/_/g, ' ').toLowerCase()} {r.version ? `v${r.version}` : ''}</> },
-            { title: 'By', dataIndex: 'actor_name' },
-            { title: 'Comment', dataIndex: 'comment' },
+            { title: 'Action', dataIndex: 'action', responsive: ['sm'], render: (a: string, r: any) => <span className="nowrap">{a.replace(/_/g, ' ').toLowerCase()} {r.version ? `v${r.version}` : ''}</span> },
+            { title: 'By', dataIndex: 'actor_name', responsive: ['md'] },
+            { title: 'Comment', dataIndex: 'comment', responsive: ['md'] },
           ]} />
       </Card>
     </>

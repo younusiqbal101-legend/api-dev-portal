@@ -1,4 +1,4 @@
-import { App, Button, Form, Input, Modal, Select, Switch, Table, Tag } from 'antd';
+import { App, Button, Card, Form, Input, Modal, Select, Switch, Table, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -29,13 +29,15 @@ export default function UsersPage() {
     <>
       <PageHeader title="Users & roles" subtitle="Role-based access: designer, developer, reviewer, approver (design governance), security, admin, consumer"
         extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({ roles: [], active: true })}>Add user</Button>} />
-      <Table rowKey="id" loading={isLoading} dataSource={data}
+      <Card title={isLoading ? 'Users' : `${data?.length ?? 0} users · ${(data ?? []).filter((u) => u.active).length} active`} styles={{ title: { whiteSpace: 'normal' } }}>
+      <Table rowKey="id" size="small" loading={isLoading} dataSource={data} pagination={{ pageSize: 25, hideOnSinglePage: true }}
         columns={[
-          { title: 'Name', dataIndex: 'name' }, { title: 'Email', dataIndex: 'email' }, { title: 'Team', dataIndex: 'team' },
-          { title: 'Roles', dataIndex: 'roles', render: (r: string[]) => r.map((x) => <Tag key={x}>{x}</Tag>) },
-          { title: 'Active', dataIndex: 'active', render: (a) => (a ? <Tag color="green">active</Tag> : <Tag>disabled</Tag>) },
+          { title: 'Name', dataIndex: 'name' }, { title: 'Email', dataIndex: 'email', responsive: ['md'] }, { title: 'Team', dataIndex: 'team', responsive: ['lg'] },
+          { title: 'Roles', dataIndex: 'roles', responsive: ['sm'], render: (r: string[]) => r.map((x) => <Tag key={x}>{x}</Tag>) },
+          { title: 'Active', dataIndex: 'active', responsive: ['sm'], render: (a) => (a ? <Tag color="green">active</Tag> : <Tag>disabled</Tag>) },
           { title: '', render: (_, u) => <Button size="small" onClick={() => setEditing(u)}>Edit</Button> },
         ]} />
+      </Card>
       <Modal open={!!editing} title={editing?.id ? 'Edit user' : 'Add user'} onCancel={() => setEditing(null)} footer={null} destroyOnHidden>
         <Form layout="vertical" initialValues={editing ?? {}} onFinish={save}>
           <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email' }]}><Input disabled={!!editing?.id} /></Form.Item>

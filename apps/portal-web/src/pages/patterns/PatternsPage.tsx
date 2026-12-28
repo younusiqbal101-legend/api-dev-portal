@@ -49,9 +49,9 @@ function CatalogueTab() {
         columns={[
           { title: 'Pattern', dataIndex: 'name', render: (n: string, p) => <><Link to={`/patterns/${n}`} onClick={(e) => e.stopPropagation()}><b>{p.title}</b></Link><br /><Typography.Text code>{n}</Typography.Text></> },
           { title: 'Status', dataIndex: 'status', width: 120, render: (s: keyof typeof STATUS_COLOR) => <Tag color={STATUS_COLOR[s]}>{s.toLowerCase()}</Tag> },
-          { title: 'Attach point', dataIndex: 'attach', width: 200, render: (a: string) => ATTACH_LABEL[a] ?? a },
-          { title: 'Purpose', dataIndex: 'purpose', render: (t: string, p) => <>{t} <Sensitive p={p} /></> },
-          { title: 'Used by', dataIndex: 'usedBy', width: 90, align: 'right', render: (u: MediationPattern['usedBy']) => u.length },
+          { title: 'Attach point', dataIndex: 'attach', width: 200, responsive: ['lg'], render: (a: string) => ATTACH_LABEL[a] ?? a },
+          { title: 'Purpose', dataIndex: 'purpose', responsive: ['sm'], render: (t: string, p) => <>{t} <Sensitive p={p} /></> },
+          { title: 'Used by', dataIndex: 'usedBy', width: 90, align: 'right', responsive: ['md'], render: (u: MediationPattern['usedBy']) => u.length },
         ]} />
     </Space>
   );
@@ -278,8 +278,8 @@ function RequestsTab() {
         columns={[
           { title: 'Shared flow', dataIndex: 'name', render: (n: string, r) => <><b>{r.title}</b><br /><Typography.Text code>{n}</Typography.Text></> },
           { title: 'Status', dataIndex: 'status', width: 120, render: (s: string) => <StatusTag status={s} /> },
-          { title: 'Sign-off', key: 'so', width: 200, render: (_: unknown, r) => <Space size={2}>{r.touches_credentials && <Tag color={r.security_signoff_at ? 'green' : 'orange'}>SECURITY</Tag>}{r.touches_data && <Tag color={r.data_signoff_at ? 'green' : 'orange'}>DATA</Tag>}</Space> },
-          { title: 'Proposed by', dataIndex: 'requested_by_name', render: (n: string | null, r) => <>{n ?? '–'}<br /><small>{fmtDate(r.created_at)}</small></> },
+          { title: 'Sign-off', key: 'so', width: 200, responsive: ['md'], render: (_: unknown, r) => <Space size={2}>{r.touches_credentials && <Tag color={r.security_signoff_at ? 'green' : 'orange'}>SECURITY</Tag>}{r.touches_data && <Tag color={r.data_signoff_at ? 'green' : 'orange'}>DATA</Tag>}</Space> },
+          { title: 'Proposed by', dataIndex: 'requested_by_name', responsive: ['lg'], render: (n: string | null, r) => <>{n ?? '–'}<br /><small>{fmtDate(r.created_at)}</small></> },
         ]} />
       <ProposeDrawer open={params.get('propose') === '1'} onClose={() => update({ propose: null })} />
       <RequestDrawer id={params.get('request')} onClose={() => update({ request: null })} />

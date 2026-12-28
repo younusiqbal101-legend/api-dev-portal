@@ -27,12 +27,12 @@ export default function ConsumerRequestsPage() {
           locale={{ emptyText: 'No requests – start one from My Apps & Sandbox' }}
           columns={[
             { title: 'Request', dataIndex: 'kind', render: (k, r: any) => <Link to={`/consumer-requests/${r.id}`} onClick={(e) => e.stopPropagation()}>{KIND_LABEL[k] ?? k}</Link> },
-            { title: 'App', dataIndex: 'app_name' },
-            { title: 'Environment', dataIndex: 'environment', render: (e) => <Tag>{e}</Tag> },
-            { title: 'Details', render: (_, r: any) => (r.kind === 'QUOTA' ? `${r.requested_limit} / ${r.time_unit} on ${r.api_product}` : r.cert_subject) },
-            { title: 'Requested by', dataIndex: 'requester_name' },
+            { title: 'App', dataIndex: 'app_name', responsive: ['sm'] },
+            { title: 'Environment', dataIndex: 'environment', responsive: ['md'], render: (e) => <Tag>{e}</Tag> },
+            { title: 'Details', responsive: ['lg'], render: (_, r: any) => (r.kind === 'QUOTA' ? `${r.requested_limit} / ${r.time_unit} on ${r.api_product}` : r.cert_subject) },
+            { title: 'Requested by', dataIndex: 'requester_name', responsive: ['md'] },
             { title: 'Status', dataIndex: 'status', render: (s, r: any) => <><StatusTag status={s} />{r.awaiting_me && <Tag color="gold">your approval</Tag>}</> },
-            { title: 'Created', dataIndex: 'created_at', render: fmtDate },
+            { title: 'Created', dataIndex: 'created_at', responsive: ['sm'], render: fmtDate },
           ]} />
       </Card>
     </>

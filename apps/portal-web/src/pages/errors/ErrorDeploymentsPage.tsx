@@ -192,11 +192,11 @@ export default function ErrorDeploymentsPage() {
         <Table<ErrorDeployment> rowKey="id" size="small" loading={list.isLoading} dataSource={list.data}
           columns={[
             { title: 'Set', dataIndex: 'set_name', render: (s: string, r: ErrorDeployment) => <Link to={`/error-deployments/${r.id}`}>{s}</Link> },
-            { title: 'Environment', dataIndex: 'environment', render: (e: string) => <Tag color={e === envs.data?.production ? 'red' : 'blue'}>{e}</Tag> },
-            { title: 'Errors', render: (_: unknown, r: ErrorDeployment) => <>{r.entryCount} {r.removalCount ? <Tag color="orange">−{r.removalCount}</Tag> : null}</> },
+            { title: 'Environment', dataIndex: 'environment', responsive: ['sm'], render: (e: string) => <Tag color={e === envs.data?.production ? 'red' : 'blue'}>{e}</Tag> },
+            { title: 'Errors', responsive: ['md'], render: (_: unknown, r: ErrorDeployment) => <>{r.entryCount} {r.removalCount ? <Tag color="orange">−{r.removalCount}</Tag> : null}</> },
             { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
-            { title: 'Requested by', dataIndex: 'requested_by_name' },
-            { title: 'Requested', dataIndex: 'created_at', render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
+            { title: 'Requested by', dataIndex: 'requested_by_name', responsive: ['lg'] },
+            { title: 'Requested', dataIndex: 'created_at', responsive: ['sm'], render: (v: string) => <span className="nowrap">{fmtDate(v)}</span> },
           ]} /></Flex>
       </Card>
     </>

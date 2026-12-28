@@ -146,8 +146,8 @@ export default function ReleaseRequestPage() {
                 columns={[
                   { title: 'Role', dataIndex: 'role', render: (x: string) => <Tag>{x}</Tag> },
                   { title: 'Decision', render: (_: unknown, x) => (x.a ? <StatusTag status={x.a.decision} /> : decided.has(x.role) ? null : <Typography.Text type="secondary">waiting</Typography.Text>) },
-                  { title: 'By', render: (_: unknown, x) => (x.a ? <>{x.a.user_name} · {fmtDate(x.a.created_at)}</> : '') },
-                  { title: 'Comment', render: (_: unknown, x) => x.a?.comment ?? '' },
+                  { title: 'By', responsive: ['sm'], render: (_: unknown, x) => (x.a ? <>{x.a.user_name} · {fmtDate(x.a.created_at)}</> : '') },
+                  { title: 'Comment', responsive: ['md'], render: (_: unknown, x) => x.a?.comment ?? '' },
                 ]} />
             )}
             {mine && r.status === 'PENDING_APPROVAL' && <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>You cannot approve your own request.</Typography.Paragraph>}
@@ -168,7 +168,7 @@ export default function ReleaseRequestPage() {
             </Card>
           )}
 
-          {r.readback != null && <Card size="small" title="Read back"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(r.readback, null, 2)}</pre></Card>}</Flex>
+          {r.readback != null && <Card size="small" title="Read back"><pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(r.readback, null, 2)}</pre></Card>}</Flex>
         </Col>
       </Row>
 

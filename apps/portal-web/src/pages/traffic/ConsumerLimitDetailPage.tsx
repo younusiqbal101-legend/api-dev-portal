@@ -82,7 +82,7 @@ export default function ConsumerLimitDetailPage() {
       {r.needsArchitect && r.status !== 'ENDED' && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Above the ceiling – needs an architect's approval" description={<Typography><ul style={{ margin: 0 }}>{r.above_ceiling.map((x) => <li key={x}>{x}</li>)}</ul></Typography>} />}
       {r.warnings.length > 0 && r.status !== 'ENDED' && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Consistency warnings" description={<Typography><ul style={{ margin: 0 }}>{r.warnings.map((x) => <li key={x}>{x}</li>)}</ul></Typography>} />}
 
-      <Row gutter={16}>
+      <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
           <Flex vertical gap={16}><Card size="small" title="Limit">
             <Descriptions size="small" column={1}>
@@ -113,10 +113,11 @@ export default function ConsumerLimitDetailPage() {
               <Typography.Paragraph><Hint>All approved limits of {r.app_name}, written to C.&lt;client_id&gt; of every active key.</Hint></Typography.Paragraph>
               <KvmPreview value={r.kvm.value} />
             </Card>
-          )}
-          <Card size="small" title="History"><HistoryTable rows={r.history} /></Card></Flex>
+          )}</Flex>
         </Col>
       </Row>
+      {/* Full width: the history has five columns and long comments */}
+      <Card size="small" title="History" style={{ marginTop: 16 }}><HistoryTable rows={r.history} /></Card>
 
       <Modal open={!!dialog} title={dialog === 'reject' ? 'Reject the limit' : r.status === 'APPROVED' ? 'End the limit' : 'Withdraw the limit'} okText={dialog === 'reject' ? 'Reject' : 'End'}
         okButtonProps={{ danger: true, loading: busy }} onOk={decide} onCancel={() => setDialog(null)} destroyOnHidden>
