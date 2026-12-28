@@ -10,7 +10,21 @@ import { audit } from '../audit/audit.service';
 
 export const authRouter = Router();
 
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false });
+/**
+ * Login rate limit, per client address (req.ip, see TRUST_PROXY). `skipSuccessfulRequests` un-counts a response under
+ * 400, so a correct password never counts: only failed attempts (401 wrong password, 400 malformed) use up the 20, and
+ * a team behind one shared address can keep signing in without locking each other out. Resets 15 minutes after the last
+ * failure. Exported so tests can exercise the same options with a smaller limit.
+ */
+export const loginRateLimit = {
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+} as const;
+
+const loginLimiter = rateLimit(loginRateLimit);
 
 /**
  * Local login (development / break-glass). Production: front the portal with OIDC SSO
