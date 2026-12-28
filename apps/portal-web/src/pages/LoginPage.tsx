@@ -2,6 +2,7 @@ import { Alert, Avatar, Button, Card, Col, ConfigProvider, Divider, Flex, Form, 
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { loginEmailDefault } from '../auth/signOutState';
 import { errorMessage } from '../api/client';
 import { FONT_FAMILY } from '../theme/ThemeMode';
 import { BRAND } from '../brand/brand';
@@ -112,7 +113,7 @@ export default function LoginPage() {
                 <Typography.Title level={2} style={{ margin: 0, textAlign: 'center', color: LOGIN_INK, fontSize: phone ? 22 : u(22), fontWeight: 600 }}>Sign in</Typography.Title>
                 <Divider style={{ width: u(28), minWidth: 0, margin: `${u(8)}px auto ${u(36)}px`, borderTop: `${u(3, 2)}px solid ${LOGIN_BLUE}`, borderRadius: 2 }} />
                 {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 20 }} />}
-                <Form form={form} onFinish={onFinish} initialValues={{ email: loc.state?.switchAccount ? '' : 'designer@example.com' }} requiredMark={false}>
+                <Form form={form} onFinish={onFinish} initialValues={{ email: loginEmailDefault('designer@example.com') }} requiredMark={false}>
                   <Form.Item name="email" rules={[{ required: true, type: 'email', message: 'Enter a valid email' }]}>
                     <Input variant="underlined" size="large" placeholder="Enter email …" aria-label="Email" autoComplete="username" />
                   </Form.Item>
