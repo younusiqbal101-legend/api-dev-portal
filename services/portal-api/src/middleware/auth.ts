@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { Forbidden, Unauthorized } from '../common/errors';
+import { queryOne } from '../db/pool';
 import type { AuthUser, Role } from '../types/domain';
 
 declare global {
@@ -21,18 +22,30 @@ export function signToken(user: AuthUser): string {
 }
 
 /**
- * Verifies the portal JWT. In production replace / extend with OIDC (Azure AD, Okta, Google)
- * token validation and map IdP groups -> portal roles (see docs/02-architecture.md §6).
+ * Verifies the portal JWT, then loads the user: a token of a user who was disabled (or removed) since sign-in is refused at
+ * once, and the roles and name come from the users table – a role change applies on the next request, not at token expiry.
+ * In production replace / extend with OIDC (Azure AD, Okta, Google) token validation and map IdP groups -> portal roles
+ * (see docs/02-architecture.md §6).
  */
-export function authenticate(req: Request, _res: Response, next: NextFunction) {
+export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) return next(Unauthorized());
+  let payload: jwt.JwtPayload;
   try {
-    const payload = jwt.verify(header.slice(7), config.jwt.secret, { issuer: 'api-dev-portal' }) as jwt.JwtPayload;
-    req.user = { id: payload.sub as string, email: payload.email, name: payload.name, roles: payload.roles ?? [] };
-    next();
+    payload = jwt.verify(header.slice(7), config.jwt.secret, { issuer: 'api-dev-portal' }) as jwt.JwtPayload;
   } catch {
-    next(Unauthorized('Invalid or expired token'));
+    return next(Unauthorized('Invalid or expired token'));
+  }
+  try {
+    const u = await queryOne<{ id: string; email: string; name: string; roles: Role[] }>(
+      'SELECT id, email, name, roles FROM users WHERE id = $1 AND active',
+      [payload.sub],
+    );
+    if (!u) return next(Unauthorized('Your account is disabled or no longer exists'));
+    req.user = { id: u.id, email: u.email, name: u.name, roles: u.roles ?? [] };
+    next();
+  } catch (e) {
+    next(e);
   }
 }
 

@@ -41,6 +41,7 @@ export function useNotificationStream(userId: string | null) {
             signal,
             cache: 'no-store',
           });
+          if (res.status === 401) return; // signed out, expired or account disabled: the next API call goes to the login page
           if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);
           delay = 2000;
           const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

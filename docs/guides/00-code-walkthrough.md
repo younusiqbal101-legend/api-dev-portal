@@ -135,7 +135,7 @@ It also imports `devRequest.workflow` and `onboarding.workflow`. Those files *re
 ### 4.5 `src/middleware/`
 | File | Purpose |
 |---|---|
-| `auth.ts` | `signToken(user)` creates a JWT (issuer `api-dev-portal`, default lifetime 8 h). `authenticate` verifies the `Bearer` token and sets `req.user`. `requireRole(...roles)` lets the request through if the user has any of the listed roles; ADMIN always passes. `hasRole()` is the same check for use inside services. This is the extension point for corporate SSO (OIDC). |
+| `auth.ts` | `signToken(user)` creates a JWT (issuer `api-dev-portal`, default lifetime 8 h). `authenticate` verifies the `Bearer` token, then loads the user from the `users` table and sets `req.user` with the current roles: a user an admin disabled is refused on the next request (their open notification stream is closed too), and a role change applies at once, not when the token expires. `requireRole(...roles)` lets the request through if the user has any of the listed roles; ADMIN always passes. `hasRole()` is the same check for use inside services. This is the extension point for corporate SSO (OIDC). |
 | `errorHandler.ts` | Turns an `AppError` into `{ code, message, details }` with the right HTTP status. Any other error is logged and returned as a generic 500, so stack traces never reach the client. |
 
 ### 4.6 `src/db/`

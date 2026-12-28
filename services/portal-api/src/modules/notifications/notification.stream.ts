@@ -79,3 +79,9 @@ export function notificationStream(req: Request, res: Response) {
     if (set && !set.size) clients.delete(userId);
   });
 }
+
+/** Ends the open streams of a user (e.g. just disabled); the browser's reconnect is then refused by `authenticate`. */
+export function endUserStreams(userId: string) {
+  for (const res of clients.get(userId) ?? []) res.end();
+  clients.delete(userId);
+}
