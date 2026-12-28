@@ -564,6 +564,27 @@ function Shell() {
     setFoldedGroups(next);
   };
 
+  // Keep the current page in sight in the sidebar, as the console does: after a reload, a new or duplicated tab, or a link
+  // from elsewhere, open its group if it was folded and scroll the menu (only the menu, never the page) so its row shows.
+  const selectedGroup = groupOf.get(selected);
+  const selectedOpen = !!selectedGroup && !foldedGroups.includes(selectedGroup);
+  useEffect(() => {
+    if (selectedGroup && foldedGroups.includes(selectedGroup)) toggleGroup(selectedGroup);
+    // Only when the page (or its group) changes, so the group can still be folded by hand afterwards.
+  }, [selected, selectedGroup]);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      document.querySelectorAll<HTMLElement>('.sidebar-scroll').forEach((box) => {
+        const row = box.querySelector<HTMLElement>('.ant-menu-item-selected, .ant-menu-submenu-selected');
+        if (!row || !box.offsetParent || !row.offsetHeight) return; // hidden: a folded group, or the rail's pop-up
+        const b = box.getBoundingClientRect(), r = row.getBoundingClientRect();
+        if (r.top >= b.top && r.bottom <= b.bottom) return; // already visible: leave the menu where the user put it
+        box.scrollTo({ top: box.scrollTop + (r.top - b.top) - (b.height - r.height) / 2 });
+      });
+    }, 350); // after a group or the drawer has finished opening
+    return () => window.clearTimeout(t);
+  }, [selected, selectedOpen, collapsed, drawerOpen, groups.length]);
+
   /** Favorites (only shown once something is added): name with its section below and a blue star (click to remove);
    *  the pencil switches to reorder/remove. */
   const favorites = pinnedItems.length > 0 && (
