@@ -4,7 +4,7 @@ Context for Claude Code. Read this first; details are in `docs/` and `docs/guide
 
 ## What this is
 Role-based developer portal for API design / security / development governance on **Apigee X**:
-designer YAML (or YAML generated from requirement documents) → governance lint (errors block upload) → Confluence pages →
+designer YAML (or YAML generated from requirement documents and target specifications) → governance lint (errors block upload) → Confluence pages →
 design approval → developer request → reviewer approval → automated provisioning (Apigee developer/app, artifacts committed
 to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluence update, PR) → catalog → consumer onboarding
 (mTLS + OAuth CC for partners) → sandbox.
@@ -14,7 +14,7 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
   External systems only via `src/integrations/*` (apigee, github, jenkins, confluence, secrets); each supports mock mode.
 - `apps/portal-web` – React 18 + Vite + Ant Design + TanStack Query. Pages in `src/pages/<area>/`, all HTTP in `src/api/index.ts`.
 - `templates/confluence` – Handlebars page templates · `templates/apim-repo` – Jenkinsfiles + platform proxy/shared flows (bootstrap)
-- `templates/api-standards` – shared standards library (F1, `v1/common.yaml`) · `templates/samples` – reference spec, blank design template, sample requirement documents + expected generated YAML
+- `templates/api-standards` – shared standards library (F1, `v1/common.yaml`) · `templates/samples` – reference spec, blank design template, sample requirement documents and target specifications + expected generated YAML
 - `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` portal manuals per role, code walkthrough, **08-go-live-guide.md**
   · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals), `12-traffic-framework-user-guide.md` (F4 per role),
     `13-observability-framework.md` (F5 internals), `14-observability-framework-user-guide.md` (F5 per role),
@@ -129,6 +129,13 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   pattern / setting is approved by someone who did not work on it; deployments write approved versions only (F7 change, source `SQLI`, branch
   `portal/sqli-<env>`, production via `apigee-kvm-sqli-protection-prod`). `sqli-protection` is a platform KVM (keep the lists in step). BLOCK fails
   closed; the matched content is never logged, stored or returned – pattern id, place and field name only.
+- YAML generator (`modules/specgen`, DESIGNER only): a target specification decides the resources – `targetBuilder.ts` builds exactly one operation
+  per target operation (`coverageOf` proves it); without one a standard API is built only after the designer confirmed the resources
+  (`AWAITING_CONFIRMATION` → run `SPEC_BUILD`), a pass-through API never. Pass-through keeps the target's paths and success payloads; every failure
+  is the standard `Error`; only `governance/passThrough.ts` relaxes naming rules (PATH-001…003, SCHEMA-001, error → warn, target's own names only) –
+  never security, error, metadata or data rules. Both builders go through `specBuilder.ts#assembleSpec` and `dataGovernance.ts`. Never fetch external
+  `$ref`s, never copy sample values from documents, never put the target's authentication into the contract. After an intended change of the output:
+  `UPDATE_SAMPLES=1 npx vitest run tests/specgenSamples.test.ts` (samples in `templates/samples/spec-generation` and `public/samples` stay identical).
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

@@ -10,7 +10,7 @@ import { logger } from '../../common/logger';
 import { isEncodingError, UTF8_FIX_HINT } from '../../db/encoding';
 import { notifyRole } from '../notifications/notification.service';
 
-export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH' | 'ERROR_DEPLOYMENT' | 'PLATFORM_DEPLOYMENT' | 'TRAFFIC_DEPLOYMENT' | 'OBSERVABILITY_DEPLOYMENT' | 'CONFIG_CHANGE' | 'RELEASE_REQUEST' | 'SECURITY_DEPLOYMENT' | 'DATA_DEPLOYMENT';
+export type RunKind = 'DEV_REQUEST' | 'ONBOARDING' | 'SPEC_GENERATION' | 'SPEC_BUILD' | 'CERT_RENEWAL' | 'CERT_RENEWAL_FINISH' | 'ERROR_DEPLOYMENT' | 'PLATFORM_DEPLOYMENT' | 'TRAFFIC_DEPLOYMENT' | 'OBSERVABILITY_DEPLOYMENT' | 'CONFIG_CHANGE' | 'RELEASE_REQUEST' | 'SECURITY_DEPLOYMENT' | 'DATA_DEPLOYMENT';
 
 export interface StepContext {
   runId: string;
@@ -122,6 +122,7 @@ export const RUN_LINKS: Record<RunKind, (subjectId: string) => string> = {
   DEV_REQUEST: (id) => `/dev-requests/${id}`,
   ONBOARDING: (id) => `/onboarding/${id}`,
   SPEC_GENERATION: (id) => `/yaml-generator/${id}`,
+  SPEC_BUILD: (id) => `/yaml-generator/${id}`,
   CERT_RENEWAL: (id) => `/consumer-requests/${id}`,
   CERT_RENEWAL_FINISH: (id) => `/consumer-requests/${id}`,
   ERROR_DEPLOYMENT: (id) => `/error-deployments/${id}`,

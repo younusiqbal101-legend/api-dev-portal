@@ -159,7 +159,7 @@ Open the APIs with suspects and agree fixes with their designers. Use **Exposure
 6. Before you submit, open the design's **Data** tab: no *looks personal*, no unknown term, every sensitive field masked. Accept or reject the suggestions.
 7. CONFIDENTIAL and RESTRICTED designs get a **Data review** (and a Security review). Answer DATA's concerns, then resubmit.
 
-The YAML generator (Guide 07) marks personal data with `x-pii`. If it does, it raises the API to CONFIDENTIAL and says so in the header comment; check the generated classification.
+The YAML generator (Guide 07) compares every field name with the field catalogue and marks matches with `x-pii` and `x-data-term`. It raises the API to the class of the most sensitive field and says so in the header comment; check the generated classification. For partner and public consumers it lists the personal fields that leave the company as an open question.
 
 ---
 

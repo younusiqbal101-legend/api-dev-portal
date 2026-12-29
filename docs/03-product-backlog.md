@@ -23,7 +23,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E11 | Governance administration | Rulesets, templates, users, audit UI | 21 |
 | E12 | Promotion & lifecycle (next release) | test/prod promotion, deprecation, versioning | 40 |
 | E13 | Hardening & operations | SSO, queue workers, monitoring, DR, pen test | 34 |
-| E14 | YAML generator from requirement documents | Designer uploads BRD / stories / solution & target design → governed OpenAPI per integration point | 47 |
+| E14 | YAML generator from requirement documents and target specifications | Designer uploads BRD / stories / solution & target design / target specification → governed OpenAPI per integration point, pass-through or standard | 77 |
 | E18 | Error framework | Shared flow `sf-error-handler-v1` + error catalogue (systems, review, task tracking) + KVM deployments per proxy / task / tag / system | 55 |
 | E19 | Traffic & consumption framework (F4) | Shared flow `sf-traffic-policy-v1` + tiers, proxy defaults with ceilings, consumer limits (raise / lower / suspend, temporary), approvals per role, KVM deployments, My Limits | 68 |
 | E20 | Observability & logging framework (F5) | Flow hooks with `sf-trace-context-v1`, extended `sf-logging-v1` (log standard), `sf-analytics-dimensions-v1`; dashboards and alerts as code per proxy; OPS role, settings, deployments, Find a call, runbooks | 66 |
@@ -175,12 +175,12 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1305 | Penetration test & remediation | M | 8 | ⬜ |
 | US-1306 | Frontend & API e2e tests (Playwright) | S | 5 | 🔶 (frontend Playwright suite `apps/portal-web/e2e`, desktop + phone; API covered by unit tests only) |
 
-### E14 – YAML generator from requirement documents (designer only)
+### E14 – YAML generator from requirement documents and target specifications (designer only)
 | ID | Story | Acceptance criteria | P | SP | Status |
 |---|---|---|---|---|---|
 | US-1401 | As a designer I want to enter the API context incl. consumer type and classification | wizard step 1; zod-validated | M | 3 | ✅ |
 | US-1402 | As a designer I want to upload BRD, user stories, solution and target design documents | PDF/DOCX/TXT/MD/CSV, 10×10 MB, typed, originals kept with SHA-256 | M | 5 | ✅ |
-| US-1403 | As a designer I want the documents analysed to identify APIs, resources, fields and operations | Claude analyzer (forced tool call, schema-validated) + rule-based fallback | M | 13 | ✅ |
+| US-1403 | As a designer I want the documents analysed to identify APIs, resources, fields and operations | Claude analyzer (tool call, schema-validated) + rule-based fallback | M | 13 | ✅ |
 | US-1404 | As governance I want one YAML per integration point (one proxy each) | blueprint.apis → one result per API | M | 3 | ✅ |
 | US-1405 | As security I want security applied from the consumer type, independent of AI output | deterministic builder; tests per consumer type | M | 5 | ✅ |
 | US-1406 | As governance I want generated YAML compliant with all design rules | 0 errors / 0 warnings on sample docs and messy blueprints (tests) | M | 8 | ✅ |
@@ -189,6 +189,13 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1409 | As a designer I want to regenerate a single API with extra instructions | partial regeneration | S | 5 | ⬜ |
 | US-1410 | As security I want PII redaction before documents leave for the AI provider | configurable redaction | S | 5 | ⬜ |
 | US-1411 | As a designer I want OCR for scanned PDFs | tesseract step | C | 3 | ⬜ |
+| US-1412 | As a designer I want to share the target's specification | OpenAPI 3.0 / 3.1, Swagger 2.0 or an API document; read at upload with resource count; external references refused | M | 8 | ✅ |
+| US-1413 | As a designer I want to choose pass-through or standard | pass-through: target resources and success payloads as is, APIM standard error for failures; standard: design guidelines; both with the same security and data governance | M | 8 | ✅ |
+| US-1414 | As a designer I want the same number of resources as the target | one operation per target operation; comparison on the job page, repeated after edits | M | 3 | ✅ |
+| US-1415 | As a designer I want to confirm the resources when there is no target specification | status AWAITING_CONFIRMATION; remove, add, address preview, confirm; no YAML before | M | 5 | ✅ |
+| US-1416 | As DATA I want data governance derived from the consumers | catalogue terms marked, classification raised, personal data to partner / public consumers as open question | M | 3 | ✅ |
+| US-1417 | As a designer I want a guide | Guide 07 (version 2.0) and PDF | M | 3 | ✅ |
+| US-1418 | As a DEVELOPER I want renamed paths and fields mapped in the proxy | the proxy generator uses `x-target-operation` / `x-target-name` for the target path and the payload mapping | S | 8 | ⬜ |
 
 ### E15 – API publishing with approval
 | ID | Story | Acceptance criteria | P | SP | Status |

@@ -1,0 +1,63 @@
+# Sample TARGET specification (OpenAPI 3.0): the carrier hub.
+openapi: 3.0.1
+info:
+  title: Carrier Hub Tracking
+  version: 2.0.0
+  description: Shipments and their positions as reported by the carriers.
+servers:
+  - url: https://carrier-hub.internal.company.com/tracking/v2
+components:
+  securitySchemes:
+    hubKey: { type: apiKey, in: header, name: x-api-key }
+  parameters:
+    shipmentId: { name: shipmentId, in: path, required: true, schema: { type: string, maxLength: 36 } }
+  responses:
+    HubError: { description: Hub error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error: { type: object, properties: { errCode: { type: integer }, errText: { type: string } } }
+    Position:
+      type: object
+      properties: { latitude: { type: number }, longitude: { type: number }, city: { type: string, maxLength: 80 }, recordedAt: { type: string, format: date-time } }
+    Shipment:
+      type: object
+      required: [shipmentId, orderNumber]
+      properties:
+        shipmentId: { type: string, maxLength: 36 }
+        orderNumber: { type: string, maxLength: 10 }
+        carrier: { type: string, maxLength: 60 }
+        trackingNumber: { type: string, maxLength: 60 }
+        shipmentStatus: { type: string, enum: [CREATED, PICKED_UP, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, EXCEPTION] }
+        currentLocation: { $ref: '#/components/schemas/Position' }
+    ShipmentPage:
+      type: object
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Shipment' } }
+        total: { type: integer }
+paths:
+  /shipments:
+    get:
+      operationId: searchShipments
+      summary: Search shipments
+      parameters:
+        - { name: orderNumber, in: query, schema: { type: string, maxLength: 10 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: Shipments, content: { application/json: { schema: { $ref: '#/components/schemas/ShipmentPage' } } } }
+        default: { $ref: '#/components/responses/HubError' }
+  /shipments/{shipmentId}:
+    parameters: [{ $ref: '#/components/parameters/shipmentId' }]
+    get:
+      operationId: getShipment
+      summary: Get a shipment
+      responses:
+        '200': { description: The shipment, content: { application/json: { schema: { $ref: '#/components/schemas/Shipment' } } } }
+        '404': { $ref: '#/components/responses/HubError' }
+        '503': { $ref: '#/components/responses/HubError' }
+  /shipments/{shipmentId}/location-updates:
+    parameters: [{ $ref: '#/components/parameters/shipmentId' }]
+    get:
+      operationId: listLocationUpdates
+      summary: List the positions of a shipment
+      responses:
+        '200': { description: Positions, content: { application/json: { schema: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/Position' } } } } }

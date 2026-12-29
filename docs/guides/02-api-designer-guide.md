@@ -174,12 +174,13 @@ Details: [Guide 24, section 2](24-design-governance-user-guide.md#2-api-designer
 
 ## 3a. Option: generate the YAML from your documents
 
-If you have a BRD, user stories, a solution design or a target design document, use **Design governance → YAML Generator** instead of writing the YAML by hand. The portal:
-* identifies one API per integration point
-* applies the security model for your consumer type and all design guidelines
+If you have a BRD, user stories, a solution design, a target design document or the target's specification (OpenAPI, Swagger, API document), use **Design governance → YAML Generator** instead of writing the YAML by hand. The portal:
+* identifies one API per integration point, with the same resources as the target
+* builds a **standard** API (guideline names) or a **pass-through** API (the target's success payload as is, APIM standard error for failures)
+* applies the security model and data governance for your consumers (internal, partner, public) and the design guidelines
 * gives you compliant YAML to review, plus a **Create design draft** button that continues with section 5 below
 
-See the **Designer YAML Generation Guide** for details. You can also start from a blank skeleton: in the editor, click **Load blank template**.
+See the [Designer YAML Generation Guide](07-designer-yaml-generation-guide.md) for details. You can also start from a blank skeleton: in the editor, click **Load blank template**.
 
 ## 4. Create a design: step by step
 

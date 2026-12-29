@@ -240,18 +240,25 @@ Explained in section 6.
 * `changeRequests.service.ts` / `changeRequests.routes.ts` (`/consumer-requests`): quota requests (decided by the API's product owner; the API team applies the limit) and certificate renewals (decided by Security; approval starts the CERT_RENEWAL run). Approving a renewal is refused until `APIGEE_CERT_BINDING_MULTI=true`.
 
 ### 5.10 `specgen/` — YAML generator (designer only)
-Designers upload requirement documents. The portal generates one guideline-compliant OpenAPI YAML per integration point.
+Designers upload requirement documents and target specifications. The portal generates one governed OpenAPI YAML per integration point, as a standard or a pass-through API.
+
+How a job decides what to build (`planner.ts#matchDocuments`): every target specification becomes one API with exactly the target's operations; the documents add requirement ids and descriptions to it. An integration point without a target specification is built from the documents – for a standard API only after the designer confirmed its resources (`AWAITING_CONFIRMATION` → `POST /confirm` → run `SPEC_BUILD`), for a pass-through API not at all (open question).
 
 | File | Role |
 |---|---|
-| `specgen.schema.ts` | zod schemas: `GenerationInput` (consumer type, classification, contact, gateway host, version, IdP URLs) and the **Blueprint** (APIs → resources → entity fields → operations with source refs) |
-| `documentExtractor.ts` | Text extraction: **pdf-parse** (PDF), **mammoth** (DOCX), UTF-8 (TXT, MD, CSV). Limits: 10 files of 10 MB each. |
-| `analyzers/llmAnalyzer.ts` | Sends the documents to **Claude** through `@anthropic-ai/sdk`, forcing the `submit_api_blueprint` tool call. The result is validated against the Blueprint schema. |
+| `specgen.schema.ts` | zod schemas: `ResourcePlan` (confirmed resources), `GenerationInput` (build type, consumer type, classification, contact, gateway host, version, IdP URLs) and the **Blueprint** (APIs → resources → entity fields → operations with source refs) |
+| `documentExtractor.ts` | Text extraction: **pdf-parse** (PDF), **mammoth** (DOCX), UTF-8 (TXT, MD, CSV, YAML, JSON). Limits: 10 files of 10 MB each. |
+| `targetSpec.ts` | Reads a target specification into the `TargetApi` model: OpenAPI 3.0 / 3.1 and Swagger 2.0 (schemas converted to 3.0, external `$ref`s refused, credential headers dropped, version prefix moved to the base path) or an API document (`findOperations`, structure of JSON samples – never the values) |
+| `planner.ts` | Matches documents and targets (same host or a common word in the name), lists the resources to confirm (`planOf`) and applies the designer's list (`applyPlan`) |
+| `targetBuilder.ts` | `buildFromTarget`: one operation per target operation, pass-through or standard; markers `x-target-operation`, `x-target-name`, `x-target-schema`; `coverageOf` compares a YAML with the target |
+| `dataGovernance.ts` | F3 for every generated YAML: `x-pii` / `x-data-term` from the field catalogue, classification raised, personal data sent to partner / public consumers as open question |
+| `../governance/passThrough.ts` | Naming errors on the target's own paths and schemas are warnings in pass-through APIs (used by `ruleEngine.ts`) |
+| `analyzers/llmAnalyzer.ts` | Sends the documents to **Claude** through `@anthropic-ai/sdk` (streamed) and asks for the `submit_api_blueprint` tool call; also reads API documents of targets. Forced tool choice is not used: current models reject it. The result is validated against the Blueprint schema. |
 | `analyzers/heuristicAnalyzer.ts` | Rule-based fallback that recognises `Integration point:`, `Entity:` plus field bullets, and `As a …, I want to …` user stories |
 | `naming.ts` | kebab, camel, Pascal and UPPER_SNAKE conversion, plural and singular forms, verb-to-noun action segments, removal of vendor and tech words from API names |
 | `specBuilder.ts` | **Deterministic** OpenAPI builder that enforces every guideline and the security model of the consumer type (mTLS + OAuth CC, PKCE, JWT or API key), whatever the analyzer returned |
-| `specgen.service.ts` / `routes.ts` | Jobs, edit and re-check, create design draft (calls `designsService.create`), retry. All routes use `requireRole('DESIGNER')`. |
-| `provisioning/specGeneration.workflow.ts` | Steps: EXTRACT_TEXT → ANALYZE_REQUIREMENTS → BUILD_SPECIFICATIONS → GOVERNANCE_CHECK, run on the durable engine |
+| `specgen.service.ts` / `routes.ts` | Jobs, inspection of a target specification, preview and confirmation of the resources, edit and re-check, create design draft (calls `designsService.create`), retry. All routes use `requireRole('DESIGNER')`. |
+| `provisioning/specGeneration.workflow.ts` | Steps: EXTRACT_TEXT → READ_TARGETS → ANALYZE_REQUIREMENTS → BUILD_SPECIFICATIONS → GOVERNANCE_CHECK, run on the durable engine; the run `SPEC_BUILD` has the last two, after a confirmation |
 
 ### 5.11 `admin/`, `notifications/`, `audit/`
 * `admin.routes.ts`: list and save documentation templates (upsert into `doc_templates`), view the audit log, list notifications and mark them read.
@@ -370,7 +377,7 @@ Every client follows the same pattern: **if `config.mockIntegrations`, log and r
 | **pino** | ^9.5 | Fast JSON logger | Application logging with secret redaction (`common/logger.ts`). JSON lines go straight into Cloud Logging. |
 | **pino-http** | ^10.3 | HTTP request logging for pino | Logs every request with method, URL, status and duration. Skips `/health`. |
 | **dotenv** | ^16.4 | Loads `.env` files | Local development configuration (`config/index.ts`). |
-| **@anthropic-ai/sdk** | 0.x | Official Anthropic API client | YAML generator AI analyzer (`llmAnalyzer.ts`): Messages API with a forced tool call for structured output |
+| **@anthropic-ai/sdk** | 0.x | Official Anthropic API client | YAML generator AI analyzer (`llmAnalyzer.ts`): Messages API with a tool call, validated with zod |
 | **pdf-parse** | ^1.1 | PDF text extraction | Requirement documents in PDF (`documentExtractor.ts`) |
 | **mammoth** | ^1.8 | DOCX to text/HTML converter | Requirement documents in Word format (`documentExtractor.ts`) |
 
@@ -502,8 +509,8 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 | | `pages/admin/UsersPage.tsx` | User table and a create/edit modal (roles multi-select, password reset, active switch). **Delete** (not for your own account) disables the user at once and shows "Deleting in 24 h" with **Undo delete**; after 24 hours the scheduler's 5-minute job `user-deletions` (`completeUserDeletions`) hides the user from the portal and notifies the admin who deleted them. The row stays (`users.deleted_at`, migration 023), so history keeps pointing to it and the email can't be reused |
 | | `pages/admin/AuditPage.tsx` | Filter the audit log by entity type and id |
 | YAML Generator (DESIGNER) | `pages/specgen/SpecGenListPage.tsx` | History of generations; shows which analyzer is active |
-| | `pages/specgen/SpecGenWizardPage.tsx` | 3 steps: API context (consumer type drives security) → documents (drag & drop, type per file, "Load sample documents") → review & generate |
-| | `pages/specgen/SpecGenJobPage.tsx` | Tabs: one panel per generated API (editable YAML, governance report, Swagger preview, traceability; Re-check, Save changes, Download YAML, **Create design draft**), Analysis (APIs, assumptions, open questions), Documents, Progress, Input |
+| | `pages/specgen/SpecGenWizardPage.tsx` | 3 steps: API context (standard or pass-through; internal, partner or public) → documents & target (each target specification is inspected at once; type per document, "Load sample documents") → review & generate |
+| | `pages/specgen/SpecGenJobPage.tsx` | Tabs: one panel per generated API (editable YAML, governance report, Swagger preview, target resources, open questions, traceability; Re-check, Save changes, Download YAML, **Create design draft**), Analysis (target specifications, APIs, assumptions, open questions), Documents, Progress, Input. While the job waits: `ResourceConfirmation.tsx` (remove, add, confirm resources). Shared labels in `options.tsx` |
 | Notifications | `pages/NotificationsPage.tsx` | List with unread dots, mark all as read |
 
 ---
@@ -619,5 +626,5 @@ cd apps/portal-web && npm install && npm run dev   # :5173, /api proxied to :400
 | Connect corporate SSO | In `middleware/auth.ts`, verify the IdP token (JWKS) and map IdP groups to roles; replace the login form with an OIDC redirect |
 | Add a page | Create `pages/<area>/XPage.tsx` → add a route in `App.tsx` (wrap in `RequireRole` if needed) → add a menu item in `AppLayout.tsx` `NAV` → add API functions in `api/index.ts` |
 | Teach the generator a new document convention | `analyzers/heuristicAnalyzer.ts` (regexes) and the AI system prompt in `llmAnalyzer.ts` |
-| Change what every generated YAML contains | `specgen/specBuilder.ts`, plus a test in `tests/specgen.test.ts` |
+| Change what every generated YAML contains | `specgen/specBuilder.ts#assembleSpec`; from a target `targetBuilder.ts`. Tests: `tests/specgen.test.ts`, `specgenTargets.test.ts`; refresh the samples with `UPDATE_SAMPLES=1 npx vitest run tests/specgenSamples.test.ts` |
 | Add a database column | Create `db/migrations/002_<name>.sql` (never edit 001) → update the repository SQL and the `types.ts` interfaces |

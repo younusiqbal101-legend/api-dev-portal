@@ -266,6 +266,17 @@ only at or below a location (`paths./orders.post`), with a justification, compen
 A waived finding is still shown (marked *waived*) but neither counts nor blocks. Waivers end automatically (`EXPIRED`) and
 can be revoked. `PARSE`, `OAS-SCHEMA` and `LIB-003` can never be waived.
 
+### 12.5 Pass-through APIs
+A pass-through API (`x-api-metadata.buildMode: PASS_THROUGH`, written by the YAML generator) publishes the target's resources and
+success payloads as they are. Naming rules cannot be met there, so these findings are **warnings** instead of errors:
+
+* `PATH-001`, `PATH-002`, `PATH-003` – only when every operation of the path carries `x-target-operation` and the path is the target's own path;
+* `SCHEMA-001` – only inside a component schema copied from the target (`x-target-schema: true`).
+
+Everything else is as strict as for any other API: security, metadata, server URL, the standard `Error` for every 4xx / 5xx, data
+governance. The design reviewer sees the warnings and decides whether a pass-through contract is acceptable for the consumers.
+The exported Spectral ruleset does not know this exception and reports the names as errors.
+
 ## 13. Rule index
 | Rule | Section | Default |
 |---|---|---|
@@ -274,8 +285,8 @@ can be revoked. `PARSE`, `OAS-SCHEMA` and `LIB-003` can never be waived.
 | INFO-002 | 2.3 | error |
 | SRV-001 | 2.4 / Security 3.1 | error |
 | SRV-002 | 2.4, 3.4 | error |
-| PATH-001, PATH-002 | 3.1 | error |
-| PATH-003 | 3.2 | error |
+| PATH-001, PATH-002 | 3.1 | error (warn in pass-through APIs, 12.5) |
+| PATH-003 | 3.2 | error (warn in pass-through APIs, 12.5) |
 | OP-001, OP-002 | 4.1 | error |
 | OP-003 | 4.1 | warn |
 | OP-004 | 4.2 | error |
@@ -283,7 +294,7 @@ can be revoked. `PARSE`, `OAS-SCHEMA` and `LIB-003` can never be waived.
 | RESP-004 | 5.4 | warn |
 | TRF-001 | 5.5 | error |
 | TRF-002 | 5.5 | warn |
-| SCHEMA-001 | 6.1 | error |
+| SCHEMA-001 | 6.1 | error (warn in pass-through APIs, 12.5) |
 | SCHEMA-002 | 6.2 | warn |
 | PAG-001 | 7.1 | warn |
 | SEC-001 … SEC-006 | see 06-security-guidelines | error (SEC-006 warn) |
