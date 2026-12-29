@@ -18,7 +18,8 @@ governance in *Admin → Governance Rulesets*.
 
 ### 2.1 OpenAPI version — `OAS-001`, `OAS-SCHEMA`
 * OpenAPI **3.0.x** (preferred, required for Apigee OASValidation) or 3.1.x; YAML, 2-space indent, UTF-8.
-* Spec must be valid against the OpenAPI meta-schema; external `$ref`s are not allowed (bundle first).
+* Spec must be valid against the OpenAPI meta-schema; external `$ref`s (web addresses, other files) are not allowed: bundle the specification into one file first.
+  The portal reports each one as `OAS-SCHEMA` and never opens it. References to the standards library (12.1) are the only exception.
 
 ### 2.2 Info object — `INFO-001`
 | Field | Rule |
