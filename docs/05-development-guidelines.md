@@ -130,6 +130,9 @@ portal's **Mediation Patterns** catalogue (`/patterns`). Details: [Guide 25](gui
   `config.input.assignTo` – `private.*` for a secret) instead of KeyValueMapOperations in the proxy; never read a platform KVM
   (error-catalog, traffic-limits, observability-config, security-profiles, data-governance, target-auth) yourself. The pre-deploy check
   finds keys a lookup needs that are missing in the target environment. Details: [Guide 31](guides/31-kvm-configuration-framework.md).
+* **SQL injection protection:** switched on in the development request; the proxy only calls `sf-sqli-protection-v1` (`FC-SqlInjection`).
+  Never write your own injection checks (RegularExpressionProtection, JavaScript) in a proxy: add a pattern on **Security → SQL
+  Injection** (Guide 38). Backends use parameterised queries.
 
 ### 7.1 Configuration per environment – what goes where (F7)
 Everything that differs between environments lives in the APIM repo, one folder per environment (`targetservers/<env>/`,

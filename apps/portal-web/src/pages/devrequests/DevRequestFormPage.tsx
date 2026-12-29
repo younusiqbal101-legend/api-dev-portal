@@ -10,6 +10,7 @@ import { errorBody } from '../../api/client';
 import { ConsumerTypeTag, PageHeader, StatusTag } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
 import { Bullets, Hint, NumberWithUnit } from '../../components/ui';
+import { DEFAULT_SCOPES, ExcludePatterns, MODE_LABEL, SettingsFields, settingsText, SQLI_PATH, useSqliOverview } from '../security/sqliCommon';
 
 const TIME_UNITS = ['minute', 'hour', 'day', 'month'].map((v) => ({ value: v, label: v }));
 /** F6: credentials each backend authentication mode needs (patterns.standard.ts NEEDED_CREDENTIALS) */
@@ -87,7 +88,7 @@ const STEPS = [
 type StepKey = (typeof STEPS)[number]['key'];
 const STEP_OF_ROOT: Record<string, StepKey> = {
   proxyName: 'general', basePath: 'general', description: 'general', consumerType: 'general',
-  security: 'security', ipAllowlist: 'security', cors: 'security', traffic: 'traffic', threatProtection: 'traffic',
+  security: 'security', ipAllowlist: 'security', cors: 'security', traffic: 'traffic', threatProtection: 'traffic', sqlInjection: 'traffic',
   target: 'targets', targetServers: 'targets', kvms: 'config', propertySets: 'config', patterns: 'patterns',
   sharedFlows: 'sharedflows', consumers: 'consumers', product: 'product',
 };
@@ -166,6 +167,13 @@ export default function DevRequestFormPage() {
     form.setFieldValue('resources', list.map((r) => (r?.target?.serverName && renamed.has(r.target.serverName) ? { ...r, target: { ...r.target, serverName: renamed.get(r.target.serverName) } } : r)));
   }, [defaultTarget?.serverName, extraServers, form]);
   const mtlsRequired = Form.useWatch(['security', 'mtlsRequired'], form);
+  const sqliMode: string | undefined = Form.useWatch(['sqlInjection', 'mode'], form);
+  const sqli = useSqliOverview(sqliMode === 'GENERAL');
+  /** "specific" starts with the places the general check covers, unless some were chosen before */
+  const onSqliMode = (mode: string) => {
+    const cur = form.getFieldValue('sqlInjection') ?? {};
+    if (mode === 'SPECIFIC' && !(['query', 'path', 'headers', 'payload'] as const).some((k) => cur[k]?.scan)) form.setFieldValue('sqlInjection', { ...cur, ...DEFAULT_SCOPES, mode });
+  };
   // F6: catalogue patterns
   const resources: { operationId: string; verb: string; path?: string; enabled?: boolean }[] | undefined = Form.useWatch('resources', form);
   // preserve: the pattern's value even while its fields are not on screen (switch off) – otherwise the switch showed "Off"
@@ -551,6 +559,22 @@ export default function DevRequestFormPage() {
             <Col xs={12} xl={8}><Form.Item name={['threatProtection', 'oasValidation']} label="Validate requests against OAS" valuePropName="checked"><Switch /></Form.Item></Col>
             <Col xs={24} xl={8}><Form.Item name={['threatProtection', 'maxPayloadKb']} label="Max payload"><NumberWithUnit unit="KB" min={1} style={{ width: 180 }} /></Form.Item></Col>
           </Row>
+        </Section>
+        <Section title="SQL injection protection" description="Checks requests for SQL injection after authentication, before they reach the backend (shared flow sf-sqli-protection-v1).">
+          <Form.Item name={['sqlInjection', 'mode']} label="Protection" initialValue="OFF">
+            <Radio.Group optionType="button" onChange={(e) => onSqliMode(e.target.value)} options={Object.entries(MODE_LABEL).map(([value, label]) => ({ value, label }))} />
+          </Form.Item>
+          {(!sqliMode || sqliMode === 'OFF') && <Hint>Requests are not checked. Switch it on when a value of the request can reach a database.</Hint>}
+          {sqliMode === 'GENERAL' && (
+            <Hint>Checks {sqli.data?.general ? <>{settingsText(sqli.data.general.approved_body)} and {sqli.data.general.approved_body?.action === 'MONITOR' ? 'only logs what it finds' : 'blocks what it finds'}</> : 'the whole query string, the path and the payload'}. The settings are kept in <Link to={`${SQLI_PATH}?tab=general`} target="_blank">Security → SQL Injection</Link>.</Hint>
+          )}
+          {sqliMode === 'SPECIFIC' && (
+            <>
+              <SettingsFields base={['sqlInjection']} />
+              <ExcludePatterns base={['sqlInjection']} />
+              <Hint>If nothing is ticked, the general settings are used. After go-live, change these settings in <Link to={SQLI_PATH} target="_blank">Security → SQL Injection</Link>.</Hint>
+            </>
+          )}
         </Section>
       </>
     ),

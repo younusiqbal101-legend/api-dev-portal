@@ -90,6 +90,7 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 | Oversized payload | RF-PayloadTooLarge (default 512 KB) |
 | JSON bombs / deep nesting | JSONThreatProtection (depth 10, arrays 200, string 8 KB) |
 | Malformed / unexpected input | OASValidation (unknown query params rejected) |
+| SQL injection | F2 baseline (path and query) plus `sf-sqli-protection-v1` for APIs that switch it on (query, path, headers, payload; patterns in **Security → SQL Injection**, Guide 37). Switch it on when the API takes free text or search values and the backend uses a SQL database. It does not replace parameterised queries in the backend |
 | Network origin | AccessControl IP allowlist (CIDR) where contractually possible |
 | Broken object level authz | object check per operation (token claim = path parameter, `sf-authz-claim-match-v1`) **and** backend ownership check; the baseline forwards `X-Apim-Client-Id` / `X-Apim-Subject` / `X-Apim-Scopes` / `X-Apim-Profile` and removes client-sent copies |
 | Profile proxies (F2) | threat protection, payload ceiling and authentication in `sf-security-baseline-v1` (Pre-proxy flow hook); required scopes per operation generated from the OAS `security` |

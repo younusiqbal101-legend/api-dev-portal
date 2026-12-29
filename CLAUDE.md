@@ -28,7 +28,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `29-api-lifecycle-framework.md` (F10 internals), `30-api-lifecycle-user-guide.md` (F10 per role),
     `31-kvm-configuration-framework.md` (configuration management internals) and `32-kvm-configuration-user-guide.md` (per role),
     `33-resource-targets-traffic-framework.md` (target endpoint per resource + F4 capture internals) and `34-resource-targets-traffic-user-guide.md` (per role),
-    `35-target-callout-logging-framework.md` (F5 target / service callout logging internals) and `36-target-callout-logging-user-guide.md` (per role)
+    `35-target-callout-logging-framework.md` (F5 target / service callout logging internals) and `36-target-callout-logging-user-guide.md` (per role),
+    `37-sql-injection-framework.md` (SQL injection protection internals) and `38-sql-injection-user-guide.md` (per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -120,6 +121,14 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   pipelines, provisioning and F7 references – never `c.target` alone. Backend authentication stays API-wide (every endpoint).
   The request's F4 limits (`traffic.proxyLimits`, `resources[].limits`) map to the proxy limits document only through
   `traffic/traffic.request.ts#proxyLimitsFromRequest` and are checked with F4's `checkProxyLimits` – never as literals in the proxy.
+- SQL injection protection (`modules/sqli`, page Security → SQL Injection): `sqli-scan.js` in `sf-sqli-protection-v1` is the only implementation of
+  the check – the portal runs the same file (`sqli.standard.ts#runScan`); never duplicate its rules. Its `BUILT_IN` patterns equal those of
+  migration 024 (tested) – new patterns go through the page, not into the code. ES5, double quotes only (apigeelint PO025 stops the pipeline).
+  Per API OFF | GENERAL | SPECIFIC in the development request (`sqlInjection`); nothing named = everything, no place ticked = GENERAL; the proxy
+  only gets `FC-SqlInjection` (order in `flowPlan.ts`: after authentication and payload limit, before request validation). Every change of a
+  pattern / setting is approved by someone who did not work on it; deployments write approved versions only (F7 change, source `SQLI`, branch
+  `portal/sqli-<env>`, production via `apigee-kvm-sqli-protection-prod`). `sqli-protection` is a platform KVM (keep the lists in step). BLOCK fails
+  closed; the matched content is never logged, stored or returned – pattern id, place and field name only.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

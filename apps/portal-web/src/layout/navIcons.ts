@@ -22,6 +22,7 @@ export { CloudUploadFill as CloudUpload } from '@material-symbols-svg/react/icon
 export { LayersFill as Layers } from '@material-symbols-svg/react/icons/layers';
 export { ShieldFill as Shield } from '@material-symbols-svg/react/icons/shield';
 export { GppMaybeFill as GppMaybe } from '@material-symbols-svg/react/icons/gpp-maybe';
+export { GppBadFill as GppBad } from '@material-symbols-svg/react/icons/gpp-bad';
 export { DatabaseFill as Database } from '@material-symbols-svg/react/icons/database';
 export { BookmarksFill as Bookmarks } from '@material-symbols-svg/react/icons/bookmarks';
 export { MonitoringFill as Monitoring } from '@material-symbols-svg/react/icons/monitoring';

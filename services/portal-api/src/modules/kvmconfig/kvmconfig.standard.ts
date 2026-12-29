@@ -17,7 +17,7 @@ import { DATA_KVM } from '../data/data.standard';
 import { OBS_CONFIG_KVM } from '../observability/observability.standard';
 import { TARGET_AUTH_KVM } from '../patterns/patterns.standard';
 import { SECURITY_KVM } from '../security/security.standard';
-import { SECRET_LIKE_KEY_RE } from '../config/config.standard';
+import { SECRET_LIKE_KEY_RE, SQLI_KVM } from '../config/config.standard';
 
 export const LOOKUP_FLOW = 'sf-config-lookup-v1';
 /** KVM entry written by the portal: comma-separated secret keys of the KVM (read by sf-config-lookup-v1). */
@@ -28,9 +28,9 @@ export const MAX_VALUE_LENGTH = 10000;
 export const PLACEHOLDER = 'CHANGE-ME';
 
 /** KVMs owned by the platform frameworks – never edited here and refused by sf-config-lookup-v1 (config-input.js). */
-export const reservedKvms = () => [...new Set([config.apigee.errorKvm, config.apigee.trafficKvm, OBS_CONFIG_KVM, SECURITY_KVM, DATA_KVM, TARGET_AUTH_KVM])];
+export const reservedKvms = () => [...new Set([config.apigee.errorKvm, config.apigee.trafficKvm, OBS_CONFIG_KVM, SECURITY_KVM, DATA_KVM, TARGET_AUTH_KVM, SQLI_KVM])];
 /** The list built into sf-config-lookup-v1 (default names) – kept in step with config-input.js (tested). */
-export const RESERVED_KVM_DEFAULTS = ['error-catalog', 'traffic-limits', OBS_CONFIG_KVM, SECURITY_KVM, DATA_KVM, TARGET_AUTH_KVM];
+export const RESERVED_KVM_DEFAULTS = ['error-catalog', 'traffic-limits', OBS_CONFIG_KVM, SECURITY_KVM, DATA_KVM, TARGET_AUTH_KVM, SQLI_KVM];
 
 // ---------------------------------------------------------------- roles
 /** every role that reads the catalogue and the deployments */

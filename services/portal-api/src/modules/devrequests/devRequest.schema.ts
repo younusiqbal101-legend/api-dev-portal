@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { propertySetProblems } from '../config/config.files';
 import { CLAIM_RE, PROFILE_NAMES, PROFILE_STRUCTURE, proxyProblems, type ProxySecurity } from '../security/security.standard';
 import { CREDENTIAL_KEYS, IDEM_TTL, patternProblems, TARGET_AUTH_MODES } from '../patterns/patterns.standard';
+import { SqlInjectionConfig } from '../sqli/sqli.schema';
+import { requestProblems as sqliProblems } from '../sqli/sqli.standard';
 
 /** CORS values used when the developer does not choose others (apigeelint rejects empty elements) */
 export const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -173,6 +175,9 @@ export const DevRequestConfig = z
       oasValidation: z.boolean().default(true),
     }),
 
+    /** SQL injection protection (sf-sqli-protection-v1): off, the general settings, or this proxy's own locations and names */
+    sqlInjection: SqlInjectionConfig,
+
     /**
      * Default target: the API's main backend, its default TargetEndpoint (fallback route) and the backend authentication
      * every TargetEndpoint of the proxy uses. Resources point at it or at one of "targetServers".
@@ -315,6 +320,8 @@ export const DevRequestConfig = z
       if (c.frameworks.quota) fail('Use either the traffic framework or the quota framework (SF-FW-Quota), not both');
       if (c.frameworks.spikeArrest) fail('The traffic framework includes backend protection; switch off the spike arrest framework (SF-FW-Spike-Arrest)');
     }
+    // ---- SQL injection protection ----
+    for (const p of sqliProblems(c)) ctx.addIssue({ code: 'custom', path: p.path.split('.'), message: p.message });
     // ---- F6 patterns ----
     for (const p of patternProblems(c)) ctx.addIssue({ code: 'custom', path: p.path.split('.'), message: p.message });
     for (const [i, k] of c.kvms.entries())

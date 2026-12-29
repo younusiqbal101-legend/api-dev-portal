@@ -26,6 +26,8 @@ export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
   { kind: 'sharedflow', name: 'sf-cache-v1', path: 'sharedflows/sf-cache-v1/sharedflowbundle', description: 'Mediation patterns (F6): response cache per consumer for GET operations' },
   { kind: 'sharedflow', name: 'sf-idempotency-v1', path: 'sharedflows/sf-idempotency-v1/sharedflowbundle', description: 'Mediation patterns (F6): Idempotency-Key – replay of the first answer, 422 on a reused key' },
   { kind: 'sharedflow', name: 'sf-traffic-policy-v1', path: 'sharedflows/sf-traffic-policy-v1/sharedflowbundle', description: 'Traffic framework (F4): per-consumer quota and spike arrest at product, proxy and resource level from the traffic-limits KVM' },
+  // SQL injection protection: raises through sf-error-handler-v1, so it is deployed after it
+  { kind: 'sharedflow', name: 'sf-sqli-protection-v1', path: 'sharedflows/sf-sqli-protection-v1/sharedflowbundle', description: 'SQL injection protection: checks query, path, headers and payload with the patterns of the sqli-protection KVM' },
   // F5 Observability: called by the flow hook wrappers, so they are deployed before them. sf-analytics-dimensions-v1
   // needs the org data collectors (created by the observability pipeline) to exist first.
   { kind: 'sharedflow', name: 'sf-trace-context-v1', path: 'sharedflows/sf-trace-context-v1/sharedflowbundle', description: 'Observability (F5): W3C traceparent + X-Correlation-ID, sent to the backend' },

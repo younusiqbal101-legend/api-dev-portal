@@ -112,6 +112,7 @@ Without a profile (legacy), or for the fields the profile does not lock:
 | JSON threat protection | Keep on (limits nesting depth, array sizes and string lengths) |
 | Validate requests against OAS | Keep on. Requests are validated against the approved spec embedded in the proxy. |
 | Max payload (KB) | Default 512; larger requests get 413 |
+| SQL injection protection | **Off** (default), **General settings** (whole query string, path and payload) or **Specific to this API** (named parameters, headers, payload fields; block or monitor only). Switch it on when the API takes free text or search values and the backend uses a SQL database. Later changes and new patterns: **Security → SQL Injection** – [Guide 38](38-sql-injection-user-guide.md) §1 |
 
 ### 3.4a Policy or framework
 For spike arrest, quota, authentication and CORS the form has an **Implemented by** choice:

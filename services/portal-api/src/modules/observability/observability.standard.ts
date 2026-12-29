@@ -101,6 +101,7 @@ export const LOG_SCHEMA: LogField[] = [
   { name: 'backendCalled', type: 'boolean', source: 'target.sent.start.timestamp', description: 'Whether the call reached the backend', classification: 'Internal' },
   { name: 'clientIpHash', type: 'string|null', source: 'X-Forwarded-For (first) / proxy.client.ip + salt', description: 'Salted SHA-256 of the client IP (32 hex); null without a salt. The raw IP is never logged', classification: 'Confidential' },
   { name: 'dataClass', type: 'string|null', source: 'KVM data-governance A.<proxy> (F3)', description: 'Data class of the API (PUBLIC | INTERNAL | CONFIDENTIAL | RESTRICTED); Cloud Logging routes the entry to the log retention of the class. null until the API is registered by a data governance deployment', classification: 'Internal' },
+  { name: 'sqlInjection', type: 'string|null', source: 'sqli.log (sf-sqli-protection-v1)', description: 'SQL injection detection as <action>:<pattern>:<location>, e.g. BLOCK:union-select:query (MONITOR = found but let through); null when nothing was found. Never the content', classification: 'Internal' },
 ];
 
 const COMMON_FIELDS = (kind: string): LogField[] => [

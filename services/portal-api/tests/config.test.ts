@@ -43,7 +43,7 @@ describe('F7 standard', () => {
   });
 
   it('platform KVMs are excluded from API configuration', () => {
-    expect(platformKvms()).toEqual(['error-catalog', 'traffic-limits', 'observability-config']);
+    expect(platformKvms()).toEqual(['error-catalog', 'traffic-limits', 'observability-config', 'sqli-protection']);
   });
 
   it('parses .properties files', () => {

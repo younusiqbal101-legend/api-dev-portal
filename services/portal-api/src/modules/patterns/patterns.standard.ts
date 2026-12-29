@@ -127,6 +127,14 @@ export const PATTERNS: Pattern[] = [
     outputs: ['traffic.headers.*'], errors: ['TRAFFIC.* 429 / 403'], kvm: 'traffic-limits', sensitive: { credentials: false, data: false }, replaces: ['Quota / SpikeArrest policies with literal limits'],
   },
   {
+    name: 'sf-sqli-protection-v1', title: 'SQL injection protection', version: 'v1', status: 'PLATFORM', owner: 'SECURITY', attach: 'PROXY_PREFLOW', framework: 'SQL injection protection',
+    purpose: 'Checks query parameters, path, headers and payload for SQL injection with the approved patterns; blocks the call or only logs it.',
+    howToUse: 'Development request → Traffic & protection → SQL injection protection. Patterns and settings: Security → SQL Injection.',
+    inputs: [], outputs: ['sqli.detected', 'sqli.rule', 'sqli.location', 'sqli.action'],
+    errors: ['SQLI.INJECTION_DETECTED 400', 'SQLI.PAYLOAD_TOO_LARGE 413', 'SQLI.SCAN_FAILED 500'], kvm: 'sqli-protection', sensitive: { credentials: false, data: true },
+    replaces: ['RegularExpressionProtection policies with SQL patterns in proxies'],
+  },
+  {
     name: 'sf-authz-claim-match-v1', title: 'Scopes and object checks', version: 'v1', status: 'PLATFORM', owner: 'SECURITY', attach: 'OPERATION', framework: 'F2 Security profiles',
     purpose: 'Required scopes of an operation and token claim = path parameter (object-level authorization).',
     howToUse: 'Development request → Security profile; claim match per operation.', inputs: [{ name: 'authz.input.*', description: 'generated from the OpenAPI scopes and the claim match', required: false }],
@@ -342,6 +350,7 @@ export function patternsUsed(c: any): string[] {
   if (!c || typeof c !== 'object') return [];
   const used = new Set<string>(patternSharedFlows({ patterns: c.patterns, resources: Array.isArray(c.resources) ? c.resources : [] }));
   if (c.frameworks?.traffic) used.add('sf-traffic-policy-v1').add('sf-error-handler-v1');
+  if (c.sqlInjection?.mode && c.sqlInjection.mode !== 'OFF') used.add('sf-sqli-protection-v1');
   if (c.security?.profile) used.add('sf-security-baseline-v1').add('sf-authz-claim-match-v1');
   else if (c.security?.mtlsRequired && c.security?.certBinding) used.add('sf-mtls-cert-binding-v1');
   for (const k of ['preFlow', 'postFlow', 'targetPreFlow', 'targetPostFlow']) for (const sf of c.sharedFlows?.[k] ?? []) if (patternByName(sf)) used.add(sf);

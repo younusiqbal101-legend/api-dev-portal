@@ -21,6 +21,8 @@ import { resourceTargets } from '../generator/targets';
 import { audit } from '../audit/audit.service';
 import { securityService } from '../security/security.service';
 import { dataIssues } from '../data/data.service';
+import { sqliService } from '../sqli/sqli.service';
+import { usesSqli } from '../sqli/sqli.standard';
 
 /** Advice on the routing: resources that did not choose their own target endpoint, and APIs without the traffic framework. */
 function targetHints(c: DevRequestConfig): string[] {
@@ -30,6 +32,7 @@ function targetHints(c: DevRequestConfig): string[] {
     out.push(`Target endpoint: ${inherited.join(', ')} use the default target (${c.target.serverName}${c.target.basePath}) – confirm the target of each resource in Target & KVM.`);
   if (!c.frameworks.traffic && ['API_KEY', 'OAUTH2_CC'].includes(c.security.authType))
     out.push('Traffic: use the traffic framework (F4, sf-traffic-policy-v1) for per-consumer product / proxy / resource quota and spike arrest instead of proxy-wide policies.');
+  if (!usesSqli(c)) out.push('SQL injection: the protection is off for this API – switch it on in Traffic & protection when a request value can reach a database.');
   return out;
 }
 
@@ -92,6 +95,7 @@ export const devRequestsService = {
       cors: d.cors,
       ipAllowlist: d.ipAllowlist,
       threatProtection: d.threatProtection,
+      sqlInjection: d.sqlInjection,
       target: {
         ...d.target,
         serverName: s.backend?.name ?? `${s.name}-backend`,
@@ -132,6 +136,7 @@ export const devRequestsService = {
     for (const sf of notDeployed) issues.push({ path: 'frameworks', message: `Framework ${sf} is not deployed in ${config.apigee.devEnv}; choose the policy instead or ask the platform team` });
     // F2: the profile must be active, have its IdP for dev, and the security baseline must be deployed to dev
     if (parsed.data.security.profile) issues.push(...(await securityService.profileIssues(parsed.data.security.profile, config.apigee.devEnv)));
+    issues.push(...(await sqliService.requestIssues(parsed.data)));
     // F3: the class policy of the API's most sensitive data (RESTRICTED: no response cache)
     issues.push(...(await dataIssues(design!.spec_json, parsed.data.sharedFlows, patternSharedFlows(parsed.data))));
     // F4: the captured proxy / resource limits with the framework's own rules (heavy operations from the approved OAS)

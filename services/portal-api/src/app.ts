@@ -33,6 +33,7 @@ import { designGovRouter } from './modules/designgov/designgov.routes';
 import { testingRouter } from './modules/testing/testing.routes';
 import { lifecycleRouter } from './modules/lifecycle/lifecycle.routes';
 import { kvmConfigRouter } from './modules/kvmconfig/kvmconfig.routes';
+import { sqliRouter } from './modules/sqli/sqli.routes';
 // workflows register themselves with the provisioning engine on import
 import './modules/provisioning/devRequest.workflow';
 import './modules/provisioning/onboarding.workflow';
@@ -85,6 +86,7 @@ export function createApp() {
   api.use('/patterns', patternsRouter); // F6 reusable mediation & integration patterns
   api.use('/testing', testingRouter); // F9 API testing & quality framework
   api.use('/lifecycle', lifecycleRouter); // F10 API lifecycle, versioning & deprecation framework
+  api.use('/sqli', sqliRouter); // SQL injection protection (patterns, settings per API, deployments)
   api.use('/kvm-config', kvmConfigRouter); // Configuration management framework (environment KVM entries)
   api.use('/admin', adminRouter);
   api.use('/notifications', notificationsRouter);

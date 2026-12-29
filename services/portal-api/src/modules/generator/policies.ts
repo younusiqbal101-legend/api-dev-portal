@@ -250,6 +250,12 @@ ${params.map(([k, v]) => `    <Parameter name="${esc(k)}">${esc(v)}</Parameter>`
 </FlowCallout>`),
 
   /** F2: authorization of one operation – required scopes (from the OpenAPI document) and claim = path parameter. */
+  /** SQL injection protection: no parameters – the shared flow reads this proxy's settings from the sqli-protection KVM. */
+  sqlInjection: (name: string) =>
+    wrap(`
+<FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>sf-sqli-protection-v1</SharedFlowBundle>
+</FlowCallout>`),
   authzCallout: (name: string, a: { scopes: string[]; claim?: string; pathTemplate?: string; param?: string }) =>
     wrap(`
 <FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">

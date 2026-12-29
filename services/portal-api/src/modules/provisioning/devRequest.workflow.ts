@@ -27,6 +27,7 @@ import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { logger } from '../../common/logger';
 import { releaseService } from '../releases/release.service';
+import { sqliService } from '../sqli/sqli.service';
 import { proxyBundleHash, qualityGates } from '../releases/release.standard';
 
 const ENV = () => config.apigee.devEnv;
@@ -408,6 +409,8 @@ registerWorkflow({
   onSuccess: async (ctx) => {
     const req = await devRequestsRepo.setStatus(ctx.subjectId, 'DEPLOYED_DEV');
     await audit(null, 'PROVISIONING_SUCCEEDED', 'dev_request', ctx.subjectId, { runId: ctx.runId });
+    // SQL injection protection: the reviewed settings of the request become the proxy's approved settings, live in dev
+    await sqliService.recordProvisioned((await load(ctx)).cfg, req?.assignee_id ?? null).catch((e) => logger.warn({ err: e?.message, proxy: ctx.vars.proxyName }, 'SQL injection settings not recorded'));
     await notify(
       req!.assignee_id,
       `Deployed to ${ENV()}: ${ctx.vars.proxyName}`,

@@ -4,6 +4,15 @@ import { apiKeyHeader, FRAMEWORKS, selectedFrameworks, usesTraffic } from './fra
 import type { GeneratedFile } from './xml';
 import { backendUrl, newTargetServers, resourceTargets, usedTargetServers } from './targets';
 import { AUTHZ_FLOW, BASELINE_FLOW, PROFILE_STRUCTURE, SECURITY_KVM } from '../security/security.standard';
+import { requestSettings, SQLI_FLOW, SQLI_KVM, SQLI_STEP, usesSqli } from '../sqli/sqli.standard';
+
+/** the chosen SQL injection settings in words */
+function sqliText(c: DevRequestConfig): string {
+  const s = requestSettings(c);
+  if (s.mode === 'GENERAL') return 'the **general** settings of the portal';
+  const part = (label: string, x: { scan: boolean; names?: string[] }) => (x.scan ? [`${label}${x.names?.length ? ` (${x.names.map((n) => `\`${n}\``).join(', ')})` : ''}`] : []);
+  return `**its own** settings (${s.action === 'BLOCK' ? 'block' : 'monitor only'}): ${[...part('query parameters', s.query), ...part('path', s.path), ...part('headers', s.headers), ...part('payload', s.payload)].join(', ')}`;
+}
 
 export function generateReadme(c: DevRequestConfig, meta: { title: string; version: string; designUrl: string; devHost: string; branch: string }): GeneratedFile {
   const plan = buildFlowPlan(c);
@@ -43,7 +52,7 @@ proxies/${c.proxyName}/apiproxy/          proxy bundle (proxy & target endpoints
 ${usedTargetServers(c).map((t) => `targetservers/<env>/${t.serverName}.json`).join('\n')}
 ${c.kvms.map((k) => `kvms/<env>/${k.name}.json`).join('\n')}
 ${(c.propertySets ?? []).map((p) => `propertysets/<env>/${p.name}.properties`).join('\n')}
-${fws.map((k) => `kvms/<env>/framework/${c.proxyName}/${FRAMEWORKS[k].kvm}.json`).join('\n')}
+${[...fws.map((k) => FRAMEWORKS[k].kvm), ...(usesSqli(c) ? [SQLI_KVM] : [])].map((kvm) => `kvms/<env>/framework/${c.proxyName}/${kvm}.json`).join('\n')}
 products/${c.product.name}.json
 \`\`\`
 
@@ -100,6 +109,17 @@ so the proxy never runs unprotected. Scopes per operation and object-level check
 The backend receives \`X-Apim-Client-Id\`, \`X-Apim-Subject\`, \`X-Apim-Profile\` and \`X-Apim-Scopes\` (set by the gateway, never by the caller).
 Do not add VerifyAPIKey, OAuthV2, VerifyJWT, JSON/XML threat protection or regular expression protection to this bundle:
 the \`security\` quality gate blocks it. Registered for each environment by a security deployment (Security → Deployments).
+
+`
+    : ''
+}${
+  usesSqli(c)
+    ? `## SQL injection protection
+
+\`${SQLI_STEP}\` calls \`${SQLI_FLOW}\` before the request is validated and forwarded. This proxy uses ${sqliText(c)}.
+Patterns, general settings and this proxy's entry (\`P.${c.proxyName}\`) live in the KVM \`${SQLI_KVM}\` and are managed in the portal
+(Security → SQL Injection): change them there, not in this bundle. Answers: 400 SQLI.INJECTION_DETECTED,
+413 SQLI.PAYLOAD_TOO_LARGE, 500 SQLI.SCAN_FAILED. The log field \`sqlInjection\` names the pattern and the location, never the content.
 
 `
     : ''
