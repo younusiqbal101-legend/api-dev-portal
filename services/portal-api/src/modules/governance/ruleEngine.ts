@@ -2,6 +2,7 @@ import YAML from 'yaml';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { RULES, buildContext, OpenApiDoc } from './rules';
 import { bundleStandards } from './standards';
+import { externalRefs } from './externalRefs';
 import { passThroughRelaxed } from './passThrough';
 import type { LintReport, LintViolation, Severity } from '../../types/domain';
 
@@ -58,8 +59,11 @@ export async function lintSpec(
   for (const p of bundle.problems) violations.push(p);
 
   // 1) Structural validation against the OpenAPI meta-schema (clone: the parser mutates input)
+  for (const r of externalRefs(doc))
+    violations.push({ ruleId: 'OAS-SCHEMA', severity: 'error', message: `External reference "${r.ref.slice(0, 200)}" is not allowed – bundle the specification into one file and use local references (#/components/…)`, path: r.path });
   try {
-    await SwaggerParser.validate(JSON.parse(JSON.stringify(doc)));
+    // never open web addresses or files named in a user's document
+    await SwaggerParser.validate(JSON.parse(JSON.stringify(doc)), { resolve: { external: false } });
   } catch (e: any) {
     violations.push({ ruleId: 'OAS-SCHEMA', severity: 'error', message: e.message?.split('\n').slice(0, 5).join(' ') ?? 'Invalid OpenAPI', path: '' });
   }

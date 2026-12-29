@@ -125,6 +125,7 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 * Helmet security headers, CSP (nginx), CORS limited to the portal origin.
 * zod validation for all inputs; parameterised SQL; upload size limits; YAML parsed without code execution.
 * Sandbox console is SSRF-safe (fixed sandbox host, path allow-list derived from the credential's products).
+* Uploaded specifications are checked without following external `$ref`s: no web request, no file access; each one is a blocking `OAS-SCHEMA` finding.
 * Audit log for all security-relevant events; logs redact secrets.
 * Dependency scanning (`npm audit`), secret scanning (`gitleaks`), container scanning in CI; quarterly penetration test.
 
@@ -137,7 +138,7 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 | API4 Unrestricted resource consumption | SpikeArrest, Quota, payload size, JSON threat protection, pagination limits (PAG-001) |
 | API5 Broken function level authorization | per-operation scopes, product operation groups |
 | API6 Unrestricted access to sensitive business flows | per-resource quota override, IP allowlist, anomaly alerts |
-| API7 SSRF | no consumer-supplied URLs to targets; TargetServers only; sandbox SSRF guard |
+| API7 SSRF | no consumer-supplied URLs to targets; TargetServers only; sandbox SSRF guard; external `$ref`s in uploaded specifications never opened |
 | API8 Security misconfiguration | flow hook + baseline on every proxy; quality gate `security` (no own auth next to a profile, no unauthenticated proxy); generated, linted, reviewed proxies; security headers; TLS enforce |
 | API9 Improper inventory management | catalog of every deployed API/version; one proxy per major version; deprecation workflow |
 | API10 Unsafe consumption of APIs | southbound TLS validation, timeouts, masked backend errors |

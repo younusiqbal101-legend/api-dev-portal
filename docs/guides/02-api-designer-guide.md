@@ -284,6 +284,7 @@ response field `deprecated: true` instead of removing it. Steps: [Guide 30](30-a
 | SEC-002 | `HTTP Basic is not allowed` | Use OAuth2 or JWT bearer |
 | SCHEMA-001 | `Property "account_id" must be camelCase` | `accountId` |
 | OAS-SCHEMA | structural OpenAPI error | Check indentation, required OpenAPI fields and `$ref` targets |
+| OAS-SCHEMA | `External reference "…" is not allowed` | Bundle the specification into one file (for example `redocly bundle`), or use a library component |
 | DATA-003 | `"email" is personal data (x-pii) but classified INTERNAL` | Raise `dataClassification` to CONFIDENTIAL (section 3.5) |
 | DATA-004 | `"phone" looks like personal data` | Add `x-pii: true` and `x-data-term: customer.phone`, or classify the field |
 | IDEM-001 | `Create operation without an Idempotency-Key header` | Add `$ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'` (section 3.6) |

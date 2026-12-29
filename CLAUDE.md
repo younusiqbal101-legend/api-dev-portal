@@ -136,6 +136,8 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   never security, error, metadata or data rules. Both builders go through `specBuilder.ts#assembleSpec` and `dataGovernance.ts`. Never fetch external
   `$ref`s, never copy sample values from documents, never put the target's authentication into the contract. After an intended change of the output:
   `UPDATE_SAMPLES=1 npx vitest run tests/specgenSamples.test.ts` (samples in `templates/samples/spec-generation` and `public/samples` stay identical).
+- Specifications come from users: every parser of an uploaded specification runs without external resolution (`resolve: { external: false }`);
+  external `$ref`s are a blocking `OAS-SCHEMA` finding (`governance/externalRefs.ts`), never fetched or opened (tested).
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 
