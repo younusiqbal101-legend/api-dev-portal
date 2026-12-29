@@ -57,6 +57,8 @@ const ObservabilityPage = lazy(() => import('./pages/observability/Observability
 const ObservabilityDeploymentDetailPage = lazy(() => import('./pages/observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityDeploymentDetailPage })));
 const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
 const SecurityDeploymentDetailPage = lazy(() => import('./pages/security/SecurityPage').then((m) => ({ default: m.SecurityDeploymentDetailPage })));
+const SqlInjectionPage = lazy(() => import('./pages/security/SqlInjectionPage'));
+const SqliDeploymentDetailPage = lazy(() => import('./pages/security/SqlInjectionPage').then((m) => ({ default: m.SqliDeploymentDetailPage })));
 const TestingPage = lazy(() => import('./pages/testing/TestingPage'));
 const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage'));
 const PatternsPage = lazy(() => import('./pages/patterns/PatternsPage'));
@@ -98,6 +100,8 @@ const CFG_STAFF = ['OPS', 'ARCHITECT', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'PRO
 /** F8 releases: the same staff roles read (services/portal-api/src/modules/releases/release.standard.ts) */
 const REL_STAFF = [...CFG_STAFF, 'TESTER'] as const;
 const ERR_EDIT = ['DESIGNER', 'DEVELOPER'] as const;
+/** SQL injection protection (services/portal-api/src/modules/sqli/sqli.standard.ts) */
+const SQLI_STAFF = ['DEVELOPER', 'REVIEWER', 'SECURITY', 'ARCHITECT', 'OPS', 'TESTER', 'APPROVER', 'PRODUCT_OWNER'] as const;
 /** Configuration management: environment KVM entries (services/portal-api/src/modules/kvmconfig/kvmconfig.standard.ts) */
 const KVC_STAFF = ['DEVELOPER', 'OPS', 'ARCHITECT', 'REVIEWER', 'SECURITY', 'TESTER'] as const;
 const STAFF = ['DESIGNER', 'APPROVER', 'SECURITY', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER', 'DATA'] as const;
@@ -170,6 +174,8 @@ export default function App() {
         <Route path="security" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage /></RequireRole>} />
         <Route path="security/exceptions" element={<RequireRole roles={[...SEC_STAFF]}><SecurityPage defaultTab="exceptions" /></RequireRole>} />
         <Route path="security/deployments/:id" element={<RequireRole roles={[...SEC_STAFF]}><SecurityDeploymentDetailPage /></RequireRole>} />
+        <Route path="security/sql-injection" element={<RequireRole roles={[...SQLI_STAFF]}><SqlInjectionPage /></RequireRole>} />
+        <Route path="security/sql-injection/deployments/:id" element={<RequireRole roles={[...SQLI_STAFF]}><SqliDeploymentDetailPage /></RequireRole>} />
         <Route path="testing" element={<RequireRole roles={[...TEST_STAFF]}><TestingPage /></RequireRole>} />
         <Route path="inventory" element={<RequireRole roles={[...LIFECYCLE_STAFF]}><InventoryPage /></RequireRole>} />
         <Route path="patterns" element={<RequireRole roles={[...PAT_STAFF]}><PatternsPage /></RequireRole>} />

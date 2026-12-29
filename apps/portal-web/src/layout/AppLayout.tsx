@@ -66,6 +66,7 @@ const NAV: NavGroup[] = [
   { label: 'Security', items: [
     { key: '/security', label: 'Security Profiles', icon: NI.Shield, roles: ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] },
     { key: '/security/exceptions', label: 'Security Exceptions', icon: NI.GppMaybe, roles: ['SECURITY', 'ARCHITECT', 'OPS', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'DESIGNER', 'APPROVER'] },
+    { key: '/security/sql-injection', label: 'SQL Injection', icon: NI.GppBad, roles: ['DEVELOPER', 'REVIEWER', 'SECURITY', 'ARCHITECT', 'OPS', 'TESTER', 'APPROVER', 'PRODUCT_OWNER'] },
   ] },
   { label: 'Data governance', items: [
     { key: '/data', label: 'Data Governance', icon: NI.Database, roles: ['DATA', 'SECURITY', 'ARCHITECT', 'OPS', 'DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'PRODUCT_OWNER', 'PUBLISHER'] },

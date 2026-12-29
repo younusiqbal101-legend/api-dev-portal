@@ -12,7 +12,7 @@ import type {
   Defect, DefectBody, ScenarioBody, TestingApi, TestingKpis, TestingStandard, TestRun, TestScenario, TestSuiteView, MediationPattern, PatternKpis, PatternRequest, PatternRequestBody,
   DesignGovKpis, DesignGovStandard, NamingRegistry, RuleWaiver, StandardsLibrary, WaiverRequestBody,
   LcApiDetail, LcComparison, LcImpact, LcInventory, LcKpis, LcPlan, LcPlanBody, LcStandard, LcTask,
-  KvcCopyResult, KvcDeployment, KvcDeploymentDetail, KvcEntry, KvcEntryDetail, KvcFacets, KvcLive, KvcPreview, KvcSelection, KvcStandard,
+  KvcCopyResult, KvcDeployment, KvcDeploymentDetail, KvcEntry, KvcEntryDetail, KvcFacets, KvcLive, KvcPreview, KvcSelection, SqliDeployment, SqliDeploymentDetail, SqliItemDetail, SqliOverview, SqliPreview, SqliStandard, SqliTryResult, KvcStandard,
 } from '../types';
 
 const d = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data);
@@ -207,6 +207,24 @@ export const api = {
     secrets: (env: string) => d<CfgSecrets>(http.get(`/config/secrets/${encodeURIComponent(env)}`)),
   },
   /** Configuration management: environment KVM entries (approved per change) and their deployments */
+  sqli: {
+    standard: () => d<SqliStandard>(http.get('/sqli/standard')),
+    overview: () => d<SqliOverview>(http.get('/sqli/overview')),
+    item: (id: string) => d<SqliItemDetail>(http.get(`/sqli/items/${id}`)),
+    checkPattern: (re: string) => d<{ problems: string[] }>(http.post('/sqli/patterns/check', { re })),
+    createPattern: (b: { key: string; title: string; description?: string; body: unknown; comment?: string }) => d<SqliItemDetail>(http.post('/sqli/patterns', b)),
+    update: (id: string, b: { version: number; title?: string; description?: string; body: unknown; comment?: string }) => d<SqliItemDetail>(http.put(`/sqli/items/${id}`, b)),
+    submit: (id: string) => d<SqliItemDetail>(http.post(`/sqli/items/${id}/submit`)),
+    approve: (id: string, version: number, comment?: string) => d<SqliItemDetail>(http.post(`/sqli/items/${id}/approve`, { version, comment })),
+    reject: (id: string, comment: string) => d<SqliItemDetail>(http.post(`/sqli/items/${id}/reject`, { comment })),
+    discard: (id: string) => d<SqliItemDetail | { id: string; deleted: true }>(http.post(`/sqli/items/${id}/discard`)),
+    tryRequest: (b: { proxy?: string; drafts?: boolean; re?: string; request: { path?: string; query?: string; headers: { name: string; value: string }[]; contentType?: string; body?: string } }) => d<SqliTryResult>(http.post('/sqli/try', b)),
+    preview: (environment: string) => d<SqliPreview>(http.post('/sqli/deployments/preview', { environment })),
+    deploy: (b: { environment: string; comment?: string }) => d<SqliDeploymentDetail>(http.post('/sqli/deployments', b)),
+    deployments: () => d<SqliDeployment[]>(http.get('/sqli/deployments')),
+    deployment: (id: string) => d<SqliDeploymentDetail>(http.get(`/sqli/deployments/${id}`)),
+    retry: (id: string) => d<SqliDeploymentDetail>(http.post(`/sqli/deployments/${id}/retry`)),
+  },
   kvmConfig: {
     standard: () => d<KvcStandard>(http.get('/kvm-config/standard')),
     facets: () => d<KvcFacets>(http.get('/kvm-config/facets')),

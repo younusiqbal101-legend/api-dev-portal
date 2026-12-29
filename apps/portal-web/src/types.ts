@@ -585,7 +585,7 @@ export interface CfgChange {
   id: string;
   environment: string;
   proxy_name: string | null;
-  source: 'EDITOR' | 'DRIFT_REVERT' | 'DRIFT_TO_GIT' | 'KVM_CATALOGUE';
+  source: 'EDITOR' | 'DRIFT_REVERT' | 'DRIFT_TO_GIT' | 'KVM_CATALOGUE' | 'SQLI';
   files: { path: string; content: string }[];
   items: { kind: CfgKind; name: string }[];
   secret_refs: string[];
@@ -1542,3 +1542,67 @@ export interface KvcLive {
   extra?: string[];
 }
 export interface KvcCopyResult { toEnvironment: string; created: string[]; updated: string[]; needValue: string[]; skipped: { key: string; reason: string }[] }
+
+// ---------------------------------------------------------------- SQL injection protection
+export interface SqliScope { scan: boolean; names?: string[] }
+export interface SqliSettings { action: 'BLOCK' | 'MONITOR'; query: SqliScope; path: SqliScope; headers: SqliScope; payload: SqliScope }
+export interface SqliItem {
+  id: string;
+  kind: 'PATTERN' | 'GENERAL' | 'PROXY';
+  key: string;
+  title: string;
+  description: string | null;
+  /** PATTERN {re, locations, enabled} · GENERAL SqliSettings · PROXY SqliSettings + {mode, excludePatterns, maxScanKb} */
+  body: any;
+  version: number;
+  status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  approved_version: number | null;
+  approved_body: any;
+  built_in: boolean;
+  wired: boolean;
+  updated_by: string | null;
+  updated_by_name?: string | null;
+  updated_at: string;
+  reviewed_by_name?: string | null;
+  reviewed_at: string | null;
+  review_comment: string | null;
+  /** environment → deployed version */
+  live: Record<string, number>;
+}
+export interface SqliItemDetail extends SqliItem {
+  history: { id: string; version: number; action: string; comment: string | null; user_name: string | null; created_at: string }[];
+  kvmValue: unknown;
+}
+export interface SqliStandard {
+  sharedFlow: string;
+  kvm: string;
+  maxScanKb: number;
+  errors: { code: string; status: number; description: string }[];
+  flowCallout: string;
+  builtIn: string[];
+  environments: { name: string; production: boolean }[];
+}
+export interface SqliOverview {
+  general: SqliItem | null;
+  patterns: SqliItem[];
+  proxies: SqliItem[];
+  unprotected: { proxy_name: string; environments: string[]; dev_request_id: string | null }[];
+  environments: { name: string; production: boolean; pending: number; lastDeployment: { id: string; created_at: string; status: string | null; requested_by_name: string | null } | null }[];
+}
+export interface SqliTryResult { detected: boolean; blocked: boolean; action: string | null; mode: string | null; rule: string | null; location: string | null; field: string | null; status: number | null; warning: string | null }
+export interface SqliPreview {
+  environment: string;
+  production: boolean;
+  items: { id: string; kind: SqliItem['kind']; key: string; title: string; version: number; deployedVersion: number | null; change: 'NEW' | 'CHANGED' | 'UNCHANGED' }[];
+  notIncluded: { id: string; kind: SqliItem['kind']; key: string; title: string; version: number; status: string }[];
+  file: string;
+  branch: string;
+  job: string;
+  warnings: string[];
+}
+export interface SqliDeployment { id: string; environment: string; comment: string | null; created_at: string; item_count?: number; requested_by_name?: string | null; status: string | null; pr_url?: string | null; build_url?: string | null; error?: string | null }
+export interface SqliDeploymentDetail extends SqliDeployment {
+  items: { id: string; kind: SqliItem['kind']; key: string; version: number }[];
+  change: Omit<CfgChange, 'files'> | null;
+  run: ProvisioningRun | null;
+}

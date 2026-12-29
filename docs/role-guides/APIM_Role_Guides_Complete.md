@@ -23,6 +23,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **API lifecycle, versioning & deprecation framework (F10, Next) [NOW]**: every new design version is **compared with the latest approved version** (`ci/scripts/oas-diff.js`: BREAKING / WARNING / COMPATIBLE / INFO); a breaking change without a new **major** version is refused at upload and submission (VER-001), and the proxy pipeline repeats the check on `contracts/<proxy>.json` (gate `compat`, off / warn / block). **API Inventory & Versions** shows every version with its lifecycle state (Planned → Design → Build → Published → Deprecated → Retired), owner, consumers and compatibility; product owners **plan APIs**, see the **consumer impact** (apps and their calls in the last 30 / 90 days) before deprecating, and retiring a version opens **retirement tasks** for OPS (undeploy, revoke products) and DATA (retention, registrations) ([Guide 30](../guides/30-api-lifecycle-user-guide.md)). Deprecation headers, the 90 / 30 / 7-day notice schedule and a retirement pipeline are **[TARGET]**.
 > - **Target endpoint per resource and traffic limits per F4 [NOW]**: the developer declares the API's backends (default target + additional target servers) and chooses the **target server and path of every resource**; the generated proxy has a dedicated TargetEndpoint and a RouteRule per resource, and every new target server gets its own pipeline. The development request also captures the F4 limits (tier, backend protection, proxy and resource default / ceiling per consumer), checked at submit with the framework's rules and seeded as the proxy's draft limits at G2; F4 is preselected wherever the authentication allows it. Manuals: [Guide 33](../guides/33-resource-targets-traffic-framework.md), [Guide 34](../guides/34-resource-targets-traffic-user-guide.md).
 > - **Target and service callout logging (F5) [NOW]**: the Pre- and Post-target flow hooks write **one log entry per backend call** (target endpoint, target server, URL, redacted headers, status, latency, fault) and `sf-callout-log-v1` **one per ServiceCallout** – the developer adds it right after each ServiceCallout, and the quality gate `calloutLogging` blocks a bundle without it. All entries carry the call's correlation id. **SECURITY / DATA** decide payload logging per environment (on outside production, off in production by default): bodies masked with the credentials baseline and the API's F3 mask set (`maskFields`), capped, never for RESTRICTED APIs. Manuals: [Guide 35](../guides/35-target-callout-logging-framework.md), [Guide 36](../guides/36-target-callout-logging-user-guide.md).
+> - **SQL injection protection [NOW]**: the developer chooses per API **off, general settings or specific settings** (query parameters, path, headers, payload fields; block or monitor only). The shared flow `sf-sqli-protection-v1` checks the requests; patterns and settings are maintained on **Security → SQL Injection**, approved by a second person and deployed per environment ([Guide 37](../guides/37-sql-injection-framework.md) / [38](../guides/38-sql-injection-user-guide.md)).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -247,6 +248,7 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | ITSM, Jira | All | Change records, incidents, tasks | **[NOW]** |
 | Portal API Lifecycle (journey graph) | All portal staff roles | Where every API is stopped, who has to act next, for how long, and where rejected work goes back to; Journey tab on each design | **[NOW]** |
 | Portal KVM Configuration / KVM Deployments, `sf-config-lookup-v1` | Developer, reviewer, OPS, architect | Environment KVM values with APIM task, approval of every change, deployment per environment through git + `apigee-config-platform`; proxies read values with the shared flow (Guide 31 / 32) | **[NOW]** |
+| Portal Security → SQL Injection, `sf-sqli-protection-v1` | Developer, reviewer, Security, OPS, tester | SQL injection check per API (off, general, specific), patterns with approval, deployment per environment through git + `apigee-config-platform` (Guide 37 / 38) | **[NOW]** |
 | Portal API Inventory & Versions | Product owner, architect, all staff | Every version with lifecycle state, owner, consumers, compatibility; planned APIs, deprecations, consumer impact, retirement tasks, KPIs (F10) | **[NOW]** |
 
 ## How the strategy areas are covered
@@ -820,6 +822,13 @@ Step by step: [Guide 16](../guides/16-config-environments-user-guide.md), sectio
 
 Step by step: [Guide 32](../guides/32-kvm-configuration-user-guide.md), section 1.
 
+## SQL injection protection **[NOW]**
+
+1. In the development request, **Traffic & protection → SQL injection protection**: *Off*, *General settings* (whole query string, path and payload) or *Specific to this API* (named query parameters, headers, payload fields).
+2. Start with *Monitor only* when you do not know the real traffic, then change to *Block*.
+3. After go-live, change the settings of the API or add patterns on **Security → SQL Injection**; another person approves, then deploy per environment. Make the same change in the development request: provisioning again uses the request's settings.
+4. Your backend still uses parameterised queries. Step by step: [Guide 38](../guides/38-sql-injection-user-guide.md) §1.
+
 ## Quality gates, promotion and rollback (F8) **[NOW]**
 
 1. Every build of your proxy runs the quality gates (spec, apigeelint, secret scan, unit tests, Spectral). Run them locally before you push: `node ci/scripts/quality-gates.js gates --kind proxy --artifact <proxy> --bundle proxies/<proxy>/apiproxy`. JavaScript resources need tests in `tests/unit/<proxy>/*.test.js`.
@@ -1041,6 +1050,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Consumers and product correct
 - [ ] Configuration (F7): per-environment settings in property sets / KVMs / target servers, no secret in a property set, reused target servers / KVMs exist in dev, next environment's configuration complete
 - [ ] KVM values read through `sf-config-lookup-v1` (no own KeyValueMapOperations or literal values); the keys are approved and deployed on **KVM Configuration** for dev; secrets only into `private.*`. Approve KVM configuration changes in **KVM Configuration → Review queue** (never your own) – [Guide 32](../guides/32-kvm-configuration-user-guide.md), section 2
+- [ ] SQL injection protection is on when the API takes free text or search values and its backend uses a SQL database; excluded patterns and *Monitor only* have a reason. Approve changes in **Security → SQL Injection → Review queue** (never your own) – [Guide 38](../guides/38-sql-injection-user-guide.md), section 2
 - [ ] Observability (F5): `AM-Op-<op>` in every operation flow, `FC-sf-hook-postproxy-v1` last in the `DefaultFaultRule`, no hand-made logging, dashboard and alerts in the commit
 - [ ] Provisioning reached DEPLOYED_DEV
 - [ ] Quality gates (F8): the dev release in **Releases → API → Releases** shows *pass*; a *warn* on unit tests or Spectral is discussed
@@ -1170,6 +1180,7 @@ E2E tests follow real consumer journeys through every layer:
 |---|---|
 | Authorization (BOLA, BFLA) | wrong scope generated (F9, needs the `limited` test credential) **[NOW]**; other users' IDs as scenarios / Newman cases |
 | Injection and threat protection | Deep JSON, long strings, large arrays, SQL/script patterns |
+| SQL injection protection **[NOW]** | For APIs that use it: an attack in each checked parameter, header and field → 400 `SQLI.INJECTION_DETECTED`; normal values such as `O'Brien` pass; expected result on **Security → SQL Injection → Try a request** ([Guide 38](../guides/38-sql-injection-user-guide.md) §4) |
 | Security profile negative tests (F2) **[NOW]** | Missing / invalid / expired credentials, wrong audience or algorithm, missing scope, another owner's id in the path, no client certificate, payload too large, injection patterns, forged `X-Apim-*` headers – expected `AUTH.*` codes in [Guide 20](../guides/20-security-profiles-user-guide.md), section 6 |
 | DAST | OWASP ZAP API scan with the spec against uat **[TARGET]** |
 | Data exposure | Responses contain only documented fields; no personal data beyond need |
@@ -1332,6 +1343,12 @@ Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 5.
 
 Step by step: [Guide 20](../guides/20-security-profiles-user-guide.md), section 1.
 
+## Step by step: SQL injection protection **[NOW]**
+
+1. **Security → SQL Injection → Review queue**: approve or reject changes to patterns, general settings and API settings (never your own).
+2. **APIs → APIs without the protection**: ask the owners for a reason.
+3. Findings in Logs Explorer: `jsonPayload.sqlInjection:*`. Agree an end date for every API on *Monitor only*. Details: [Guide 38](../guides/38-sql-injection-user-guide.md) §5.
+
 ## Step by step: security tests and findings (F9) **[NOW]**
 
 1. The generated suite of every API includes *missing auth* (401; 401 / 403 with mTLS) and *wrong scope* (403, needs a `limited` test credential – ask OPS to create one for sensitive APIs). **Runs** shows security failures per run; a failure in production (smoke profile) is an incident.
@@ -1433,6 +1450,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Data governance (F3) | `sf-logging-v1` with `AM-DataKey` / `KVM-DataGetClass` (redeploy), `apigee-datagov-platform` (+ `-prod`), KVM `data-governance`, debug mask per environment, Cloud Logging bucket + sink per class from `data/logging/retention.json`, IAM for the debug mask ([Guide 21, section 10](../guides/21-data-governance-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | KVM configuration | Deploy `sf-config-lookup-v1` after `sf-error-handler-v1` in every environment; KVM Configuration deployments run `apigee-config-platform` (non-prod) and `apigee-kvm-<kvm>-prod` (production, after the merge); review changes (never your own), live check ([Guide 31](../guides/31-kvm-configuration-framework.md)) **[NOW]** |
+| SQL injection protection | Deploy `sf-sqli-protection-v1` after `sf-error-handler-v1` in every environment, then the settings (**Security → SQL Injection → Deployments**) before an API that uses them is promoted; production through `apigee-kvm-sqli-protection-prod` after the merge ([Guide 37](../guides/37-sql-injection-framework.md)) **[NOW]** |
 | Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `-prod`, `-branch`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |

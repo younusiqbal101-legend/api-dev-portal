@@ -28,8 +28,10 @@ export const CONFIG_KINDS: ConfigKind[] = ['targetserver', 'kvm', 'propertyset']
 /** The configuration pipeline (non-production): apigee-config-platform. */
 export const CONFIG_ARTIFACT = 'platform';
 
-/** KVMs filled by platform framework pipelines (error catalogue, F4, F5) – not part of an API's configuration. */
-export const platformKvms = () => [config.apigee.errorKvm, config.apigee.trafficKvm, OBS_CONFIG_KVM];
+/** KVM of the SQL injection protection (modules/sqli; here because modules/sqli imports this file). */
+export const SQLI_KVM = 'sqli-protection';
+/** KVMs filled by platform frameworks (error catalogue, F4, F5, SQL injection) – not part of an API's configuration. */
+export const platformKvms = () => [config.apigee.errorKvm, config.apigee.trafficKvm, OBS_CONFIG_KVM, SQLI_KVM];
 
 export const repoPath = {
   targetserver: (folder: string, name: string) => `targetservers/${folder}/${name}.json`,

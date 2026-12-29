@@ -15,6 +15,7 @@ import { policies } from './policies';
 import { esc, escText, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml';
 import { DEFAULT_TARGET_ENDPOINT, resourceTargets, routeOrder, type ResourceTarget } from './targets';
 import type { TargetServerConfig } from '../devrequests/devRequest.schema';
+import { SQLI_STEP, usesSqli } from '../sqli/sqli.standard';
 
 export const OAS_FILE = 'spec.yaml';
 
@@ -55,6 +56,10 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
     }
     if (s.policy === SEC_GUARD_STEP) {
       out[s.policy] = policies.securityGuard(s.policy, c.security.profile!);
+      continue;
+    }
+    if (s.policy === SQLI_STEP) {
+      out[s.policy] = policies.sqlInjection(s.policy);
       continue;
     }
     const pattern = s.type === 'FlowCallout' ? patternCalloutParams(c, s.policy) : null;
@@ -143,7 +148,8 @@ function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride:
 function defaultFaultSteps(c: DevRequestConfig) {
   // F5: last step, so the log sees the final status and the error framework's result
   const obs = `    ${step(OBS_FAULT_STEP, OBS_FAULT_CONDITION)}\n`;
-  if (!usesTraffic(c)) return `    <Step><Name>AM-Error-Default</Name></Step>
+  // SQL injection protection answers through sf-error-handler-v1 too
+  if (!usesTraffic(c)) return `    ${step('AM-Error-Default', usesSqli(c) ? 'errfw.result.source = null' : undefined)}
     <Step><Name>AM-SecurityHeaders</Name></Step>
 ${obs}`;
   return `    ${step('AM-Error-Default', 'errfw.result.source = null')}

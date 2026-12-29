@@ -13,6 +13,7 @@ import {
   CACHE_FLOW, CACHE_RESPOND_CONDITION, CACHE_RESPOND_STEP, cacheOps, IDEM_RESPOND_CONDITION, IDEM_RESPOND_STEP, IDEMPOTENCY_FLOW, idempotencyOps, TARGET_AUTH_FLOW, TARGET_AUTH_STEP,
   usesTargetAuth,
 } from '../patterns/patterns.standard';
+import { LOCATIONS, requestSettings, SQLI_FLOW, SQLI_KVM, SQLI_STEP, usesSqli } from '../sqli/sqli.standard';
 
 export interface PlannedStep {
   policy: string; // policy name in the bundle (or FC-<sharedflow>)
@@ -70,7 +71,7 @@ export const authzCalloutName = (operationId: string) => `FC-Authz-${operationId
 export const PREFLIGHT_ONLY = 'request.verb = "OPTIONS"';
 
 /** Minimal config used at design time (before a developer has filled in details). */
-export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequestConfig, 'security' | 'traffic' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target' | 'consumerType'> {
+export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequestConfig, 'security' | 'traffic' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sqlInjection' | 'sharedFlows' | 'target' | 'consumerType'> {
   const external = consumerType === 'EXTERNAL' || consumerType === 'PARTNER';
   return {
     consumerType,
@@ -85,12 +86,14 @@ export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequ
     cors: { enabled: consumerType === 'BROWSER_APP', allowOrigins: [], allowMethods: [...DEFAULT_CORS_METHODS], allowHeaders: [...DEFAULT_CORS_HEADERS], maxAgeSec: 3600 },
     ipAllowlist: { enabled: false, cidrs: [] },
     threatProtection: { json: true, maxPayloadKb: 512, oasValidation: true },
+    // the developer chooses; "specific" starts with the query string, the path and the whole payload
+    sqlInjection: { mode: 'OFF', action: 'BLOCK', query: { scan: true, names: [] }, path: { scan: true }, headers: { scan: false, names: [] }, payload: { scan: true, names: [] }, excludePatterns: [] },
     sharedFlows: { preFlow: [], postFlow: [], targetPreFlow: [], targetPostFlow: [], newSharedFlows: [] },
     target: { serverName: 'tbd', isNew: true, host: 'tbd', port: 443, sslEnabled: true, basePath: '/', connectTimeoutMs: 5000, ioTimeoutMs: 30000, backendAuth: 'NONE' },
   };
 }
 
-type PlanInput = Pick<DevRequestConfig, 'security' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target'> & Partial<Pick<DevRequestConfig, 'frameworks' | 'patterns' | 'resources'>>;
+type PlanInput = Pick<DevRequestConfig, 'security' | 'cors' | 'ipAllowlist' | 'threatProtection' | 'sharedFlows' | 'target'> & Partial<Pick<DevRequestConfig, 'frameworks' | 'patterns' | 'resources' | 'sqlInjection'>>;
 
 export function buildFlowPlan(c: PlanInput): FlowPlan {
   const fw = c.frameworks ?? { spikeArrest: false, auth: false, quota: false, cors: false, traffic: false };
@@ -150,6 +153,12 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
     });
   if (!profile && c.threatProtection.json)
     req.push({ policy: 'JTP-JSONThreatProtection', type: 'JSONThreatProtection', purpose: 'Limit JSON depth, sizes and counts', condition: 'request.header.Content-Type ~~ "application/json.*"' });
+  // after authentication and the payload limit: only accepted callers and sizes are scanned
+  if (usesSqli(c)) {
+    const s = requestSettings(c);
+    const where = s.mode === 'GENERAL' ? 'with the general settings' : `in ${LOCATIONS.filter((l) => s[l === 'header' ? 'headers' : l].scan).join(', ')}`;
+    req.push({ policy: SQLI_STEP, type: 'FlowCallout', purpose: `${SQLI_FLOW}: check for SQL injection ${where} (patterns and settings in KVM ${SQLI_KVM}; ${s.mode === 'SPECIFIC' && s.action === 'MONITOR' ? 'found = logged only' : '400 SQLI.INJECTION_DETECTED'})` });
+  }
   if (c.threatProtection.oasValidation) req.push({ policy: 'OAS-ValidateRequest', type: 'OASValidation', purpose: 'Validate request against the approved OpenAPI spec' });
   for (const sf of c.sharedFlows.preFlow.filter(notHookProvided)) req.push({ policy: fc(sf), type: 'FlowCallout', purpose: `Shared flow ${sf}` });
   req.push({ policy: 'AM-RemoveAuthHeaders', type: 'AssignMessage', purpose: 'Strip consumer credentials before forwarding to the backend' });

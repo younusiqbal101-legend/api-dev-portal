@@ -112,7 +112,7 @@ Writing to Cloud Logging needs the proxy runtime service account (`APIGEE_PROXY_
 
 ### 3.1 Fields
 
-`schemaVersion`, `logType`, `timestamp`, `correlationId`, `traceId`, `messageId`, `apiName`, `proxyRevision`, `env`, `operation`, `pathTemplate`, `verb`, `status`, `app`, `product`, `tier`, `tenant`, `errorCode`, `errorSystem`, `errorSource`, `trafficLevel`, `limitSource`, `latencyTotalMs`, `latencyTargetMs`, `latencyBucket`, `backendCalled`, `clientIpHash`.
+`schemaVersion`, `logType`, `timestamp`, `correlationId`, `traceId`, `messageId`, `apiName`, `proxyRevision`, `env`, `operation`, `pathTemplate`, `verb`, `status`, `app`, `product`, `tier`, `tenant`, `errorCode`, `errorSystem`, `errorSource`, `trafficLevel`, `limitSource`, `latencyTotalMs`, `latencyTargetMs`, `latencyBucket`, `backendCalled`, `clientIpHash`, `dataClass` (F3), `sqlInjection` (SQL injection protection, `<action>:<pattern>:<place>`, [Guide 37](37-sql-injection-framework.md)).
 
 Source, type, description and data class of each field: portal **Observability → Log standard**, or `LOG_SCHEMA` in `services/portal-api/src/modules/observability/observability.standard.ts`. That list is the single source; the shared-flow test fails when `obs-build-log.js` writes anything else or in another order.
 

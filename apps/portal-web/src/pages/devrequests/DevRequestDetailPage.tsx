@@ -8,6 +8,7 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
+import { settingsText } from '../security/sqliCommon';
 
 /** Development governance checklist the reviewer must confirm (docs/05-development-guidelines.md §8). */
 const CHECKLIST = [
@@ -97,6 +98,10 @@ export default function DevRequestDetailPage() {
                       )}
                       <Descriptions.Item label="IP allowlist">{c.ipAllowlist?.enabled ? c.ipAllowlist.cidrs?.join(', ') : 'off'}</Descriptions.Item>
                       <Descriptions.Item label="CORS">{c.cors?.enabled ? c.cors.allowOrigins?.join(', ') : 'off'}</Descriptions.Item>
+                      <Descriptions.Item label="SQL injection protection" span="filled">
+                        {!c.sqlInjection?.mode || c.sqlInjection.mode === 'OFF' ? 'off' : c.sqlInjection.mode === 'GENERAL' ? 'general settings'
+                          : <>{settingsText(c.sqlInjection)} · {c.sqlInjection.action === 'MONITOR' ? 'monitor only' : 'block'}{c.sqlInjection.excludePatterns?.length ? ` · without ${c.sqlInjection.excludePatterns.join(', ')}` : ''}</>}
+                      </Descriptions.Item>
                       <Descriptions.Item label="Default target" span="filled">{c.target?.serverName} → {c.target?.host}:{c.target?.port}{c.target?.basePath} ({c.target?.backendAuth})</Descriptions.Item>
                       {(c.targetServers ?? []).length > 0 && (
                         <Descriptions.Item label="Other target servers" span="filled">{c.targetServers.map((t: any) => `${t.serverName} → ${t.host}:${t.port ?? 443}${t.isNew === false ? ' (existing)' : ''}`).join(' · ')}</Descriptions.Item>
