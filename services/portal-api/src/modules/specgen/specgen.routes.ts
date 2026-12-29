@@ -5,6 +5,7 @@ import { asyncHandler, param, validateBody } from '../../common/http';
 import { BadRequest } from '../../common/errors';
 import { requireRole } from '../../middleware/auth';
 import { specgenService as svc } from './specgen.service';
+import { ResourcePlan } from './specgen.schema';
 import { MAX_FILE_BYTES, MAX_FILES } from './documentExtractor';
 
 /** YAML generator – DESIGNER role only (ADMIN passes every role check by design). */
@@ -37,7 +38,14 @@ specgenRouter.post(
   }),
 );
 
+/** multipart/form-data: file – resources, host and authentication found in a target specification (nothing is stored) */
+specgenRouter.post('/inspect-target', upload.single('file'), asyncHandler(async (req, res) => res.json(await svc.inspectTarget((req as any).file))));
+
 specgenRouter.get('/:id', asyncHandler(async (req, res) => res.json(await svc.get(param(req, 'id'), req.user!))));
+
+/** Resources to build when no target specification was shared: preview the addresses, then confirm */
+specgenRouter.post('/:id/plan', validateBody(ResourcePlan), asyncHandler(async (req, res) => res.json(await svc.previewPlan(param(req, 'id'), req.body, req.user!))));
+specgenRouter.post('/:id/confirm', validateBody(ResourcePlan), asyncHandler(async (req, res) => res.json(await svc.confirm(param(req, 'id'), req.body, req.user!))));
 
 specgenRouter.put(
   '/:id/results/:index',

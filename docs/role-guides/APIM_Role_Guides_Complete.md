@@ -228,7 +228,7 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | Tool | Used by | For | Status |
 |---|---|---|---|
 | API Developer Portal (React, Node.js, PostgreSQL) | All roles | Designs, reviews, development requests, provisioning, catalog, onboarding, audit | **[NOW]** |
-| Portal YAML Generator | Designer | YAML from BRD, user stories or solution design | **[NOW]** |
+| Portal YAML Generator | Designer | YAML from BRD, user stories, solution design and target specifications; standard or pass-through | **[NOW]** |
 | Confluence (generated pages) | Designer, Developer, reviewers | Root, Northbound, Mediation per resource, Southbound pages – preview on the design; created when the approved API is published to Confluence | **[NOW]** |
 | GitHub `apigee-apim` | Developer, Dev Reviewer, DevOps, Release | Proxy bundles, target servers, KVMs, products, apps, tests; PRs to `develop`; default branch for prod | **[NOW]** |
 | Jenkins folder `apigee` | DevOps, Release, Developer | Per-artifact jobs: auto, `…-branch`, `…-prod`, `apigee-truststore` | **[NOW]** |
@@ -486,7 +486,7 @@ Menu **Design governance → API Designs → New design**. Choose one starting p
 
 | Option | When |
 |---|---|
-| **Generate from documents** (YAML Generator) | You have a BRD, user stories, solution or target design document |
+| **Generate from documents** (YAML Generator) | You have a BRD, user stories, solution or target design document, or the target's OpenAPI / Swagger file. Choose standard or pass-through; without a target specification you confirm the resources first |
 | **Load reference sample** | You want a fully compliant example to adapt |
 | **Load blank template** | You prefer a commented skeleton |
 | **Upload YAML** | You wrote the spec in VS Code (`.yaml`, `.yml`, `.json`, max 2 MB) |

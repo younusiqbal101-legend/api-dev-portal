@@ -3,7 +3,8 @@
 A role-based portal for **API design governance, security governance, development governance, API discovery,
 automated consumer onboarding and sandbox testing** on Apigee X, with GitHub, Jenkins and Confluence integration.
 Designers can also **generate governed OpenAPI YAML from requirement documents** (BRD, user stories, solution and
-target design) – one specification per integration point.
+target design) **and target specifications** (OpenAPI, Swagger) – one specification per integration point, standard or
+pass-through.
 
 ```
 designer ──documents──▶ YAML Generator (Claude or rule-based) ──▶ one governed YAML per integration point ─┐
@@ -28,7 +29,7 @@ consumer ──onboarding wizard (mTLS cert / redirect URIs)──▶ security a
 | `apps/portal-web/` | React + TypeScript frontend (Vite, Ant Design, TanStack Query) |
 | `templates/confluence/` | Standard Northbound / Mediation / Southbound page templates (Handlebars, Confluence storage format) |
 | `templates/apim-repo/` | Bootstrap for the APIM GitHub repo: Jenkinsfiles (proxy, shared flow, target server, KVM, truststore) and platform shared flows |
-| `templates/samples/` | Reference OpenAPI spec, blank design template, sample requirement documents + expected generated YAML |
+| `templates/samples/` | Reference OpenAPI spec, blank design template, sample requirement documents and target specifications + expected generated YAML |
 | `ci/Jenkinsfile` | CI/CD for the portal itself |
 | `docker-compose.yml` | Local stack (Postgres + API in mock mode + web) |
 
@@ -54,7 +55,7 @@ workflow can be demonstrated end-to-end. Switch to `live` and fill in `.env` to 
 
 ### Demo walkthrough
 
-0. **designer@** – YAML Generator → New generation → *Load sample documents* → Next → Next → Generate YAML → two APIs (order-management, shipment-tracking) → *Create design draft*.
+0. **designer@** – YAML Generator → New generation → *Load sample documents* → enter a contact → Next → Next → Generate YAML → two APIs (order-management, shipment-tracking) → *Create design draft*.
 1. **designer@** – API Designs → New design → *Load reference sample* → Save → Submit (Confluence pages generated).
 2. **approver@** – open the design → Review → Approve → *Assign to developer* (developer@).
 3. **developer@** – Development Requests → open → fill Target / Consumers (fingerprint for partner) → Validate → Submit.
@@ -94,7 +95,7 @@ cd services/portal-api && npm test     # governance rule engine, artifact genera
 ## Extending
 
 * YAML generator: AI analyzer prompt `modules/specgen/analyzers/llmAnalyzer.ts`, document conventions `heuristicAnalyzer.ts`,
-  guideline enforcement `specBuilder.ts`. Configure `SPEC_AI_PROVIDER`, `ANTHROPIC_API_KEY`, `SPEC_AI_MODEL`.
+  target specifications `targetSpec.ts` / `targetBuilder.ts`, guideline enforcement `specBuilder.ts`. Configure `SPEC_AI_PROVIDER`, `ANTHROPIC_API_KEY`, `SPEC_AI_MODEL`.
 * New governance rule → add to `services/portal-api/src/modules/governance/rules.ts` (+ guideline section).
 * New policy in generated proxies → `generator/flowPlan.ts` (order + docs) and `generator/policies.ts` (XML).
 * New provisioning step → add a `StepDef` to `provisioning/devRequest.workflow.ts` (steps are resumable & idempotent).

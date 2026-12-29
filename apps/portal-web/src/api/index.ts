@@ -1,6 +1,6 @@
 import { http } from './client';
 import type {
-  Design, DesignSummary, DevRequest, ErrorDefinition, ErrorDeployment, ErrorFacets, ErrorSelection, ErrorSetPreview, ErrorSystem, GenerationJob,
+  Design, DesignSummary, DevRequest, ErrorDefinition, ErrorDeployment, ErrorFacets, ErrorSelection, ErrorSetPreview, ErrorSystem, GenerationJob, PlannedApi, ResourcePlan, TargetSummary,
   GenerationResult, LintReport, PlatformRun, PlatformStatus, ProvisioningRun, User,
   AppEffectiveLimits, ConsumerLimit, ProxyLimitsDetail, ProxyLimitsDoc, TrafficApp, TrafficDeployment, TrafficProxySummary, TrafficSelection,
   TrafficSetPreview, TrafficTier,
@@ -66,6 +66,13 @@ export const api = {
     saveResult: (id: string, index: number, yaml: string) => d<GenerationResult>(http.put(`/spec-generation/${id}/results/${index}`, { yaml })),
     createDesign: (id: string, index: number) => d<{ id: string }>(http.post(`/spec-generation/${id}/results/${index}/design`)),
     retry: (id: string) => d(http.post(`/spec-generation/${id}/retry`)),
+    inspectTarget: (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      return d<TargetSummary>(http.post('/spec-generation/inspect-target', fd, { timeout: 60000 }));
+    },
+    previewPlan: (id: string, plan: ResourcePlan) => d<PlannedApi[]>(http.post(`/spec-generation/${id}/plan`, plan)),
+    confirm: (id: string, plan: ResourcePlan) => d<{ runId: string }>(http.post(`/spec-generation/${id}/confirm`, plan)),
   },
   devRequests: {
     list: (status?: string) => d<any[]>(http.get('/dev-requests', { params: { status } })),

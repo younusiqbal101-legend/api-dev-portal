@@ -119,6 +119,8 @@ export async function termIndex(): Promise<TermIndex> {
   const rows = await query<{ name: string; class: DataClass; pii: boolean; status: string }>('SELECT name, class, pii, status FROM data_terms');
   return new Map(rows.map((r) => [r.name, { class: r.class, pii: r.pii, status: r.status }]));
 }
+/** Active catalogue terms with their aliases (the YAML generator marks matching fields). */
+export const activeTerms = () => query<{ name: string; class: DataClass; pii: boolean; aliases: string[] }>(`SELECT name, class, pii, aliases FROM data_terms WHERE status='ACTIVE' ORDER BY name`);
 async function aliasIndex(): Promise<Map<string, string>> {
   const rows = await query<{ name: string; aliases: string[] }>(`SELECT name, aliases FROM data_terms WHERE status='ACTIVE'`);
   const m = new Map<string, string>();

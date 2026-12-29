@@ -1,0 +1,139 @@
+# Sample TARGET specification (Swagger 2.0, as many backends export it): field names and paths of the backend.
+swagger: '2.0'
+info:
+  title: SAP Order Service
+  version: '2.3'
+  description: Sales order interface of the internal SAP adapter. Orders, order lines and milestones.
+host: sap-orders.internal.company.com
+basePath: /sap/opu/odata/sap/API_SALES_ORDER_SRV
+schemes: [https]
+consumes: [application/json]
+produces: [application/json]
+securityDefinitions:
+  technicalUser:
+    type: oauth2
+    flow: application
+    tokenUrl: https://sap-orders.internal.company.com/oauth/token
+    scopes: { orders: Orders }
+tags:
+  - { name: Orders, description: Sales orders }
+  - { name: Order lines, description: Positions of an order }
+paths:
+  /api/v1/orders:
+    get:
+      tags: [Orders]
+      operationId: getOrders
+      summary: List orders
+      parameters:
+        - { name: order_status, in: query, type: string, enum: [NEW, CONFIRMED, IN_FULFILMENT, SHIPPED, DELIVERED, CANCELLED] }
+        - { name: Authorization, in: header, type: string, required: true }
+      responses:
+        200: { description: Orders, schema: { type: array, items: { $ref: '#/definitions/order' } } }
+        500: { description: SAP error, schema: { $ref: '#/definitions/sap_fault' } }
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Create an order
+      parameters:
+        - { name: body, in: body, required: true, schema: { $ref: '#/definitions/order_create' } }
+      responses:
+        201: { description: Order created, schema: { $ref: '#/definitions/order' } }
+        409: { description: Duplicate reference, schema: { $ref: '#/definitions/sap_fault' } }
+  /api/v1/orders/{order_id}:
+    parameters:
+      - { name: order_id, in: path, required: true, type: string, maxLength: 20 }
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Get an order
+      responses:
+        200: { description: The order, schema: { $ref: '#/definitions/order' } }
+        404: { description: Unknown order, schema: { $ref: '#/definitions/sap_fault' } }
+    put:
+      tags: [Orders]
+      operationId: updateOrder
+      summary: Change an order
+      parameters:
+        - { name: body, in: body, required: true, schema: { $ref: '#/definitions/order_create' } }
+      responses:
+        200: { description: The changed order, schema: { $ref: '#/definitions/order' } }
+  /api/v1/orders/{order_id}/cancelOrder:
+    post:
+      tags: [Orders]
+      operationId: cancelOrder
+      summary: Cancel an order
+      parameters:
+        - { name: order_id, in: path, required: true, type: string, maxLength: 20 }
+      responses:
+        200: { description: The cancelled order, schema: { $ref: '#/definitions/order' } }
+        422: { description: Not possible in this status, schema: { $ref: '#/definitions/sap_fault' } }
+  /api/v1/orders/{order_id}/lines:
+    post:
+      tags: [Order lines]
+      operationId: addOrderLine
+      summary: Add an order line
+      parameters:
+        - { name: order_id, in: path, required: true, type: string, maxLength: 20 }
+        - { name: body, in: body, required: true, schema: { $ref: '#/definitions/order_line' } }
+      responses:
+        201: { description: The new line, schema: { $ref: '#/definitions/order_line' } }
+  /api/v1/getOrderMilestones/{order_id}:
+    get:
+      tags: [Orders]
+      operationId: getOrderMilestones
+      summary: List the status changes of an order
+      parameters:
+        - { name: order_id, in: path, required: true, type: string, maxLength: 20 }
+      responses:
+        200: { description: Milestones, schema: { type: array, items: { $ref: '#/definitions/milestone' } } }
+definitions:
+  order:
+    type: object
+    required: [order_number, partner_reference]
+    properties:
+      order_number: { type: string, readOnly: true, maxLength: 10 }
+      partner_reference: { type: string, maxLength: 35 }
+      order_status: { type: string, enum: [NEW, CONFIRMED, IN_FULFILMENT, SHIPPED, DELIVERED, CANCELLED] }
+      requested_delivery_date: { type: string, format: date }
+      total_amount: { type: number }
+      currency: { type: string, maxLength: 3 }
+      contact_name: { type: string }
+      contact_email: { type: string, format: email }
+      delivery_address: { $ref: '#/definitions/delivery_address' }
+      order_lines: { type: array, items: { $ref: '#/definitions/order_line' } }
+  order_create:
+    type: object
+    required: [partner_reference, requested_delivery_date, order_lines]
+    properties:
+      partner_reference: { type: string, maxLength: 35 }
+      requested_delivery_date: { type: string, format: date }
+      contact_name: { type: string }
+      contact_email: { type: string, format: email }
+      delivery_address: { $ref: '#/definitions/delivery_address' }
+      order_lines: { type: array, items: { $ref: '#/definitions/order_line' } }
+  order_line:
+    type: object
+    required: [product_code, quantity]
+    properties:
+      line_number: { type: integer, readOnly: true }
+      product_code: { type: string, maxLength: 40 }
+      quantity: { type: integer, minimum: 1 }
+      unit_price: { type: number, readOnly: true }
+  milestone:
+    type: object
+    properties:
+      milestone_status: { type: string }
+      reached_at: { type: string, format: date-time }
+      changed_by: { type: string }
+  delivery_address:
+    type: object
+    properties:
+      street_name: { type: string }
+      city: { type: string }
+      postal_code: { type: string }
+      country: { type: string, maxLength: 2 }
+  sap_fault:
+    type: object
+    properties:
+      fault_code: { type: string }
+      fault_text: { type: string }

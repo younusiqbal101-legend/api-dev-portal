@@ -168,7 +168,54 @@ export interface DevRequest {
 }
 
 // ---------------- YAML generator ----------------
-export type DocType = 'BRD' | 'USER_STORIES' | 'SOLUTION_DESIGN' | 'TARGET_DESIGN' | 'OTHER';
+export type DocType = 'BRD' | 'USER_STORIES' | 'SOLUTION_DESIGN' | 'TARGET_DESIGN' | 'TARGET_SPEC' | 'OTHER';
+export type BuildMode = 'PASS_THROUGH' | 'STANDARD';
+export type OperationKind = 'LIST' | 'CREATE' | 'GET' | 'UPDATE' | 'REPLACE' | 'DELETE' | 'ACTION';
+
+/** What the portal read from a target specification. */
+export interface TargetSummary {
+  fileName: string;
+  format: string;
+  title: string;
+  version: string | null;
+  host: string | null;
+  basePath: string;
+  authentication: string[];
+  operations: { method: string; path: string; summary?: string }[];
+  notes: string[];
+  openQuestions: string[];
+}
+
+export interface TargetCoverage {
+  fileName: string;
+  targetCount: number;
+  generatedCount: number;
+  mapping: { targetMethod: string; targetPath: string; method: string; path: string; operationId: string }[];
+  missing: string[];
+  added: string[];
+}
+
+/** A resource (method + path) the designer confirms when no target specification was shared. */
+export interface PlannedOperation {
+  resource: string;
+  parent?: string;
+  kind: OperationKind;
+  actionName?: string;
+  method: string;
+  path: string;
+  operationId: string;
+  sourceRefs: string[];
+}
+export interface PlannedApi {
+  index: number;
+  title: string;
+  integrationPoint?: string;
+  apiName: string;
+  operations: PlannedOperation[];
+}
+export interface ResourcePlan {
+  apis: { index: number; operations: Pick<PlannedOperation, 'resource' | 'parent' | 'kind' | 'actionName'>[] }[];
+}
 
 export interface GenerationResult {
   apiName: string;
@@ -179,16 +226,23 @@ export interface GenerationResult {
   traceability: { ref: string; apiName: string; operationId: string; method: string; path: string }[];
   designId?: string;
   edited?: boolean;
+  buildMode?: BuildMode;
+  coverage?: TargetCoverage;
+  assumptions?: string[];
+  openQuestions?: string[];
 }
 
 export interface GenerationJob {
   id: string;
   title: string;
-  status: 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  status: 'PROCESSING' | 'AWAITING_CONFIRMATION' | 'COMPLETED' | 'FAILED';
   input: Record<string, any>;
   analyzer?: string;
   blueprint?: { summary: string; assumptions: string[]; openQuestions: string[]; apis: any[] };
   results: GenerationResult[];
+  targets: TargetSummary[];
+  /** only while the job waits for the designer */
+  plan?: PlannedApi[];
   error?: string;
   created_at: string;
   documents: { id: string; file_name: string; doc_type: DocType; size_bytes: number; text_chars?: number }[];

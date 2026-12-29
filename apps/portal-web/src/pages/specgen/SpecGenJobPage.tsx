@@ -1,5 +1,5 @@
 import { Alert, App, Badge, Button, Card, Col, Empty, List, Row, Space, Spin, Table, Tabs, Tag, Typography, Flex } from 'antd';
-import { Descriptions } from '../../components/ui';
+import { Bullets, Descriptions, Hint, KeyText, MethodTag } from '../../components/ui';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -11,7 +11,9 @@ import { errorBody } from '../../api/client';
 import SpecEditor from '../../components/SpecEditor';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_WIDE } from '../../components/common';
-import type { GenerationResult, LintReport } from '../../types';
+import type { GenerationResult, LintReport, TargetCoverage } from '../../types';
+import ResourceConfirmation from './ResourceConfirmation';
+import { BuildModeTag, DOC_TYPES } from './options';
 
 function download(fileName: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/yaml' }));
@@ -20,6 +22,24 @@ function download(fileName: string, text: string) {
   a.download = fileName;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Target resources next to the generated ones: nothing of the target may get lost unnoticed. */
+function CoverageView({ coverage }: { coverage: TargetCoverage }) {
+  const complete = !coverage.missing.length && !coverage.added.length;
+  return (
+    <Flex vertical gap="middle">
+      <Alert type={complete ? 'success' : 'warning'} showIcon
+        message={complete ? `All ${coverage.targetCount} resources of ${coverage.fileName} are in the specification` : `${coverage.targetCount} resources in ${coverage.fileName}, ${coverage.generatedCount} in the specification`}
+        description={complete ? undefined : <Bullets compact items={[...coverage.missing.map((m) => `Missing: ${m}`), ...coverage.added.map((m) => `Not in the target: ${m}`)]} />} />
+      <Table size="small" pagination={false} rowKey={(m) => `${m.targetMethod} ${m.targetPath}`} dataSource={coverage.mapping} scroll={{ x: 'max-content' }}
+        columns={[
+          { title: 'Target', render: (_, m) => <Space size={0}><MethodTag method={m.targetMethod} /><KeyText plain>{m.targetPath}</KeyText></Space> },
+          { title: 'API', render: (_, m) => <Space size={0}><MethodTag method={m.method} /><KeyText plain>{m.path}</KeyText></Space> },
+          { title: 'Operation', dataIndex: 'operationId' },
+        ]} />
+    </Flex>
+  );
 }
 
 /** One generated specification: edit, re-check, preview, download, hand over to the design workflow. */
@@ -31,6 +51,8 @@ function ResultPanel({ jobId, index, result, version }: { jobId: string; index: 
   const [lint, setLint] = useState<LintReport | null>(result.lint);
   const [busy, setBusy] = useState<string>();
   const dirty = yaml !== result.yaml;
+  const questions = result.openQuestions ?? [];
+  const assumptions = result.assumptions ?? [];
   const fileName = `${result.apiName}-v${version.split('.')[0]}.yaml`;
 
   useEffect(() => {
@@ -65,9 +87,9 @@ function ResultPanel({ jobId, index, result, version }: { jobId: string; index: 
 
   return (
     <Card
-      title={<Space>{result.title}<Tag>{result.apiName}</Tag>{result.integrationPoint && <Tag color="purple">integration point: {result.integrationPoint}</Tag>}{result.edited && <Tag color="orange">edited</Tag>}</Space>}
+      title={<Space wrap>{result.title}<Tag>{result.apiName}</Tag>{result.buildMode && <BuildModeTag mode={result.buildMode} />}{result.integrationPoint && <Tag color="purple">integration point: {result.integrationPoint}</Tag>}{result.edited && <Tag color="orange">edited</Tag>}</Space>}
       extra={
-        <Space>
+        <Space wrap>
           <Button onClick={() => act('check')} loading={busy === 'check'}>Re-check</Button>
           <Button onClick={() => act('save')} loading={busy === 'save'} disabled={!dirty}>Save changes</Button>
           <Button icon={<DownloadOutlined />} onClick={() => download(fileName, yaml)}>Download YAML</Button>
@@ -84,6 +106,15 @@ function ResultPanel({ jobId, index, result, version }: { jobId: string; index: 
           { key: 'yaml', label: 'YAML', children: <SpecEditor value={yaml} onChange={setYaml} height="60vh" /> },
           { key: 'lint', label: <Badge dot={!!lint && !lint.valid} offset={[6, 0]}>Governance report</Badge>, children: lint ? <LintReportView report={lint} /> : <Typography.Text type="secondary">Not checked yet</Typography.Text> },
           { key: 'preview', label: 'Preview', children: <SwaggerUI spec={yaml} supportedSubmitMethods={[]} /> }, // swagger-ui accepts a YAML string
+          ...(result.coverage ? [{ key: 'target', label: `Target resources (${result.coverage.targetCount - result.coverage.missing.length} of ${result.coverage.targetCount})`, children: <CoverageView coverage={result.coverage} /> }] : []),
+          ...(questions.length + assumptions.length ? [{
+            key: 'notes', label: `Open questions (${questions.length})`, children: (
+              <Flex vertical gap="middle">
+                <div><Typography.Title level={5}>Resolve before submitting</Typography.Title>{questions.length ? <Bullets items={questions} /> : <Hint>None</Hint>}</div>
+                {assumptions.length > 0 && <div><Typography.Title level={5}>Assumptions</Typography.Title><Bullets items={assumptions} /></div>}
+              </Flex>
+            ),
+          }] : []),
           {
             key: 'trace', label: `Traceability (${result.traceability.length})`, children: (
               <Table size="small" pagination={false} dataSource={result.traceability.map((r, i) => ({ ...r, key: `${r.ref}-${i}` }))} locale={{ emptyText: 'No requirement ids were referenced' }}
@@ -100,6 +131,7 @@ function ResultPanel({ jobId, index, result, version }: { jobId: string; index: 
 export default function SpecGenJobPage() {
   const { id } = useParams();
   const qc = useQueryClient();
+  const [tab, setTab] = useState<string>();
   const { data: job, isLoading } = useQuery({
     queryKey: ['spec-generation', id],
     queryFn: () => api.specGen.get(id!),
@@ -107,20 +139,24 @@ export default function SpecGenJobPage() {
   });
   if (isLoading || !job) return <Spin />;
   const bp = job.blueprint;
+  const targets = job.targets ?? [];
+  const settled = job.status === 'COMPLETED' || job.status === 'AWAITING_CONFIRMATION';
 
   return (
     <>
       <PageHeader
         title={<>{job.title} <StatusTag status={job.status} /></>}
-        subtitle={<>Created {fmtDate(job.created_at)} · <ConsumerTypeTag type={job.input.consumerType} /> · {job.input.dataClassification} · analyzer: {job.analyzer ?? '…'}</>}
+        subtitle={<>Created {fmtDate(job.created_at)} · <BuildModeTag mode={job.input.buildMode} /><ConsumerTypeTag type={job.input.consumerType} /> · {job.input.dataClassification} · analyzer: {job.analyzer ?? '…'}</>}
         extra={job.status === 'FAILED' && <Button danger onClick={async () => { await api.specGen.retry(job.id); qc.invalidateQueries({ queryKey: ['spec-generation', id] }); }}>Retry</Button>}
       />
       <Flex vertical gap={16}>{job.status === 'FAILED' && <Alert type="error" showIcon message="Generation failed" description={job.error} />}
       <Tabs
-        defaultActiveKey={job.status === 'COMPLETED' ? 'results' : 'progress'}
+        // follows the job until the designer picks a tab
+        activeKey={tab ?? (settled ? 'results' : 'progress')}
+        onChange={setTab}
         items={[
           {
-            key: 'results', label: `Generated YAML (${job.results.length})`, children: job.results.length ? (
+            key: 'results', label: job.status === 'AWAITING_CONFIRMATION' ? 'Resources to confirm' : `Generated YAML (${job.results.length})`, children: job.status === 'AWAITING_CONFIRMATION' ? <ResourceConfirmation job={job} /> : job.results.length ? (
               <Space direction="vertical" style={{ width: '100%' }} size="large">
                 {job.results.length > 1 && <Alert type="info" showIcon message={`${job.results.length} integration points were identified – one API specification (one Apigee proxy) each.`} />}
                 {job.results.map((r, i) => <ResultPanel key={r.apiName} jobId={job.id} index={i} result={r} version={job.input.version} />)}
@@ -135,20 +171,29 @@ export default function SpecGenJobPage() {
                     {bp ? (
                       <>
                         <Typography.Paragraph>{bp.summary}</Typography.Paragraph>
-                        <Table size="small" rowKey="apiName" pagination={false} dataSource={bp.apis}
+                        {targets.length > 0 && (
+                          <Table size="small" rowKey="fileName" pagination={false} dataSource={targets} scroll={{ x: 'max-content' }} style={{ marginBottom: 16 }}
+                            columns={[
+                              { title: 'Target specification', render: (_, t) => <>{t.title}<Hint block>{t.fileName} · {t.format}</Hint></> },
+                              { title: 'Backend', render: (_, t) => t.host ?? '–' },
+                              { title: 'Authentication', render: (_, t) => t.authentication.join(', ') || '–' },
+                              { title: 'Resources', render: (_, t) => t.operations.length },
+                            ]} />
+                        )}
+                        {(bp.apis.length > 0 || !targets.length) && <Table size="small" rowKey="apiName" pagination={false} dataSource={bp.apis} scroll={{ x: 'max-content' }}
                           columns={[
                             { title: 'API', dataIndex: 'apiName' },
                             { title: 'Integration point', dataIndex: 'integrationPoint' },
                             { title: 'Backend', render: (_, a) => a.backend?.host ?? '–' },
                             { title: 'Resources', render: (_, a) => a.resources.map((r: any) => <Tag key={r.name}>{r.name}{r.parent ? ` (in ${r.parent})` : ''}</Tag>) },
                             { title: 'Operations', render: (_, a) => a.resources.reduce((n: number, r: any) => n + r.operations.length, 0) },
-                          ]} />
+                          ]} />}
                       </>
                     ) : <Typography.Text type="secondary">Analysis not finished</Typography.Text>}
                   </Card>
                 </Col>
                 <Col xs={24} sm={10}>
-                  <Card title="Assumptions" size="small"><List size="small" dataSource={bp?.assumptions ?? []} renderItem={(a) => <List.Item>{a}</List.Item>} /></Card>
+                  <Card title="Assumptions" size="small"><List size="small" dataSource={bp?.assumptions ?? []} locale={{ emptyText: 'None' }} renderItem={(a) => <List.Item>{a}</List.Item>} /></Card>
                   <Card title="Open questions – resolve before submitting" size="small" style={{ marginTop: 16 }}>
                     <List size="small" dataSource={bp?.openQuestions ?? []} locale={{ emptyText: 'None' }} renderItem={(q) => <List.Item>{q}</List.Item>} />
                   </Card>
@@ -159,7 +204,7 @@ export default function SpecGenJobPage() {
           {
             key: 'documents', label: `Documents (${job.documents.length})`, children: (
               <Table size="small" rowKey="id" pagination={false} dataSource={job.documents}
-                columns={[{ title: 'File', dataIndex: 'file_name' }, { title: 'Type', dataIndex: 'doc_type', render: (t) => <Tag>{t}</Tag> },
+                columns={[{ title: 'File', dataIndex: 'file_name' }, { title: 'Type', dataIndex: 'doc_type', render: (t) => <Tag>{DOC_TYPES.find((d) => d.value === t)?.label ?? t}</Tag> },
                   { title: 'Size', dataIndex: 'size_bytes', render: (s) => `${(s / 1024).toFixed(1)} KB` }, { title: 'Extracted characters', dataIndex: 'text_chars', render: (c) => c ?? '–' }]} />
             ),
           },

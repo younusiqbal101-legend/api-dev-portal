@@ -1,63 +1,97 @@
 # Designer YAML Generation Guide
 
-**Generate governed OpenAPI YAML from business requirements, user stories, solution design and target design documents**
+**Generate governed OpenAPI YAML from requirement documents and target specifications**
 
-Portal role: **DESIGNER** (only designers can use this feature) · Version 1.1
+Portal role: **DESIGNER** (only designers can use this feature) · Version 2.0
 
 ---
 
 ## 1. What the YAML Generator does
 
-The YAML Generator turns your project documents into **API-first contracts**:
+The YAML Generator turns your project documents and the specifications of the target systems into **API-first contracts**:
 
 ```
- BRD · user stories · solution design · target design
-                    │  upload + API context (consumer type, classification …)
-                    ▼
-  1 Extract text ─▶ 2 Analyse requirements ─▶ 3 Build OpenAPI ─▶ 4 Governance check
-                     (AI or rule-based)        (guidelines and       (active ruleset)
-                                                security enforced)
-                    ▼
-  One YAML per integration point (= one Apigee proxy each)
-                    ▼
+ BRD · user stories · solution design · target design      target specification
+        (what the business needs)                      (OpenAPI, Swagger, API document)
+                    │                                              │
+                    └──────────────┬───────────────────────────────┘
+                                   ▼   + your choices: pass-through or standard, consumer, classification
+  1 Extract text ─▶ 2 Read targets ─▶ 3 Analyse requirements
+                                   ▼
+        target specification shared?  ── no ──▶  you confirm the resources
+                                   ▼
+  4 Build OpenAPI ─▶ 5 Governance check  ─▶  one YAML per integration point (= one Apigee proxy each)
+                                   ▼
   You review / edit / download  ─▶  "Create design draft"  ─▶  normal design review & approval
 ```
+
+You make three decisions; the portal does the rest:
+
+| Your decision | Effect |
+|---|---|
+| **Standard or pass-through API** | Standard: names and payloads follow the design guidelines. Pass-through: the target's resources and success payloads are used as they are (section 2) |
+| **Who consumes the API**: internal, partner or public | All security measures and the data governance checks (sections 8 and 9) |
+| **Which resources are built** | The target specification decides. Without one, you confirm the list before any YAML is written (section 6.6) |
 
 What you get:
 
 | Output | Description |
 |---|---|
-| **One OpenAPI 3.0.3 YAML per integration point** | Each system of record or bounded context in your documents becomes its own API and, later, its own Apigee proxy |
-| **Security built in** | Derived from the consumer type you choose (see section 7) |
-| **Guideline compliant** | Naming, versioning, error model, pagination, examples, limits; checked against the active governance ruleset |
-| **Traceability** | Every operation lists the requirement or user-story IDs it implements |
-| **Analysis** | The APIs identified, plus the assumptions made and the open questions you must resolve |
+| **One OpenAPI 3.0.3 YAML per integration point** | Each target specification, and each integration point in your documents, becomes its own API and later its own Apigee proxy |
+| **The same number of resources as the target** | Every method + path of the target specification is in the YAML; the *Target resources* tab proves it |
+| **Security and data governance built in** | Derived from the consumer you choose |
+| **Governance checked** | Checked against the active governance ruleset |
+| **Traceability** | Operations list the requirement or user-story IDs they implement |
+| **Open questions** | What you must clarify with the target team or the business before you submit |
 
 The generated YAML is a **draft for you, the designer**. You stay responsible for the contract, and it still goes through design governance approval.
 
 ### When to use which option
 | Situation | Use |
 |---|---|
-| You have requirement or design documents | **YAML Generator** (this guide) |
+| You have requirement or design documents, or the specification of the target | **YAML Generator** (this guide) |
 | You want to write the contract yourself from a skeleton | API Designs → New design → **Load blank template** |
 | You want to see a complete compliant example | API Designs → New design → **Load reference sample** |
 
 ---
 
-## 2. How the analysis works
+## 2. Standard or pass-through
+
+The wizard asks this first.
+
+| | **Standard API** (default) | **Pass-through API** |
+|---|---|---|
+| Choose it when | Consumers should get a clean, stable contract that does not depend on the target | Consumers already know the target's payload, or a mapping brings no value |
+| Target specification | Recommended | **Required** |
+| Resources | The same number as in the target. Without a target specification: the resources you confirm | Exactly the target's |
+| Paths | Guideline names: `/getOrderMilestones/{order_id}` becomes `/order-milestones/{orderId}` | The target's own path is kept |
+| Success payload | Guideline names (`order_number` becomes `orderNumber`), paging and field limits | **As is**: field names, structure and types of the target |
+| Failure payload | **APIM standard error** | **APIM standard error**. The target's own error payload is never published |
+| Security, data governance, metadata | Applied | Applied, exactly the same |
+| Work in the proxy | Maps the names. The YAML keeps the target's names in `x-target-operation` and `x-target-name` | None for the payload |
+
+**In both types** a version in the target's path (`/api/v1/…`) moves to the backend base path, because the gateway has its own version. The names of path parameters become camelCase; they are not part of what is sent.
+
+**Pass-through and the naming rules.** The names of a target can break the rules `PATH-001`, `PATH-002`, `PATH-003` and `SCHEMA-001`. In a pass-through API these findings are **warnings instead of errors**, but only for paths and schemas that come from the target. The reviewer sees them. All other rules stay as strict as for every API.
+
+---
+
+## 3. How the analysis works
 
 The portal has two analyzers. The list and wizard pages tell you which one is active.
 
 | Analyzer | When active | Strengths | Notes |
 |---|---|---|---|
 | **AI (Claude)** | When the administrator has configured an Anthropic API key (`SPEC_AI_PROVIDER=auto` or `anthropic`) | Understands free-form documents, infers entities, fields, relationships and integration points from prose and diagrams described in text | Documents are sent to the configured AI provider. Follow your data-handling policy. |
-| **Rule-based** | When no AI key is configured, or forced with `SPEC_AI_PROVIDER=heuristic` | Fully on-premise; predictable | Needs the document conventions in section 4 for good results |
+| **Rule-based** | When no AI key is configured, or forced with `SPEC_AI_PROVIDER=heuristic` | Runs inside the portal; predictable | Needs the document conventions in section 5 for good results |
+
+OpenAPI and Swagger files are always read by the portal itself, never by the AI. API specification *documents* (PDF, Word, text) are read by the active analyzer.
 
 **Important design principle:** the analyzer only *proposes* the business model: which APIs, resources, fields and operations. The portal then builds the YAML with **deterministic code** that applies every design and security rule. The AI therefore cannot weaken security, break naming rules or skip error handling.
 
 ---
 
-## 3. Before you start
+## 4. Before you start
 
 * You need the **DESIGNER** role. The menu item **Design governance → YAML Generator** is visible only to designers.
 * Collect your documents:
@@ -68,17 +102,21 @@ The portal has two analyzers. The list and wizard pages tell you which one is ac
 | **User stories** | Operations: who does what on which business object; requirement IDs for traceability |
 | **Solution design** | **Integration points**, systems of record, entities and fields, relationships, backend hosts and base paths |
 | **Target design** | Target-state systems and interfaces (use it when it differs from the current solution design) |
+| **Target specification** | The resources, payloads, host and authentication of the target API. One file per target system |
 | **Other** | Anything else relevant: data dictionaries, interface specifications |
 
-* Formats: **PDF, DOCX, TXT, MD, CSV**. At most **10 files**, **10 MB each**. Scanned image PDFs have no text; export them as text-based PDF or DOCX first.
+* Requirement and design documents: **PDF, DOCX, TXT, MD, CSV**.
+* Target specifications: **OpenAPI 3.0 / 3.1 or Swagger 2.0** as `.yaml`, `.yml` or `.json`, or an API specification document in one of the document formats.
+* At most **10 files** in total, **10 MB each**. Scanned image PDFs have no text; export them as text-based PDF or DOCX first.
+* A target specification must be **one self-contained file**. References to other files are refused; bundle them first (for example with `redocly bundle`).
 
 ---
 
-## 4. Preparing documents for the best results
+## 5. Preparing documents for the best results
 
 Both analyzers work better with clearly structured documents. The rule-based analyzer **depends** on these conventions; the AI analyzer simply produces more accurate results with them.
 
-### 4.1 Integration points (one API each)
+### 5.1 Integration points (one API each)
 Start a section for each backend system or bounded context:
 
 ```
@@ -91,7 +129,7 @@ Recognised labels: *Integration point*, *Integration*, *Interface*, *System of r
 
 Each distinct integration point becomes **a separate YAML and a separate proxy**. The `host` and `base path` fill the `x-backend` block, which the developer form and the Southbound Confluence page use.
 
-### 4.2 Entities and fields
+### 5.2 Entities and fields
 Inside the integration point section:
 
 ```
@@ -120,7 +158,7 @@ Entity: Order Line
 
 Don't list `id`, `createdAt` or `updatedAt`. The generator adds `<entity>Id`, `createdAt` and `updatedAt` itself.
 
-### 4.3 User stories
+### 5.3 User stories
 ```
 US-101: As a partner, I want to create an order so that I can buy products.
 US-102: As a partner, I want to view all my orders by status so that I can follow up.
@@ -142,66 +180,101 @@ US-104: As a partner, I want to cancel an order so that I do not receive goods I
 
 An entity that no story mentions gets standard list / create / get / update operations, and this is recorded as an **assumption**. When a create, update, action or delete exists, a GET by id is always added.
 
+### 5.4 Target specification as a document
+Ask the target team for the OpenAPI or Swagger file first: it holds types, limits and required fields. If there is only a document, the portal reads:
+
+* **Operations**: method and path on one line (`GET /customers/{customerId}`) or in table cells, in either order.
+* **Payloads**: JSON samples below an operation. Only the structure is used; the sample values are never copied, because they can be personal data.
+
+Where a success payload is missing, the schema accepts any object and an open question tells you.
+
+### 5.5 How documents and target specifications are matched
+An integration point in the documents belongs to a target specification when the host is the same, or when the name shares a word with the specification's title or file name. The matched documents add requirement IDs and field descriptions to the YAML.
+
+* A requirement the target does not offer is **not generated**. It becomes an open question.
+* An integration point **without** a target specification: for a standard API you confirm its resources; for a pass-through API it is not generated and becomes an open question.
+
 ---
 
-## 5. Step by step in the portal
+## 6. Step by step in the portal
 
-### 5.1 Open the generator
-**Design governance → YAML Generator → New generation.** To try it out, click **Load sample documents**: it loads a three-document example (partner order fulfilment) and fills in the context.
+### 6.1 Open the generator
+**Design governance → YAML Generator → New generation.** To try it out, click **Load sample documents**: it loads three requirement documents and two target specifications (partner order fulfilment) and fills in part of the context.
 
-### 5.2 Wizard step 1: API context
+### 6.2 Wizard step 1: API context
 | Field | Guidance |
 |---|---|
 | Project / capability title | Name of the initiative, e.g. *Partner Order Fulfilment* |
 | Business domain | lowercase kebab-case, e.g. `order`, `customer`, `logistics` |
 | Version | `1.0.0` for a new API; becomes the `/v1` in the server URL |
-| **Who will consume the API?** | **Internal**, **Partner (B2B)**, **External third party** or **Web / mobile app**. This decides all security measures (section 7). |
+| **What do you want to build?** | **Standard API** or **Pass-through API** (section 2) |
+| **Who will consume the API?** | **Internal**, **Partner (B2B)** or **Public**. This decides security (section 8) and data governance (section 9) |
+| Which public consumers? | Public only: **web or mobile app**, or **third-party systems** |
 | Internal authentication | Internal only: OAuth 2.0 client credentials (default), corporate JWT, or API key in a header |
-| IdP authorization / token URL | Web / mobile app only: your identity provider endpoints for Authorization Code + PKCE |
-| Data classification | PUBLIC, INTERNAL, CONFIDENTIAL or RESTRICTED |
+| IdP authorization / token URL | Public web or mobile app only: your identity provider endpoints for Authorization Code + PKCE |
+| Data classification | PUBLIC, INTERNAL, CONFIDENTIAL or RESTRICTED. The portal raises it when the fields are more sensitive; it never lowers it |
 | Owner team, contact name, contact email | Written to `info.contact` and `x-api-metadata` |
 | Gateway host | e.g. `api.company.com`; server URL `https://<host>/<api-name>/v<major>` |
 | Additional instructions (optional) | Guidance for the analysis, e.g. *"Treat order lines as a sub-resource. Do not expose delete."* The AI analyzer uses this; the rule-based analyzer ignores it. |
 
-### 5.3 Wizard step 2: Documents
-Drag and drop your files. The portal guesses each **document type** from the file name. Correct it in the table if needed, and **Remove** files you don't want.
+### 6.3 Wizard step 2: Documents & target
+There are two upload areas:
 
-### 5.4 Wizard step 3: Review & generate
-Check the summary, including the **security that will be applied**, then click **Generate YAML**. The job page opens.
+1. **Target specification.** The portal reads each file at once and shows the target's title, host and **number of resources**. Expand the row to see every resource. A file that cannot be read shows the reason; replace or remove it before you go on.
+2. **Requirement and design documents.** The portal guesses each **document type** from the file name; correct it in the table if needed. YAML and JSON files are always treated as target specifications.
 
-### 5.5 Progress
-The **Progress** tab shows four steps:
+A target specification alone is enough. So are requirement documents alone, for a standard API.
+
+### 6.4 Wizard step 3: Review & generate
+Check the build type, the consumers, the **security** and **data governance** that will be applied, the number of resources and the payloads. Then click **Generate YAML**. The job page opens.
+
+### 6.5 Progress
+The **Progress** tab shows the steps:
 1. *Extract text from the uploaded documents*
-2. *Analyse requirements and identify APIs (integration points, resources, operations)*
-3. *Generate OpenAPI 3 YAML per API applying design & security guidelines*
-4. *Validate each YAML against the active governance ruleset*
+2. *Read the target specifications* (skipped when there are none)
+3. *Analyse requirements and identify APIs*
+4. *Generate OpenAPI 3 YAML per API*
+5. *Validate each YAML against the active governance ruleset*
 
-You get a notification **"YAML generated: <title>"** when it finishes. If a step fails, the error is shown; fix the cause (e.g. a scanned PDF) and click **Retry**.
+You get a notification **"YAML generated: …"** when it finishes. If a step fails, the error is shown; fix the cause and click **Retry**.
+
+### 6.6 Confirm the resources (no target specification)
+Without a target specification the job stops after the analysis with the status **AWAITING CONFIRMATION**, and you get the notification **"Confirm the resources: …"**. The tab **Resources to confirm** lists, per API, every resource found in the documents with its address and requirement IDs.
+
+* **Remove** what should not be exposed. A requirement you leave out is recorded as an assumption.
+* **Add resource**: type a plural noun, choose the operation, and if needed the resource it belongs to. The portal shows the address it will get. For an action, enter its name, for example `cancel`.
+* **Confirm and generate YAML**: only now is the YAML written.
+
+A resource you add has only placeholder fields. An open question reminds you to complete them in the YAML.
 
 ---
 
-## 6. Reviewing the results
+## 7. Reviewing the results
 
-### 6.1 Generated YAML tab
+### 7.1 Generated YAML tab
 There is one panel per API, labelled with its **integration point**. Each panel has:
 
 | Tab / button | Use |
 |---|---|
 | **YAML** | Editable specification (Monaco editor) |
-| **Governance report** | Result of the active ruleset. It should show *"Fully compliant"*. |
+| **Governance report** | Result of the active ruleset. Errors block the design draft; read the warnings. |
 | **Preview** | Swagger UI rendering, the way consumers will read it |
+| **Target resources (n of n)** | Every resource of the target next to the generated one. Missing or extra resources are listed; the comparison is repeated when you save an edit |
+| **Open questions (n)** | What to resolve before submitting, and the assumptions made for this API |
 | **Traceability** | Requirement ID → method, path, operation |
 | **Re-check** | Lint your edits without saving |
 | **Save changes** | Store your edits (re-checked automatically); the panel shows the *edited* tag |
 | **Download YAML** | File `<api-name>-v<major>.yaml` for use elsewhere (IDE, repository, reviews) |
 | **Create design draft** | Creates a DRAFT design in **API Designs** through the normal governed upload. Enabled only when the YAML has no blocking violations. |
 
-### 6.2 Analysis tab
-* **APIs identified**: API name, integration point, backend host, resources (nested ones show "in <parent>"), number of operations.
+### 7.2 Analysis tab
+* **Target specifications**: title, host, authentication and number of resources.
+* **APIs identified** from documents: API name, integration point, backend host, resources (nested ones show "in `parent`"), number of operations.
 * **Assumptions**: decisions the analyzer made for you, e.g. default operations or an added GET.
 * **Open questions: resolve these before submitting**, e.g. entities without field lists (placeholder fields used), a backend host not found, or an entity not linked to an integration point.
 
-### 6.3 Your review checklist
+### 7.3 Your review checklist
+- [ ] **Target resources** shows all resources of the target, and you want to expose each of them
 - [ ] The **API split** is right: one API per system of record or capability, nothing mixed or missing
 - [ ] **API names** describe business capabilities (vendor and tech words are removed automatically; rename if needed)
 - [ ] **Resources and operations** match the user stories, with nothing extra exposed (remove operations you don't want)
@@ -209,34 +282,49 @@ There is one panel per API, labelled with its **integration point**. Each panel 
 - [ ] **Personal data** flagged (`x-pii`) and minimised
 - [ ] **Examples** contain no real personal data
 - [ ] **Open questions** resolved
-- [ ] **Governance report** fully compliant
+- [ ] **Governance report** without errors; warnings understood
 
 ---
 
-## 7. Security applied automatically
+## 8. Security applied automatically
 
-| Consumer type | What is written into the YAML |
+| Consumer (`consumerType` in the YAML) | What is written into the YAML |
 |---|---|
-| **PARTNER / EXTERNAL** | `x-mtls-required: true`; `oauth2` **client credentials** (token URL `https://<gateway>/oauth/v1/token`) described as certificate-bound; `<resource>.read` / `<resource>.write` scopes; read operations require `.read`, changing operations require `.write` |
-| **BROWSER_APP** | `oauth2` **authorization code** flow with your IdP URLs, described as PKCE for public clients (no client secret); read/write scopes |
-| **INTERNAL – OAuth 2.0 CC** | `oauth2` client credentials with read/write scopes |
-| **INTERNAL – JWT** | `http` `bearer` (JWT) scheme |
-| **INTERNAL – API key** | `apiKey` in header `x-api-key` (never in the query string) |
+| **Partner** (`PARTNER`) and **Public – third-party systems** (`EXTERNAL`) | `x-mtls-required: true`; `oauth2` **client credentials** (token URL `https://<gateway>/oauth/v1/token`) described as certificate-bound; `<resource>.read` / `<resource>.write` scopes; read operations require `.read`, changing operations require `.write` |
+| **Public – web or mobile app** (`BROWSER_APP`) | `oauth2` **authorization code** flow with your IdP URLs, described as PKCE for public clients (no client secret); read/write scopes |
+| **Internal – OAuth 2.0 CC** | `oauth2` client credentials with read/write scopes |
+| **Internal – JWT** | `http` `bearer` (JWT) scheme |
+| **Internal – API key** | `apiKey` in header `x-api-key` (never in the query string) |
 
-Applied for every consumer type:
+Applied for every consumer:
 * every operation is secured (`SEC-001`)
-* sensitive names (password, token, card number…) are never generated as query filters (`SEC-005`)
-* every string has `maxLength`, `enum` or `format`, and every array has `maxItems` (`SEC-006`)
-* personal data is marked with `x-pii: true`
-* for **RESTRICTED** data, `x-generation.securityReviewRequired: true` is added, so involve security governance
+* the **target's own authentication is never part of the contract**. Consumers authenticate at the gateway; the gateway authenticates at the target. The target's method is listed as an assumption for the developer
+* sensitive names (password, token, card number…) are never generated as query filters. If the target requires one in the URL, `SEC-005` blocks the YAML and an open question tells you
+* for a standard API every string has `maxLength`, `enum` or `format`, and every array has `maxItems` (`SEC-006`)
+* `x-generation.securityReviewRequired: true` is added when the consumer and the data classification require a security review
 
 ---
 
-## 8. Design guidelines applied automatically
+## 9. Data governance applied automatically
+
+| Check | What the generator does |
+|---|---|
+| Personal and sensitive fields | Compares each field name with the **field catalogue** (Data governance → Field Catalogue). Matches get `x-pii: true` and `x-data-term` |
+| Classification | Raised to the class of the most sensitive field, for example INTERNAL to CONFIDENTIAL when an e-mail address is returned. The YAML header says so |
+| Partner and public consumers | An open question lists every personal field that leaves the company. Confirm that each one is needed, or remove it |
+| Payload | Never changed. The markers are annotations, also in a pass-through API |
+
+The markers feed the debug masks, the payload logging rules and the data review. A name the catalogue does not know is not marked: check the fields yourself, and ask the DATA role to add missing names to the catalogue.
+
+---
+
+## 10. Design guidelines applied automatically
+
+This table describes a **standard API**. A pass-through API gets the metadata, server URL, error responses, security and backend rows; its names and success payloads stay as in the target.
 
 | Guideline | How the generator applies it |
 |---|---|
-| OpenAPI 3.0.3, metadata (`OAS-001`, `INFO-001/002`) | `info` with title, semantic version, description, contact; `x-api-metadata` (apiName, domain, ownerTeam, consumerType, dataClassification) |
+| OpenAPI 3.0.3, metadata (`OAS-001`, `INFO-001/002`) | `info` with title, semantic version, description, contact; `x-api-metadata` (apiName, domain, ownerTeam, consumerType, dataClassification, buildMode) |
 | Server URL (`SRV-001/002`) | `https://<gateway>/<api-name>/v<major>` |
 | Naming (`PATH-001..003`, `SCHEMA-001`) | Plural kebab-case resources, camelCase path params and properties, PascalCase schemas, UPPER_SNAKE enum values, verbs turned into noun sub-resources (`cancel` → `/cancellation`) |
 | Operations (`OP-001..004`) | Unique camelCase `operationId` (`listOrders`, `cancelOrder`), summary, description (with the quoted user story), tags |
@@ -244,21 +332,39 @@ Applied for every consumer type:
 | Schemas (`SCHEMA-002`) | `<Entity>`, `<Entity>Create`, `<Entity>Update`, `<Entity>List`, all via `$ref` |
 | Pagination (`PAG-001`) | `limit` / `offset` on every collection GET |
 | Idempotency | `Idempotency-Key` header on create and action operations; `Location` header on 201 |
-| Backend | `x-backend` from the integration point (host, base path) |
+| Backend | `x-backend` from the target specification or the integration point (host, base path) |
+| Target | `x-target-operation` (method and path of the target) per operation, `x-target-name` per renamed field or parameter |
 | Provenance | `x-generation` (job, analyzer, documents, requirement refs, timestamp) and `x-source-refs` per operation |
 
 ---
 
-## 9. Worked example: the sample documents
+## 11. Worked example: the samples
 
-Input: three documents covering order creation, order status, order updates and order location:
-* a BRD with business rules BR-01…BR-08
-* user stories US-101…US-403
-* a solution design with two integration points and their integration details (host, base path, backend authentication, timeouts, data mapping)
+### 11.1 Documents and target specifications
 
-Consumer type **PARTNER**, classification **CONFIDENTIAL**.
+Input: a BRD, user stories US-101…US-403, a solution design with two integration points, and two target specifications: `order-management-target.yaml` (Swagger 2.0, 7 resources) and `shipment-tracking-target.yaml` (OpenAPI 3.0, 3 resources). Consumer **Partner**.
 
-**Result: 2 specifications, both fully compliant**
+**Result: 2 specifications without governance errors, with all 7 and 3 resources of the targets**
+
+| Target | Standard API | Pass-through API |
+|---|---|---|
+| `GET /api/v1/orders` | `GET /orders` | `GET /orders` |
+| `POST /api/v1/orders` | `POST /orders` | `POST /orders` |
+| `GET /api/v1/orders/{order_id}` | `GET /orders/{orderId}` | `GET /orders/{orderId}` |
+| `PUT /api/v1/orders/{order_id}` | `PUT /orders/{orderId}` | `PUT /orders/{orderId}` |
+| `POST /api/v1/orders/{order_id}/cancelOrder` | `POST /orders/{orderId}/cancel-order` | `POST /orders/{orderId}/cancelOrder` |
+| `POST /api/v1/orders/{order_id}/lines` | `POST /orders/{orderId}/lines` | `POST /orders/{orderId}/lines` |
+| `GET /api/v1/getOrderMilestones/{order_id}` | `GET /order-milestones/{orderId}` | `GET /getOrderMilestones/{orderId}` |
+| Field `order_number` | `orderNumber` | `order_number` |
+| Error payload of the target | APIM standard error | APIM standard error |
+
+The stories US-304 (confirm order) and US-302 (update order line) are listed as an open question: the target has no such resource, so nothing was generated for them.
+
+### 11.2 Documents only
+
+The same three documents without target specifications. After the analysis you confirm 10 and 3 resources.
+
+**Result: 2 specifications without governance errors**
 
 | API (proxy) | Integration point | Paths |
 |---|---|---|
@@ -272,35 +378,52 @@ Consumer type **PARTNER**, classification **CONFIDENTIAL**.
 | Order updates | US-301, US-302, US-303, US-304 | `updateOrder`, `updateOrderLine`, `cancelOrder`, `confirmOrder` |
 | Order location | US-401, US-402, US-403 | `getShipment`, `listShipments`, `listShipmentLocationUpdates` |
 
-Both YAMLs contain `x-mtls-required: true`, OAuth 2.0 client credentials with read/write scopes per resource, and the `x-backend` details from the solution design. The sample documents and these outputs are in the repository under `templates/samples/spec-generation/`; in the portal, click **Load sample documents**.
-
-## 10. From generated YAML to a deployed API
-1. **Create design draft** on each panel. The design appears in **API Designs** with status DRAFT.
-2. On the design page, check the **Confluence pages** preview, then **Submit for review** (see the API Designer Guide).
-3. Design governance approves and assigns a developer. The developer form is **pre-filled** from the YAML, including the backend from `x-backend`.
-4. The development reviewer approves and the portal deploys to dev.
+All YAMLs contain `x-mtls-required: true` and OAuth 2.0 client credentials with read/write scopes per resource. The samples and all outputs are in the repository under `templates/samples/spec-generation/`: `expected-output/` (documents only), `expected-output/standard-from-target/` and `expected-output/pass-through/`.
 
 ---
 
-## 11. Troubleshooting
+
+## 12. From generated YAML to a deployed API
+1. **Create design draft** on each panel. The design appears in **API Designs** with status DRAFT.
+2. On the design page, check the **Confluence pages** preview, then **Submit for review** (see the API Designer Guide).
+3. Design governance approves and assigns a developer. The developer form is **pre-filled** from the YAML, including the backend from `x-backend`.
+4. **Standard API with changed paths:** the generated proxy sends the path of the API to the target. Where the paths differ, the developer maps them; `x-target-operation` in the YAML holds the target's path. The open question on the job page lists how many paths are affected.
+5. The development reviewer approves and the portal deploys to dev.
+
+---
+
+## 13. Troubleshooting
 
 | Problem | Cause | What to do |
 |---|---|---|
 | "character with byte sequence … has no equivalent in encoding \"WIN1252\"" | The portal **database** is not UTF8 (Windows PostgreSQL default); the file itself is fine | Administrator re-creates the database as UTF8 (README → *Database encoding*), then **Retry** |
 | "No readable text found in <file>" | Scanned image PDF | Export a text-based PDF or DOCX, or paste the content into a .txt or .md file |
-| "No entities or user stories could be recognised" | Rule-based analyzer could not find the structures | Add `Entity:` sections and `As a …, I want to …` stories (section 4), or ask an administrator to enable the AI analyzer |
+| "No entities or user stories could be recognised" | Rule-based analyzer could not find the structures | Add `Entity:` sections and `As a …, I want to …` stories (section 5), or ask an administrator to enable the AI analyzer |
 | Only one API generated, but you expected several | No `Integration point:` sections, or entities not linked to them | Add one integration point section per system and place its entities inside it |
 | Placeholder fields (name, description, status) | No field list for an entity | Add a field list, or edit the YAML |
-| Wrong resource name (e.g. a phrase fragment) | Ambiguous story wording | Rephrase the story as "I want to <verb> <object>", or rename in the YAML |
+| Wrong resource name (e.g. a phrase fragment) | Ambiguous story wording | Rephrase the story as "I want to `<verb> <object>`", or rename in the YAML |
 | "Create design draft" disabled | Governance errors after your edits | Open the **Governance report** tab, fix, **Re-check** |
 | "API … version … already exists" | A design with the same name and version exists | Change `info.version` or `x-api-metadata.apiName` |
+| "A pass-through API needs the target specification" | No target specification uploaded | Upload it, or go back and choose **Standard API** |
+| "not an OpenAPI 3.x or Swagger 2.0 document" | Another YAML / JSON file, or an old Swagger 1.x file | Export the specification again, or upload the API document as PDF, Word or text |
+| "refers to other files" | The specification uses external `$ref`s | Bundle it into one file |
+| "no operations found" | The API document has no recognisable method and path | Write each operation as `GET /customers/{customerId}` |
+| Warnings `PATH-001` or `SCHEMA-001` in a pass-through API | The target's names differ from the guidelines | Expected. The reviewer decides; choose a standard API if the names must change |
+| Error `SEC-005` on a harmless parameter, e.g. `companyId` | The rule also matches parts of words ("pan" in "company") | Request a rule waiver for this API (Design Standards) |
+| The number of resources is not what you expected | Requirements are not in the target, or the target offers more | Check the tabs *Target resources* and *Open questions*; remove operations you do not want from the YAML |
 | "The AI analyzer did not return a blueprint" | AI provider error or timeout | **Retry**; for very large documents, split or trim them |
 
 ---
 
-## 12. FAQ
+## 14. FAQ
 
 **Can developers or reviewers use the generator?** No. It is limited to the DESIGNER role. Administrators can also open it.
+
+**Can I use the generator without a target specification?** Yes, for a standard API. You confirm the resources first.
+
+**Can one generation mix pass-through and standard?** No. Start one generation per build type.
+
+**Does the portal call the target system?** No. It only reads the files you upload, and never follows links or references in them.
 
 **Is the generated YAML approved automatically?** No. It becomes a DRAFT design that you submit, and design governance reviews it as usual.
 
@@ -308,7 +431,7 @@ Both YAMLs contain `x-mtls-required: true`, OAuth 2.0 client credentials with re
 
 **Are my documents stored?** Yes. Originals, their SHA-256 and the extracted text are stored with the generation job for traceability, and are visible only to you (and administrators).
 
-**What is sent to the AI provider?** Only when the AI analyzer is active: the extracted document text (up to the configured character limit) and the API context. No credentials are sent.
+**What is sent to the AI provider?** Only when the AI analyzer is active: the extracted document text (up to the configured character limit), the resource list of the target specifications and the API context. OpenAPI and Swagger files themselves are not sent.
 
 ---
 

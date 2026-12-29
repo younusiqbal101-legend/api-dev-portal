@@ -28,7 +28,7 @@ manually maintained Confluence pages, manually created Jenkins jobs) with govern
 | S9 | Automated consumer onboarding: external/partner → **mTLS + OAuth 2.0 client credentials**; apps/browsers → **HTTPS/TLS + OAuth 2.0 Authorization Code + PKCE**; internal → API key/JWT; consumer selects the APIs |
 | S10 | Sandbox testing for newly onboarded consumers |
 | S11 | Governance administration: rulesets, templates, users/roles, audit log, notifications |
-| S12 | **YAML generator (designer only)**: designer uploads BRD, user stories, solution design and target design documents; the portal derives OpenAPI 3 YAML – one per integration point / proxy – applying design guidelines and the security model of the selected consumer type |
+| S12 | **YAML generator (designer only)**: designer uploads BRD, user stories, solution design, target design documents and target specifications and chooses pass-through or standard; the portal derives OpenAPI 3 YAML – one per integration point / proxy, with the same resources as the target – applying design guidelines, the security model and the data governance of the selected consumers |
 | S13 | **Error framework**: shared flow `sf-error-handler-v1` returning a standard, localised error from an environment KVM (`error-catalog`, key `SYSTEM.CODE`); error systems and error catalogue managed in the portal (designers/developers author, reviewers approve), tracked per APIM task and deployed per proxy / task / tag / system / keys through Jenkins (non-prod by the portal, production by a manual job) |
 
 ### 2.2 Out of scope (v1)
@@ -193,8 +193,8 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 | ID | Requirement | P |
 |---|---|---|
 | FR-GEN-01 | Only users with the DESIGNER role see the *YAML Generator* menu, pages and endpoints. | M |
-| FR-GEN-02 | Designer enters the API context: title, business domain, version, **consumer type** (internal / partner / external / web-mobile app), internal auth option, data classification, owner team, contact, gateway host, optional IdP URLs and additional instructions. | M |
-| FR-GEN-03 | Designer uploads up to 10 documents (PDF, DOCX, TXT, MD, CSV; 10 MB each) and tags each as BRD, user stories, solution design, target design or other. Originals and SHA-256 are kept for traceability. | M |
+| FR-GEN-02 | Designer enters the API context: **build type** (standard / pass-through), title, business domain, version, **consumers** (internal / partner / public: web-mobile app or third-party systems), internal auth option, data classification, owner team, contact, gateway host, optional IdP URLs and additional instructions. | M |
+| FR-GEN-03 | Designer uploads up to 10 files (10 MB each): documents (PDF, DOCX, TXT, MD, CSV) tagged as BRD, user stories, solution design, target design or other, and **target specifications** (OpenAPI 3.x / Swagger 2.0 as YAML or JSON, or an API document). Originals and SHA-256 are kept for traceability. | M |
 | FR-GEN-04 | The portal extracts text and analyses the documents with the configured analyzer: **Claude (AI)** when an API key is configured, otherwise a **rule-based analyzer**. | M |
 | FR-GEN-05 | Each **integration point** (system of record / bounded context) becomes a **separate API specification = separate proxy**. | M |
 | FR-GEN-06 | Security is derived from the consumer type and applied deterministically: PARTNER/EXTERNAL ⇒ `x-mtls-required: true` + OAuth 2.0 client credentials; BROWSER_APP ⇒ OAuth 2.0 authorization code + PKCE; INTERNAL ⇒ OAuth 2.0 CC, JWT bearer or header API key; read/write scopes per resource. | M |
@@ -203,6 +203,12 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 | FR-GEN-09 | The analysis shows APIs identified, assumptions and open questions. | M |
 | FR-GEN-10 | Designer can edit, re-check, preview (Swagger UI) and download each YAML, and **create a design draft** from it, which enters the normal design governance workflow (FR-DES). | M |
 | FR-GEN-11 | Generation runs as a resumable background job with step progress, notification on completion and retry on failure. | M |
+| FR-GEN-12 | **Pass-through API**: needs a target specification; the target's resources and success payloads are published as they are, every failure is the APIM standard error. Naming findings on the target's own paths and schemas are warnings; all other rules stay errors. | M |
+| FR-GEN-13 | **Standard API**: names, paging and limits follow the design guidelines; with a target specification the API has the same number of resources (method + path) as the target. | M |
+| FR-GEN-14 | The portal shows the comparison target ↔ generated API (missing and added resources) and repeats it after every edit. | M |
+| FR-GEN-15 | Without a target specification no YAML is generated until the designer has confirmed the resources (remove, add, confirm). | M |
+| FR-GEN-16 | Data governance by consumer: catalogue fields get `x-pii` / `x-data-term`, the classification is raised to the most sensitive field, and personal data sent to partner or public consumers is listed as an open question. | M |
+| FR-GEN-17 | Target authentication never becomes part of the consumer contract; external references in a target specification are refused, never fetched; sample values are never copied. | M |
 
 ### 6.11 Error framework (FR-ERR) – see guide 10
 | ID | Requirement | P |

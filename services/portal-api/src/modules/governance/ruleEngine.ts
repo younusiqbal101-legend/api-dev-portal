@@ -2,6 +2,7 @@ import YAML from 'yaml';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { RULES, buildContext, OpenApiDoc } from './rules';
 import { bundleStandards } from './standards';
+import { passThroughRelaxed } from './passThrough';
 import type { LintReport, LintViolation, Severity } from '../../types/domain';
 
 export type RuleOverrides = Record<string, { enabled?: boolean; severity?: Severity }>;
@@ -75,7 +76,12 @@ export async function lintSpec(
     } catch (e: any) {
       found = [{ message: `Rule execution failed: ${e.message}`, path: '' }];
     }
-    for (const f of found) violations.push({ ruleId: rule.id, severity, ...f });
+    for (const f of found)
+      violations.push(
+        severity === 'error' && passThroughRelaxed(doc, rule.id, f.path)
+          ? { ruleId: rule.id, severity: 'warn', ...f, message: `${f.message} (pass-through API: name of the target, reported as a warning)` }
+          : { ruleId: rule.id, severity, ...f },
+      );
   }
 
   for (const v of opts.extra ?? []) violations.push({ ...v });

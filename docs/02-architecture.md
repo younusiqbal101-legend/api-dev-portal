@@ -17,7 +17,7 @@
 | Secrets | Google Secret Manager | Client secrets, secret KVM values |
 | mTLS | Google Cloud HTTPS LB + Certificate Manager TrustConfig | Northbound client cert validation |
 | Identity | OIDC SSO (Azure AD / Okta / Google) → portal JWT | Local login for dev only |
-| Document analysis | Anthropic Claude (Messages API, forced tool call) or built-in rule-based analyzer; pdf-parse, mammoth for text extraction | YAML generator |
+| Document analysis | Anthropic Claude (Messages API, tool call, schema-validated) or built-in rule-based analyzer; pdf-parse, mammoth for text extraction | YAML generator |
 
 ## 2. System context
 
@@ -87,7 +87,7 @@ src/
     ├── generator                 flowPlan (policy order – single source of truth) · policies (XML) · proxyGenerator · configGenerator · readmeGenerator
     ├── provisioning              engine (durable step runner) · devRequest.workflow · onboarding.workflow
     ├── onboarding                certificate inspection · service · routes
-    ├── specgen                   YAML generator: documentExtractor · analyzers/{llmAnalyzer,heuristicAnalyzer} · specBuilder · naming · service · routes
+    ├── specgen                   YAML generator: documentExtractor · targetSpec · analyzers/{llmAnalyzer,heuristicAnalyzer} · planner · specBuilder · targetBuilder · dataGovernance · naming · service · routes
     ├── catalog, credentials      discovery, secret reveal, sandbox invoke
     └── admin, notifications, audit
 ```
@@ -144,16 +144,24 @@ sequenceDiagram
   participant P as Portal API
   participant AI as Claude / rule-based analyzer
   participant R as Rule engine
-  D->>P: POST /spec-generation (context + BRD, stories, solution & target design)
+  D->>P: POST /spec-generation (build type, consumer, context + documents + target specifications)
   P->>P: store originals (sha256), create SPEC_GENERATION run
   P->>P: EXTRACT_TEXT (pdf-parse, mammoth, text)
+  P->>P: READ_TARGETS (OpenAPI / Swagger / API document → operations, payloads)
   P->>AI: ANALYZE_REQUIREMENTS → blueprint (APIs per integration point, resources, fields, operations, refs)
-  P->>P: BUILD_SPECIFICATIONS: deterministic OpenAPI per API (naming, security by consumer type, errors, pagination…)
+  P->>P: match documents ↔ targets (same host or name)
+  opt integration point without target specification (standard API)
+    P-->>D: AWAITING_CONFIRMATION – resources found
+    D->>P: POST /spec-generation/{id}/confirm (kept + added resources) → SPEC_BUILD run
+  end
+  P->>P: BUILD_SPECIFICATIONS: deterministic OpenAPI per API (pass-through or standard, security by consumer type, errors, data governance)
   P->>R: GOVERNANCE_CHECK with active ruleset
   P-->>D: notification – review, edit, download, "Create design draft" → normal design workflow
 ```
 
 The analyzer only proposes the business model (*blueprint*). `specBuilder.ts` enforces every guideline and the security model, so AI output can never weaken security or naming rules.
+
+With a target specification `targetBuilder.ts` builds exactly one operation per target operation; `coverageOf` compares the YAML with the target after the build and after every edit. Both builders use the same frame (`assembleSpec`: metadata, server URL, security, standard errors) and the same F3 step (`dataGovernance.ts`). In a pass-through API (`x-api-metadata.buildMode: PASS_THROUGH`) `governance/passThrough.ts` turns naming errors on the target's own paths and schemas into warnings. External `$ref`s in a target specification are refused and never fetched.
 
 ### 4.4 Consumer onboarding workflow
 
@@ -234,7 +242,7 @@ erDiagram
 | dev_requests | assignment, status, configuration JSON (validated by `DevRequestConfig`) |
 | provisioning_runs / steps | durable automation state |
 | onboarding_requests | consumer requests incl. certificate fingerprint |
-| spec_generation_jobs / spec_generation_documents | YAML generator jobs (input, blueprint, results with lint and traceability) and uploaded originals with extracted text |
+| spec_generation_jobs / spec_generation_documents | YAML generator jobs (input, blueprint, targets, results with lint, traceability and coverage, who confirmed the resources) and uploaded originals with extracted text |
 | consumer_credentials | app ↔ client ID ↔ Secret Manager ref ↔ products; status ACTIVE / REVOKED / DELETED, `rotated_from` |
 | consumer_change_requests | consumer quota requests (product owner decides) and certificate renewals (Security decides; overlap → finish) |
 | api_deployments | catalog: proxy/env/revision/product/commit |
@@ -321,6 +329,8 @@ Jobs (`apigee-<kind>-<name>`) are *Pipeline from SCM* pointing to `ci/Jenkinsfil
 | POST /designs/{id}/security-review | SECURITY (not the owner) | SECURITY_OK / SECURITY_CONCERNS on a submitted design; required before approval of confidential / restricted / partner APIs |
 | POST /designs/{id}/data-review | DATA (not the owner) | DATA_OK / DATA_CONCERNS on a submitted design; required before approval when the data class policy says so or a field is RESTRICTED (F3) |
 | GET /spec-generation/settings · GET/POST /spec-generation · GET /spec-generation/{id} | DESIGNER | YAML generator jobs (multipart upload) |
+| POST /spec-generation/inspect-target | DESIGNER | resources, host and authentication of one target specification; nothing is stored |
+| POST /spec-generation/{id}/plan · POST /spec-generation/{id}/confirm | DESIGNER (owner) | preview and confirm the resources (status AWAITING_CONFIRMATION) |
 | PUT /spec-generation/{id}/results/{i} · POST …/results/{i}/design · POST /spec-generation/{id}/retry | DESIGNER (owner) | edit & re-check, create design draft, retry |
 | GET /catalog (?q=name/domain/capability, domain, env) · /catalog/domains · /catalog/environments · /catalog/{id} | any (consumers: PUBLIC/BOTH audience only) | discovery of approved publications; the API page adds authentication, quotas, contact and gateway URLs (catalog.summary.ts) |
 | GET /publications/candidates · GET /publications · /publications/{id} | DESIGNER/PUBLISHER | API Publishing page |

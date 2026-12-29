@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate } from '../../components/common';
 import { LinkButton } from '../../components/ui';
+import { BuildModeTag } from './options';
 
 /** Designer-only: history of YAML generations from requirement documents. */
 export default function SpecGenListPage() {
@@ -15,7 +16,7 @@ export default function SpecGenListPage() {
     <>
       <PageHeader
         title="YAML Generator"
-        subtitle="Upload business requirements, user stories, solution and target design documents – the portal generates guideline-compliant OpenAPI YAML, one per integration point"
+        subtitle="Upload requirement and design documents and the target specifications – the portal generates governed OpenAPI YAML, one per integration point"
         extra={<LinkButton type="primary" icon={<PlusOutlined />} to={'/yaml-generator/new'}>New generation</LinkButton>}
       />
       <Flex vertical gap={16}>{settings.data && (
@@ -32,6 +33,7 @@ export default function SpecGenListPage() {
       <Table rowKey="id" loading={isLoading} dataSource={data}
         columns={[
           { title: 'Title', dataIndex: 'title', render: (t, r) => <Link to={`/yaml-generator/${r.id}`}>{t}</Link> },
+          { title: 'Build type', dataIndex: 'build_mode', responsive: ['md'], render: (m) => <BuildModeTag mode={m} /> },
           { title: 'Consumer', dataIndex: 'consumer_type', responsive: ['md'], render: (c) => <ConsumerTypeTag type={c} /> },
           { title: 'Documents', dataIndex: 'document_count', responsive: ['lg'] },
           { title: 'APIs generated', dataIndex: 'api_count', responsive: ['sm'] },

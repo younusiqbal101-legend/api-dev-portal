@@ -9,8 +9,9 @@
  */
 import { standardCopy } from '../governance/standards';
 import YAML from 'yaml';
-import type { BlueprintApi, BlueprintField, BlueprintOperation, BlueprintResource, GenerationInput } from './specgen.schema';
-import { raiseForPersonalData } from '../data/data.standard';
+import type { BlueprintApi, BlueprintField, BlueprintOperation, BlueprintResource, BuildMode, GenerationInput } from './specgen.schema';
+import { securityReviewRequired } from '../onboarding/approval.rules';
+import { applyDataGovernance, type TermAliases } from './dataGovernance';
 import { actionSegment, camel, capabilityName, entityName, kebab, pascal, resourceSegment, uniqueName, upperSnake } from './naming';
 
 export interface TraceEntry {
@@ -21,16 +22,51 @@ export interface TraceEntry {
   path: string;
 }
 
+/** One generated operation with the blueprint operation it comes from (shown when the designer confirms the resources). */
+export interface BuiltOperation {
+  resource: string;
+  parent?: string;
+  kind: BlueprintOperation['kind'];
+  actionName?: string;
+  method: string;
+  path: string;
+  operationId: string;
+  sourceRefs: string[];
+}
+
 export interface BuiltSpec {
   apiName: string;
   title: string;
   doc: Record<string, any>;
   yaml: string;
   traceability: TraceEntry[];
+  operations: BuiltOperation[];
+  /** what the designer has to know or decide about this API */
+  assumptions: string[];
+  openQuestions: string[];
+}
+
+export interface BuildMeta {
+  jobId: string;
+  analyzer: string;
+  sources: string[];
+  /** field catalogue (F3): property name (lower case, no separators) -> term */
+  terms?: TermAliases;
+  /** names of the APIs already built in this job: two generated APIs never share a name */
+  usedNames?: Set<string>;
+}
+
+/** Business-capability name of the API, unique within the job (orders, orders-2). */
+export function apiNameFor(label: string, fallback: string, meta: BuildMeta): string {
+  const base = capabilityName(label, fallback);
+  let name = base;
+  for (let i = 2; meta.usedNames?.has(name); i++) name = `${base}-${i}`;
+  meta.usedNames?.add(name);
+  return name;
 }
 
 const SENSITIVE = /(password|passwd|secret|token|apikey|api_key|ssn|pan|cardnumber|cvv|pin)/i;
-const ERR = (name: string) => ({ $ref: `#/components/responses/${name}` });
+export const ERR = (name: string) => ({ $ref: `#/components/responses/${name}` });
 
 interface ResourceModel {
   res: BlueprintResource;
@@ -68,7 +104,7 @@ function fieldSchema(f: BlueprintField): Record<string, any> {
   return s;
 }
 
-function exampleFor(name: string, f: BlueprintField | undefined, entity: string): unknown {
+export function exampleFor(name: string, f: BlueprintField | undefined, entity: string): unknown {
   if (f?.example !== undefined && f.example !== null && f.example !== '') return f.example;
   const n = name.toLowerCase();
   const type = f?.type ?? 'string';
@@ -135,7 +171,7 @@ function buildEntitySchemas(m: ResourceModel, schemas: Record<string, any>, exam
 }
 
 // ---------------------------------------------------------------- security
-function securityModel(input: GenerationInput) {
+export function securityModel(input: GenerationInput) {
   const external = input.consumerType === 'EXTERNAL' || input.consumerType === 'PARTNER';
   if (input.consumerType === 'BROWSER_APP')
     return { scheme: 'oauth2', scoped: true, def: (scopes: Record<string, string>) => ({ type: 'oauth2', description: 'OAuth 2.0 Authorization Code with PKCE (public clients – no client secret).', flows: { authorizationCode: { authorizationUrl: input.idp.authorizationUrl, tokenUrl: input.idp.tokenUrl, scopes } } }) };
@@ -153,7 +189,7 @@ function securityModel(input: GenerationInput) {
   return { scheme: 'apiKeyHeader', scoped: false, def: () => ({ type: 'apiKey', in: 'header', name: 'x-api-key', description: 'API key issued through the developer portal.' }) };
 }
 
-function backendBlock(api: BlueprintApi, apiName: string) {
+export function backendBlock(api: Pick<BlueprintApi, 'backend'>, apiName: string) {
   const b = api.backend ?? {};
   const url = (b.host ?? '').match(/^(?:https?:\/\/)?([^/:\s]+)(?::(\d+))?(\/\S*)?$/);
   return {
@@ -166,9 +202,8 @@ function backendBlock(api: BlueprintApi, apiName: string) {
 }
 
 // ---------------------------------------------------------------- main
-export function buildOpenApi(api: BlueprintApi, input: GenerationInput, meta: { jobId: string; analyzer: string; sources: string[] }): BuiltSpec {
-  const apiName = capabilityName(api.apiName, api.title);
-  const major = input.version.split('.')[0];
+export function buildOpenApi(api: BlueprintApi, input: GenerationInput, meta: BuildMeta): BuiltSpec {
+  const apiName = apiNameFor(api.apiName, api.title, meta);
   const sec = securityModel(input);
   const schemas: Record<string, any> = {};
   const examples = new Map<string, any>();
@@ -178,6 +213,7 @@ export function buildOpenApi(api: BlueprintApi, input: GenerationInput, meta: { 
   const opIds = new Set<string>();
   const schemaNames = new Set<string>(['Error']);
   const trace: TraceEntry[] = [];
+  const built: BuiltOperation[] = [];
 
   // ---- resource models (paths, names) ----
   const segUsed = new Set<string>();
@@ -235,7 +271,10 @@ export function buildOpenApi(api: BlueprintApi, input: GenerationInput, meta: { 
         ...(refs.length ? { 'x-source-refs': refs } : {}),
       };
     };
-    const record = (o: BlueprintOperation, id: string, method: string, path: string) => o.sourceRefs.forEach((ref) => trace.push({ ref, apiName, operationId: id, method, path }));
+    const record = (o: BlueprintOperation, id: string, method: string, path: string) => {
+      o.sourceRefs.forEach((ref) => trace.push({ ref, apiName, operationId: id, method, path }));
+      built.push({ resource: m.res.name, ...(m.parentParam ? { parent: m.res.parent } : {}), kind: o.kind, ...(o.actionName ? { actionName: o.actionName } : {}), method, path, operationId: id, sourceRefs: o.sourceRefs });
+    };
     const human = m.segment.replace(/-/g, ' ');
     const one = E.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
     const aOne = `${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}`;
@@ -341,15 +380,47 @@ export function buildOpenApi(api: BlueprintApi, input: GenerationInput, meta: { 
     }
   }
 
+  const { doc, title, yaml, openQuestions, assumptions } = assembleSpec(
+    { apiName, title: api.title, description: api.description, integrationPoint: api.integrationPoint, backend: api.backend, sourceRefs: api.sourceRefs, tags, paths, schemas, scopes, buildMode: 'STANDARD' },
+    input,
+    meta,
+  );
+  return { apiName, title, doc, yaml, traceability: trace, operations: built, assumptions, openQuestions };
+}
+
+export interface SpecParts {
+  apiName: string;
+  title: string;
+  description?: string;
+  integrationPoint?: string;
+  backend?: BlueprintApi['backend'];
+  sourceRefs: string[];
+  tags: { name: string; description: string }[];
+  paths: Record<string, any>;
+  schemas: Record<string, any>;
+  scopes: Record<string, string>;
+  buildMode: BuildMode;
+  /** extra entries of x-backend and x-generation (target specification) */
+  backendExtra?: Record<string, unknown>;
+  generationExtra?: Record<string, unknown>;
+}
+
+/**
+ * The frame every generated specification gets, whether it is built from documents or from a target specification:
+ * metadata, versioned server URL, security by consumer type, the standard error model and the data governance markers.
+ */
+export function assembleSpec(p: SpecParts, input: GenerationInput, meta: BuildMeta): { doc: Record<string, any>; title: string; yaml: string; assumptions: string[]; openQuestions: string[] } {
+  const sec = securityModel(input);
   // F1: the standard error model, pagination / idempotency parameters and error responses come from the API standards library
-  schemas.Error = standardCopy('schemas', 'Error');
+  p.schemas.Error = standardCopy('schemas', 'Error');
+  const used = JSON.stringify(p.paths);
   const lib = (kind: 'parameters' | 'responses', names: string[]) => Object.fromEntries(names.map((n) => [n, standardCopy(kind, n)]));
 
   const external = input.consumerType === 'EXTERNAL' || input.consumerType === 'PARTNER';
-  const title = /\bapi\b/i.test(api.title) ? api.title.trim() : `${api.title.trim()} API`;
-  let description = (api.description ?? '').trim();
-  if (description.length < 20) description = `${title} – generated from the requirement documents${api.integrationPoint ? ` for integration point "${api.integrationPoint}"` : ''}.`;
-  const firstScope = Object.keys(scopes).find((s) => s.endsWith('.read'));
+  const title = /\bapi\b/i.test(p.title) ? p.title.trim() : `${p.title.trim()} API`;
+  let description = (p.description ?? '').trim();
+  if (description.length < 20) description = `${title} – generated from the requirement documents${p.integrationPoint ? ` for integration point "${p.integrationPoint}"` : ''}.`;
+  const firstScope = Object.keys(p.scopes).find((s) => s.endsWith('.read')) ?? Object.keys(p.scopes)[0];
 
   const doc: Record<string, any> = {
     openapi: '3.0.3',
@@ -359,40 +430,51 @@ export function buildOpenApi(api: BlueprintApi, input: GenerationInput, meta: { 
       description,
       contact: { name: input.contactName, email: input.contactEmail },
       'x-api-metadata': {
-        apiName,
+        apiName: p.apiName,
         domain: input.domain,
         ownerTeam: input.ownerTeam,
         consumerType: input.consumerType,
         dataClassification: input.dataClassification,
+        buildMode: p.buildMode,
       },
     },
     ...(external ? { 'x-mtls-required': true } : {}),
-    ...(api.backend?.host || api.backend?.name ? { 'x-backend': backendBlock(api, apiName) } : {}),
+    ...(p.backend?.host || p.backend?.name ? { 'x-backend': { ...backendBlock({ backend: p.backend }, p.apiName), ...p.backendExtra } } : {}),
     'x-generation': {
       generatedBy: 'api-developer-portal/yaml-generator',
       jobId: meta.jobId,
       analyzer: meta.analyzer,
-      integrationPoint: api.integrationPoint ?? null,
+      integrationPoint: p.integrationPoint ?? null,
       sourceDocuments: meta.sources,
-      sourceRefs: api.sourceRefs,
+      sourceRefs: p.sourceRefs,
+      ...p.generationExtra,
       generatedAt: new Date().toISOString(),
-      ...(input.dataClassification === 'RESTRICTED' ? { securityReviewRequired: true } : {}),
     },
-    servers: [{ url: `https://${input.gatewayHost}/${apiName}/v${major}`, description: 'API gateway (Apigee X)' }],
-    tags,
+    servers: [{ url: `https://${input.gatewayHost}/${p.apiName}/v${input.version.split('.')[0]}`, description: 'API gateway (Apigee X)' }],
+    tags: p.tags,
     security: [{ [sec.scheme]: sec.scoped && firstScope ? [firstScope] : [] }],
-    paths,
+    paths: p.paths,
     components: {
-      securitySchemes: { [sec.scheme]: sec.def(scopes) },
-      parameters: lib('parameters', ['limit', 'offset', 'idempotencyKey']),
+      securitySchemes: { [sec.scheme]: sec.def(p.scopes) },
+      parameters: lib('parameters', ['limit', 'offset', 'idempotencyKey'].filter((n) => used.includes(`#/components/parameters/${n}"`))),
       responses: lib('responses', ['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'UnprocessableEntity', 'TooManyRequests', 'ServerError']),
-      schemas,
+      schemas: p.schemas,
     },
   };
 
-  // F3: an API exposing personal data (x-pii) is at least CONFIDENTIAL (lint DATA-003), whatever the analyzer chose
-  const raised = raiseForPersonalData(doc);
+  // F3: personal data is marked (x-pii, x-data-term) and the API is classified as high as the most sensitive data it exposes
+  const gov = applyDataGovernance(doc, input.consumerType, meta.terms);
   const cls = doc.info['x-api-metadata'].dataClassification;
-  const header = `# Generated by the API Developer Portal YAML generator – review before submitting.\n# Integration point: ${api.integrationPoint ?? 'n/a'} | consumer type: ${input.consumerType} | classification: ${cls}${raised ? ` (raised from ${input.dataClassification}: the API exposes personal data)` : ''}\n`;
-  return { apiName, title, doc, yaml: header + YAML.stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false }), traceability: trace };
+  if (securityReviewRequired(input.consumerType, cls)) doc['x-generation'].securityReviewRequired = true;
+  const header = `# Generated by the API Developer Portal YAML generator – review before submitting.\n# Integration point: ${oneLine(p.integrationPoint ?? 'n/a')} | build type: ${p.buildMode} | consumer type: ${input.consumerType} | classification: ${cls}${gov.raisedFrom ? ` (raised from ${gov.raisedFrom}: the API exposes ${gov.reason})` : ''}\n`;
+  return {
+    doc,
+    title,
+    yaml: header + YAML.stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false }),
+    assumptions: gov.raisedFrom ? [`Data classification raised from ${gov.raisedFrom} to ${cls}: the API exposes ${gov.reason}.`] : [],
+    openQuestions: gov.openQuestions,
+  };
 }
+
+/** Text from uploaded documents in a YAML comment must not start a new line. */
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();

@@ -1,12 +1,22 @@
 import { z } from 'zod';
 
-export const DOC_TYPES = ['BRD', 'USER_STORIES', 'SOLUTION_DESIGN', 'TARGET_DESIGN', 'OTHER'] as const;
+/** TARGET_SPEC = the specification of the target API (OpenAPI / Swagger file or an API specification document). */
+export const DOC_TYPES = ['BRD', 'USER_STORIES', 'SOLUTION_DESIGN', 'TARGET_DESIGN', 'TARGET_SPEC', 'OTHER'] as const;
 export type DocType = (typeof DOC_TYPES)[number];
+
+/**
+ * PASS_THROUGH: the target's resources and success payloads are published as they are; failures use the APIM standard error.
+ * STANDARD:     the API follows the design guidelines; the target specification (when shared) decides which resources exist.
+ */
+export const BUILD_MODES = ['PASS_THROUGH', 'STANDARD'] as const;
+export type BuildMode = (typeof BUILD_MODES)[number];
 
 /** Context the designer enters in the wizard (step 1). Security is derived from consumerType. */
 export const GenerationInput = z
   .object({
     title: z.string().min(3).max(120),
+    /** jobs created before the choice existed were all generated to the guidelines */
+    buildMode: z.enum(BUILD_MODES).default('STANDARD'),
     consumerType: z.enum(['INTERNAL', 'EXTERNAL', 'PARTNER', 'BROWSER_APP']),
     internalAuth: z.enum(['OAUTH2_CC', 'JWT', 'API_KEY']).default('OAUTH2_CC'),
     dataClassification: z.enum(['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED']),
@@ -82,6 +92,35 @@ export const Blueprint = z.object({
 });
 
 export type Blueprint = z.infer<typeof Blueprint>;
+
+/** What the analysis step stores: `apis` holds only the APIs built from the documents (empty when target specifications cover everything). */
+export const StoredAnalysis = Blueprint.extend({ apis: z.array(BlueprintApi) });
+export type StoredAnalysis = z.infer<typeof StoredAnalysis>;
+
+/** The resources the designer confirmed (or added) when no target specification was shared. */
+export const ResourcePlan = z.object({
+  apis: z
+    .array(
+      z.object({
+        /** position in the analysis */
+        index: z.number().int().min(0),
+        operations: z
+          .array(
+            z
+              .object({
+                resource: z.string().trim().min(2).max(60).regex(/^[A-Za-z][A-Za-z0-9 _-]*$/, 'letters, digits, spaces and hyphens'),
+                parent: z.string().trim().max(60).optional(),
+                kind: z.enum(OPERATION_KINDS),
+                actionName: z.string().trim().max(40).regex(/^[A-Za-z][A-Za-z0-9 _-]*$/, 'letters, digits, spaces and hyphens').optional(),
+              })
+              .refine((o) => o.kind !== 'ACTION' || !!o.actionName, { message: 'an action needs a name, e.g. cancel', path: ['actionName'] }),
+          )
+          .max(200),
+      }),
+    )
+    .min(1),
+});
+export type ResourcePlan = z.infer<typeof ResourcePlan>;
 export type BlueprintApi = z.infer<typeof BlueprintApi>;
 export type BlueprintResource = z.infer<typeof BlueprintResource>;
 export type BlueprintField = z.infer<typeof BlueprintField>;

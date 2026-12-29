@@ -5,8 +5,11 @@ import { hasRole } from '../../middleware/auth';
 import type { AuthUser } from '../../types/domain';
 import { config } from '../../config';
 import { specgenRepo } from './specgen.repository';
-import { DOC_TYPES, GenerationInput } from './specgen.schema';
-import { ALLOWED_EXTENSIONS, extensionOf, MAX_FILES } from './documentExtractor';
+import { DOC_TYPES, GenerationInput, ResourcePlan, StoredAnalysis } from './specgen.schema';
+import { ALLOWED_EXTENSIONS, extensionOf, extractText, MAX_FILES, SPEC_EXTENSIONS } from './documentExtractor';
+import { findOperations, parseStructured, readDocument, readOpenApi, summarizeTarget } from './targetSpec';
+import { coverageOf } from './targetBuilder';
+import { applyPlan, planOf } from './planner';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
 import { lintWithActiveRuleset } from '../governance/governance.service';
 import { designsService } from '../designs/designs.service';
@@ -26,23 +29,51 @@ async function ownedJob(id: string, user: AuthUser) {
   return job;
 }
 
+const checkType = (f: UploadedFile) => {
+  if (!ALLOWED_EXTENSIONS.includes(extensionOf(f.originalname))) throw BadRequest(`${f.originalname}: unsupported type (allowed ${ALLOWED_EXTENSIONS.join(', ')})`);
+};
+const isSpecFile = (name: string) => SPEC_EXTENSIONS.includes(extensionOf(name));
+
+/** Reads a target specification; a problem in the file is the designer's to fix (400), not a failed job later. */
+async function readTarget(f: UploadedFile) {
+  let text: string;
+  try {
+    text = await extractText(f.originalname, f.buffer);
+  } catch (e: any) {
+    throw BadRequest(`${f.originalname}: the file cannot be read (${e.message})`);
+  }
+  try {
+    const doc = parseStructured(f.originalname, text);
+    if (doc) return summarizeTarget(readOpenApi(f.originalname, doc));
+    // the AI analyzer reads documents during the generation; the text search already shows what it will find
+    if (config.specgen.provider === 'anthropic' && !findOperations(text).length)
+      return { fileName: f.originalname, format: 'Document', title: f.originalname, version: null, host: null, basePath: '/', authentication: [], operations: [], notes: ['The AI analyzer reads the operations of this document during the generation.'], openQuestions: [] };
+    return summarizeTarget(readDocument(f.originalname, text));
+  } catch (e: any) {
+    throw BadRequest(e.message);
+  }
+}
+
 export const specgenService = {
   settings: () => ({ analyzer: config.specgen.provider, model: config.specgen.provider === 'anthropic' ? config.specgen.model : null, allowedExtensions: ALLOWED_EXTENSIONS, maxFiles: MAX_FILES, docTypes: DOC_TYPES }),
 
   async create(rawInput: unknown, files: UploadedFile[], docTypes: string[], user: AuthUser) {
     const parsed = GenerationInput.safeParse(rawInput);
     if (!parsed.success) throw BadRequest('Invalid generation input', parsed.error.flatten());
-    if (!files.length) throw BadRequest('Upload at least one requirement document');
+    if (!files.length) throw BadRequest('Upload at least one requirement document or target specification');
     if (files.length > MAX_FILES) throw BadRequest(`At most ${MAX_FILES} documents`);
-    for (const f of files)
-      if (!ALLOWED_EXTENSIONS.includes(extensionOf(f.originalname))) throw BadRequest(`${f.originalname}: unsupported type (allowed ${ALLOWED_EXTENSIONS.join(', ')})`);
+    files.forEach(checkType);
+    // an OpenAPI / Swagger file is always the specification of the target
+    const types = files.map((f, i) => (isSpecFile(f.originalname) ? 'TARGET_SPEC' : (DOC_TYPES as readonly string[]).includes(docTypes[i]) ? docTypes[i] : 'OTHER'));
+    if (parsed.data.buildMode === 'PASS_THROUGH' && !types.includes('TARGET_SPEC'))
+      throw BadRequest('A pass-through API publishes the payload of the target: upload the target specification (OpenAPI, Swagger or API document), or choose Standard API');
+    for (const [i, f] of files.entries()) if (types[i] === 'TARGET_SPEC') await readTarget(f);
 
     const job = await specgenRepo.createJob(user.id, parsed.data.title, parsed.data);
     for (const [i, f] of files.entries()) {
-      const docType = DOC_TYPES.includes(docTypes[i] as any) ? docTypes[i] : 'OTHER';
       await specgenRepo.addDocument(job!.id, {
         fileName: f.originalname,
-        docType,
+        docType: types[i],
         mimeType: f.mimetype,
         size: f.size,
         sha256: crypto.createHash('sha256').update(f.buffer).digest('hex'),
@@ -51,7 +82,7 @@ export const specgenService = {
     }
     const runId = await createRun('SPEC_GENERATION', job!.id);
     startRun(runId);
-    await audit(user.id, 'SPEC_GENERATION_STARTED', 'spec_generation', job!.id, { files: files.map((f) => f.originalname), analyzer: config.specgen.provider });
+    await audit(user.id, 'SPEC_GENERATION_STARTED', 'spec_generation', job!.id, { files: files.map((f) => f.originalname), buildMode: parsed.data.buildMode, analyzer: config.specgen.provider });
     return { ...job, runId };
   },
 
@@ -59,7 +90,43 @@ export const specgenService = {
 
   async get(id: string, user: AuthUser) {
     const job = await ownedJob(id, user);
-    return { ...job, documents: await specgenRepo.documents(id), run: await latestRunFor(id) };
+    const { targets, ...rest } = job;
+    return {
+      ...rest,
+      targets: targets.map((t) => summarizeTarget(t.api)),
+      documents: await specgenRepo.documents(id),
+      run: await latestRunFor(id),
+      ...(job.status === 'AWAITING_CONFIRMATION' ? { plan: planOf(StoredAnalysis.parse(job.blueprint), GenerationInput.parse(job.input)) } : {}),
+    };
+  },
+
+  /** What a target specification contains, before the job is created (wizard). Nothing is stored. */
+  async inspectTarget(file: UploadedFile | undefined) {
+    if (!file) throw BadRequest('Upload one target specification');
+    checkType(file);
+    return readTarget(file);
+  },
+
+  /** Addresses and operation names of a changed resource list, without saving it. */
+  async previewPlan(id: string, plan: ResourcePlan, user: AuthUser) {
+    const job = await ownedJob(id, user);
+    if (job.status !== 'AWAITING_CONFIRMATION') throw InvalidState('The resources of this generation are already confirmed');
+    const changed = applyPlan(StoredAnalysis.parse(job.blueprint), plan);
+    const kept = plan.apis.filter((a) => a.operations.length);
+    return planOf(changed, GenerationInput.parse(job.input)).map((p, i) => ({ ...p, index: kept[i].index }));
+  },
+
+  /** The designer confirmed the resources: build the YAML. */
+  async confirm(id: string, plan: ResourcePlan, user: AuthUser) {
+    const job = await ownedJob(id, user);
+    if (job.status !== 'AWAITING_CONFIRMATION') throw InvalidState('The resources of this generation are already confirmed');
+    const analysis = applyPlan(StoredAnalysis.parse(job.blueprint), plan);
+    if (!analysis.apis.length && !job.targets.length) throw BadRequest('Keep at least one resource');
+    if (!(await specgenRepo.confirm(id, analysis, user.id))) throw InvalidState('The resources of this generation are already confirmed');
+    const runId = await createRun('SPEC_BUILD', id);
+    startRun(runId);
+    await audit(user.id, 'SPEC_GENERATION_CONFIRMED', 'spec_generation', id, { apis: analysis.apis.map((a) => ({ title: a.title, resources: a.resources.reduce((n, r) => n + r.operations.length, 0) })) });
+    return { runId };
   },
 
   /** Designer edits a generated YAML: re-validate and store. */
@@ -74,7 +141,8 @@ export const specgenService = {
       throw BadRequest(`Invalid YAML: ${e.message}`);
     }
     const lint = await lintWithActiveRuleset(doc);
-    job.results[index] = { ...r, yaml: yamlText, lint, edited: true };
+    const target = r.coverage && job.targets.find((t) => t.api.fileName === r.coverage!.fileName);
+    job.results[index] = { ...r, yaml: yamlText, lint, edited: true, ...(target ? { coverage: coverageOf(doc, target.api) } : {}) };
     await specgenRepo.update(id, { results: job.results });
     return job.results[index];
   },

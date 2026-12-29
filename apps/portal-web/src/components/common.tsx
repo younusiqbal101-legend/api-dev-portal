@@ -10,7 +10,7 @@ const STATUS_COLORS: Record<string, string> = {
   DEPRECATED: 'orange', RETIRED: 'default', ASSIGNED: 'cyan', IN_PROGRESS: 'blue', PROVISIONING: 'processing', DEPLOYED_DEV: 'success',
   FAILED: 'error', ACTIVE: 'success', PENDING: 'default', SUPERSEDED: 'default', RUNNING: 'processing', SUCCEEDED: 'success', SKIPPED: 'default',
   SECURITY_OK: 'success', SECURITY_CONCERNS: 'error', REVOKED: 'error', OVERLAP: 'warning', FINISHING: 'processing', COMPLETED: 'success',
-  ENDED: 'default', AWAITING_MANUAL: 'warning',
+  ENDED: 'default', AWAITING_MANUAL: 'warning', AWAITING_CONFIRMATION: 'warning',
   // F8 releases
   PENDING_APPROVAL: 'processing', DEPLOYED: 'success', CANCELLED: 'default', LIVE: 'success', REPLACED: 'default', ROLLED_BACK: 'volcano',
   // F2 security exceptions

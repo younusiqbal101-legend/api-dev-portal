@@ -3,7 +3,9 @@
 import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import mammoth from 'mammoth';
 
-export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv'];
+/** machine-readable API specifications (OpenAPI / Swagger) – always the specification of the target */
+export const SPEC_EXTENSIONS = ['.yaml', '.yml', '.json'];
+export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', ...SPEC_EXTENSIONS];
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES = 10;
 
@@ -27,6 +29,10 @@ export async function extractText(fileName: string, content: Buffer): Promise<st
     case '.csv':
       text = content.toString('utf8');
       break;
+    case '.yaml':
+    case '.yml':
+    case '.json':
+      return content.toString('utf8').replace(/^\uFEFF/, '');
     default:
       throw new Error(`Unsupported file type ${ext} (allowed: ${ALLOWED_EXTENSIONS.join(', ')})`);
   }
