@@ -35,5 +35,6 @@ Each framework has two guides: **what changed and how it works** (internals, set
 | Target endpoint per resource + traffic limits captured per F4 (development request) | [Guide 33](33-resource-targets-traffic-framework.md) | [Guide 34](34-resource-targets-traffic-user-guide.md) |
 | F5 target and service callout logging (Pre- / Post-target flow hooks, `sf-callout-log-v1`, payload logging, gate `calloutLogging`) | [Guide 35](35-target-callout-logging-framework.md) | [Guide 36](36-target-callout-logging-user-guide.md) |
 | SQL injection protection (`sf-sqli-protection-v1`, patterns and settings per API) | [Guide 37](37-sql-injection-framework.md) | [Guide 38](38-sql-injection-user-guide.md) |
+| Target response handling (`sf-target-response-v1`, success and error rules per backend) | [Guide 39](39-target-response-framework.md) | [Guide 40](40-target-response-user-guide.md) |
 
 Lifecycle role guides (RG00–RG10): [`../role-guides/`](../role-guides/README.md). Backlog: [`../03-product-backlog.md`](../03-product-backlog.md).

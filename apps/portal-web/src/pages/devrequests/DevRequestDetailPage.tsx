@@ -8,6 +8,7 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
+import { ResponseText } from './targetResponse';
 import { settingsText } from '../security/sqliCommon';
 
 /** Development governance checklist the reviewer must confirm (docs/05-development-guidelines.md §8). */
@@ -16,6 +17,7 @@ const CHECKLIST = [
   { key: 'securityMatchesConsumer', label: 'Authentication matches consumer type (mTLS + OAuth CC for external/partner)' },
   { key: 'trafficLimits', label: 'Quota and spike arrest fit backend capacity – traffic framework (F4) with tier, proxy and resource limits where the authentication allows it' },
   { key: 'resourceTargets', label: 'Every resource has the right target endpoint (target server + path); each new target server is correct' },
+  { key: 'targetResponse', label: 'Backend response rules (format, success codes, error object or status field, error fields) match what each backend really answers' },
   { key: 'noSecretsInPlainText', label: 'No secrets in plain text; secret KVM entries marked secret' },
   { key: 'targetTls', label: 'Southbound TLS enabled; timeouts configured' },
   { key: 'sharedFlowsApproved', label: 'Shared flows are approved platform flows or justified new flows' },
@@ -106,6 +108,10 @@ export default function DevRequestDetailPage() {
                       {(c.targetServers ?? []).length > 0 && (
                         <Descriptions.Item label="Other target servers" span="filled">{c.targetServers.map((t: any) => `${t.serverName} → ${t.host}:${t.port ?? 443}${t.isNew === false ? ' (existing)' : ''}`).join(' · ')}</Descriptions.Item>
                       )}
+                      <Descriptions.Item label="Backend response" span="filled">
+                        <ResponseText value={c.target?.response} />
+                        {(c.targetServers ?? []).filter((t: any) => t.response).map((t: any) => <div key={t.serverName}><b>{t.serverName}</b>: <ResponseText value={t.response} /></div>)}
+                      </Descriptions.Item>
                       <Descriptions.Item label="KVMs" span="filled">{c.kvms?.map((k: any) => k.name).join(', ') || '–'}</Descriptions.Item>
                       <Descriptions.Item label="Shared flows" span="filled">
                         pre: {c.sharedFlows?.preFlow?.join(', ') || '–'} · post: {c.sharedFlows?.postFlow?.join(', ') || '–'} · target pre: {c.sharedFlows?.targetPreFlow?.join(', ') || '–'} · target post: {c.sharedFlows?.targetPostFlow?.join(', ') || '–'} · new: {c.sharedFlows?.newSharedFlows?.map((s: any) => s.name).join(', ') || '–'}
@@ -122,6 +128,7 @@ export default function DevRequestDetailPage() {
                         { title: 'Resource', onCell: () => ({ style: { overflowWrap: 'anywhere' as const } }), render: (_: unknown, x: any) => <><Tag style={{ marginInlineEnd: 4 }}>{x.verb}</Tag><code>{x.path}</code></> },
                         { title: 'TargetEndpoint', dataIndex: 'operationId', responsive: ['md'] },
                         { title: 'Target server + path', render: (_: unknown, x: any) => (x.target ? <code className="code-wrap">{x.target.serverName}<wbr />{x.target.path}</code> : <Typography.Text type="secondary">default: {c.target?.serverName}{c.target?.basePath}</Typography.Text>) },
+                        { title: 'Response rules', responsive: ['md'], render: (_: unknown, x: any) => (x.target?.response ? <ResponseText value={x.target.response} /> : <Typography.Text type="secondary">of the target server</Typography.Text>) },
                         { title: 'Timeouts (ms)', responsive: ['lg'], render: (_: unknown, x: any) => `${x.target?.connectTimeoutMs ?? c.target?.connectTimeoutMs} / ${x.target?.ioTimeoutMs ?? c.target?.ioTimeoutMs}` },
                         ...(c.frameworks?.traffic
                           ? [

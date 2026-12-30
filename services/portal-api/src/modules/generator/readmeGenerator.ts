@@ -4,7 +4,11 @@ import { apiKeyHeader, FRAMEWORKS, selectedFrameworks, usesTraffic } from './fra
 import type { GeneratedFile } from './xml';
 import { backendUrl, newTargetServers, resourceTargets, usedTargetServers } from './targets';
 import { AUTHZ_FLOW, BASELINE_FLOW, PROFILE_STRUCTURE, SECURITY_KVM } from '../security/security.standard';
+import { responseText, TARGET_RESPONSE_FLOW, TARGET_RESPONSE_KVM } from '../targetresponse/targetresponse.standard';
 import { requestSettings, SQLI_FLOW, SQLI_KVM, SQLI_STEP, usesSqli } from '../sqli/sqli.standard';
+
+/** "|" would end a table cell */
+const mdCell = (s: string) => s.replace(/\|/g, '\\|');
 
 /** the chosen SQL injection settings in words */
 function sqliText(c: DevRequestConfig): string {
@@ -52,7 +56,7 @@ proxies/${c.proxyName}/apiproxy/          proxy bundle (proxy & target endpoints
 ${usedTargetServers(c).map((t) => `targetservers/<env>/${t.serverName}.json`).join('\n')}
 ${c.kvms.map((k) => `kvms/<env>/${k.name}.json`).join('\n')}
 ${(c.propertySets ?? []).map((p) => `propertysets/<env>/${p.name}.properties`).join('\n')}
-${[...fws.map((k) => FRAMEWORKS[k].kvm), ...(usesSqli(c) ? [SQLI_KVM] : [])].map((kvm) => `kvms/<env>/framework/${c.proxyName}/${kvm}.json`).join('\n')}
+${[...fws.map((k) => FRAMEWORKS[k].kvm), ...(usesSqli(c) ? [SQLI_KVM] : []), TARGET_RESPONSE_KVM].map((kvm) => `kvms/<env>/framework/${c.proxyName}/${kvm}.json`).join('\n')}
 products/${c.product.name}.json
 \`\`\`
 
@@ -135,7 +139,7 @@ Applied to every proxy, no code in this bundle except three generated parts:
 | DefaultFaultRule (\`${plan.faultPath.map((s) => s.policy).join(', ')}\`) | the same for failed calls (flow hooks do not run on the fault path) |
 | Pre-target flow hook (\`${plan.platformPreTarget.map((s) => s.policy).join(', ')}\`) | marks the backend call; \`X-Correlation-ID\` and \`traceparent\` stay on the request to the backend |
 | Post-target flow hook (\`${plan.platformPostTarget.map((s) => s.policy).join(', ')}\`) | one target log entry per backend call (schema apim-target v1): endpoint, target server, URL, redacted headers, masked payloads when payload logging is on, status, latency |
-| TargetEndpoint fault rules (\`${plan.targetFaultPath.map((s) => s.policy).join(', ')}\`) | the target log entry of a failed backend call (5xx, timeout, connection failure) |
+| TargetEndpoint fault rules (\`${plan.targetFaultPath.map((s) => s.policy).join(', ')}\`) | the target log entry of a backend call without an answer (timeout, connection failure) |
 
 Dashboard: **APIM – ${c.proxyName}** (Cloud Monitoring), alerts per environment. Files: \`observability/monitoring/proxies/${c.proxyName}/\`.
 Do not add MessageLogging, DataCapture or correlation-id policies to this bundle; pass \`X-Correlation-ID\` on to anything the backend calls.
@@ -153,11 +157,26 @@ and the property sets exist for the environment (\`ci/scripts/config-check.js\`)
 * Non-secret settings in property sets, read as \`propertyset.<name>.<key>\`${(c.propertySets ?? []).length ? `: ${c.propertySets.map((p) => p.entries.map((e) => `\`propertyset.${p.name}.${e.key}\``).join(', ')).join(', ')}` : ''}.
 * No console changes: the daily drift check reports differences between git and Apigee.
 
+## Backend responses
+
+Every TargetEndpoint starts its response with \`FC-TargetResponse-<endpoint>\` (\`${TARGET_RESPONSE_FLOW}\`): a success is returned as it
+is, an error becomes the standard error object with the backend's code and description. JSON: the HTTP status decides. XML and
+SOAP: the HTTP status, then the SOAP Fault, error object or status field of the payload. Every status reaches this check
+(\`success.codes\`), so do not add fault rules for backend status codes.
+
+| Endpoint | Rules |
+|---|---|
+| default | ${mdCell(responseText(c.target.response))} |
+${resourceTargets(c).map((t) => `| ${t.endpoint} | ${mdCell(responseText(t.response))} |`).join('\n')}
+
+The rules live in the KVM \`${TARGET_RESPONSE_KVM}\` (key \`${c.proxyName}\`), the same for every environment. Change them with a new
+development request (Targets → Backend response), not in the KVM file.
+
 ## Target pipeline
 
 | Policy | Type | Purpose |
 |---|---|---|
-${[...plan.targetPreFlowRequest, ...plan.targetPostFlowResponse].map(row).join('\n') || '| – | – | pass-through |'}
+${[...plan.targetPreFlowRequest, ...plan.targetPreFlowResponse, ...plan.targetPostFlowResponse].map(row).join('\n')}
 
 ## How to call (dev)
 
@@ -178,6 +197,7 @@ ${newTargetServers(c).map((t) => `| apigee-targetserver-${t.serverName} | create
 ${c.kvms.filter((k) => k.isNew).map((k) => `| apigee-kvm-${k.name} | create KVM and upsert entries |`).join('\n')}
 ${(c.propertySets ?? []).map((p) => `| apigee-propertyset-${p.name} | create/update the environment property set |`).join('\n')}
 ${fws.map((k) => `| apigee-kvm-${FRAMEWORKS[k].kvm} | upsert this API's ${FRAMEWORKS[k].sharedFlow} settings |`).join('\n')}
+| apigee-kvm-${TARGET_RESPONSE_KVM} | upsert this API's backend response rules |
 ${c.sharedFlows.newSharedFlows.map((s) => `| apigee-sharedflow-${s.name} | deploy shared flow |`).join('\n')}
 | apigee-proxy-${c.proxyName} | quality gates, deploy proxy, API tests (F9), smoke test |
 

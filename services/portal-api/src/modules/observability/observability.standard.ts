@@ -141,6 +141,7 @@ export const TARGET_LOG_SCHEMA: LogField[] = [
   { name: 'latencyMs', type: 'integer|null', source: 'target.received.end − target.sent.start', description: 'Backend time', classification: 'Internal' },
   { name: 'faultName', type: 'string|null', source: 'fault.name', description: 'Gateway fault of the backend call (e.g. ErrorResponseCode, GatewayTimeout)', classification: 'Internal' },
   ...MESSAGE_FIELDS,
+  { name: 'errorCode', type: 'string|null', source: 'tresp.log (sf-target-response-v1)', description: 'The backend\'s error code when its answer was an error (HTTP status, SOAP Fault, error object or status field); the description is never logged here. null for a success, a timeout or a connection failure', classification: 'Internal' },
 ];
 
 /** apim-callout v1 (sf-callout-log-v1, obs-callout-log.js): one entry per ServiceCallout. Order = order in the JSON entry. */

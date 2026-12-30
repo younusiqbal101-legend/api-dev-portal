@@ -201,6 +201,9 @@ registerWorkflow({
             // same rule as dev: KVM jobs only when they do not exist yet
             if (!(await jenkinsClient.jobExists(releaseJobName('kvm', k.name, 'prod')))) await release('kvm', k.name);
           }
+          // framework KVMs with a file per environment (target-responses, target-auth): one pair of jobs, shared by all APIs
+          for (const f of frameworkKvms(cfg, ENV()).filter((x) => x.release))
+            if (!(await jenkinsClient.jobExists(releaseJobName('kvm', f.kvm, 'prod')))) await release('kvm', f.kvm);
           for (const p of cfg.propertySets) await release('propertyset', p.name);
           for (const s of cfg.sharedFlows.newSharedFlows) await release('sharedflow', s.name);
           await release('proxy', cfg.proxyName);

@@ -29,7 +29,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `31-kvm-configuration-framework.md` (configuration management internals) and `32-kvm-configuration-user-guide.md` (per role),
     `33-resource-targets-traffic-framework.md` (target endpoint per resource + F4 capture internals) and `34-resource-targets-traffic-user-guide.md` (per role),
     `35-target-callout-logging-framework.md` (F5 target / service callout logging internals) and `36-target-callout-logging-user-guide.md` (per role),
-    `37-sql-injection-framework.md` (SQL injection protection internals) and `38-sql-injection-user-guide.md` (per role)
+    `37-sql-injection-framework.md` (SQL injection protection internals) and `38-sql-injection-user-guide.md` (per role),
+    `39-target-response-framework.md` (target response handling internals) and `40-target-response-user-guide.md` (per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -129,6 +130,13 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   pattern / setting is approved by someone who did not work on it; deployments write approved versions only (F7 change, source `SQLI`, branch
   `portal/sqli-<env>`, production via `apigee-kvm-sqli-protection-prod`). `sqli-protection` is a platform KVM (keep the lists in step). BLOCK fails
   closed; the matched content is never logged, stored or returned – pattern id, place and field name only.
+- Target response handling (`modules/targetresponse`): `tresp-check.js` in `sf-target-response-v1` is the only implementation of the success / error
+  decision; its `BUILT_IN` rules and field notation stay in step with `targetresponse.standard.ts` (tested). The generator puts
+  `FC-TargetResponse-<endpoint>` first in the response of EVERY TargetEndpoint and `success.codes` lets every status reach it – never add fault
+  rules for backend status codes. Rules: resource → its target server → default target, never mixed. JSON is decided by the HTTP status only,
+  XML / SOAP also by Fault, error object or status field. Errors only through `sf-error-handler-v1`; the payload is never copied to a variable
+  or logged; backend 401 / 407 / 5xx are never passed on. The KVM file `target-responses.json` is the same for every environment, never
+  hand-edited; `AM-Error-Default` stays conditional on `errfw.result.source = null`.
 - YAML generator (`modules/specgen`, DESIGNER only): a target specification decides the resources – `targetBuilder.ts` builds exactly one operation
   per target operation (`coverageOf` proves it); without one a standard API is built only after the designer confirmed the resources
   (`AWAITING_CONFIRMATION` → run `SPEC_BUILD`), a pass-through API never. Pass-through keeps the target's paths and success payloads; every failure

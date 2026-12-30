@@ -83,6 +83,8 @@ export interface BundleRefs {
   targetServers: string[];
   kvms: { name: string; keys: string[]; dynamicKeys: boolean }[];
   propertySets: { name: string; keys: string[] }[];
+  /** KVMs with one file per API written by the portal (target-responses): checked, but not edited as API configuration */
+  frameworkKvms?: { name: string; keys: string[]; dynamicKeys: boolean }[];
 }
 export type CheckStatus = 'OK' | 'PLATFORM' | 'MISSING_FILE' | 'PLACEHOLDER' | 'MISSING_KEYS' | 'NOT_IN_GIT' | 'NOT_LIVE' | 'MISSING';
 export interface CheckItem {

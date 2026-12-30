@@ -1,3 +1,4 @@
+import { responseText } from '../targetresponse/targetresponse.standard';
 import fs from 'node:fs';
 import path from 'node:path';
 import Handlebars from 'handlebars';
@@ -39,10 +40,11 @@ const limitText = (l?: LimitSpec) => (l ? [l.quota ? fmtQuota(l.quota) : '', l.s
 
 /** Southbound routing and F4 limits of a development request, ready for the templates. */
 function routingContext(dev?: DevRequestConfig) {
-  if (!dev) return { routes: null, targetServers: null, trafficLimits: null };
+  if (!dev) return { routes: null, targetServers: null, trafficLimits: null, defaultResponse: null };
   const doc = proxyLimitsFromRequest(dev);
   return {
-    routes: resourceTargets(dev).map((t) => ({ ...t, url: backendUrl(t) })),
+    routes: resourceTargets(dev).map((t) => ({ ...t, url: backendUrl(t), responseRules: responseText(t.response) })),
+    defaultResponse: responseText(dev.target.response),
     targetServers: usedTargetServers(dev),
     trafficLimits: dev.frameworks.traffic
       ? {

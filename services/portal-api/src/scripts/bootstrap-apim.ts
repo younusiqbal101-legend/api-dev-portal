@@ -7,7 +7,8 @@
  *     F9 ci/scripts/api-tests.js and the "API tests" stage of the proxy / promote / release-prod Jenkinsfiles,
  *     F10 ci/scripts/oas-diff.js and the "compat" gate with the default-branch fetch in Jenkinsfile.proxy,
  *     configuration management sf-config-lookup-v1 and the lookup FlowCallouts in ci/scripts/config-check.js,
- *     SQL injection protection sf-sqli-protection-v1 and its log field in sf-logging-v1, README)
+ *     SQL injection protection sf-sqli-protection-v1 and its log field in sf-logging-v1,
+ *     target response handling sf-target-response-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
  *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
  *     the shared truststore job and the F8 promote / rollback jobs;

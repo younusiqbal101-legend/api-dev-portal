@@ -127,7 +127,7 @@ Error:
       maxItems: 50
       items: { type: object, properties: { field: { type: string }, issue: { type: string } } }
 ```
-All 4xx/5xx responses `$ref: '#/components/schemas/Error'`. Gateway-generated errors (Apigee faults) use the same shape. Never return stack traces or backend error bodies.
+All 4xx/5xx responses `$ref: '#/components/schemas/Error'`. Gateway-generated errors (Apigee faults) use the same shape. Never return stack traces or backend error bodies: errors of the backend reach the consumer in this shape too, through `sf-target-response-v1` ([Guide 39](guides/39-target-response-framework.md)).
 
 ### 5.4 Examples — `RESP-004`
 Provide `example`/`examples` for successful responses – used by the catalog, sandbox mocks and contract tests.

@@ -10,6 +10,7 @@ import { errorBody } from '../../api/client';
 import { ConsumerTypeTag, PageHeader, StatusTag } from '../../components/common';
 import { ListSkeleton } from '../../components/feedback';
 import { Bullets, Hint, NumberWithUnit } from '../../components/ui';
+import { DEFAULT_RESPONSE, OwnResponseSwitch, ResponseFields, type TargetResponse } from './targetResponse';
 import { DEFAULT_SCOPES, ExcludePatterns, MODE_LABEL, SettingsFields, settingsText, SQLI_PATH, useSqliOverview } from '../security/sqliCommon';
 
 const TIME_UNITS = ['minute', 'hour', 'day', 'month'].map((v) => ({ value: v, label: v }));
@@ -154,6 +155,11 @@ export default function DevRequestFormPage() {
     const t = allServers.find((x) => x.serverName === serverName);
     return t?.host ? `https://${t.host}${t.port && t.port !== 443 ? `:${t.port}` : ''}${(path ?? '/').replace(/\/$/, '')}${resourcePath ?? ''}` : '';
   };
+  // backend response rules: resource → its target server → default target; own rules of a resource open below its row
+  const responseList: { target?: { response?: TargetResponse } }[] | undefined = Form.useWatch('resources', { form, preserve: true });
+  const touched = () => { setDirty(true); setValidatedOk(false); };
+  const serverResponse = (serverName?: string): TargetResponse | undefined =>
+    ((form.getFieldValue('targetServers') ?? []) as { serverName?: string; response?: TargetResponse }[]).find((t) => t?.serverName && t.serverName === serverName)?.response ?? form.getFieldValue(['target', 'response']);
   // renaming a target server keeps the resources that point at it
   const serverNames = useRef<string[]>([]);
   useEffect(() => {
@@ -245,6 +251,7 @@ export default function DevRequestFormPage() {
     form.setFieldsValue(prefill.data);
     // every resource asks for its target endpoint: requests saved before start on the default target
     const t = form.getFieldValue('target');
+    if (!t?.response) form.setFieldValue(['target', 'response'], structuredClone(DEFAULT_RESPONSE));
     const list: any[] = form.getFieldValue('resources') ?? [];
     if (t?.serverName && list.some((r) => !r?.target?.serverName))
       form.setFieldValue('resources', list.map((r) => (r?.target?.serverName ? r : { ...r, target: { serverName: t.serverName, path: t.basePath ?? '/' } })));
@@ -604,6 +611,9 @@ export default function DevRequestFormPage() {
             <Col xs={24} xl={8}><Form.Item name={['target', 'mtls', 'truststore']} label="Truststore"><Input /></Form.Item></Col>
           </Row>
         </Section>
+        <Section title="Backend response" description={<>How the proxy tells a success from an error. A success is returned to the consumer as it is; an error becomes the standard error object with the backend&apos;s code and description (shared flow <code>sf-target-response-v1</code>, on every target endpoint). These rules apply to every target server and resource without own rules.</>}>
+          <ResponseFields form={form} name={['target', 'response']} path={['target', 'response']} />
+        </Section>
         <Section title="Additional target servers" description={<>A backend other than the default target. &quot;Create&quot; = the portal creates the target server in each environment (<code>targetservers/&lt;env&gt;/&lt;name&gt;.json</code> and its pipeline); otherwise it must already exist.</>}>
           <Form.List name="targetServers">
             {(fields, { add, remove }) => (
@@ -620,6 +630,10 @@ export default function DevRequestFormPage() {
                       <Col xs={24} xl={8}><Form.Item name={[f.name, 'mtls', 'keyAlias']} label="Key alias"><Input /></Form.Item></Col>
                       <Col xs={24} xl={8}><Form.Item name={[f.name, 'mtls', 'truststore']} label="Truststore"><Input /></Form.Item></Col>
                     </Row>
+                    <Form.Item label="Backend response" style={{ marginBottom: 12 }}>
+                      <OwnResponseSwitch form={form} path={['targetServers', f.name, 'response']} inherited={() => form.getFieldValue(['target', 'response'])} inheritedLabel="Same as default target" onChange={touched} />
+                    </Form.Item>
+                    {form.getFieldValue(['targetServers', f.name, 'response']) && <ResponseFields form={form} name={[f.name, 'response']} path={['targetServers', f.name, 'response']} />}
                   </Card>
                 ))}
                 <Button icon={<PlusOutlined />} onClick={() => add({ isNew: true, port: 443, sslEnabled: true })}>Add target server</Button>
@@ -627,12 +641,25 @@ export default function DevRequestFormPage() {
             )}
           </Form.List>
         </Section>
-        <Section title="Target endpoint per resource" description={<>Apigee appends the resource path to the target path (target path <code>/crm/api</code> + <code>/customers/42</code>). Timeouts are optional; empty = the default target&apos;s.</>}>
+        <Section title="Target endpoint per resource" description={<>Apigee appends the resource path to the target path (target path <code>/crm/api</code> + <code>/customers/42</code>). Timeouts are optional; empty = the default target&apos;s. Response: the rules of the target server, or own rules when this resource answers differently.</>}>
           <Form.List name="resources">
             {(fields) => (
               <Table size="small" pagination={false} dataSource={fields} rowKey="key" onRow={rowProps} tableLayout="fixed"
+                expandable={{
+                  showExpandColumn: false,
+                  expandedRowKeys: fields.filter((f) => responseList?.[f.name]?.target?.response).map((f) => f.key),
+                  expandedRowRender: (f) => <ResponseFields form={form} name={[f.name, 'target', 'response']} path={['resources', f.name, 'target', 'response']} />,
+                }}
                 columns={[
-                  { title: 'Resource', width: '30%', render: (_, f) => resourceCell(f.name) },
+                  { title: 'Resource', width: '30%', render: (_, f) => (
+                    <Flex vertical gap={6} align="start">
+                      {resourceCell(f.name)}
+                      <Space size={6} wrap>
+                        <Hint>Response</Hint>
+                        <OwnResponseSwitch size="small" form={form} path={['resources', f.name, 'target', 'response']} inherited={() => serverResponse(form.getFieldValue(['resources', f.name, 'target', 'serverName']))} inheritedLabel="As target" onChange={touched} />
+                      </Space>
+                    </Flex>
+                  ) },
                   { title: 'Target server · timeouts', width: 250, render: (_, f) => (
                     <Space direction="vertical" size={6} style={{ width: '100%' }}>
                       <Form.Item noStyle name={[f.name, 'target', 'serverName']} rules={[{ required: true, message: 'Choose the target server' }]}>

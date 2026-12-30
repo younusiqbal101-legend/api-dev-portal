@@ -6,7 +6,8 @@
  */
 import { targetAuthKvmFile } from '../patterns/patterns.standard';
 import type { DevRequestConfig, TargetServerConfig } from '../devrequests/devRequest.schema';
-import { newTargetServers } from './targets';
+import { newTargetServers, targetResponseRules } from './targets';
+import { targetResponseKvmFile } from '../targetresponse/targetresponse.standard';
 import { operationScopes, PROFILE_STRUCTURE } from '../security/security.standard';
 import { esc, GeneratedFile, toMatchPath, XML_HEADER } from './xml';
 
@@ -172,6 +173,8 @@ export function generateReleasePlaceholders(c: DevRequestConfig, folders: string
     // F6: write-once target-auth placeholder (CHANGE-ME token URL and Secret Manager references)
     const ta = targetAuthKvmFile(c, folder, true);
     if (ta) out.push(ta);
+    // response rules describe the backend's contract: the same in every environment, no placeholder
+    out.push(targetResponseKvmFile(folder, c.proxyName, targetResponseRules(c)));
     for (const k of c.kvms) {
       out.push({
         path: `kvms/${folder}/${k.name}.json`,

@@ -23,6 +23,7 @@ import { securityService } from '../security/security.service';
 import { dataIssues } from '../data/data.service';
 import { sqliService } from '../sqli/sqli.service';
 import { usesSqli } from '../sqli/sqli.standard';
+import { responseSystemIssues } from '../targetresponse/targetresponse.service';
 
 /** Advice on the routing: resources that did not choose their own target endpoint, and APIs without the traffic framework. */
 function targetHints(c: DevRequestConfig): string[] {
@@ -137,6 +138,7 @@ export const devRequestsService = {
     // F2: the profile must be active, have its IdP for dev, and the security baseline must be deployed to dev
     if (parsed.data.security.profile) issues.push(...(await securityService.profileIssues(parsed.data.security.profile, config.apigee.devEnv)));
     issues.push(...(await sqliService.requestIssues(parsed.data)));
+    issues.push(...(await responseSystemIssues(parsed.data)));
     // F3: the class policy of the API's most sensitive data (RESTRICTED: no response cache)
     issues.push(...(await dataIssues(design!.spec_json, parsed.data.sharedFlows, patternSharedFlows(parsed.data))));
     // F4: the captured proxy / resource limits with the framework's own rules (heavy operations from the approved OAS)

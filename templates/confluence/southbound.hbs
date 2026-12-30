@@ -37,6 +37,17 @@
 </tbody></table>
 {{/if}}
 
+<h2>Backend responses</h2>
+{{#if routes}}
+<p>Every answer of a backend is checked by <code>sf-target-response-v1</code>. A success is returned to the consumer as it is; an error becomes the standard error object with the backend's code and description.</p>
+<table><tbody><tr><th>TargetEndpoint</th><th>Success and error rules</th></tr>
+<tr><td><code>default</code></td><td>{{defaultResponse}}</td></tr>
+{{#each routes}}<tr><td><code>{{endpoint}}</code></td><td>{{responseRules}}</td></tr>{{/each}}
+</tbody></table>
+{{else}}
+<p>How a success and an error of the backend are recognised is captured by the development team with the target details.</p>
+{{/if}}
+
 <h2>Network & resilience</h2>
 <ul>
 <li>Apigee X runtime reaches the backend over PSC / VPC peering; no public backend endpoints for CONFIDENTIAL/RESTRICTED data.</li>

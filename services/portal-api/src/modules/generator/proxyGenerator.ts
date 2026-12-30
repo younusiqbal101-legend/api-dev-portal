@@ -15,7 +15,8 @@ import { policies } from './policies';
 import { esc, escText, GeneratedFile, step, steps, toMatchPath, XML_HEADER } from './xml';
 import { DEFAULT_TARGET_ENDPOINT, resourceTargets, routeOrder, type ResourceTarget } from './targets';
 import type { TargetServerConfig } from '../devrequests/devRequest.schema';
-import { SQLI_STEP, usesSqli } from '../sqli/sqli.standard';
+import { SQLI_STEP } from '../sqli/sqli.standard';
+import { targetResponseStep } from '../targetresponse/targetresponse.standard';
 
 export const OAS_FILE = 'spec.yaml';
 
@@ -117,7 +118,9 @@ function policyFiles(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>
   out[TARGET_FAULT_STEP] = policies.observabilityFaultCallout(TARGET_FAULT_STEP, TARGET_LOG_FLOW);
   out['RF-NotFound'] = policies.notFound();
   out['AM-Error-Default'] = policies.errorDefault();
-  out['AM-Error-Backend'] = policies.errorBackend();
+  // the backend's answer: one callout per TargetEndpoint (the fallback endpoint too)
+  for (const e of [DEFAULT_TARGET_ENDPOINT, ...resourceTargets(c).map((t) => t.endpoint)])
+    out[targetResponseStep(e)] = policies.targetResponse(targetResponseStep(e), c.proxyName, e);
   return out;
 }
 
@@ -141,18 +144,20 @@ function operationSteps(c: DevRequestConfig, operationId: string, quotaOverride:
   return marker + az + (quotaOverride ? `        <Step><Name>Q-${esc(operationId)}</Name></Step>\n` : '') + patterns;
 }
 
+/** The error framework did not produce the response. */
+const NOT_ANSWERED = 'errfw.result.source = null';
+
 /**
- * DefaultFaultRule. With the traffic framework the 429 / 403 body comes from sf-error-handler-v1: the generic error
- * body is skipped when the error framework produced the response, and the rate-limit headers are added.
+ * DefaultFaultRule. The generic error body is skipped when the error framework (sf-error-handler-v1) produced the
+ * response – backend errors, traffic, SQL injection … With the traffic framework the rate-limit headers are added.
  */
 function defaultFaultSteps(c: DevRequestConfig) {
   // F5: last step, so the log sees the final status and the error framework's result
   const obs = `    ${step(OBS_FAULT_STEP, OBS_FAULT_CONDITION)}\n`;
-  // SQL injection protection answers through sf-error-handler-v1 too
-  if (!usesTraffic(c)) return `    ${step('AM-Error-Default', usesSqli(c) ? 'errfw.result.source = null' : undefined)}
+  if (!usesTraffic(c)) return `    ${step('AM-Error-Default', NOT_ANSWERED)}
     <Step><Name>AM-SecurityHeaders</Name></Step>
 ${obs}`;
-  return `    ${step('AM-Error-Default', 'errfw.result.source = null')}
+  return `    ${step('AM-Error-Default', NOT_ANSWERED)}
     ${step('AM-TrafficRateLimitHeaders', TRAFFIC_HEADERS_CONDITION)}
     ${step('AM-TrafficRetryAfter', TRAFFIC_RETRY_CONDITION)}
     <Step><Name>AM-SecurityHeaders</Name></Step>
@@ -248,7 +253,8 @@ interface EndpointSpec {
 
 /**
  * One TargetEndpoint. Every endpoint of the proxy runs the same target flows (backend authentication, F6 target-auth,
- * target shared flows) – only the server, path and timeouts differ.
+ * target shared flows) – only the server, path, timeouts and response rules differ. success.codes lets every answer of the
+ * backend reach sf-target-response-v1, which decides (SOAP reports its faults with HTTP 500).
  */
 function targetEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlowPlan>, e: EndpointSpec) {
   const t = { ...e.server, backendAuth: c.target.backendAuth };
@@ -263,23 +269,18 @@ function targetEndpointXml(c: DevRequestConfig, plan: ReturnType<typeof buildFlo
   <PreFlow name="PreFlow">
     <Request>
 ${steps(plan.targetPreFlowRequest.filter((s) => s.type !== 'GoogleAuth'))}    </Request>
-    <Response/>
+    <Response>
+      ${step(targetResponseStep(e.name))}
+    </Response>
   </PreFlow>
   <PostFlow name="PostFlow">
     <Request/>
     <Response>
 ${steps(plan.targetPostFlowResponse)}    </Response>
   </PostFlow>
-  <FaultRules>
-    <FaultRule name="backend-error">
-      ${step(TARGET_FAULT_STEP, TARGET_FAULT_CONDITION)}
-      <Step><Name>AM-Error-Backend</Name></Step>
-      <Condition>(fault.name = "ErrorResponseCode") and (response.status.code >= 500)</Condition>
-    </FaultRule>
-  </FaultRules>
   <DefaultFaultRule name="default-fault">
     ${step(TARGET_FAULT_STEP, TARGET_FAULT_CONDITION)}
-    <Step><Name>AM-Error-Default</Name></Step>
+    ${step('AM-Error-Default', NOT_ANSWERED)}
     <AlwaysEnforce>false</AlwaysEnforce>
   </DefaultFaultRule>
   <HTTPTargetConnection>
@@ -290,7 +291,7 @@ ${auth}    <LoadBalancer>
     <Properties>
       <Property name="connect.timeout.millis">${e.connectTimeoutMs}</Property>
       <Property name="io.timeout.millis">${e.ioTimeoutMs}</Property>
-      <Property name="success.codes">1xx,2xx,3xx,4xx</Property>
+      <Property name="success.codes">1xx,2xx,3xx,4xx,5xx</Property>
     </Properties>
   </HTTPTargetConnection>
 </TargetEndpoint>

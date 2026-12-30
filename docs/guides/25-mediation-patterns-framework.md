@@ -231,7 +231,7 @@ A unique index allows only one open proposal (REQUESTED or ACCEPTED) per name. T
 * **F4 traffic**: pattern steps run after `FC-Traffic-<op>`, so cached answers still count against quota and spike arrest.
 * **F5 observability**: the flow hooks log every call, including cache hits and replays. `X-Cache` and `Idempotent-Replayed` are visible to consumers.
 * **F7 configuration**: the target-auth KVM follows the F7 layout (`kvms/<env>/framework/…`). It goes through the configuration check (CHANGE-ME placeholders block deploys) and through drift detection (names only).
-* **F8 releases**: promotion deploys the same revision. The target-auth KVM of each environment is filled through the `-prod` jobs, never by the portal.
+* **F8 releases**: promotion deploys the same revision. The target-auth KVM of each environment is filled through the `-prod` jobs, never by the portal. The jobs `apigee-kvm-target-auth-prod` / `-branch` are created at provisioning and apply the files of all APIs ([Guide 39](39-target-response-framework.md) §6).
 
 ---
 

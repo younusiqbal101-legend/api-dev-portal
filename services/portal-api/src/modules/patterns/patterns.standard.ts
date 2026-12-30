@@ -135,6 +135,18 @@ export const PATTERNS: Pattern[] = [
     replaces: ['RegularExpressionProtection policies with SQL patterns in proxies'],
   },
   {
+    name: 'sf-target-response-v1', title: 'Target response handling', version: 'v1', status: 'PLATFORM', owner: 'ARCHITECT', attach: 'RESPONSE', framework: 'Target response handling',
+    purpose: 'Checks every backend answer (JSON, XML, SOAP) with the rules captured for the target: a success is returned as it is, an error is raised through the error framework.',
+    howToUse: 'Development request → Targets → Backend response. The generator adds it to every TargetEndpoint.',
+    inputs: [
+      { name: 'tresp.input.key', description: 'proxy name (key of the KVM entry)', required: true },
+      { name: 'tresp.input.endpoint', description: 'TargetEndpoint name', required: true },
+    ],
+    outputs: ['tresp.outcome', 'tresp.decidedBy', 'tresp.httpStatus'],
+    errors: ['<error system>.<backend code> – status from the catalogue, else the backend 4xx or 502', 'BACKEND.UNEXPECTED_RESPONSE 502'], kvm: 'target-responses', sensitive: { credentials: false, data: true },
+    replaces: ['Backend status checks, SOAP Fault checks and error mapping in proxies', 'RaiseFault / AssignMessage for backend errors'],
+  },
+  {
     name: 'sf-authz-claim-match-v1', title: 'Scopes and object checks', version: 'v1', status: 'PLATFORM', owner: 'SECURITY', attach: 'OPERATION', framework: 'F2 Security profiles',
     purpose: 'Required scopes of an operation and token claim = path parameter (object-level authorization).',
     howToUse: 'Development request → Security profile; claim match per operation.', inputs: [{ name: 'authz.input.*', description: 'generated from the OpenAPI scopes and the claim match', required: false }],
@@ -351,6 +363,7 @@ export function patternsUsed(c: any): string[] {
   const used = new Set<string>(patternSharedFlows({ patterns: c.patterns, resources: Array.isArray(c.resources) ? c.resources : [] }));
   if (c.frameworks?.traffic) used.add('sf-traffic-policy-v1').add('sf-error-handler-v1');
   if (c.sqlInjection?.mode && c.sqlInjection.mode !== 'OFF') used.add('sf-sqli-protection-v1');
+  if (Array.isArray(c.resources) && c.target) used.add('sf-target-response-v1');
   if (c.security?.profile) used.add('sf-security-baseline-v1').add('sf-authz-claim-match-v1');
   else if (c.security?.mtlsRequired && c.security?.certBinding) used.add('sf-mtls-cert-binding-v1');
   for (const k of ['preFlow', 'postFlow', 'targetPreFlow', 'targetPostFlow']) for (const sf of c.sharedFlows?.[k] ?? []) if (patternByName(sf)) used.add(sf);

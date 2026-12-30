@@ -34,6 +34,8 @@ export const PLATFORM_ARTIFACTS: PlatformArtifact[] = [
   { kind: 'sharedflow', name: 'sf-analytics-dimensions-v1', path: 'sharedflows/sf-analytics-dimensions-v1/sharedflowbundle', description: 'Observability (F5): custom analytics dimensions (DataCapture)' },
   { kind: 'sharedflow', name: 'sf-logging-v1', path: 'sharedflows/sf-logging-v1/sharedflowbundle', description: 'Observability (F5): one structured JSON log entry per call to Cloud Logging (log schema apim-log v1)' },
   { kind: 'sharedflow', name: 'sf-target-logging-v1', path: 'sharedflows/sf-target-logging-v1/sharedflowbundle', description: 'Observability (F5): one log entry per backend call (apim-target v1) – endpoint, server, redacted headers, masked payloads when switched on' },
+  // Target response handling: calls sf-target-logging-v1 and raises through sf-error-handler-v1, so it is deployed after both
+  { kind: 'sharedflow', name: 'sf-target-response-v1', path: 'sharedflows/sf-target-response-v1/sharedflowbundle', description: 'Target response handling: success or error of every backend answer (JSON, XML, SOAP) from the target-responses KVM; errors through the error framework' },
   // F2 Security profiles: the baseline calls sf-error-handler-v1 and sf-mtls-cert-binding-v1 and is called by the Pre-proxy
   // hook wrapper, so it is deployed after those and before sf-hook-preproxy-v1
   { kind: 'sharedflow', name: 'sf-security-baseline-v1', path: 'sharedflows/sf-security-baseline-v1/sharedflowbundle', description: 'Security profiles (F2): threat protection + the authentication of the proxy\'s profile, from the security-profiles KVM' },
