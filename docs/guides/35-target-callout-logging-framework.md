@@ -33,7 +33,7 @@ What each role does is in [Guide 36](36-target-callout-logging-user-guide.md).
 | `sf-target-auth-v1` | Its token call `SC-TaToken` is logged (`FC-TaCalloutLog`). The Basic client credentials are redacted and the tokens are masked by the baseline. |
 | Flow hooks (`observability.standard.ts` `FLOW_HOOKS`) | `PreTargetFlowHook → sf-hook-pretarget-v1`, `PostTargetFlowHook → sf-hook-posttarget-v1`, both continueOnError. Only the Pre-proxy hook stays fail-closed (F2). The environment file, the pipeline (`obs_flow_hooks`), *What is live*, the F7 drift check and Integration Health take the four hooks from `FLOW_HOOKS`. |
 | Log standard | `TARGET_LOG_SCHEMA`, `CALLOUT_LOG_SCHEMA` (allow lists, in step with the JS entry literals – tested), `LOG_LABELS`, `ALWAYS_REDACTED`, `PAYLOAD_MAX_BYTES`. `NEVER_LOGGED` was rewritten for payloads. |
-| Generator | Every generated TargetEndpoint starts its `backend-error` FaultRule and its DefaultFaultRule with `FC-TargetLogFault` (→ `sf-target-logging-v1`, condition `obs.target.logged != "true"`), because the Post-target hook does not run on the fault path. README rows for the target hooks and the callout rule. |
+| Generator | Every generated TargetEndpoint starts its DefaultFaultRule with `FC-TargetLogFault` (→ `sf-target-logging-v1`, condition `obs.target.logged != "true"`), because the Post-target hook does not run on the fault path. README rows for the target hooks and the callout rule. |
 | F3 (`data.standard.ts`, `data.files.ts`) | The `A.<proxy>` entry of KVM `data-governance` gains `maskFields`: the **names** (never values) masked in logged payloads and headers. These are the last segment of each JSON path plus the header and query names of the API's mask set (at most 200). |
 | Settings | Migration `022_observability_payload_logging.sql`: `payload_logging` (NULL = environment default), `payload_max_bytes`, `payload_reason`, `payload_updated_by/at`. New endpoint `PUT /observability/settings/:env/payload-logging`, SECURITY or DATA only (audited `OBSERVABILITY_PAYLOAD_LOGGING_UPDATED`). Switching it on in production needs a reason. DATA can now open the Observability page. |
 | Pipeline (`ci/scripts/apigee-deploy.sh`) | `obs_payload_logging` writes the KVM `observability-config` entry `payloadLogging` = `{"enabled":…,"maxBytes":…}` from `observability/environments/<env>.json` (`payloadLogging`; `null` = leave unchanged). |
@@ -55,7 +55,9 @@ Post-target hook sf-hook-posttarget-v1  → sf-target-logging-v1                
 Post-proxy hook  sf-hook-postproxy-v1   response header, dimensions, sf-logging-v1        → apim.transaction entry
 ```
 
-Failed backend calls (5xx, timeout, connection failure) do not run the Post-target hook:
+Failed backend calls do not run the Post-target hook. Since [Guide 39](39-target-response-framework.md), an answer that is an error is logged by
+`sf-target-response-v1` before it raises the error (field `errorCode` = the backend's code); a call without an answer (timeout, connection
+failure) is logged by the fault rule:
 
 | Where the failure ends | Who writes the target entry |
 |---|---|

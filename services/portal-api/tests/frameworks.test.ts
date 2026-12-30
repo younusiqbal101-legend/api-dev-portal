@@ -41,11 +41,12 @@ const file = (files: { path: string; content: string }[], p: string) => files.fi
 const preflow = (c: DevRequestConfig) => buildFlowPlan(c).proxyPreFlowRequest.map((s) => s.policy);
 
 describe('frameworks (platform shared flows instead of policies)', () => {
-  it('are off by default: existing requests generate exactly what they did before', () => {
+  it('are off by default: existing requests keep their policies', () => {
     const c = cfg();
     expect(c.frameworks).toEqual({ spikeArrest: false, auth: false, quota: false, cors: false, traffic: false });
     expect(preflow(c)).toEqual(expect.arrayContaining(['CORS-Add', 'SA-SpikeArrest', 'VA-VerifyAPIKey', 'Q-Quota']));
-    expect(generate(c).some((f) => f.path.includes('/framework/'))).toBe(false);
+    // only the target response rules, which every proxy has
+    expect(generate(c).filter((f) => f.path.includes('/framework/')).every((f) => f.path.endsWith('/target-responses.json'))).toBe(true);
   });
 
   it('replace each policy by a FlowCallout at the same place in the flow', () => {

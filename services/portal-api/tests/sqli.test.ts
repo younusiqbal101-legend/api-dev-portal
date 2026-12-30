@@ -175,7 +175,6 @@ describe('development request → proxy', () => {
     expect(c.sqlInjection.mode).toBe('OFF');
     expect(generate(c).some((f) => /sqli|SqlInjection/i.test(f.path))).toBe(false);
     expect(frameworkSharedFlows(c)).not.toContain(SQLI_FLOW);
-    expect(file(c, `${PROXY}/proxies/default.xml`)).toContain('<Step><Name>AM-Error-Default</Name></Step>');
   });
 
   it('general: FlowCallout after authentication and the payload limit, before the request validation', () => {
@@ -188,7 +187,7 @@ describe('development request → proxy', () => {
     // the generic error body must not replace the answer of the check
     expect(file(c, `${PROXY}/proxies/default.xml`)).toMatch(/<Name>AM-Error-Default<\/Name>\s*<Condition>errfw\.result\.source = null<\/Condition>|<Condition>errfw\.result\.source = null<\/Condition>\s*<Name>AM-Error-Default<\/Name>/);
     expect(JSON.parse(JSON.parse(file(c, KVM)!).entries[0].value)).toEqual({ mode: 'GENERAL', maxScanKb: 512 });
-    expect(frameworkKvms(c, 'eval')).toEqual([{ kvm: SQLI_KVM, path: KVM }]);
+    expect(frameworkKvms(c, 'eval')).toContainEqual({ kvm: SQLI_KVM, path: KVM });
     expect(frameworkSharedFlows(c)).toEqual(expect.arrayContaining(['sf-error-handler-v1', SQLI_FLOW]));
     expect(patternsUsed(c)).toContain(SQLI_FLOW);
   });

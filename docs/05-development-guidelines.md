@@ -58,10 +58,11 @@ Generated order (single source: `services/portal-api/src/modules/generator/flowP
 | Proxy PreFlow request | AM-CorrelationId → CORS-Add* → AC-IP-Allowlist* → RF-mTLS-Required* → SA-SpikeArrest → **authN** (OA-VerifyAccessToken / VA-VerifyAPIKey / VJ-VerifyJWT) → FC-sf-mtls-cert-binding-v1* → Q-Quota → RF-PayloadTooLarge → JTP-JSONThreatProtection → OAS-ValidateRequest → FC-(preFlow SFs) → AM-RemoveAuthHeaders |
 | Conditional flows | one per operation: `(proxy.pathsuffix MatchesPath "/accounts/*") and (request.verb = "GET")`; optional `Q-{operationId}`; F6 `FC-Cache-{operationId}` / `FC-Idem-{operationId}`* last; final `NotFound` → RF-NotFound |
 | Target PreFlow request | FC-(targetPreFlow SFs) → KVM-GetBackendCreds* → BA-/AM-SetBackendAuth* (legacy) **or** FC-TargetAuth* (F6 `sf-target-auth-v1`) |
+| Target PreFlow response | FC-TargetResponse-&lt;endpoint&gt; (`sf-target-response-v1`), first response step of every TargetEndpoint |
 | Target PostFlow response | FC-(targetPostFlow SFs) |
 | Proxy PostFlow response | FC-CacheRespond* → FC-IdemRespond* (F6) → AM-SecurityHeaders → FC-(postFlow SFs) |
 | RouteRules | F6 `pattern-short-circuit` without target* (cache hit / idempotent replay) → default target |
-| Faults | ProxyEndpoint DefaultFaultRule (AlwaysEnforce): AM-Error-Default + AM-SecurityHeaders; TargetEndpoint FaultRule for 5xx → AM-Error-Backend (502, masked) |
+| Faults | ProxyEndpoint DefaultFaultRule (AlwaysEnforce): AM-Error-Default (only when no framework built an answer) + AM-SecurityHeaders; TargetEndpoint DefaultFaultRule for calls without an answer (timeout, connection failure). Backend status codes need no FaultRule: `sf-target-response-v1` raises them |
 
 \* only when configured. **Why this order:** cheap rejections first (IP, mTLS, spike) → identity → per-app quota → content inspection → business.
 
@@ -116,7 +117,10 @@ portal's **Mediation Patterns** catalogue (`/patterns`). Details: [Guide 25](gui
   the server and path per resource in the development form – don't edit RouteRules by hand
   ([Guide 33](guides/33-resource-targets-traffic-framework.md)).
 * Southbound mTLS through keystore/alias/truststore references on the TargetServer.
-* Timeouts: connect ≤ 5 s; IO ≤ 30 s (or SLA-based); success.codes include 4xx so backend 4xx propagate; 5xx masked.
+* Timeouts: connect ≤ 5 s; IO ≤ 30 s (or SLA-based); `success.codes` includes every status, so `sf-target-response-v1` sees every answer.
+* Backend responses: capture format, success codes, error object / status field and error fields per target in the development request.
+  A success is returned as it is, an error becomes the standard error object. No own fault rules or JavaScript for backend errors
+  ([Guide 39](guides/39-target-response-framework.md)).
 * Backend auth preference: Google ID token (Cloud Run/GKE IAP) > OAuth client credentials > Basic/API key. OAuth client credentials, Basic
   and API key go through the F6 pattern `sf-target-auth-v1` (§5.1); `BASIC_FROM_KVM` / `API_KEY_FROM_KVM` in the proxy are legacy.
 
@@ -160,6 +164,7 @@ Everything that differs between environments lives in the APIM repo, one folder 
 - [ ] No secrets in plain text; secret KVM entries flagged secret
 - [ ] Per-environment settings in target servers / KVMs / property sets (§7.1), not hard-coded; no `CHANGE-ME` left for the next environment
 - [ ] Southbound TLS on; timeouts set
+- [ ] Backend response rules (format, success codes, error object or status field, error fields) match what each backend really answers
 - [ ] Shared flows are approved platform flows or justified new flows
 - [ ] No hand-written equivalent of a catalogue pattern (backend auth, cache, idempotency – see the pattern hints, §5.1)
 

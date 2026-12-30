@@ -104,7 +104,7 @@ Passwords, tokens, keys, card numbers, national ids **never** in path or query (
 ## 6. Logging, privacy & error handling
 * Log metadata (correlation id, client_id, proxy, status, latency); never full payloads of CONFIDENTIAL/RESTRICTED APIs, tokens, keys, or certificates.
 * Mask PII via `sf-pii-masking-v1` when logging is required for troubleshooting.
-* Errors use the standard model; backend 5xx are masked as 502 `BACKEND_ERROR`; no stack traces, server headers removed (`AM-SecurityHeaders`).
+* Errors use the standard model; backend error bodies are never returned: `sf-target-response-v1` reads code and description, drops descriptions that look like stack traces or database errors, and answers backend 5xx, 401 and 407 as 502; no stack traces, server headers removed (`AM-SecurityHeaders`).
 * Apigee debug sessions on prod only with approval. The debug mask of every environment hides credentials and tokens (baseline) and every field marked personal / CONFIDENTIAL / RESTRICTED (F3, §11).
 * Every structured log entry carries the API's `dataClass`; log retention follows the class (§11.3).
 

@@ -13,6 +13,7 @@ import {
   CACHE_FLOW, CACHE_RESPOND_CONDITION, CACHE_RESPOND_STEP, cacheOps, IDEM_RESPOND_CONDITION, IDEM_RESPOND_STEP, IDEMPOTENCY_FLOW, idempotencyOps, TARGET_AUTH_FLOW, TARGET_AUTH_STEP,
   usesTargetAuth,
 } from '../patterns/patterns.standard';
+import { DEFAULT_RESPONSE, TARGET_RESPONSE_FLOW, TARGET_RESPONSE_KVM, targetResponseStep } from '../targetresponse/targetresponse.standard';
 import { LOCATIONS, requestSettings, SQLI_FLOW, SQLI_KVM, SQLI_STEP, usesSqli } from '../sqli/sqli.standard';
 
 export interface PlannedStep {
@@ -38,6 +39,8 @@ export interface FlowPlan {
   proxyPreFlowResponse: PlannedStep[];
   proxyPostFlowResponse: PlannedStep[];
   targetPreFlowRequest: PlannedStep[];
+  /** first response step of EVERY TargetEndpoint: checks the backend's answer (one policy per endpoint) */
+  targetPreFlowResponse: PlannedStep[];
   targetPostFlowResponse: PlannedStep[];
 }
 
@@ -89,7 +92,7 @@ export function defaultConfigForDesign(consumerType: ConsumerType): Pick<DevRequ
     // the developer chooses; "specific" starts with the query string, the path and the whole payload
     sqlInjection: { mode: 'OFF', action: 'BLOCK', query: { scan: true, names: [] }, path: { scan: true }, headers: { scan: false, names: [] }, payload: { scan: true, names: [] }, excludePatterns: [] },
     sharedFlows: { preFlow: [], postFlow: [], targetPreFlow: [], targetPostFlow: [], newSharedFlows: [] },
-    target: { serverName: 'tbd', isNew: true, host: 'tbd', port: 443, sslEnabled: true, basePath: '/', connectTimeoutMs: 5000, ioTimeoutMs: 30000, backendAuth: 'NONE' },
+    target: { serverName: 'tbd', isNew: true, host: 'tbd', port: 443, sslEnabled: true, basePath: '/', connectTimeoutMs: 5000, ioTimeoutMs: 30000, backendAuth: 'NONE', response: { ...DEFAULT_RESPONSE } },
   };
 }
 
@@ -217,6 +220,13 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
     proxyPreFlowResponse: [],
     proxyPostFlowResponse: postResp,
     targetPreFlowRequest: targetReq,
+    targetPreFlowResponse: [
+      {
+        policy: targetResponseStep('<endpoint>'),
+        type: 'FlowCallout',
+        purpose: `${TARGET_RESPONSE_FLOW}: check the backend's answer with the rules captured for the target (KVM ${TARGET_RESPONSE_KVM}); a success is returned as it is, an error is raised through the error framework (<error system>.<backend code>)`,
+      },
+    ],
     targetPostFlowResponse: targetResp,
     platformPreProxy: [
       { policy: FLOW_HOOKS.PreProxyFlowHook, type: 'Flow hook (PreProxyFlowHook)', purpose: 'F5 platform: sf-trace-context-v1 accepts or creates traceparent and X-Correlation-ID and sends both to the backend' },
@@ -241,7 +251,7 @@ export function buildFlowPlan(c: PlanInput): FlowPlan {
       { policy: OBS_FAULT_STEP, type: 'FlowCallout', purpose: 'F5: log and capture failed calls too (flow hooks do not run on the fault path)', condition: OBS_FAULT_CONDITION },
     ],
     targetFaultPath: [
-      { policy: TARGET_FAULT_STEP, type: 'FlowCallout', purpose: `F5: target log entry of a failed backend call (5xx, timeout, connection failure) through ${TARGET_LOG_FLOW}`, condition: TARGET_FAULT_CONDITION },
+      { policy: TARGET_FAULT_STEP, type: 'FlowCallout', purpose: `F5: target log entry of a backend call without an answer (timeout, connection failure) through ${TARGET_LOG_FLOW}`, condition: TARGET_FAULT_CONDITION },
     ],
   };
 }

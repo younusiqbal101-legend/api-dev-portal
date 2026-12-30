@@ -9,6 +9,8 @@ import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import type { GeneratedFile } from './xml';
 import { PROXY_FAULT_PATH_FLOWS } from '../observability/observability.standard';
 import { patternSharedFlows, TARGET_AUTH_KVM, targetAuthKvmFile, targetAuthKvmPath } from '../patterns/patterns.standard';
+import { TARGET_RESPONSE_FLOW, TARGET_RESPONSE_KVM, targetResponseKvmFile, targetResponseKvmPath } from '../targetresponse/targetresponse.standard';
+import { targetResponseRules } from './targets';
 import { proxyKvmFile, proxyKvmPath, SQLI_FLOW, SQLI_KVM, usesSqli } from '../sqli/sqli.standard';
 
 export type FrameworkKey = 'spikeArrest' | 'auth' | 'quota' | 'cors';
@@ -79,6 +81,8 @@ function entriesFor(k: FrameworkKey, c: FrameworkInput): { name: string; value: 
 export interface FrameworkKvm {
   kvm: string;
   path: string;
+  /** the other environments have their own file: it needs the manual -prod / -branch jobs */
+  release?: boolean;
 }
 
 export const frameworkKvmPath = (env: string, proxyName: string, kvm: string) => `kvms/${env}/framework/${proxyName}/${kvm}.json`;
@@ -88,9 +92,11 @@ export function frameworkKvms(c: Pick<DevRequestConfig, 'proxyName' | 'framework
   return [
     ...selectedFrameworks(c).map((k) => ({ kvm: FRAMEWORKS[k].kvm, path: frameworkKvmPath(env, c.proxyName, FRAMEWORKS[k].kvm) })),
     // F6: backend authentication of sf-target-auth-v1 (configuration + Secret Manager references)
-    ...(c.patterns?.targetAuth ? [{ kvm: TARGET_AUTH_KVM, path: targetAuthKvmPath(env, c.proxyName) }] : []),
+    ...(c.patterns?.targetAuth ? [{ kvm: TARGET_AUTH_KVM, path: targetAuthKvmPath(env, c.proxyName), release: true }] : []),
     // SQL injection protection: this proxy's entry P.<proxy>
     ...(usesSqli(c) ? [{ kvm: SQLI_KVM, path: proxyKvmPath(env, c.proxyName) }] : []),
+    // target response handling: every proxy (rules per TargetEndpoint)
+    { kvm: TARGET_RESPONSE_KVM, path: targetResponseKvmPath(env, c.proxyName), release: true },
   ];
 }
 
@@ -105,6 +111,7 @@ export function generateFrameworkKvms(c: FrameworkInput & Pick<DevRequestConfig,
     })),
     ...(ta ? [ta] : []),
     ...(sqli ? [sqli] : []),
+    targetResponseKvmFile(env, c.proxyName, targetResponseRules(c)),
   ];
 }
 
@@ -136,8 +143,11 @@ export const trafficCalloutName = (operationId: string) => `FC-Traffic-${operati
 export const frameworkSharedFlows = (c: Pick<DevRequestConfig, 'frameworks' | 'cors'> & Partial<Pick<DevRequestConfig, 'patterns' | 'resources' | 'sqlInjection'>>) => [
   ...patternSharedFlows({ patterns: c.patterns, resources: c.resources ?? [] }),
   ...selectedFrameworks(c).map((k) => FRAMEWORKS[k].sharedFlow),
-  ...(usesTraffic(c) ? [ERROR_SHARED_FLOW, TRAFFIC_SHARED_FLOW] : []),
-  ...(usesSqli(c) ? [...(usesTraffic(c) ? [] : [ERROR_SHARED_FLOW]), SQLI_FLOW] : []),
+  // every TargetEndpoint checks the backend's answer and raises errors through the error framework
+  ERROR_SHARED_FLOW,
+  TARGET_RESPONSE_FLOW,
+  ...(usesTraffic(c) ? [TRAFFIC_SHARED_FLOW] : []),
+  ...(usesSqli(c) ? [SQLI_FLOW] : []),
   // F5: every generated proxy calls the post-proxy chain from its DefaultFaultRule
   ...PROXY_FAULT_PATH_FLOWS,
 ];

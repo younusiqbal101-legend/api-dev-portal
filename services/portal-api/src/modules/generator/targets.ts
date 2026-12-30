@@ -10,6 +10,7 @@
  * references, the README and the Confluence pages.
  */
 import type { DevRequestConfig, TargetServerConfig } from '../devrequests/devRequest.schema';
+import { proxyRules, responseOf, type TargetResponse } from '../targetresponse/targetresponse.standard';
 
 type Resource = DevRequestConfig['resources'][number];
 type TargetInput = Pick<DevRequestConfig, 'target' | 'resources'> & Partial<Pick<DevRequestConfig, 'targetServers'>>;
@@ -69,6 +70,8 @@ export interface ResourceTarget {
   targetPath: string;
   connectTimeoutMs: number;
   ioTimeoutMs: number;
+  /** how the backend's answer is checked: the resource's own rules, else its server's, else the default target's */
+  response: TargetResponse;
   /** true when the resource did not choose its own target (default server and base path) */
   inherited: boolean;
 }
@@ -92,10 +95,14 @@ export function resourceTargets(c: TargetInput): ResourceTarget[] {
       targetPath: r.target?.path ?? c.target.basePath,
       connectTimeoutMs: r.target?.connectTimeoutMs ?? c.target.connectTimeoutMs,
       ioTimeoutMs: r.target?.ioTimeoutMs ?? c.target.ioTimeoutMs,
+      response: responseOf(c, server, r.target),
       inherited: !r.target,
     };
   });
 }
+
+/** The proxy's entry of KVM target-responses: rules of the default endpoint and of every endpoint that differs from it. */
+export const targetResponseRules = (c: TargetInput) => proxyRules(responseOf(c), resourceTargets(c));
 
 /** Human-readable backend URL of a resource (documentation only). */
 export const backendUrl = (t: Pick<ResourceTarget, 'server' | 'targetPath' | 'path'>) =>

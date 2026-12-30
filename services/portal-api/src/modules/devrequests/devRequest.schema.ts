@@ -5,6 +5,8 @@ import { CLAIM_RE, PROFILE_NAMES, PROFILE_STRUCTURE, proxyProblems, type ProxySe
 import { CREDENTIAL_KEYS, IDEM_TTL, patternProblems, TARGET_AUTH_MODES } from '../patterns/patterns.standard';
 import { SqlInjectionConfig } from '../sqli/sqli.schema';
 import { requestProblems as sqliProblems } from '../sqli/sqli.standard';
+import { TargetResponseConfig } from '../targetresponse/targetresponse.schema';
+import { responseProblems } from '../targetresponse/targetresponse.standard';
 
 /** CORS values used when the developer does not choose others (apigeelint rejects empty elements) */
 export const DEFAULT_CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -40,6 +42,8 @@ export const ResourceTargetConfig = z.object({
   path: z.string().regex(TARGET_PATH, 'Target path such as /crm/api (no query, no spaces)').default('/'),
   connectTimeoutMs: z.number().int().min(100).max(120000).optional(),
   ioTimeoutMs: z.number().int().min(100).max(600000).optional(),
+  /** own response rules; without them those of its target server apply */
+  response: TargetResponseConfig.optional(),
 });
 
 export const ResourceConfig = z.object({
@@ -83,7 +87,11 @@ const targetServerFields = {
   sslEnabled: z.boolean().default(true),
   mtls: z.object({ keystore: z.string(), keyAlias: z.string(), truststore: z.string() }).optional(),
 };
-export const TargetServerConfig = z.object(targetServerFields);
+export const TargetServerConfig = z.object({
+  ...targetServerFields,
+  /** how this backend reports success and errors; without it the default target's rules apply */
+  response: TargetResponseConfig.optional(),
+});
 export type TargetServerConfig = z.infer<typeof TargetServerConfig>;
 
 export const KvmConfig = z.object({
@@ -189,6 +197,8 @@ export const DevRequestConfig = z
       ioTimeoutMs: z.number().int().default(30000),
       backendAuth: z.enum(['NONE', 'GOOGLE_ID_TOKEN', 'GOOGLE_ACCESS_TOKEN', 'BASIC_FROM_KVM', 'API_KEY_FROM_KVM']).default('NONE'),
       backendAuthKvm: z.string().optional(),
+      /** how the backend reports success and errors (sf-target-response-v1 checks every answer) */
+      response: TargetResponseConfig.default({}),
     }),
 
     /** further backends of this API – resources choose theirs in resources[].target.serverName */
@@ -285,6 +295,13 @@ export const DevRequestConfig = z
     const used = new Set(c.resources.filter((r) => r.enabled).map((r) => r.target?.serverName ?? c.target.serverName));
     for (const [i, t] of c.targetServers.entries())
       if (!used.has(t.serverName)) ctx.addIssue({ code: 'custom', path: ['targetServers', i], message: `Target server "${t.serverName}" is not used by any resource – remove it or choose it for a resource` });
+    // ---- backend response rules (default target, additional servers, resources) ----
+    const rules = [
+      { path: ['target', 'response'], r: c.target.response },
+      ...c.targetServers.map((t, i) => ({ path: ['targetServers', i, 'response'], r: t.response })),
+      ...c.resources.map((x, i) => ({ path: ['resources', i, 'target', 'response'], r: x.enabled ? x.target?.response : undefined })),
+    ];
+    for (const { path, r } of rules) if (r) for (const p of responseProblems(r)) ctx.addIssue({ code: 'custom', path: [...path, ...p.path.split('.')], message: p.message });
     if (c.cors.enabled) {
       for (const f of ['allowOrigins', 'allowMethods', 'allowHeaders'] as const)
         if (c.cors[f].length === 0) ctx.addIssue({ code: 'custom', path: ['cors', f], message: 'Provide at least one value when CORS is enabled' });

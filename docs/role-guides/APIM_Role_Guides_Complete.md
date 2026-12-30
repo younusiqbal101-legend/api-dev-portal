@@ -24,6 +24,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **Target endpoint per resource and traffic limits per F4 [NOW]**: the developer declares the API's backends (default target + additional target servers) and chooses the **target server and path of every resource**; the generated proxy has a dedicated TargetEndpoint and a RouteRule per resource, and every new target server gets its own pipeline. The development request also captures the F4 limits (tier, backend protection, proxy and resource default / ceiling per consumer), checked at submit with the framework's rules and seeded as the proxy's draft limits at G2; F4 is preselected wherever the authentication allows it. Manuals: [Guide 33](../guides/33-resource-targets-traffic-framework.md), [Guide 34](../guides/34-resource-targets-traffic-user-guide.md).
 > - **Target and service callout logging (F5) [NOW]**: the Pre- and Post-target flow hooks write **one log entry per backend call** (target endpoint, target server, URL, redacted headers, status, latency, fault) and `sf-callout-log-v1` **one per ServiceCallout** – the developer adds it right after each ServiceCallout, and the quality gate `calloutLogging` blocks a bundle without it. All entries carry the call's correlation id. **SECURITY / DATA** decide payload logging per environment (on outside production, off in production by default): bodies masked with the credentials baseline and the API's F3 mask set (`maskFields`), capped, never for RESTRICTED APIs. Manuals: [Guide 35](../guides/35-target-callout-logging-framework.md), [Guide 36](../guides/36-target-callout-logging-user-guide.md).
 > - **SQL injection protection [NOW]**: the developer chooses per API **off, general settings or specific settings** (query parameters, path, headers, payload fields; block or monitor only). The shared flow `sf-sqli-protection-v1` checks the requests; patterns and settings are maintained on **Security → SQL Injection**, approved by a second person and deployed per environment ([Guide 37](../guides/37-sql-injection-framework.md) / [38](../guides/38-sql-injection-user-guide.md)).
+> - **Target response handling [NOW]**: the developer captures per backend **the response format (JSON, XML, SOAP), the success codes, the error object or status field, and where the error code and description stand**. `sf-target-response-v1` checks every backend answer on every target endpoint: a success is returned as it is, an error becomes the standard error object through the error framework ([Guide 39](../guides/39-target-response-framework.md) / [40](../guides/40-target-response-user-guide.md)).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -249,6 +250,7 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | Portal API Lifecycle (journey graph) | All portal staff roles | Where every API is stopped, who has to act next, for how long, and where rejected work goes back to; Journey tab on each design | **[NOW]** |
 | Portal KVM Configuration / KVM Deployments, `sf-config-lookup-v1` | Developer, reviewer, OPS, architect | Environment KVM values with APIM task, approval of every change, deployment per environment through git + `apigee-config-platform`; proxies read values with the shared flow (Guide 31 / 32) | **[NOW]** |
 | Portal Security → SQL Injection, `sf-sqli-protection-v1` | Developer, reviewer, Security, OPS, tester | SQL injection check per API (off, general, specific), patterns with approval, deployment per environment through git + `apigee-config-platform` (Guide 37 / 38) | **[NOW]** |
+| Development request → Targets → Backend response, `sf-target-response-v1` | Developer, reviewer, OPS, tester | Success and error rules per backend and resource; backend errors in the standard error object (Guide 39 / 40) | **[NOW]** |
 | Portal API Inventory & Versions | Product owner, architect, all staff | Every version with lifecycle state, owner, consumers, compatibility; planned APIs, deprecations, consumer impact, retirement tasks, KPIs (F10) | **[NOW]** |
 
 ## How the strategy areas are covered
@@ -822,6 +824,13 @@ Step by step: [Guide 16](../guides/16-config-environments-user-guide.md), sectio
 
 Step by step: [Guide 32](../guides/32-kvm-configuration-user-guide.md), section 1.
 
+## Backend response rules **[NOW]**
+
+1. Get one success answer and one error answer from the backend's team, and ask whether errors come with status 200.
+2. In the development request, **Targets → Backend response**: format, success codes, for XML and SOAP the error object or status field, and the error code and description fields. Choose *Own rules* for a target server or resource that answers differently.
+3. Do not add fault rules or JavaScript for backend errors to the proxy.
+4. Before an existing proxy is generated again, tell its consumers: backend 4xx bodies become the standard error object. Step by step: [Guide 40](../guides/40-target-response-user-guide.md) §1.
+
 ## SQL injection protection **[NOW]**
 
 1. In the development request, **Traffic & protection → SQL injection protection**: *Off*, *General settings* (whole query string, path and payload) or *Specific to this API* (named query parameters, headers, payload fields).
@@ -1046,6 +1055,7 @@ After the cause is fixed, click **Retry provisioning** (resumes from the failed 
 - [ ] Design approved and request matches it
 - [ ] Security, traffic and protection settings correct
 - [ ] Target, TLS, timeouts and backend auth verified
+- [ ] Backend response rules match what each backend really answers (all success codes; error object or status field for XML / SOAP errors with status 200) – [Guide 40](../guides/40-target-response-user-guide.md), section 2
 - [ ] Secrets only as references; KVMs encrypted
 - [ ] Consumers and product correct
 - [ ] Configuration (F7): per-environment settings in property sets / KVMs / target servers, no secret in a property set, reused target servers / KVMs exist in dev, next environment's configuration complete
@@ -1149,6 +1159,7 @@ Minimum cases per operation:
 | Quota/spike exceeded | 429 with `Retry-After`; traffic framework: error code `QUOTA_PRODUCT` / `QUOTA_PROXY` / `QUOTA_RESOURCE` / `SPIKE` and `X-RateLimit-*` headers on every response |
 | Suspended consumer (traffic framework) | 403 `SUSPENDED` |
 | Backend timeout or 5xx (mocked) | 502/503/504 with standard error, no backend details |
+| Backend error answer: 4xx, or 200 with a SOAP Fault, error object or failed status value | Standard error object with the backend's code and description ([Guide 40](../guides/40-target-response-user-guide.md) §5) |
 | Partner without client certificate (mTLS) | Rejected at the load balancer |
 
 The generated suite asserts the schema of every 2xx and error response (contract check); add the same assertions to your own collection.
@@ -1451,6 +1462,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | KVM configuration | Deploy `sf-config-lookup-v1` after `sf-error-handler-v1` in every environment; KVM Configuration deployments run `apigee-config-platform` (non-prod) and `apigee-kvm-<kvm>-prod` (production, after the merge); review changes (never your own), live check ([Guide 31](../guides/31-kvm-configuration-framework.md)) **[NOW]** |
 | SQL injection protection | Deploy `sf-sqli-protection-v1` after `sf-error-handler-v1` in every environment, then the settings (**Security → SQL Injection → Deployments**) before an API that uses them is promoted; production through `apigee-kvm-sqli-protection-prod` after the merge ([Guide 37](../guides/37-sql-injection-framework.md)) **[NOW]** |
+| Target response handling | Deploy `sf-target-response-v1` after `sf-error-handler-v1` and `sf-target-logging-v1` in every environment, before any newly generated proxy; per release `apigee-kvm-target-responses-prod` before the proxy's job ([Guide 39](../guides/39-target-response-framework.md)) **[NOW]** |
 | Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `-prod`, `-branch`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |

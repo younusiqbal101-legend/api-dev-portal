@@ -249,6 +249,17 @@ ${params.map(([k, v]) => `    <Parameter name="${esc(k)}">${esc(v)}</Parameter>`
   </Parameters>
 </FlowCallout>`),
 
+  /** Target response handling: the rules come from the KVM entry of the proxy (key) for this TargetEndpoint. */
+  targetResponse: (name: string, proxyName: string, endpoint: string) =>
+    wrap(`
+<FlowCallout continueOnError="false" enabled="true" name="${esc(name)}">
+  <SharedFlowBundle>sf-target-response-v1</SharedFlowBundle>
+  <Parameters>
+    <Parameter name="tresp.input.key">${esc(proxyName)}</Parameter>
+    <Parameter name="tresp.input.endpoint">${esc(endpoint)}</Parameter>
+  </Parameters>
+</FlowCallout>`),
+
   /** F2: authorization of one operation – required scopes (from the OpenAPI document) and claim = path parameter. */
   /** SQL injection protection: no parameters – the shared flow reads this proxy's settings from the sqli-protection KVM. */
   sqlInjection: (name: string) =>
@@ -370,19 +381,6 @@ ${
   <Set>
     <Headers><Header name="X-Correlation-ID">{request.header.X-Correlation-ID}</Header></Headers>
     <Payload contentType="application/json">{"code":"{firstnonnull(fault.name,'GATEWAY_ERROR')}","message":"{escapeJSON(firstnonnull(error.message,'Request could not be processed'))}","correlationId":"{request.header.X-Correlation-ID}"}</Payload>
-  </Set>
-  <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
-  <AssignTo createNew="false" transport="http" type="response"/>
-</AssignMessage>`),
-
-  /** Backend errors are masked: never leak backend bodies / stack traces. */
-  errorBackend: () =>
-    wrap(`
-<AssignMessage continueOnError="false" enabled="true" name="AM-Error-Backend">
-  <Set>
-    <StatusCode>502</StatusCode>
-    <ReasonPhrase>Bad Gateway</ReasonPhrase>
-    <Payload contentType="application/json">${errorPayload('BACKEND_ERROR', 'The backend service returned an error')}</Payload>
   </Set>
   <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
   <AssignTo createNew="false" transport="http" type="response"/>
