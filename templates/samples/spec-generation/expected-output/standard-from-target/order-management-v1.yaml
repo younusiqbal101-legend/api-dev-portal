@@ -46,7 +46,7 @@ x-generation:
     format: Swagger 2.0
     version: "2.3"
     resources: 7
-  generatedAt: 2026-12-29T11:29:35.866Z
+  generatedAt: 2026-12-30T10:18:39.962Z
   securityReviewRequired: true
 servers:
   - url: https://api.company.com/order-management/v1
@@ -76,6 +76,8 @@ paths:
         method: GET
         path: /api/v1/orders
         operationId: getOrders
+      x-target-payload:
+        response: "[]"
       security:
         - oauth2:
             - orders.read
@@ -96,32 +98,46 @@ paths:
           x-target-name: order_status
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/offset"
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
       responses:
         "200":
           description: Orders
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/GetOrdersResponse"
+                $ref: "#/components/schemas/OrderList"
               example:
-                - orderNumber: sample-ord
-                  partnerReference: sample-partner-reference
-                  orderStatus: NEW
-                  requestedDeliveryDate: 2026-01-15
-                  totalAmount: 10.5
-                  currency: INR
-                  contactName: Sample item
-                  contactEmail: user@example.com
-                  deliveryAddress:
-                    streetName: Sample item
-                    city: sample-city
-                    postalCode: sample-postal-code
-                    country: IN
-                  orderLines:
-                    - lineNumber: 1
-                      productCode: sample-product-code
-                      quantity: 1
-                      unitPrice: 10.5
+                items:
+                  - orderNumber: sample-ord
+                    partnerReference: sample-partner-reference
+                    orderStatus: NEW
+                    requestedDeliveryDate: 2026-01-15
+                    totalAmount:
+                      amount: "125.50"
+                      currency: SAR
+                    contactName: Sample item
+                    contactEmail: user@example.com
+                    deliveryAddress:
+                      addressLine1: sample-address-line1
+                      addressLine2: sample-address-line2
+                      city: sample-city
+                      region: sample-region
+                      postalCode: sample-postal-co
+                      country: IN
+                    orderLines:
+                      - lineNumber: 1
+                        productCode: sample-product-code
+                        quantity: 1
+                        unitPrice: 10.5
+                total: 1
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -152,6 +168,8 @@ paths:
             - orders.write
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
       requestBody:
         required: true
         content:
@@ -164,9 +182,11 @@ paths:
               contactName: Sample item
               contactEmail: user@example.com
               deliveryAddress:
-                streetName: Sample item
+                addressLine1: sample-address-line1
+                addressLine2: sample-address-line2
                 city: sample-city
-                postalCode: sample-postal-code
+                region: sample-region
+                postalCode: sample-postal-co
                 country: IN
               orderLines:
                 - lineNumber: 1
@@ -185,14 +205,17 @@ paths:
                 partnerReference: sample-partner-reference
                 orderStatus: NEW
                 requestedDeliveryDate: 2026-01-15
-                totalAmount: 10.5
-                currency: INR
+                totalAmount:
+                  amount: "125.50"
+                  currency: SAR
                 contactName: Sample item
                 contactEmail: user@example.com
                 deliveryAddress:
-                  streetName: Sample item
+                  addressLine1: sample-address-line1
+                  addressLine2: sample-address-line2
                   city: sample-city
-                  postalCode: sample-postal-code
+                  region: sample-region
+                  postalCode: sample-postal-co
                   country: IN
                 orderLines:
                   - lineNumber: 1
@@ -205,6 +228,12 @@ paths:
               schema:
                 type: string
                 maxLength: 512
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -257,20 +286,30 @@ paths:
                 partnerReference: sample-partner-reference
                 orderStatus: NEW
                 requestedDeliveryDate: 2026-01-15
-                totalAmount: 10.5
-                currency: INR
+                totalAmount:
+                  amount: "125.50"
+                  currency: SAR
                 contactName: Sample item
                 contactEmail: user@example.com
                 deliveryAddress:
-                  streetName: Sample item
+                  addressLine1: sample-address-line1
+                  addressLine2: sample-address-line2
                   city: sample-city
-                  postalCode: sample-postal-code
+                  region: sample-region
+                  postalCode: sample-postal-co
                   country: IN
                 orderLines:
                   - lineNumber: 1
                     productCode: sample-product-code
                     quantity: 1
                     unitPrice: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -283,6 +322,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
     put:
       tags:
         - Orders
@@ -306,16 +348,18 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/OrderCreate"
+              $ref: "#/components/schemas/OrderReplace"
             example:
               partnerReference: sample-partner-reference
               requestedDeliveryDate: 2026-01-15
               contactName: Sample item
               contactEmail: user@example.com
               deliveryAddress:
-                streetName: Sample item
+                addressLine1: sample-address-line1
+                addressLine2: sample-address-line2
                 city: sample-city
-                postalCode: sample-postal-code
+                region: sample-region
+                postalCode: sample-postal-co
                 country: IN
               orderLines:
                 - lineNumber: 1
@@ -334,20 +378,30 @@ paths:
                 partnerReference: sample-partner-reference
                 orderStatus: NEW
                 requestedDeliveryDate: 2026-01-15
-                totalAmount: 10.5
-                currency: INR
+                totalAmount:
+                  amount: "125.50"
+                  currency: SAR
                 contactName: Sample item
                 contactEmail: user@example.com
                 deliveryAddress:
-                  streetName: Sample item
+                  addressLine1: sample-address-line1
+                  addressLine2: sample-address-line2
                   city: sample-city
-                  postalCode: sample-postal-code
+                  region: sample-region
+                  postalCode: sample-postal-co
                   country: IN
                 orderLines:
                   - lineNumber: 1
                     productCode: sample-product-code
                     quantity: 1
                     unitPrice: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -360,6 +414,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
   /orders/{orderId}/cancel-order:
     parameters:
       - in: path
@@ -407,20 +464,30 @@ paths:
                 partnerReference: sample-partner-reference
                 orderStatus: NEW
                 requestedDeliveryDate: 2026-01-15
-                totalAmount: 10.5
-                currency: INR
+                totalAmount:
+                  amount: "125.50"
+                  currency: SAR
                 contactName: Sample item
                 contactEmail: user@example.com
                 deliveryAddress:
-                  streetName: Sample item
+                  addressLine1: sample-address-line1
+                  addressLine2: sample-address-line2
                   city: sample-city
-                  postalCode: sample-postal-code
+                  region: sample-region
+                  postalCode: sample-postal-co
                   country: IN
                 orderLines:
                   - lineNumber: 1
                     productCode: sample-product-code
                     quantity: 1
                     unitPrice: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -435,6 +502,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
   /orders/{orderId}/lines:
     parameters:
       - in: path
@@ -465,17 +535,17 @@ paths:
             - orders.write
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/OrderLine"
+              $ref: "#/components/schemas/OrderLineCreate"
             example:
-              lineNumber: 1
               productCode: sample-product-code
               quantity: 1
-              unitPrice: 10.5
       responses:
         "201":
           description: The new line
@@ -494,6 +564,12 @@ paths:
               schema:
                 type: string
                 maxLength: 512
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -531,6 +607,8 @@ paths:
         method: GET
         path: /api/v1/getOrderMilestones/{order_id}
         operationId: getOrderMilestones
+      x-target-payload:
+        response: "[]"
       security:
         - oauth2:
             - order-milestones.read
@@ -540,11 +618,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/GetOrderMilestonesResponse"
+                $ref: "#/components/schemas/MilestoneList"
               example:
-                - milestoneStatus: sample-milestone-status
-                  reachedAt: 2026-01-15T10:00:00Z
-                  changedBy: sample-changed-by
+                items:
+                  - milestoneStatus: sample-milestone-status
+                    reachedAt: 2026-01-15T10:00:00Z
+                    changedBy: sample-changed-by
+                total: 1
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -557,6 +644,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
 components:
   securitySchemes:
     oauth2:
@@ -600,9 +690,38 @@ components:
         type: string
         maxLength: 64
       x-standard: api-standards/v1/common.yaml#/components/parameters/idempotencyKey
+    clientIdentifier:
+      name: X-Client-Identifier
+      in: header
+      required: false
+      description: Identifies the calling application or channel, e.g. mobile-app. Returned unchanged in the response.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$
+      example: mobile-app
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientIdentifier
+    clientCorrelationId:
+      name: X-Client-CorrelationId
+      in: header
+      required: false
+      description: The consumer's own id of this call. Returned unchanged in the response, so the consumer can match the two.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$
+      example: 7f3a1c52-0b9e-4d1f-8a57-2c6e9d40b311
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientCorrelationId
   responses:
     BadRequest:
       description: Invalid request
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -610,6 +729,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/BadRequest
     Unauthorized:
       description: Missing or invalid credentials
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -617,6 +743,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Unauthorized
     Forbidden:
       description: Not allowed (scope, permission or certificate)
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -624,6 +757,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Forbidden
     NotFound:
       description: Resource not found
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -631,6 +771,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/NotFound
     Conflict:
       description: Conflict with the current state of the resource
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -638,6 +785,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Conflict
     UnprocessableEntity:
       description: Business rule violation
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -645,6 +799,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/UnprocessableEntity
     TooManyRequests:
       description: Rate limit exceeded
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -652,22 +813,33 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/TooManyRequests
     ServerError:
       description: Unexpected error
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
       x-standard: api-standards/v1/common.yaml#/components/responses/ServerError
   schemas:
-    GetOrdersResponse:
-      type: array
-      items:
-        $ref: "#/components/schemas/Order"
-      maxItems: 100
-    GetOrderMilestonesResponse:
-      type: array
-      items:
-        $ref: "#/components/schemas/Milestone"
-      maxItems: 100
+    MilestoneList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Milestone"
+        total:
+          type: integer
+          minimum: 0
+          description: Number of items that match the request
     Milestone:
       type: object
       properties:
@@ -686,6 +858,46 @@ components:
           maxLength: 255
           description: user or system that changed the status
           x-target-name: changed_by
+    OrderLine:
+      type: object
+      required:
+        - productCode
+        - quantity
+      properties:
+        lineNumber:
+          type: integer
+          readOnly: true
+          description: position number within the order
+          x-target-name: line_number
+        productCode:
+          type: string
+          maxLength: 40
+          description: product SKU
+          x-target-name: product_code
+        quantity:
+          type: integer
+          minimum: 1
+          description: ordered quantity, greater than 0
+        unitPrice:
+          type: number
+          readOnly: true
+          description: price per unit from the price list
+          x-target-name: unit_price
+    OrderLineCreate:
+      type: object
+      required:
+        - productCode
+        - quantity
+      properties:
+        productCode:
+          type: string
+          maxLength: 40
+          description: product SKU
+          x-target-name: product_code
+        quantity:
+          type: integer
+          minimum: 1
+          description: ordered quantity, greater than 0
     Order:
       type: object
       required:
@@ -719,13 +931,11 @@ components:
           description: delivery date requested by the partner
           x-target-name: requested_delivery_date
         totalAmount:
-          type: number
-          description: total order value
-          x-target-name: total_amount
-        currency:
-          type: string
-          maxLength: 3
-          description: ISO 4217 currency code
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          x-target-fields:
+            amount: total_amount
+            currency: currency
         contactName:
           type: string
           maxLength: 255
@@ -740,7 +950,13 @@ components:
           x-pii: true
         deliveryAddress:
           allOf:
-            - $ref: "#/components/schemas/DeliveryAddress"
+            - $ref: "#/components/schemas/Address"
+          x-target-fields:
+            addressLine1: street_name
+            city: city
+            postalCode: postal_code
+            country: country
+          description: street, city, postal code, country
           x-target-name: delivery_address
           x-data-term: customer.address
           x-pii: true
@@ -750,50 +966,53 @@ components:
             $ref: "#/components/schemas/OrderLine"
           maxItems: 100
           x-target-name: order_lines
-    OrderLine:
+    OrderReplace:
       type: object
       required:
-        - productCode
-        - quantity
+        - partnerReference
+        - requestedDeliveryDate
+        - orderLines
       properties:
-        lineNumber:
-          type: integer
-          readOnly: true
-          description: position number within the order
-          x-target-name: line_number
-        productCode:
+        partnerReference:
           type: string
-          maxLength: 40
-          description: product SKU
-          x-target-name: product_code
-        quantity:
-          type: integer
-          minimum: 1
-          description: ordered quantity, greater than 0
-        unitPrice:
-          type: number
-          readOnly: true
-          description: price per unit from the price list
-          x-target-name: unit_price
-    DeliveryAddress:
-      type: object
-      properties:
-        streetName:
+          maxLength: 35
+          description: partner's own purchase order reference, unique per partner
+          x-target-name: partner_reference
+        requestedDeliveryDate:
+          type: string
+          format: date
+          description: delivery date requested by the partner
+          x-target-name: requested_delivery_date
+        contactName:
           type: string
           maxLength: 255
-          x-target-name: street_name
-        city:
+          description: contact person for this order
+          x-target-name: contact_name
+        contactEmail:
           type: string
-          maxLength: 255
-        postalCode:
-          type: string
-          maxLength: 255
-          x-target-name: postal_code
+          format: email
+          description: contact e-mail for this order
+          x-target-name: contact_email
+          x-data-term: customer.email
+          x-pii: true
+        deliveryAddress:
+          allOf:
+            - $ref: "#/components/schemas/Address"
+          x-target-fields:
+            addressLine1: street_name
+            city: city
+            postalCode: postal_code
+            country: country
+          description: street, city, postal code, country
+          x-target-name: delivery_address
           x-data-term: customer.address
           x-pii: true
-        country:
-          type: string
-          maxLength: 2
+        orderLines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+          maxItems: 100
+          x-target-name: order_lines
     OrderCreate:
       type: object
       required:
@@ -825,7 +1044,13 @@ components:
           x-pii: true
         deliveryAddress:
           allOf:
-            - $ref: "#/components/schemas/DeliveryAddress"
+            - $ref: "#/components/schemas/Address"
+          x-target-fields:
+            addressLine1: street_name
+            city: city
+            postalCode: postal_code
+            country: country
+          description: street, city, postal code, country
           x-target-name: delivery_address
           x-data-term: customer.address
           x-pii: true
@@ -835,9 +1060,73 @@ components:
             $ref: "#/components/schemas/OrderLine"
           maxItems: 100
           x-target-name: order_lines
+    OrderList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Order"
+        total:
+          type: integer
+          minimum: 0
+          description: Number of items that match the request
     NoContentRequest:
       type: object
       description: "The target operation takes no request body: send nothing or an empty object."
+    Money:
+      type: object
+      description: An amount in a currency. The amount is a decimal string so no precision is lost.
+      required:
+        - amount
+        - currency
+      properties:
+        amount:
+          type: string
+          pattern: ^-?[0-9]{1,15}(\.[0-9]{1,6})?$
+          maxLength: 23
+          example: "125.50"
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          minLength: 3
+          maxLength: 3
+          description: ISO 4217 code
+          example: SAR
+      x-standard: api-standards/v1/common.yaml#/components/schemas/Money
+    Address:
+      type: object
+      description: "Postal address. When it is the address of a person, mark the property that uses it (x-pii: true, x-data-term: customer.address) – the class follows the use, not the library schema."
+      required:
+        - addressLine1
+        - city
+        - country
+      properties:
+        addressLine1:
+          type: string
+          maxLength: 120
+        addressLine2:
+          type: string
+          maxLength: 120
+        city:
+          type: string
+          maxLength: 80
+        region:
+          type: string
+          maxLength: 80
+        postalCode:
+          type: string
+          maxLength: 16
+        country:
+          type: string
+          pattern: ^[A-Z]{2}$
+          minLength: 2
+          maxLength: 2
+          description: ISO 3166-1 alpha-2 code
+      x-standard: api-standards/v1/common.yaml#/components/schemas/Address
     Error:
       type: object
       required:
@@ -867,3 +1156,22 @@ components:
                 type: string
                 maxLength: 256
       x-standard: api-standards/v1/common.yaml#/components/schemas/Error
+  headers:
+    XClientIdentifier:
+      description: The X-Client-Identifier of the request (left out when the request had none).
+      schema:
+        type: string
+        maxLength: 64
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientIdentifier
+    XClientCorrelationId:
+      description: The X-Client-CorrelationId of the request (left out when the request had none).
+      schema:
+        type: string
+        maxLength: 64
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientCorrelationId
+    XAPIMsgRefId:
+      description: Reference of this call given by the API gateway. Quote it when you contact support.
+      schema:
+        type: string
+        maxLength: 128
+      x-standard: api-standards/v1/common.yaml#/components/headers/XAPIMsgRefId

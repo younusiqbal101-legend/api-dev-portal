@@ -76,13 +76,13 @@ src/
 │   ├── apigee/apigee.client.ts   developers, AppGroups, apps, keys, products, deployments
 │   ├── github/github.client.ts   single-commit-per-change via Git Data API, PRs
 │   ├── jenkins/jenkins.client.ts job config.xml, create/update, trigger, wait
-│   ├── confluence/…client.ts     upsert pages (create or new version)
+│   ├── confluence/…client.ts     read, create and update pages (a page saved in between is reported)
 │   └── secrets/secret.service.ts Secret Manager put/get
 └── modules/
     ├── auth, users               login/me, user admin
     ├── governance                rules.ts (rule catalogue) · ruleEngine.ts (OAS validate + rules) · rulesets
     ├── designs                   specParser (summary/resources) · service (state machine) · repository · routes
-    ├── confluence                template loading (DB → file), rendering, publishing page tree
+    ├── confluence                templates (DB → file) · context · publish (design / developer folder) · merge with people's changes
     ├── devrequests               devRequest.schema.ts (zod + governance refinements) · service · repository · routes
     ├── generator                 flowPlan (policy order – single source of truth) · policies (XML) · proxyGenerator · configGenerator · readmeGenerator
     ├── provisioning              engine (durable step runner) · devRequest.workflow · onboarding.workflow
@@ -93,7 +93,7 @@ src/
 ```
 
 **Design principles**
-* *Single source of truth*: `flowPlan.ts` defines the policy pipeline; both the proxy XML and the Confluence Mediation pages are rendered from it.
+* *Single source of truth*: `flowPlan.ts` defines the policy pipeline; the proxy XML is rendered from it, and the Confluence developer pages are read from the generated proxy.
 * *Deterministic generation*: same input ⇒ same files ⇒ idempotent commits (no-op commit when the tree is unchanged).
 * *Governance in depth*: rules enforced in the UI (fast feedback), API (authoritative), schema refinements (dev config), pipelines (apigeelint), and reviewers (checklist).
 * *Idempotent steps*: every provisioning step checks for existing resources (GET → 404 → POST) so retry is safe.
@@ -130,7 +130,7 @@ sequenceDiagram
   J->>A: import + deploy (dev)
   P->>A: upsert API product
   P->>A: add product to each app key
-  P->>C: re-publish pages with dev details
+  P->>C: publish the developer pages (merged with people's changes)
   P->>G: open PR to develop
   P-->>R: (notify developer) DEPLOYED_DEV
 ```
@@ -237,7 +237,8 @@ erDiagram
 | users | identity, roles[] |
 | rulesets | versioned governance rule overrides; exactly one active |
 | doc_templates | governance-edited Confluence templates (override repo defaults) |
-| api_designs | spec YAML + parsed JSON, resources, lint report, Confluence page refs, status |
+| api_designs | spec YAML + parsed JSON, resources, lint report, Confluence page refs (`confluence` = design pages, `confluence_dev` = developer pages), status |
+| confluence_folders / confluence_pages | the two folder pages; per published page its id, version and the content the portal wrote last (base of the merge) |
 | design_reviews / dev_reviews | decisions, comments, checklist |
 | dev_requests | assignment, status, configuration JSON (validated by `DevRequestConfig`) |
 | provisioning_runs / steps | durable automation state |
@@ -301,7 +302,7 @@ Branching: portal commits to `portal/<proxy>`; Jenkins jobs build `BRANCH`; PR t
 Jobs (`apigee-<kind>-<name>`) are *Pipeline from SCM* pointing to `ci/Jenkinsfile.<kind>` with parameters `BRANCH, ARTIFACT_NAME, ARTIFACT_PATH, APIGEE_ENV, APIGEE_ORG`. The portal triggers `buildWithParameters`, follows the queue item to the build and polls until `result` is set.
 
 ### 8.4 Confluence
-`POST /rest/api/content` (create, with ancestors) / `PUT /rest/api/content/{id}` (new version). Page tree per API version: root → Northbound, Mediation → one child per resource, Southbound.
+Cloud: REST v2 (`/wiki/api/v2/pages`); Data Center: `/rest/api/content`. Two folders (container pages): design pages and developer pages, per API version root → Northbound, Mediation → one child per resource, Southbound; developer pages also *Shared flows and configuration*. Every publish is a three-way merge with what people changed: [Guide 41](guides/41-confluence-pages-standard-contract-framework.md).
 
 ## 9. REST API (portal backend, base `/api/v1`)
 
@@ -313,9 +314,11 @@ Jobs (`apigee-<kind>-<name>`) are *Pipeline from SCM* pointing to `ci/Jenkinsfil
 | GET /governance/rules · GET/POST /governance/rulesets | any · APPROVER/SECURITY | rules, publish ruleset |
 | GET /designs · GET /designs/{id} | any | list / detail (+reviews, dev requests) |
 | POST /designs · PUT /designs/{id}/spec | DESIGNER | upload (422 on violation) |
-| POST /designs/{id}/submit | DESIGNER (owner) | submit + Confluence |
+| POST /designs/{id}/submit | DESIGNER (owner) | submit for review |
 | POST /designs/{id}/review · /assign | APPROVER | decision · create dev request |
-| GET /designs/{id}/confluence-preview | any | rendered pages |
+| GET /designs/{id}/confluence-preview · /developer | any · staff | design pages / developer pages as the portal writes them |
+| POST /designs/{id}/confluence | DESIGNER (owner) / DEVELOPER (assignee) | publish or update the pages of one area (`DESIGN`, `DEVELOPER`) |
+| POST /governance/standard-headers | any | specification text with the standard headers added |
 | GET /dev-requests · /{id} · /{id}/prefill | DEVELOPER/REVIEWER | list / detail / pre-filled config |
 | PUT /dev-requests/{id}/config · POST /validate · /submit | DEVELOPER (assignee) | draft / validate / submit |
 | POST /dev-requests/{id}/review · /retry | REVIEWER | approve (starts automation) / retry |

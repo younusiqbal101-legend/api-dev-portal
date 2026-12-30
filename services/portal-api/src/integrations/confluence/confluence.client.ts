@@ -8,6 +8,24 @@ export interface PageRef {
   url: string;
 }
 
+export interface ConfluencePage extends PageRef {
+  version: number;
+  /** storage format */
+  body: string;
+  parentId?: string;
+}
+
+/** Somebody saved the page after the portal read it. */
+export class PageChangedError extends Error {
+  constructor(title: string) {
+    super(`The Confluence page "${title}" was changed at the same moment`);
+  }
+}
+
+/** Mock mode: pages live in memory until the API restarts. */
+export const mockPages = new Map<string, ConfluencePage>();
+let mockSeq = 0;
+
 /**
  * Confluence REST client.
  *   Cloud (*.atlassian.net)  -> REST v2 (/api/v2/spaces, /api/v2/pages). Atlassian has retired the v1 content and space
@@ -67,66 +85,84 @@ export class ConfluenceClient {
     return { space: `${space.key} – ${space.name}`, parent, api: 'v1' };
   }
 
-  async findByTitle(title: string): Promise<(PageRef & { version: number }) | null> {
-    if (this.apiVersion === 'v2') {
-      const { data } = await this.http.get('/api/v2/pages', { params: { 'space-id': await this.getSpaceId(), title, status: 'current' } });
-      const p = data.results?.[0];
-      return p ? { ...this.toRef(p), version: p.version?.number ?? 1 } : null;
-    }
-    const { data } = await this.http.get('/rest/api/content', { params: { spaceKey: config.confluence.spaceKey, title, expand: 'version' } });
-    const p = data.results?.[0];
-    return p ? { ...this.toRef(p), version: p.version.number } : null;
+  private toPage(d: any): ConfluencePage {
+    return {
+      ...this.toRef(d),
+      version: Number(d.version?.number ?? 1),
+      body: d.body?.storage?.value ?? '',
+      parentId: d.parentId ? String(d.parentId) : d.ancestors?.length ? String(d.ancestors[d.ancestors.length - 1].id) : undefined,
+    };
   }
 
-  /** Creates the page or updates it (new version) when a page with that title already exists. */
-  async upsertPage(title: string, storageBody: string, parentId?: string): Promise<PageRef> {
-    if (isMock('confluence')) {
-      const id = `mock-${Buffer.from(title).toString('base64url').slice(0, 12)}`;
-      logger.info({ title, parentId }, '[confluence:mock] upsert page');
-      return { id, title, url: `https://confluence.mock/pages/${id}` };
+  /** The page with its content; null when it does not exist any more (deleted or in the trash). */
+  async getPage(id: string): Promise<ConfluencePage | null> {
+    if (isMock('confluence')) return mockPages.get(id) ?? null;
+    try {
+      const { data } =
+        this.apiVersion === 'v2'
+          ? await this.http.get(`/api/v2/pages/${encodeURIComponent(id)}`, { params: { 'body-format': 'storage' } })
+          : await this.http.get(`/rest/api/content/${encodeURIComponent(id)}`, { params: { expand: 'body.storage,version,ancestors' } });
+      return data.status && data.status !== 'current' ? null : this.toPage(data);
+    } catch (e: any) {
+      if (e?.response?.status === 404) return null;
+      throw e;
     }
-    const existing = await this.findByTitle(title);
+  }
+
+  async findByTitle(title: string): Promise<ConfluencePage | null> {
+    if (isMock('confluence')) return [...mockPages.values()].find((p) => p.title === title) ?? null;
     if (this.apiVersion === 'v2') {
-      const body = { representation: 'storage', value: storageBody };
-      if (existing) {
-        const { data } = await this.http.put(`/api/v2/pages/${existing.id}`, {
-          id: existing.id,
-          status: 'current',
-          title,
-          body,
-          version: { number: existing.version + 1, message: 'Updated by API Developer Portal' },
-        });
-        return this.toRef(data);
-      }
-      const { data } = await this.http.post('/api/v2/pages', {
-        spaceId: await this.getSpaceId(),
-        status: 'current',
-        title,
-        ...(parentId ? { parentId } : {}),
-        body,
-      });
-      return this.toRef(data);
+      const { data } = await this.http.get('/api/v2/pages', { params: { 'space-id': await this.getSpaceId(), title, status: 'current', 'body-format': 'storage' } });
+      const p = data.results?.[0];
+      return p ? this.toPage(p) : null;
     }
-    const body = { storage: { value: storageBody, representation: 'storage' } };
-    if (existing) {
-      const { data } = await this.http.put(`/rest/api/content/${existing.id}`, {
-        id: existing.id,
-        type: 'page',
-        title,
-        space: { key: config.confluence.spaceKey },
-        version: { number: existing.version + 1, message: 'Updated by API Developer Portal' },
-        body,
-      });
-      return this.toRef(data);
+    const { data } = await this.http.get('/rest/api/content', { params: { spaceKey: config.confluence.spaceKey, title, expand: 'body.storage,version,ancestors' } });
+    const p = data.results?.[0];
+    return p ? this.toPage(p) : null;
+  }
+
+  async createPage(title: string, storageBody: string, parentId?: string): Promise<PageRef & { version: number }> {
+    if (isMock('confluence')) {
+      const id = `mock-${++mockSeq}-${Date.now()}`;
+      const page = { id, title, url: `https://confluence.mock/pages/${id}`, version: 1, body: storageBody, parentId };
+      mockPages.set(id, page);
+      logger.info({ title, parentId }, '[confluence:mock] create page');
+      return page;
     }
-    const { data } = await this.http.post('/rest/api/content', {
-      type: 'page',
-      title,
-      space: { key: config.confluence.spaceKey },
-      ancestors: parentId ? [{ id: parentId }] : undefined,
-      body,
-    });
-    return this.toRef(data);
+    const { data } =
+      this.apiVersion === 'v2'
+        ? await this.http.post('/api/v2/pages', {
+            spaceId: await this.getSpaceId(), status: 'current', title, ...(parentId ? { parentId } : {}), body: { representation: 'storage', value: storageBody },
+          })
+        : await this.http.post('/rest/api/content', {
+            type: 'page', title, space: { key: config.confluence.spaceKey }, ancestors: parentId ? [{ id: parentId }] : undefined, body: { storage: { value: storageBody, representation: 'storage' } },
+          });
+    return { ...this.toRef(data), version: Number(data.version?.number ?? 1) };
+  }
+
+  /**
+   * Writes a new version of a page read before (page.version). Answers 409 (PageChangedError) when somebody saved the page
+   * in between. The parent is not sent, so a page people moved stays where it is.
+   */
+  async updatePage(page: { id: string; title: string; version: number }, storageBody: string, message: string): Promise<PageRef & { version: number }> {
+    const version = page.version + 1;
+    if (isMock('confluence')) {
+      const p = mockPages.get(page.id);
+      if (!p || p.version !== page.version) throw new PageChangedError(page.title);
+      Object.assign(p, { title: page.title, body: storageBody, version });
+      logger.info({ title: page.title, version }, '[confluence:mock] update page');
+      return p;
+    }
+    try {
+      const { data } =
+        this.apiVersion === 'v2'
+          ? await this.http.put(`/api/v2/pages/${page.id}`, { id: page.id, status: 'current', title: page.title, body: { representation: 'storage', value: storageBody }, version: { number: version, message } })
+          : await this.http.put(`/rest/api/content/${page.id}`, { id: page.id, type: 'page', title: page.title, space: { key: config.confluence.spaceKey }, version: { number: version, message }, body: { storage: { value: storageBody, representation: 'storage' } } });
+      return { ...this.toRef(data), version: Number(data.version?.number ?? version) };
+    } catch (e: any) {
+      if (e?.response?.status === 409) throw new PageChangedError(page.title);
+      throw e;
+    }
   }
 }
 

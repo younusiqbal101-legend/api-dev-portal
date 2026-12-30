@@ -71,6 +71,9 @@ const EnvSchema = z.object({
   CONFLUENCE_API_TOKEN: z.string().default(''),
   CONFLUENCE_SPACE_KEY: z.string().default('APIDESIGN'),
   CONFLUENCE_PARENT_PAGE_ID: z.string().optional(),
+  /** The two folder pages under the parent page: designer pages and developer pages of every API */
+  CONFLUENCE_DESIGN_FOLDER: z.string().trim().min(1).max(200).default('API Design Pages'),
+  CONFLUENCE_DEVELOPER_FOLDER: z.string().trim().min(1).max(200).default('API Developer Pages'),
   /** basic = Confluence Cloud (email + API token) · bearer = Data Center / Server personal access token */
   CONFLUENCE_AUTH: z.enum(['basic', 'bearer']).default('basic'),
 
@@ -159,6 +162,7 @@ export const config = {
     token: env.CONFLUENCE_API_TOKEN,
     spaceKey: env.CONFLUENCE_SPACE_KEY,
     parentPageId: env.CONFLUENCE_PARENT_PAGE_ID,
+    folders: { DESIGN: env.CONFLUENCE_DESIGN_FOLDER, DEVELOPER: env.CONFLUENCE_DEVELOPER_FOLDER },
     auth: env.CONFLUENCE_AUTH,
   },
   secrets: { project: env.SECRETS_PROJECT || env.APIGEE_ORG },

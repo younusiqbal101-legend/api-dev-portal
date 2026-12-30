@@ -69,7 +69,7 @@ export const devRequestsService = {
     const r = await mustGet(id);
     if (r.assignee_id !== user.id && !hasRole(user, 'REVIEWER', 'APPROVER', 'SECURITY', 'PRODUCT_OWNER')) throw Forbidden();
     const design = await designsRepo.get(r.design_id);
-    return { ...r, design: { id: design!.id, title: design!.title, version: design!.version, resources: design!.resources, consumer_type: design!.consumer_type }, reviews: await devRequestsRepo.reviews(id), provisioning: await latestRunFor(id) };
+    return { ...r, design: { id: design!.id, title: design!.title, version: design!.version, resources: design!.resources, consumer_type: design!.consumer_type, confluence: design!.confluence, confluence_dev: design!.confluence_dev }, reviews: await devRequestsRepo.reviews(id), provisioning: await latestRunFor(id) };
   },
 
   /** Pre-filled configuration derived from the approved YAML – the developer only completes what the spec cannot know. */

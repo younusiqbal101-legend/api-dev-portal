@@ -13,6 +13,7 @@ import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_WIDE } from '../../components/common';
 import type { GenerationResult, LintReport, TargetCoverage } from '../../types';
 import ResourceConfirmation from './ResourceConfirmation';
+import PayloadEditor from './PayloadEditor';
 import { BuildModeTag, DOC_TYPES } from './options';
 
 function download(fileName: string, text: string) {
@@ -104,6 +105,10 @@ function ResultPanel({ jobId, index, result, version }: { jobId: string; index: 
       <Tabs
         items={[
           { key: 'yaml', label: 'YAML', children: <SpecEditor value={yaml} onChange={setYaml} height="60vh" /> },
+          ...(result.buildMode !== 'PASS_THROUGH' ? [{
+            key: 'payloads', label: <Badge dot={!!lint?.violations.some((v) => v.ruleId === 'SCHEMA-003')} offset={[6, 0]}>Standard payloads</Badge>,
+            children: <PayloadEditor jobId={jobId} index={index} yaml={result.yaml} yamlChanged={dirty} designCreated={!!result.designId} />,
+          }] : []),
           { key: 'lint', label: <Badge dot={!!lint && !lint.valid} offset={[6, 0]}>Governance report</Badge>, children: lint ? <LintReportView report={lint} /> : <Typography.Text type="secondary">Not checked yet</Typography.Text> },
           { key: 'preview', label: 'Preview', children: <SwaggerUI spec={yaml} supportedSubmitMethods={[]} /> }, // swagger-ui accepts a YAML string
           ...(result.coverage ? [{ key: 'target', label: `Target resources (${result.coverage.targetCount - result.coverage.missing.length} of ${result.coverage.targetCount})`, children: <CoverageView coverage={result.coverage} /> }] : []),

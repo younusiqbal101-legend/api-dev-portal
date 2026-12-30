@@ -88,14 +88,35 @@ camelCase; filtering by field name (`?status=ACTIVE`), sorting `?sort=-createdAt
 | PATCH | partial update (`application/merge-patch+json`) | yes | no | 200 |
 | DELETE | remove | no | yes | 204 |
 
-### 4.3 Headers
+### 4.3 Headers — `HDR-001`, `HDR-002`
 | Header | Direction | Rule |
 |---|---|---|
+| `X-Client-Identifier` | req/resp | **declared in every operation and every response**; calling application or channel, returned unchanged |
+| `X-Client-CorrelationId` | req/resp | **declared in every operation and every response**; the consumer's own id of the call, returned unchanged |
+| `X-APIMsgRefId` | resp | **declared in every response**, errors included; the gateway's reference of the call for support |
 | `X-Correlation-ID` | req/resp | optional on request; gateway generates if absent and always returns it |
 | `Idempotency-Key` | req | recommended for POST that creates resources/payments |
 | `Location` | resp | for 201 |
 | `Retry-After` | resp | with 429/503 |
-| Custom headers | – | no `X-` prefix for new business headers; prefer body fields |
+| Custom headers | – | no `X-` prefix for new business headers; prefer body fields (the standard headers above are the exception) |
+
+The standard headers are never defined by hand. Take them from the library, or click **Add standard headers** in the design editor:
+
+```yaml
+parameters:
+  - $ref: 'api-standards/v1/common.yaml#/components/parameters/clientIdentifier'
+  - $ref: 'api-standards/v1/common.yaml#/components/parameters/clientCorrelationId'
+responses:
+  '200':
+    headers:
+      X-Client-Identifier:    { $ref: 'api-standards/v1/common.yaml#/components/headers/XClientIdentifier' }
+      X-Client-CorrelationId: { $ref: 'api-standards/v1/common.yaml#/components/headers/XClientCorrelationId' }
+      X-APIMsgRefId:          { $ref: 'api-standards/v1/common.yaml#/components/headers/XAPIMsgRefId' }
+```
+
+* The request headers are optional for the consumer (`required: false`). A path-level parameter counts for all its operations.
+* The library's error responses already contain the response headers.
+* `HDR-001` and `HDR-002` apply to pass-through APIs too.
 
 ## 5. Responses & errors
 
@@ -171,6 +192,19 @@ Reusable schemas under `components/schemas`; request/response bodies reference t
 ### 6.4 Constraints — `SEC-006`
 Every string has `maxLength` (or `enum`/`format`), every array `maxItems`, numbers `minimum`/`maximum` where meaningful – used by OASValidation and threat protection.
 
+### 6.5 Standard payloads — `SCHEMA-003`
+A standard API publishes a **business payload**, never the payload of its target:
+
+* the business object itself, without an envelope such as `status` / `message` / `data`; collections as `{ items, total }`
+* object names after the business entity: `Order`, `OrderCreate`, `OrderUpdate`, `OrderList`
+* identifiers as strings named `<entity>Id`; `createdAt`, `updatedAt`, `createdBy`, `updatedBy` for creation and change
+* no abbreviations of the target (`cust_nm` → `customerName`); `Money` and `Address` from the library
+* an operation without business data answers with the library schema `OperationResult`
+
+The YAML generator writes payloads this way and keeps the source of each field in `x-target-*` markers for the developer. A payload it
+cannot derive is marked `x-fields-required: true`. `SCHEMA-003` blocks the upload until the designer has entered its fields.
+Only a pass-through API (12.5) publishes the target's payload.
+
 ## 7. Collections
 ### 7.1 Pagination — `PAG-001`
 Offset style: `limit` (default 20, max 100) + `offset`; response `{ items: [...], total }`.
@@ -221,10 +255,10 @@ and keep it next to your spec as `api-standards/v1/common.yaml` so your IDE and 
 
 | Kind | Components |
 |---|---|
-| schemas | `Error`, `ProblemDetails`, `Money` (decimal string + ISO 4217 currency), `Address` (ISO 3166 country), `Pagination` |
-| parameters | `limit`, `offset`, `idempotencyKey` (header `Idempotency-Key`), `correlationId` (header `X-Correlation-ID`) |
+| schemas | `Error`, `ProblemDetails`, `Money` (decimal string + ISO 4217 currency), `Address` (ISO 3166 country), `Pagination`, `OperationResult` |
+| parameters | `limit`, `offset`, `idempotencyKey` (header `Idempotency-Key`), `correlationId` (header `X-Correlation-ID`), `clientIdentifier` (header `X-Client-Identifier`), `clientCorrelationId` (header `X-Client-CorrelationId`) |
 | responses | `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `UnprocessableEntity`, `TooManyRequests`, `TooManyRequestsWithLimits`, `ServerError` |
-| headers | `XCorrelationId`, `RetryAfter`, `XRateLimitLimit`, `XRateLimitRemaining`, `XRateLimitReset` |
+| headers | `XClientIdentifier`, `XClientCorrelationId`, `XAPIMsgRefId`, `XCorrelationId`, `RetryAfter`, `XRateLimitLimit`, `XRateLimitRemaining`, `XRateLimitReset` |
 
 Refer to a component wherever a `$ref` is allowed, or as a component entry:
 ```yaml
@@ -274,7 +308,7 @@ success payloads as they are. Naming rules cannot be met there, so these finding
 * `PATH-001`, `PATH-002`, `PATH-003` – only when every operation of the path carries `x-target-operation` and the path is the target's own path;
 * `SCHEMA-001` – only inside a component schema copied from the target (`x-target-schema: true`).
 
-Everything else is as strict as for any other API: security, metadata, server URL, the standard `Error` for every 4xx / 5xx, data
+Everything else is as strict as for any other API: security, metadata, server URL, standard headers, the standard `Error` for every 4xx / 5xx, data
 governance. The design reviewer sees the warnings and decides whether a pass-through contract is acceptable for the consumers.
 The exported Spectral ruleset does not know this exception and reports the names as errors.
 
@@ -291,12 +325,14 @@ The exported Spectral ruleset does not know this exception and reports the names
 | OP-001, OP-002 | 4.1 | error |
 | OP-003 | 4.1 | warn |
 | OP-004 | 4.2 | error |
+| HDR-001, HDR-002 | 4.3 | error |
 | RESP-001, RESP-002, RESP-003 | 5.1–5.3 | error |
 | RESP-004 | 5.4 | warn |
 | TRF-001 | 5.5 | error |
 | TRF-002 | 5.5 | warn |
 | SCHEMA-001 | 6.1 | error (warn in pass-through APIs, 12.5) |
 | SCHEMA-002 | 6.2 | warn |
+| SCHEMA-003 | 6.5 | error |
 | PAG-001 | 7.1 | warn |
 | SEC-001 … SEC-006 | see 06-security-guidelines | error (SEC-006 warn) |
 | DATA-001 … DATA-004 | 06-security-guidelines §11 | error (DATA-004 warn) |

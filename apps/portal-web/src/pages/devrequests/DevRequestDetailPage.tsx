@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import ConfluencePages from '../../components/ConfluencePages';
 import ProvisioningTimeline from '../../components/ProvisioningTimeline';
 import { ConsumerTypeTag, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
 import { ResponseText } from './targetResponse';
@@ -61,7 +62,7 @@ export default function DevRequestDetailPage() {
     <>
       <PageHeader
         title={<>{c.proxyName ?? r.design_title} <StatusTag status={r.status} /></>}
-        subtitle={<>Design <Link to={`/designs/${r.design_id}`}>{r.design_title} v{r.design_version}</Link> · developer {r.assignee_name}</>}
+        subtitle={<>Design <Link to={`/designs/${r.design_id}`}>{r.design_title} v{r.design_version}</Link> · developer {r.assignee_name}{r.design.confluence?.url && <> · <a href={r.design.confluence.url} target="_blank" rel="noreferrer">Design pages in Confluence</a></>}</>}
         extra={
           <>
             {isAssignee && ['ASSIGNED', 'IN_PROGRESS', 'CHANGES_REQUESTED'].includes(r.status) && <LinkButton type="primary" to={`/dev-requests/${r.id}/edit`}>Open development form</LinkButton>}
@@ -141,6 +142,15 @@ export default function DevRequestDetailPage() {
                 </Card>
               ) },
               { key: 'prov', label: 'Provisioning', children: <Card><ProvisioningTimeline run={r.provisioning} /></Card> },
+              { key: 'confluence', label: 'Confluence pages', children: (
+                <Flex vertical gap="middle">
+                  <Card title="Design pages: what was agreed"><ConfluencePages designId={r.design_id} area="DESIGN" tree={r.design.confluence} canPublish={false} /></Card>
+                  <Card title="Developer pages: what was built">
+                    <ConfluencePages designId={r.design_id} area="DEVELOPER" tree={r.design.confluence_dev} canPublish={isAssignee || hasRole('ADMIN')}
+                      blocked={r.status === 'DEPLOYED_DEV' ? undefined : 'Possible once the API is deployed to development.'} />
+                  </Card>
+                </Flex>
+              ) },
               { key: 'json', label: 'Raw JSON', children: <Card><pre style={{ fontSize: 12, overflowX: 'auto' }}>{JSON.stringify(r.config, null, 2)}</pre></Card> },
             ]}
           />

@@ -1,0 +1,50 @@
+<p>How the gateway calls the target system.</p>
+
+<h2>Target system</h2>
+<table><tbody>
+<tr><th>Item</th><th>Value</th><th>Notes</th></tr>
+<tr><td>Name</td><td>{{valueOr backend.name "name of the system"}}</td><td></td></tr>
+<tr><td>Owner and contact</td><td>{{fill "team, mailbox or channel"}}</td><td></td></tr>
+<tr><td>Protocol and format</td><td>{{valueOr backend.protocol "https"}}; {{fill "JSON, XML or SOAP, and version"}}</td><td></td></tr>
+<tr><td>Interface documentation</td><td>{{fill "link"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>Environments</h2>
+<table><tbody>
+<tr><th>Environment</th><th>Host and port</th><th>Base path</th><th>Notes</th></tr>
+<tr><td>Development</td><td>{{#if backend.host}}<code>{{backend.host}}{{#if backend.port}}:{{backend.port}}{{/if}}</code>{{else}}{{fill "host"}}{{/if}}</td><td>{{#if backend.basePath}}<code>{{backend.basePath}}</code>{{else}}{{fill "path"}}{{/if}}</td><td></td></tr>
+<tr><td>Test</td><td>{{fill "host"}}</td><td>{{fill "path"}}</td><td></td></tr>
+<tr><td>Production</td><td>{{fill "host"}}</td><td>{{fill "path"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>Connection and security</h2>
+<p>Name the mechanism only. Never write passwords, keys or tokens on this page.</p>
+<table><tbody>
+<tr><th>Topic</th><th>Decision</th><th>Notes</th></tr>
+<tr><td>Network</td><td>{{fill "private connection, peering, firewall request"}}</td><td></td></tr>
+<tr><td>Authentication</td><td>{{fill "OAuth 2.0, basic, API key, Google token"}}</td><td></td></tr>
+<tr><td>Mutual TLS</td><td>{{fill "yes with which certificate, or no"}}</td><td></td></tr>
+<tr><td>Owner of the credentials</td><td>{{fill "team, renewal interval"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>Load and availability</h2>
+<table><tbody>
+<tr><th>Topic</th><th>Value</th></tr>
+<tr><td>Highest load</td><td>{{fill "calls per second"}}</td></tr>
+<tr><td>Usual and longest answer time</td><td>{{fill "milliseconds"}}</td></tr>
+<tr><td>Maintenance windows</td><td>{{fill "day and time"}}</td></tr>
+</tbody></table>
+
+<h2>Success and errors of the target</h2>
+<table><tbody>
+<tr><th>Topic</th><th>Value</th></tr>
+<tr><td>How a success is recognised</td><td>{{fill "HTTP status, or a status field in the body"}}</td></tr>
+<tr><td>Error code and description</td><td>{{fill "names of the fields"}}</td></tr>
+</tbody></table>
+
+<h2>Resource mapping</h2>
+<table><tbody>
+<tr><th>Resource</th><th>Target operation</th><th>Notes</th></tr>
+{{#each resources}}<tr><td><code>{{verb}} {{path}}</code></td><td>{{#if target.path}}<code>{{target.method}} {{target.path}}</code>{{else}}{{fill "method and path"}}{{/if}}</td><td></td></tr>
+{{/each}}
+</tbody></table>

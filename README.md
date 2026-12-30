@@ -9,14 +9,14 @@ pass-through.
 ```
 designer ──documents──▶ YAML Generator (Claude or rule-based) ──▶ one governed YAML per integration point ─┐
 designer ──YAML──────────────────────────────────────────────────────────────────────────────────────┘
-         ──▶ governance lint (blocks violations) ──▶ Confluence: Northbound / Mediation per resource / Southbound
+         ──▶ governance lint (blocks violations) ──▶ submit for review
                                    │
-approver (design governance) ◀─────┘ approve ─▶ assign to developer
+approver (design governance) ◀─────┘ approve ─▶ designer publishes the design pages (Confluence) ─▶ assign to developer
                                                     │
 developer ──proxy details──▶ validation ──▶ reviewer approves ──▶ AUTOMATION:
    Apigee developer/AppGroup + app (client IDs) → generate proxy, shared flows, target server, KVM, product, README
    → commit to GitHub → create Jenkins pipelines → deploy target server, KVM, shared flows, proxy to dev
-   → create API product → grant app access → update Confluence → open PR → notify developer
+   → create API product → grant app access → publish the developer pages (Confluence) → open PR → notify developer
 consumer ──onboarding wizard (mTLS cert / redirect URIs)──▶ security approval ──▶ credentials + sandbox console
 ```
 
@@ -27,7 +27,7 @@ consumer ──onboarding wizard (mTLS cert / redirect URIs)──▶ security a
 | `docs/` | Requirements, architecture, product backlog, API design / development / security guidelines; `docs/guides/` role guides, code walkthrough, YAML generation guide |
 | `services/portal-api/` | Node.js + TypeScript backend (Express, PostgreSQL), modular architecture |
 | `apps/portal-web/` | React + TypeScript frontend (Vite, Ant Design, TanStack Query) |
-| `templates/confluence/` | Standard Northbound / Mediation / Southbound page templates (Handlebars, Confluence storage format) |
+| `templates/confluence/` | Page templates in two sets: `design/` (what was agreed) and `developer/` (what was built) (Handlebars, Confluence storage format) |
 | `templates/apim-repo/` | Bootstrap for the APIM GitHub repo: Jenkinsfiles (proxy, shared flow, target server, KVM, truststore) and platform shared flows |
 | `templates/samples/` | Reference OpenAPI spec, blank design template, sample requirement documents and target specifications + expected generated YAML |
 | `ci/Jenkinsfile` | CI/CD for the portal itself |
@@ -56,7 +56,7 @@ workflow can be demonstrated end-to-end. Switch to `live` and fill in `.env` to 
 ### Demo walkthrough
 
 0. **designer@** – YAML Generator → New generation → *Load sample documents* → enter a contact → Next → Next → Generate YAML → two APIs (order-management, shipment-tracking) → *Create design draft*.
-1. **designer@** – API Designs → New design → *Load reference sample* → Save → Submit (Confluence pages generated).
+1. **designer@** – API Designs → New design → *Load reference sample* → Save → choose the product owner → Submit. After the approval: Confluence pages → *Publish design pages*.
 2. **approver@** – open the design → Review → Approve → *Assign to developer* (developer@).
 3. **developer@** – Development Requests → open → fill Target / Consumers (fingerprint for partner) → Validate → Submit.
 4. **reviewer@** – open the request → tick the checklist → Approve → watch the Provisioning tab run every step.

@@ -55,7 +55,7 @@ api-dev-portal/
 │   ├── public/samples/           reference OpenAPI YAML for "Load sample"
 │   └── Dockerfile, nginx.conf, vite.config.ts, package.json
 ├── templates/
-│   ├── confluence/               Confluence page templates (Handlebars)
+│   ├── confluence/               Confluence page templates: design/ and developer/ (Handlebars)
 │   ├── apim-repo/                bootstrap for the APIM repo (Jenkinsfiles…)
 │   └── samples/                  reference spec used by tests
 ├── ci/Jenkinsfile                CI/CD for the portal itself
@@ -173,7 +173,7 @@ The convention in every module:
 | `scorecard.ts` | `scoreSpec(doc, overrides)` turns a lint report into a **quality grade**: each category (security 40 %, design 35 %, documentation 25 %) starts at 100 and loses 15 per error, 5 per warning, 1 per info (a rule counts at most 3 times). Grades A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 40, else E. Used by the catalog. |
 | `spectralExport.ts` | `toSpectralYaml(overrides)` maps portal rules to Spectral rules using **core functions only** (`truthy`, `pattern`, `schema`, …), so the file works in IDEs, CI and Apigee API hub. Rules that need code (`portalOnlyRules()`) are listed in the file header; the portal lint stays the gate. |
 
-Rule groups: structure (`OAS-001`), metadata (`INFO-001/002`), servers (`SRV-001/002`), paths (`PATH-001..003`), operations (`OP-001..004`), responses (`RESP-001..004`), schemas (`SCHEMA-001/002`), pagination (`PAG-001`), security (`SEC-001..006`).
+Rule groups: structure (`OAS-001`), metadata (`INFO-001/002`), servers (`SRV-001/002`), paths (`PATH-001..003`), operations (`OP-001..004`), headers (`HDR-001/002`), responses (`RESP-001..004`), schemas (`SCHEMA-001..003`), pagination (`PAG-001`), security (`SEC-001..006`).
 
 ### 5.3 `designs/` — API design lifecycle
 * `specParser.ts` → `summarizeSpec(doc)` returns a `SpecSummary`: `name` (from `x-api-metadata.apiName`), `version`, `majorVersion` (`v1`), `consumerType`, `mtlsRequired`, `basePath` (from the server URL), `backend` (from `x-backend`), `securitySchemes`, and `resources`. Each resource lists its path, verb, operationId, scopes, parameters, request body and responses. The Confluence pages, the developer form pre-fill and the API product all use this one summary.
@@ -181,16 +181,17 @@ Rule groups: structure (`OAS-001`), metadata (`INFO-001/002`), servers (`SRV-001
   * `create` / `updateSpec` call `governSpec()`, which blocks on errors. The name and version cannot change on an existing design.
   * `submit` requires a product owner, re-lints with the current ruleset, sets status `SUBMITTED` and notifies all APPROVERs, the product owner and, when a security review is required (Confidential / Restricted / partner / external), SECURITY. No Confluence pages are created here (the reviewer uses `confluencePreview`).
   * `securityReview` records Cleared or Concerns (DPO reference required for RESTRICTED). `review` requires the design to be SUBMITTED, blocks self-review (segregation of duties), requires comments unless approving, refuses approval while a required security review is missing or has concerns, and notifies the owner.
-  * `publish` creates the Confluence pages and/or a developer-portal publishing request (a PUBLISHER approves it). `deprecate`, `remindConsumers` and `retire` handle the API lifecycle (`lifecycle.rules.ts`).
+  * `publish` creates the Confluence design pages and/or a developer-portal publishing request (a PUBLISHER approves it). `deprecate`, `remindConsumers` and `retire` handle the API lifecycle (`lifecycle.rules.ts`).
   * `assign` works only on APPROVED designs. It creates a `dev_requests` row and notifies the developer.
 * `designs.routes.ts`: `multer` with a 2 MB limit accepts multipart uploads; JSON `{ spec }` also works.
 
 ### 5.4 `confluence/` — documentation generation
-* `loadTemplate(key)` looks in the `doc_templates` table first (templates edited in the portal) and otherwise reads `templates/confluence/<name>.hbs`.
-* `buildContext(spec, dev?)` collects what the templates need: `spec`, `dev`, `gatewayUrl`, `security`, `traffic`, `cors`, `target`, `plan` (the ordered policy list) and the standard error table.
-* `renderDesignPages()` returns the root, Northbound, Mediation (with **one child page per resource**) and Southbound pages.
-* `publishDesignPages()` creates or updates each page under the right parent through the Confluence client.
-* **Handlebars** helpers: `eq`, `join`, `inc` (1-based numbering), `or`.
+Two sets of pages in two folders: `DESIGN` (what was agreed) and `DEVELOPER` (what was built). Details: [Guide 41](41-confluence-pages-standard-contract-framework.md).
+* `confluence.templates.ts`: `loadTemplate(key)` looks in the `doc_templates` table first (templates edited in the portal) and otherwise reads `templates/confluence/<design|developer>/<page>.hbs`.
+* `confluence.context.ts`: `designContext(doc)` collects what the design templates need (spec, resources with field mapping, samples and errors); `developerContext(doc, cfg, …)` reads steps, policies, shared flows and KVM names from the generated proxy bundle.
+* `renderDesignPages()` and `renderDeveloperPages()` return the page tree, with **one mediation page per resource**.
+* `confluence.publish.ts` creates or updates each page in its folder; `confluence.merge.ts` merges the new content with what people changed (three-way merge, people's text is never overwritten).
+* **Handlebars** helpers: `fill` (a place people complete), `valueOr`, `code`, `yesNo`, `eq`, `join`, `inc` (1-based numbering), `or`.
 
 ### 5.5 `devrequests/` — development requests
 * `devRequest.schema.ts` is the central model of what a developer provides. Its **zod** sub-schemas are `ResourceConfig`, `ConsumerConfig`, `KvmConfig`, security, traffic, cors, ipAllowlist, threatProtection, target, sharedFlows and product. `superRefine` adds the governance rules that span fields:
@@ -320,7 +321,7 @@ Every step calls `load(ctx)` to read the development request, the design and the
 | DEPLOY_PROXY | Trigger and wait, then read the deployed revision | jenkinsClient, apigeeClient |
 | APIGEE_PRODUCT | Create or update the product | apigeeClient |
 | GRANT_PRODUCT_ACCESS | Add the product to each app key | apigeeClient |
-| CONFLUENCE_UPDATE | Republish the pages with development details | confluenceService |
+| CONFLUENCE_UPDATE | Publish the developer pages (skipped when the design pages were not published) | confluenceService |
 | RECORD_DEPLOYMENT | Upsert `api_deployments` and open the pull request | DB, githubClient |
 
 `onSuccess` sets DEPLOYED_DEV and notifies the developer; `onFailure` sets FAILED and notifies.
@@ -340,7 +341,7 @@ Every client follows the same pattern: **if `config.mockIntegrations`, log and r
 | `apigee/apigee.client.ts` | axios + google-auth-library | `ensureDeveloper`, `ensureAppGroup`, `ensureApp`, `addProductsToAppKey`, `upsertProduct`, `listProducts`, `getProxyDeployment`. An axios interceptor adds a fresh Google access token to every request. |
 | `github/github.client.ts` | @octokit/rest | `commitFiles(branch, files, msg)` uses the Git Data API: get or create the branch, create a tree with all files, create a commit, move the ref. It is a no-op when the tree is unchanged. `ensurePullRequest()`. |
 | `jenkins/jenkins.client.ts` | axios | `jobExists`, `upsertJob` (builds a Pipeline-from-SCM `config.xml` with string parameters and `ci/Jenkinsfile.<kind>`), `runAndWait` (`buildWithParameters` → follow the queue item → poll the build until it has a result, with a timeout). |
-| `confluence/confluence.client.ts` | axios | `findByTitle`, `upsertPage` (POST to create or PUT with version + 1). Uses basic auth with the API token. |
+| `confluence/confluence.client.ts` | axios | `getPage`, `findByTitle`, `createPage`, `updatePage` (PUT with version + 1; `PageChangedError` when somebody saved the page in between). Basic auth or bearer token. |
 | `secrets/secret.service.ts` | axios + google-auth-library | `put(secretId, value)` creates the secret if needed and adds a version, returning the version resource name. `get(ref)` reads it. |
 
 ### 6.5 Tests (`services/portal-api/tests/`)
@@ -554,15 +555,17 @@ TypeScript interfaces that mirror the backend responses: `User`, `Role`, `LintRe
 
 ## 11. Templates and pipelines
 
-### 11.1 Confluence templates (`templates/confluence/*.hbs`)
+### 11.1 Confluence templates (`templates/confluence/{design,developer}/*.hbs`)
 Written in Confluence **storage format** (XHTML plus `ac:` macros) with Handlebars placeholders.
 
 | Template | Content |
 |---|---|
-| `root.hbs` | Info banner, API facts table, description, children macro |
-| `northbound.hbs` | Endpoint, security (changes with auth type), mTLS, scopes, IP allowlist, CORS, traffic, resources table, headers, error model |
-| `mediation.hbs` | Rendered **once per resource**: request parameters and body, ordered PreFlow policies from the flow plan, the conditional-flow condition, target processing, response processing, responses, fault handling, notes |
-| `southbound.hbs` | Target server, TLS/mTLS, timeouts, backend auth (or design-time `x-backend` data), resource mapping, network notes |
+| `root.hbs` | Design: facts, agreements, open points. Developer: proxy, revision, branch, differences from the design |
+| `northbound.hbs` | Endpoint, consumers, security, traffic, headers, resources |
+| `mediation.hbs` | Design: rules for all resources. Developer: the steps every call runs through, and error handling |
+| `resource.hbs` | Rendered **once per resource**. Design: target, security, limits, field mapping, samples, error mapping. Developer: flow, target endpoint, steps before and after the target, notes |
+| `southbound.hbs` | Target system or target servers, connection, success and error rules, resource mapping |
+| `configuration.hbs` | Developer set only: shared flows, policies, KVMs with their keys, property sets, files |
 
 ### 11.2 APIM repository bootstrap (`templates/apim-repo/`)
 | Item | Purpose |
@@ -602,7 +605,7 @@ cd apps/portal-web && npm install && npm run dev   # :5173, /api proxied to :400
 | `GOOGLE_APPLICATION_CREDENTIALS` | Service account key file (or use Workload Identity) |
 | `GITHUB_*` | API URL, token, owner/repo and base branch of the APIM repo |
 | `JENKINS_*` | URL, user, API token, folder, git credentials ID, build timeout |
-| `CONFLUENCE_*` | Base URL, user, API token, space key, parent page |
+| `CONFLUENCE_*` | Base URL, user, API token, space key, parent page, names of the design and developer folder |
 | `SMTP_*`, `MAIL_FROM`, `PORTAL_BASE_URL` | Email notifications and links |
 | `TEMPLATES_DIR` | Path to `templates/` (mounted at `/templates` in Docker) |
 

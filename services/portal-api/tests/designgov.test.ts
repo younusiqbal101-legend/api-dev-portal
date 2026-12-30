@@ -73,7 +73,9 @@ describe('F1 bundler', () => {
     expect(b.doc.components.responses.BadRequest[STANDARD_MARKER]).toBe(canonicalRef('v1', 'common', 'responses', 'BadRequest'));
     // transitive: BadRequest refers to #/components/schemas/Error
     expect(b.doc.components.schemas.Error[STANDARD_MARKER]).toBe(canonicalRef('v1', 'common', 'schemas', 'Error'));
-    expect(b.bundled.sort()).toEqual([canonicalRef('v1', 'common', 'responses', 'BadRequest'), canonicalRef('v1', 'common', 'schemas', 'Error')].sort());
+    expect(b.bundled.sort()).toEqual(
+      [canonicalRef('v1', 'common', 'responses', 'BadRequest'), canonicalRef('v1', 'common', 'schemas', 'Error'), ...['XClientIdentifier', 'XClientCorrelationId', 'XAPIMsgRefId'].map((h) => canonicalRef('v1', 'common', 'headers', h))].sort(),
+    );
     expect(usedStandards(b.doc)).toEqual(b.bundled.sort());
     // the input is not changed
     expect(doc.paths['/orders'].get.responses['400'].$ref).toBe(`${LIB}/responses/BadRequest`);

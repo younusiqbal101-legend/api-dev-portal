@@ -1,0 +1,60 @@
+<p>{{r.summary}}</p>
+
+<h2>1. Resource</h2>
+<table><tbody>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Resource</td><td><code>{{r.verb}} {{gatewayUrl}}{{r.path}}</code></td></tr>
+<tr><td>Flow and condition</td><td>{{r.operationId}}: <code>{{r.condition}}</code></td></tr>
+<tr><td>Target endpoint</td><td><code>{{r.endpoint}}</code>: <code>{{r.verb}} {{r.url}}</code> on target server {{r.server}}</td></tr>
+<tr><td>Timeouts</td><td>connect {{r.connectTimeoutMs}} ms, answer {{r.ioTimeoutMs}} ms</td></tr>
+<tr><td>Scopes</td><td>{{#if r.scopes}}{{join r.scopes ", "}}{{else}}none{{/if}}</td></tr>
+<tr><td>Access to single objects</td><td>{{#if r.claimMatch}}{{r.claimMatch}}{{else}}no check in the gateway{{/if}}</td></tr>
+<tr><td>Limits of this resource</td><td>{{#if r.limits}}{{r.limits}}{{else}}those of the API{{/if}}</td></tr>
+</tbody></table>
+
+<h2>2. Request steps of this resource</h2>
+<p>They run after the steps for every request (page Mediation).</p>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each r.request}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>3. Steps before the target</h2>
+{{#if r.targetRequest}}
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each r.targetRequest}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+{{else}}<p>None: the request goes to the target as it is.</p>{{/if}}
+
+<h2>4. Steps after the target</h2>
+<p>Success and errors are recognised by these rules: {{r.responseRules}}.</p>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each r.targetResponse}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+{{#if r.response}}
+<h3>Response steps of this resource</h3>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each r.response}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+{{/if}}
+
+<h2>5. Transformation</h2>
+{{#if r.design.target.path}}<p>Target operation in the design: <code>{{r.design.target.method}} {{r.design.target.path}}</code>. The field mapping is on the design page of this resource.</p>{{else}}<p>The field mapping is on the design page of this resource.</p>{{/if}}
+<table><tbody>
+<tr><th>Part</th><th>Policy or script</th><th>How it is built</th></tr>
+<tr><td>Request</td><td>{{fill "policy name, or not needed"}}</td><td></td></tr>
+<tr><td>Response</td><td>{{fill "policy name, or not needed"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>6. Notes of the development request</h2>
+<p>{{#if r.notes}}{{r.notes}}{{else}}None.{{/if}}</p>
+
+<h2>7. Notes of the developers</h2>
+<p>{{fill "decisions, special cases, known limits"}}</p>

@@ -1,0 +1,95 @@
+<p>{{r.summary}}</p>
+
+<h2>1. Target endpoint</h2>
+<table><tbody>
+<tr><th>Item</th><th>Value</th><th>Notes</th></tr>
+<tr><td>API resource</td><td><code>{{r.verb}} {{gatewayUrl}}{{r.path}}</code></td><td></td></tr>
+<tr><td>Target operation</td><td>{{#if r.target.path}}<code>{{r.target.method}} {{r.target.path}}</code>{{else}}{{fill "method and path at the target"}}{{/if}}</td><td></td></tr>
+<tr><td>Target system</td><td>{{valueOr backend.name "name of the system"}}</td><td></td></tr>
+<tr><td>Host (development)</td><td>{{#if backend.host}}<code>{{backend.host}}{{#if backend.port}}:{{backend.port}}{{/if}}{{backend.basePath}}</code>{{else}}{{fill "host, port and base path"}}{{/if}}</td><td></td></tr>
+<tr><td>Timeout</td><td>{{fill "longest answer time of the target in seconds"}}</td><td></td></tr>
+<tr><td>Repeatable</td><td>{{fill "may a failed call be repeated, and how is a duplicate recognised"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>2. Security</h2>
+<p>Name the mechanism only. Never write passwords, keys or tokens on this page.</p>
+<table><tbody>
+<tr><th>Topic</th><th>Decision</th><th>Notes</th></tr>
+<tr><td>Consumer authentication</td><td>{{#if r.secured}}{{valueOr authentication "mechanism"}}{{else}}None: public resource{{/if}}</td><td></td></tr>
+<tr><td>Scopes</td><td>{{#if r.scopes}}{{join r.scopes ", "}}{{else}}{{fill "scopes, or none"}}{{/if}}</td><td></td></tr>
+<tr><td>Access to single objects</td><td>{{fill "which consumer may see or change which object, e.g. token claim = path parameter"}}</td><td></td></tr>
+<tr><td>Target authentication</td><td>{{fill "OAuth 2.0, basic, API key, Google token or mutual TLS, and who owns the credentials"}}</td><td></td></tr>
+<tr><td>Data classification</td><td>{{spec.dataClassification}}</td><td></td></tr>
+</tbody></table>
+
+<h2>3. Traffic rules</h2>
+<table><tbody>
+<tr><th>Rule</th><th>Value</th><th>Notes</th></tr>
+<tr><td>Spike arrest per consumer</td><td>{{fill "calls per second, or the limit of the API"}}</td><td></td></tr>
+<tr><td>Quota per consumer</td><td>{{fill "calls per minute, hour or day, or the limit of the API"}}</td><td></td></tr>
+<tr><td>Protection of the target</td><td>{{fill "highest load of the target for all consumers together"}}</td><td></td></tr>
+<tr><td>Response cache</td><td>{{fill "seconds, or none"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>4. Parameters</h2>
+{{#if r.parameters}}
+<table><tbody>
+<tr><th>Parameter</th><th>In</th><th>Type</th><th>Required</th><th>Target</th><th>Logic</th></tr>
+{{#each r.parameters}}<tr><td><code>{{name}}</code></td><td>{{in}}</td><td>{{type}}</td><td>{{yesNo required}}</td><td>{{valueOr target "parameter or field of the target"}}</td><td></td></tr>
+{{/each}}
+</tbody></table>
+{{else}}
+<p>This resource has no parameters.</p>
+{{/if}}
+
+<h2>5. Request transformation</h2>
+{{#if r.request}}
+<p>Body: <code>{{r.request.contentType}}</code></p>
+{{#if r.request.fields}}
+<table><tbody>
+<tr><th>Field of the consumer</th><th>Type</th><th>Required</th><th>Field of the target</th><th>Transformation logic</th></tr>
+{{#each r.request.fields}}<tr><td><code>{{name}}</code></td><td>{{type}}</td><td>{{yesNo required}}</td><td>{{valueOr target "field"}}</td><td>{{valueOr logic "rule, default, lookup"}}</td></tr>
+{{/each}}
+</tbody></table>
+{{/if}}
+{{else}}
+<p>No request body.</p>
+{{/if}}
+
+<h2>6. Response transformation</h2>
+{{#if r.response.fields}}
+<p>Success: HTTP {{r.response.status}}, <code>{{r.response.contentType}}</code></p>
+<table><tbody>
+<tr><th>Field of the consumer</th><th>Type</th><th>Always returned</th><th>Field of the target</th><th>Transformation logic</th></tr>
+{{#each r.response.fields}}<tr><td><code>{{name}}</code></td><td>{{type}}</td><td>{{yesNo required}}</td><td>{{valueOr target "field"}}</td><td>{{valueOr logic "rule, default, lookup"}}</td></tr>
+{{/each}}
+</tbody></table>
+{{else}}
+<p>Success: HTTP {{valueOr r.response.status "status"}} without fields.</p>
+{{/if}}
+
+<h2>7. Consumer samples</h2>
+{{#if r.request.sample}}<h3>Request</h3>
+{{code r.request.sample "json"}}{{/if}}
+{{#if r.response.sample}}<h3>Response</h3>
+{{code r.response.sample "json"}}{{/if}}
+
+<h2>8. Target samples</h2>
+<h3>Target request</h3>
+<p>{{fill "paste a request the target accepts (no real personal data, no credentials)"}}</p>
+<h3>Target response</h3>
+<p>{{fill "paste a successful answer of the target"}}</p>
+<h3>Target error</h3>
+<p>{{fill "paste an error answer of the target"}}</p>
+
+<h2>9. Target error mapping</h2>
+<p>Which answer of the target becomes which answer to the consumer. The body is always the standard error object.</p>
+<table><tbody>
+<tr><th>Consumer status</th><th>Meaning</th><th>Raised by</th><th>Status and code of the target</th><th>Error code in the catalogue</th></tr>
+{{#each r.errors}}<tr><td>{{code}}</td><td>{{description}}</td><td>{{source}}</td><td>{{valueOr target "HTTP status and error code"}}</td><td></td></tr>
+{{/each}}
+<tr><td>502, 503, 504</td><td>The target fails, is not reachable or answers too late</td><td>Gateway</td><td>Every 5xx, timeout</td><td></td></tr>
+</tbody></table>
+
+<h2>10. Business rules and notes</h2>
+<p>{{fill "order of calls, conditions, lookups, orchestration, special cases"}}</p>

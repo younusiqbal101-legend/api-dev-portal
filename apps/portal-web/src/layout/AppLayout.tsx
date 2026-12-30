@@ -884,8 +884,8 @@ function Shell() {
         <Typography>
           <ol>
             <li>Designers upload or generate an OpenAPI spec; the governance check runs as they type.</li>
-            <li>Approvers and Security review the design; Confluence pages are generated.</li>
-            <li>Developers configure the proxy; after review the portal provisions Apigee, GitHub and Jenkins.</li>
+            <li>Security, Data and Approvers review the design; the designer publishes and completes its design pages in Confluence.</li>
+            <li>Developers configure the proxy; after review the portal provisions Apigee, GitHub and Jenkins and writes the developer pages.</li>
             <li>Publishers list the API in the catalog, where consumers request access and try it in the sandbox.</li>
           </ol>
         </Typography>

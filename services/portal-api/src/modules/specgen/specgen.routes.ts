@@ -5,6 +5,7 @@ import { asyncHandler, param, validateBody } from '../../common/http';
 import { BadRequest } from '../../common/errors';
 import { requireRole } from '../../middleware/auth';
 import { specgenService as svc } from './specgen.service';
+import { PayloadChange } from './payloadFields';
 import { ResourcePlan } from './specgen.schema';
 import { MAX_FILE_BYTES, MAX_FILES } from './documentExtractor';
 
@@ -51,6 +52,14 @@ specgenRouter.put(
   '/:id/results/:index',
   validateBody(z.object({ yaml: z.string().min(10) })),
   asyncHandler(async (req, res) => res.json(await svc.saveResult(param(req, 'id'), Number(param(req, 'index')), req.body.yaml, req.user!))),
+);
+
+/** Request / response fields of a standard API, entered or changed by the designer */
+specgenRouter.get('/:id/results/:index/payloads', asyncHandler(async (req, res) => res.json(await svc.payloads(param(req, 'id'), Number(param(req, 'index')), req.user!))));
+specgenRouter.put(
+  '/:id/results/:index/payloads',
+  validateBody(PayloadChange),
+  asyncHandler(async (req, res) => res.json(await svc.savePayloads(param(req, 'id'), Number(param(req, 'index')), req.body, req.user!))),
 );
 
 specgenRouter.post(

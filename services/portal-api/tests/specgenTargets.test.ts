@@ -129,7 +129,7 @@ describe('pass-through APIs', () => {
     const [order] = doc.paths['/orders'].get.responses['200'].content['application/json'].example;
     expect(order.order_lines[0]).toEqual({ line_number: 1, product_code: expect.any(String), quantity: 1, unit_price: 10.5 });
     expect(doc.paths['/getOrderMilestones/{orderId}'].get.security).toEqual([{ oauth2: ['order-milestones.read'] }]);
-    expect(doc.components.parameters).toEqual({});
+    expect(Object.keys(doc.components.parameters)).toEqual(['clientIdentifier', 'clientCorrelationId']);
   });
 
   it('stays fast on odd documents', () => {
@@ -182,13 +182,12 @@ describe('standard APIs from a target specification', () => {
     expect(Object.keys(b.doc.paths)).toEqual(['/orders', '/orders/{orderId}', '/orders/{orderId}/cancel-order', '/orders/{orderId}/lines', '/order-milestones/{orderId}']);
     expect(b.doc.components.schemas.Order.properties.partnerReference).toMatchObject({ type: 'string', maxLength: 35, 'x-target-name': 'partner_reference' });
     expect(b.doc.components.schemas.Order.required).toEqual(['orderNumber', 'partnerReference']);
-    expect(b.doc.components.schemas.Order.properties.deliveryAddress).toEqual({ allOf: [{ $ref: '#/components/schemas/DeliveryAddress' }], 'x-target-name': 'delivery_address', 'x-pii': true, 'x-data-term': 'customer.address' });
-    expect(b.doc.paths['/orders'].get.parameters.map((p: any) => p.name ?? p.$ref.split('/').pop())).toEqual(['orderStatus', 'limit', 'offset']);
+    expect(b.doc.components.schemas.Order.properties.deliveryAddress).toEqual({ allOf: [{ $ref: '#/components/schemas/Address' }], 'x-target-fields': { addressLine1: 'street_name', city: 'city', postalCode: 'postal_code', country: 'country' }, 'x-target-name': 'delivery_address', 'x-pii': true, 'x-data-term': 'customer.address' });
+    expect(b.doc.paths['/orders'].get.parameters.map((p: any) => p.name ?? p.$ref.split('/').pop())).toEqual(['orderStatus', 'limit', 'offset', 'clientIdentifier', 'clientCorrelationId']);
     expect(b.doc.paths['/orders'].post.parameters[0].$ref).toMatch(/idempotencyKey/);
     expect(b.doc.paths['/orders'].post.requestBody.content['application/json'].example).toHaveProperty('partnerReference');
     const report = await lintSpec(YAML.parse(b.yaml));
-    // the target's own address differs from the library Address: a warning for the reviewer, never an error
-    expect(report.violations.map((v) => `${v.ruleId} ${v.severity}`)).toEqual(['LIB-001 warn']);
+    expect(report.violations).toEqual([]);
     const c = coverageOf(b.doc, t);
     expect(c).toMatchObject({ targetCount: 7, generatedCount: 7, missing: [], added: [] });
   });
@@ -215,9 +214,10 @@ describe('standard APIs from a target specification', () => {
     );
     const b = build(t);
     expect(Object.keys(b.doc.components.schemas.TreeNode.properties)).toEqual(['nodeId', 'nodeId2', 'children']);
-    expect(b.openQuestions.join('\n')).toMatch(/does not describe the success payload of GET \/ping, POST \/jobs/);
+    expect(b.openQuestions.join('\n')).toMatch(/No standard payload could be derived for GET \/ping \(response\)/);
+    expect(b.assumptions.join('\n')).toMatch(/POST \/jobs: the target reports only an outcome/);
     expect(b.assumptions.join('\n')).toMatch(/OPTIONS \/ping: not generated/);
-    expect(await errorsOf(b.yaml)).toEqual([]);
+    expect((await errorsOf(b.yaml)).map((v) => v.ruleId)).toEqual(['SCHEMA-003']);
     expect(() => sampleOf({ $ref: '#/components/schemas/TreeNode' }, b.doc.components.schemas)).not.toThrow();
   });
 

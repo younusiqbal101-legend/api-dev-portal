@@ -16,7 +16,10 @@ export interface DesignRow {
   resources: any[];
   lint_report: LintReport | null;
   ruleset_id: string | null;
+  /** designer pages in Confluence */
   confluence: any;
+  /** developer pages in Confluence */
+  confluence_dev: any;
   published_targets: string[];
   published_at: string | null;
   published_by: string | null;
@@ -118,8 +121,15 @@ export const designsRepo = {
        WHERE p.design_id = $1 AND c.status = 'ACTIVE'`,
       [designId],
     ),
-  setConfluence: (id: string, confluence: unknown) =>
-    query('UPDATE api_designs SET confluence=$2, updated_at=now() WHERE id=$1', [id, confluence]),
+  setConfluence: (id: string, area: 'DESIGN' | 'DEVELOPER', pages: unknown) =>
+    query(`UPDATE api_designs SET ${area === 'DESIGN' ? 'confluence' : 'confluence_dev'}=$2, updated_at=now() WHERE id=$1`, [id, pages]),
+  /** The development request that is deployed to development, with what its pages need. */
+  deployedRequest: (designId: string) =>
+    queryOne<{ id: string; config: any; assignee_id: string; environment: string; revision: string | null; proxy_name: string }>(
+      `SELECT r.id, r.config, r.assignee_id, p.environment, p.revision, p.proxy_name FROM api_deployments p JOIN dev_requests r ON r.id = p.dev_request_id
+       WHERE p.design_id=$1 ORDER BY p.deployed_at DESC LIMIT 1`,
+      [designId],
+    ),
   addReview: (designId: string, reviewerId: string, decision: string, comments?: string, dpoReference?: string, checklist?: { version: number; items: string[] }) =>
     query('INSERT INTO design_reviews(design_id, reviewer_id, decision, comments, dpo_reference, checklist) VALUES ($1,$2,$3,$4,$5,$6)', [
       designId, reviewerId, decision, comments ?? null, dpoReference ?? null, checklist ? JSON.stringify(checklist) : null,

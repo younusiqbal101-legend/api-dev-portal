@@ -75,9 +75,10 @@ describe('YAML generator', () => {
   });
 
   it.each(['OAUTH2_CC', 'JWT', 'API_KEY'] as const)('normalises a messy blueprint (internal %s)', async (internalAuth) => {
+    // LineItem has no fields in the blueprint: the designer enters them (SCHEMA-003), nothing else is wrong
     const built = buildOpenApi(messyBlueprint().apis[0], input({ consumerType: 'INTERNAL', internalAuth, dataClassification: 'RESTRICTED' }), meta);
     const report = await lintSpec(YAML.parse(built.yaml));
-    expect(report.violations).toEqual([]);
+    expect(report.violations.map((v) => `${v.ruleId} ${v.path}`)).toEqual(['SCHEMA-003 components.schemas.LineItem']);
     expect(built.apiName).toBe('purchase-order');
     expect(Object.keys(built.doc.paths)).toEqual(
       expect.arrayContaining(['/purchase-orders', '/purchase-orders/{purchaseOrderId}', '/purchase-orders/{purchaseOrderId}/approval-request', '/purchase-orders/{purchaseOrderId}/line-items', '/notes']),

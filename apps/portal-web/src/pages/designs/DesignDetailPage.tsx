@@ -1,6 +1,5 @@
 import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Form, Input, List, Modal, Radio, Row, Select, Spin, Table, Tabs, Tag, Tooltip, Typography, Flex } from 'antd';
 import { Descriptions, LinkButton } from '../../components/ui';
-import { useScreen } from '../../layout/shellTheme';
 import { CompatView } from '../../components/lifecycle/CompatView';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -12,12 +11,13 @@ import { errorBody } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import dayjs from 'dayjs';
 import SpecEditor from '../../components/SpecEditor';
+import ConfluencePages from '../../components/ConfluencePages';
 import JourneyView from '../../components/journey/JourneyView';
 import DesignDataTab from '../data/DesignDataTab';
 import { DATA_STAFF } from '../data/DataGovernancePage';
 import { AudienceTag, ConsumerTypeTag, LintReportView, PageHeader, StatusTag, fmtDate, DESC_COLUMNS_BESIDE_PANEL } from '../../components/common';
 
-const TARGET_LABEL = { DEV_PORTAL: 'Developer portal', CONFLUENCE: 'Confluence' } as const;
+const TARGET_LABEL = { DEV_PORTAL: 'Developer portal', CONFLUENCE: 'Confluence (design pages)' } as const;
 
 export default function DesignDetailPage() {
   const { id } = useParams();
@@ -26,7 +26,6 @@ export default function DesignDetailPage() {
   const { message, modal } = App.useApp();
   const { user, hasRole } = useAuth();
   const { data: d, isLoading } = useQuery({ queryKey: ['design', id], queryFn: () => api.designs.get(id!) });
-  const preview = useQuery({ queryKey: ['design-preview', id], queryFn: () => api.designs.confluencePreview(id!), enabled: !!d });
   const developers = useQuery({ queryKey: ['users', 'DEVELOPER'], queryFn: () => api.users.list('DEVELOPER'), enabled: hasRole('APPROVER') });
   const productOwners = useQuery({ queryKey: ['users', 'PRODUCT_OWNER'], queryFn: () => api.users.list('PRODUCT_OWNER'), enabled: hasRole('DESIGNER', 'APPROVER') });
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -42,7 +41,6 @@ export default function DesignDetailPage() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const { phone } = useScreen();
   if (isLoading || !d) return <Spin />;
   const isOwner = d.owner_id === user?.id;
   const refresh = () => {
@@ -66,7 +64,6 @@ export default function DesignDetailPage() {
     }
   };
 
-  const pages = (preview.data ?? []).flatMap((p) => [p, ...(p.children ?? [])]);
   const published = d.published_targets ?? [];
   const canPublish = (isOwner || hasRole('ADMIN')) && d.status === 'APPROVED';
   // developer portal: the live publication and/or a request waiting for a publisher
@@ -100,8 +97,8 @@ export default function DesignDetailPage() {
           modal.info({
             title: 'API retired',
             content: r.deployments.length
-              ? <>Ask the release manager to undeploy it from Apigee (RG09): {r.deployments.map((x) => <Tag key={x.environment}>{x.proxy_name} @ {x.environment}</Tag>)}. Archive its Confluence pages.</>
-              : 'Archive its Confluence pages if it has any.',
+              ? <>Ask the release manager to undeploy it from Apigee (RG09): {r.deployments.map((x) => <Tag key={x.environment}>{x.proxy_name} @ {x.environment}</Tag>)}. Archive its design and developer pages in Confluence.</>
+              : 'Archive its design and developer pages in Confluence if it has any.',
           });
         } catch (e) {
           message.error(errorBody(e).message);
@@ -220,15 +217,15 @@ export default function DesignDetailPage() {
               { key: 'yaml', label: 'YAML', children: <SpecEditor value={d.spec_yaml} readOnly /> },
               { key: 'lint', label: `Governance (${d.lint_report?.warnCount ?? 0} warnings)`, children: <Card><LintReportView report={d.lint_report} apiName={(isOwner || hasRole('ARCHITECT', 'SECURITY', 'DATA')) ? d.name : undefined} /></Card> },
               { key: 'confluence', label: 'Confluence pages', children: (
-                <Card extra={d.confluence?.url && <a href={d.confluence.url} target="_blank" rel="noreferrer">Open in Confluence</a>}>
-                  {!d.confluence && <Alert showIcon type="info" message="No Confluence pages yet. They are created when the approved API is published to Confluence. Below is a preview of what they will contain." />}
-                  {d.confluence && (
-                    <List size="small" header={`Published ${fmtDate(d.confluence.publishedAt)}`} dataSource={d.confluence.pages}
-                      renderItem={(p) => <List.Item><a href={p.url} target="_blank" rel="noreferrer">{p.title}</a></List.Item>} />
+                <Flex vertical gap="middle">
+                  <Card title="Design pages">
+                    <ConfluencePages designId={d.id} area="DESIGN" tree={d.confluence} canPublish={isOwner || hasRole('ADMIN')}
+                      blocked={d.status === 'APPROVED' ? undefined : ['DEPRECATED', 'RETIRED'].includes(d.status) ? 'The API is not in development any more.' : 'Possible once the design is approved.'} />
+                  </Card>
+                  {hasRole('DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DATA', 'ARCHITECT', 'OPS', 'TESTER', 'PRODUCT_OWNER') && (
+                    <Card title="Developer pages"><ConfluencePages designId={d.id} area="DEVELOPER" tree={d.confluence_dev} canPublish={false} /></Card>
                   )}
-                  <Typography.Title level={5} style={{ marginTop: 16 }}>Preview (Northbound / Mediation per resource / Southbound)</Typography.Title>
-                  <Tabs tabPosition={phone ? 'top' : 'left'} items={pages.map((p) => ({ key: p.key, label: p.title.split(' - ').pop(), children: <div className="confluence-preview" style={{ overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: p.body }} /> }))} />
-                </Card>
+                </Flex>
               ) },
             ]}
           />
@@ -364,7 +361,7 @@ export default function DesignDetailPage() {
             <Checkbox.Group style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
               options={[
                 { value: 'DEV_PORTAL', label: 'Developer portal – listed in the API Catalog with all details (needs approval by a publisher)', disabled: portalBusy },
-                { value: 'CONFLUENCE', label: 'Confluence – create the Confluence pages (Northbound, Mediation per resource, Southbound)', disabled: published.includes('CONFLUENCE') },
+                { value: 'CONFLUENCE', label: 'Confluence – create the design pages (Northbound, Mediation per resource, Southbound) to complete with the target, consumers and business', disabled: published.includes('CONFLUENCE') },
               ]} />
           </Form.Item>
           {portalBusy && (

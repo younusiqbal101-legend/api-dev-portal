@@ -4,16 +4,16 @@ Context for Claude Code. Read this first; details are in `docs/` and `docs/guide
 
 ## What this is
 Role-based developer portal for API design / security / development governance on **Apigee X**:
-designer YAML (or YAML generated from requirement documents and target specifications) → governance lint (errors block upload) → Confluence pages →
-design approval → developer request → reviewer approval → automated provisioning (Apigee developer/app, artifacts committed
-to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluence update, PR) → catalog → consumer onboarding
+designer YAML (or YAML generated from requirement documents and target specifications) → governance lint (errors block upload) →
+design approval → Confluence design pages → developer request → reviewer approval → automated provisioning (Apigee developer/app, artifacts committed
+to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluence developer pages, PR) → catalog → consumer onboarding
 (mTLS + OAuth CC for partners) → sandbox.
 
 ## Layout
 - `services/portal-api` – Node 22 + TypeScript + Express + PostgreSQL. Modules in `src/modules/<feature>/` (routes → service → repository).
   External systems only via `src/integrations/*` (apigee, github, jenkins, confluence, secrets); each supports mock mode.
 - `apps/portal-web` – React 18 + Vite + Ant Design + TanStack Query. Pages in `src/pages/<area>/`, all HTTP in `src/api/index.ts`.
-- `templates/confluence` – Handlebars page templates · `templates/apim-repo` – Jenkinsfiles + platform proxy/shared flows (bootstrap)
+- `templates/confluence` – Handlebars page templates, `design/` and `developer/` · `templates/apim-repo` – Jenkinsfiles + platform proxy/shared flows (bootstrap)
 - `templates/api-standards` – shared standards library (F1, `v1/common.yaml`) · `templates/samples` – reference spec, blank design template, sample requirement documents and target specifications + expected generated YAML
 - `docs/01..06` requirements, architecture, backlog, guidelines · `docs/guides/` portal manuals per role, code walkthrough, **08-go-live-guide.md**
   · `10-error-framework.md`, `11-traffic-framework.md` (F4 internals), `12-traffic-framework-user-guide.md` (F4 per role),
@@ -30,7 +30,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `33-resource-targets-traffic-framework.md` (target endpoint per resource + F4 capture internals) and `34-resource-targets-traffic-user-guide.md` (per role),
     `35-target-callout-logging-framework.md` (F5 target / service callout logging internals) and `36-target-callout-logging-user-guide.md` (per role),
     `37-sql-injection-framework.md` (SQL injection protection internals) and `38-sql-injection-user-guide.md` (per role),
-    `39-target-response-framework.md` (target response handling internals) and `40-target-response-user-guide.md` (per role)
+    `39-target-response-framework.md` (target response handling internals) and `40-target-response-user-guide.md` (per role),
+    `41-confluence-pages-standard-contract-framework.md` (Confluence design / developer pages, standard headers and payloads internals) and `42-confluence-pages-standard-contract-user-guide.md` (per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -137,9 +138,18 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   XML / SOAP also by Fault, error object or status field. Errors only through `sf-error-handler-v1`; the payload is never copied to a variable
   or logged; backend 401 / 407 / 5xx are never passed on. The KVM file `target-responses.json` is the same for every environment, never
   hand-edited; `AM-Error-Default` stays conditional on `errfw.result.source = null`.
+- Confluence pages (`modules/confluence`): two folders – DESIGN (what was agreed; published by the designer only when APPROVED) and DEVELOPER
+  (what was built; read from the generated bundle, published by provisioning). Every write goes through `confluence.merge.ts`: people's text is
+  never overwritten, conflicts are listed on the page; `confluence_pages.base_body` is the portal's content without people's changes. Merge keys
+  are headings, first table cells and column names – keep them stable in the templates. Never touch a page the portal did not create; never write
+  KVM values or secrets on a page. New template variables: `confluence.context.ts` + `confluence.sample.ts`.
+- Standard headers (`governance/standardHeaders.ts`, HDR-001 / HDR-002): `X-Client-Identifier`, `X-Client-CorrelationId` (request and response) and
+  `X-APIMsgRefId` (response) on every operation; definitions only in `api-standards`; the same code adds them in the generator and the editor.
+  At runtime `sf-trace-context-v1` validates and `sf-hook-postproxy-v1` returns them (also called on the fault path).
 - YAML generator (`modules/specgen`, DESIGNER only): a target specification decides the resources – `targetBuilder.ts` builds exactly one operation
   per target operation (`coverageOf` proves it); without one a standard API is built only after the designer confirmed the resources
-  (`AWAITING_CONFIRMATION` → run `SPEC_BUILD`), a pass-through API never. Pass-through keeps the target's paths and success payloads; every failure
+  (`AWAITING_CONFIRMATION` → run `SPEC_BUILD`), a pass-through API never. A standard API never publishes the target's payload: `standardPayload.ts` rewrites it, where that is not possible
+  the schema gets `x-fields-required` and the designer enters the fields (SCHEMA-003). Pass-through keeps the target's paths and success payloads; every failure
   is the standard `Error`; only `governance/passThrough.ts` relaxes naming rules (PATH-001…003, SCHEMA-001, error → warn, target's own names only) –
   never security, error, metadata or data rules. Both builders go through `specBuilder.ts#assembleSpec` and `dataGovernance.ts`. Never fetch external
   `$ref`s, never copy sample values from documents, never put the target's authentication into the contract. After an intended change of the output:

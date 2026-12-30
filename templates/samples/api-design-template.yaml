@@ -67,6 +67,8 @@ paths:
       summary: List items                        # OP-002
       description: <Returns a paginated list of items, optionally filtered.>   # OP-002
       parameters:
+        - $ref: '#/components/parameters/clientIdentifier'        # HDR-001 on every operation
+        - $ref: '#/components/parameters/clientCorrelationId'
         - $ref: '#/components/parameters/limit'  # PAG-001 pagination
         - $ref: '#/components/parameters/offset'
         - name: status                           # CHANGE  optional filter(s); camelCase names
@@ -78,6 +80,10 @@ paths:
       responses:
         '200':
           description: Page of items
+          headers:                             # HDR-002 on every response; the library error responses have them
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
           content:
             application/json:
               schema:
@@ -103,6 +109,8 @@ paths:
       security:
         - oauth2: [items.write]                  # write scope for state-changing operations
       parameters:
+        - $ref: '#/components/parameters/clientIdentifier'
+        - $ref: '#/components/parameters/clientCorrelationId'
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:                               # OP-004 POST/PUT/PATCH must have a body
         required: true
@@ -117,6 +125,9 @@ paths:
         '201':
           description: Item created
           headers:
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
             Location:
               description: URL of the created item
               schema: { type: string, maxLength: 256 }
@@ -153,9 +164,16 @@ paths:
       operationId: getItem
       summary: Get an item
       description: <Returns a single item by its identifier.>
+      parameters:
+        - $ref: '#/components/parameters/clientIdentifier'
+        - $ref: '#/components/parameters/clientCorrelationId'
       responses:
         '200':
           description: Item
+          headers:
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
           content:
             application/json:
               schema:
@@ -179,6 +197,9 @@ paths:
       description: <Partially updates an item; only the supplied fields change.>
       security:
         - oauth2: [items.write]
+      parameters:
+        - $ref: '#/components/parameters/clientIdentifier'
+        - $ref: '#/components/parameters/clientCorrelationId'
       requestBody:
         required: true
         content:
@@ -190,6 +211,10 @@ paths:
       responses:
         '200':
           description: Updated item
+          headers:
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
           content:
             application/json:
               schema:
@@ -214,9 +239,16 @@ paths:
       description: <Deletes an item. Returns 204 when deleted.>
       security:
         - oauth2: [items.write]
+      parameters:
+        - $ref: '#/components/parameters/clientIdentifier'
+        - $ref: '#/components/parameters/clientCorrelationId'
       responses:
         '204':
           description: Item deleted
+          headers:
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -268,6 +300,13 @@ components:
     limit: { $ref: 'api-standards/v1/common.yaml#/components/parameters/limit' }                     # PAG-001
     offset: { $ref: 'api-standards/v1/common.yaml#/components/parameters/offset' }
     idempotencyKey: { $ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey' }   # IDEM-001 on create operations
+    clientIdentifier: { $ref: 'api-standards/v1/common.yaml#/components/parameters/clientIdentifier' }               # HDR-001 on every operation
+    clientCorrelationId: { $ref: 'api-standards/v1/common.yaml#/components/parameters/clientCorrelationId' }
+
+  headers:                                       # HDR-002 on every response
+    XClientIdentifier: { $ref: 'api-standards/v1/common.yaml#/components/headers/XClientIdentifier' }
+    XClientCorrelationId: { $ref: 'api-standards/v1/common.yaml#/components/headers/XClientCorrelationId' }
+    XAPIMsgRefId: { $ref: 'api-standards/v1/common.yaml#/components/headers/XAPIMsgRefId' }
 
   responses:                                     # RESP-002 / RESP-003
     BadRequest: { $ref: 'api-standards/v1/common.yaml#/components/responses/BadRequest' }

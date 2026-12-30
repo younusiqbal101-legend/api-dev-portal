@@ -71,13 +71,13 @@ The panel turns red: *"blocking violation(s) – the specification cannot be upl
 2. Look through the tabs:
    * **Overview**: 3 resources: `GET /accounts`, `POST /accounts`, `GET /accounts/{accountId}`
    * **Specification**: the rendered documentation
-   * **Confluence pages**: preview of Root, Northbound, *Mediation – GET /accounts*, *Mediation – POST /accounts*, *Mediation – GET /accounts/{accountId}*, Southbound
+   * **Confluence pages**: preview of the design pages Overview, Northbound, *Mediation – GET /accounts*, *Mediation – POST /accounts*, *Mediation – GET /accounts/{accountId}*, Southbound
 
 ### A4. Choose the product owner and submit for review
 1. On the **Overview** tab, **Product owner**: choose *Pat Product (Customer Domain)*. **Submit for review** stays disabled until a product owner is chosen.
 2. Click **Submit for review**.
 3. Message: *"Submitted for review"*. The status is **SUBMITTED**. Pat Product is notified.
-4. **Confluence pages** tab: a preview of the pages; real pages are created when the approved API is published to Confluence.
+4. **Confluence pages** tab: a preview of the design pages; real pages are created when the approved API is published to Confluence.
 5. Sign out.
 
 ---
@@ -108,7 +108,7 @@ The sample is a **PARTNER** API with **CONFIDENTIAL** data, so Security must rev
 ### B3. Designer publishes the API (designer@example.com)
 1. Sign in as **designer@example.com** and open the approved design.
 2. Click **Publish** → tick **Developer portal** and **Confluence** → audience **Both internal and public developers** (the partner in Part E must be able to see it) → **Publish**.
-3. **Overview** shows *Published to: Confluence* and *Developer portal: waiting for publisher approval*. The **Confluence pages** tab lists the created pages.
+3. **Overview** shows *Published to: Confluence* and *Developer portal: waiting for publisher approval*. The **Confluence pages** tab lists the created design pages. In live mode open one, replace a *To complete:* and click **Update design pages**: your text stays.
 4. Sign out.
 
 ### B4. Publisher approves the publication (publisher@example.com)
@@ -178,14 +178,14 @@ Open the **Provisioning** tab. It refreshes every 3 seconds as the steps complet
 | 10 | Deploy API proxy to dev | revision recorded |
 | 11 | Create / update API product | `customer-accounts-v1-product` |
 | 12 | Grant apps access to the API product | ✔ |
-| 13 | Update Confluence pages with development details | ✔ |
+| 13 | Publish the developer pages in Confluence | ✔ |
 | 14 | Record deployment & open pull request | PR link |
 
 The green alert *"All steps completed"* appears and the status is **DEPLOYED_DEV**. Expand **Run variables** to see `commitSha`, `branch`, `proxyRevision`, `pullRequestUrl`, `confluenceUrl` and the `apps` with their client IDs.
 
 ### D4. Check the results
 * **API Catalog**: *Customer Accounts API* now shows a green **dev** tag.
-* The design's **Confluence pages** now contain the real target server, policies and quotas.
+* The request's tab **Confluence pages** lists the **developer pages** with the real target server, policies, shared flows and quotas.
 * Sign in as the developer: the notification *"Deployed to dev: customer-accounts-v1"* is there, and the branch is ready for further work (Developer guide §6).
 
 ---
@@ -238,7 +238,7 @@ Who approves depends on the API's data classification and the consumer (role gui
 | Where | Created automatically |
 |---|---|
 | Portal DB | design (APPROVED) with lint report, dev request (DEPLOYED_DEV), provisioning runs, credentials, deployment record, onboarding (ACTIVE), audit trail |
-| Confluence | Root, Northbound, Mediation + 3 resource pages, Southbound (updated with dev details) |
+| Confluence | Design folder: Overview, Northbound, Mediation + 3 resource pages, Southbound. Developer folder: the same pages for the built proxy and *Shared flows and configuration* |
 | Apigee X | AppGroup `partner-inc`, apps `partner-inc-accounts` and `partner-inc-orders`, target server, encrypted KVM, proxy `customer-accounts-v1` deployed to dev, product `customer-accounts-v1-product` |
 | GitHub (APIM repo) | branch `portal/customer-accounts-v1` with proxy bundle, target server, KVM, product, apps and README; branch with the partner certificate; PR to `develop` |
 | Jenkins | `apigee-targetserver-customer-core-backend`, `apigee-kvm-customer-core-creds`, `apigee-proxy-customer-accounts-v1`; `apigee-truststore` run |

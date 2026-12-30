@@ -152,8 +152,8 @@ export default function LoginPage() {
           </Typography.Paragraph>
           <Typography><ol>
             <li>Designers upload an OpenAPI spec (or generate one from a requirement document); governance lint checks it.</li>
-            <li>Approvers and security review the design; Confluence pages are created automatically.</li>
-            <li>Developers request implementation; after review, the portal provisions the Apigee app, repo artifacts and Jenkins pipelines.</li>
+            <li>Security, data and approvers review the design; the designer publishes and completes its design pages in Confluence.</li>
+            <li>Developers request implementation; after review, the portal provisions the Apigee app, repo artifacts and Jenkins pipelines, and writes the developer pages.</li>
             <li>Published APIs appear in the catalog, where consumers onboard (mTLS + OAuth for partners) and try the sandbox.</li>
           </ol></Typography>
           {/* Temporary: demo sign-in details, to be replaced later. */}

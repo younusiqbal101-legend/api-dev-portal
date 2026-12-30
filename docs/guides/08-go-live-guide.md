@@ -240,6 +240,9 @@ IAM: the Jenkins deployer SA needs `apigee.environments.getDebugmask` / `updateD
   host name (`*.atlassian.net` → v2); `CONFLUENCE_API=v1|v2` overrides it.
 * Space (`CONFLUENCE_SPACE_KEY`): the technical user needs *View*, *Add page* and *Edit page*.
 * Parent page (`CONFLUENCE_PARENT_PAGE_ID`): open the page → *… → Page information*; the id is in the URL.
+* Folders (optional): `CONFLUENCE_DESIGN_FOLDER` (default *API Design Pages*) and `CONFLUENCE_DEVELOPER_FOLDER` (default
+  *API Developer Pages*). The portal creates these two pages below the parent page at the first publish. Give designers edit rights on
+  the first and developers on the second ([Guide 41](41-confluence-pages-standard-contract-framework.md)).
 
 ---
 
@@ -292,6 +295,8 @@ CONFLUENCE_USER=api-portal-bot@company.com
 CONFLUENCE_API_TOKEN=<from Secret Manager>
 CONFLUENCE_SPACE_KEY=APIDESIGN
 CONFLUENCE_PARENT_PAGE_ID=123456789
+CONFLUENCE_DESIGN_FOLDER=API Design Pages
+CONFLUENCE_DEVELOPER_FOLDER=API Developer Pages
 
 SMTP_HOST=smtp.company.com
 SMTP_PORT=587
@@ -311,7 +316,8 @@ Follow the *End-to-End Walkthrough* with the sample documents and check each res
 
 | Step | Verify in |
 |---|---|
-| Approved design published to Confluence | Confluence: page tree with Northbound, Mediation pages, Southbound |
+| Approved design published to Confluence | Confluence, design folder: page tree with Northbound, Mediation pages, Southbound |
+| Deployed to dev | Confluence, developer folder: page tree of the built proxy |
 | Dev request approved | Apigee: AppGroup/developer and app; Secret Manager: `apigee-dev-<app>-secret` |
 | Artifacts committed | GitHub: branch `portal/<proxy>`, PR to `develop` |
 | Pipelines | Jenkins folder `apigee`: jobs green, links in the portal's *Run variables* |

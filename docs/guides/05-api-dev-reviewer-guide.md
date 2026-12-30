@@ -55,7 +55,7 @@ Check every row against the approved design, the guidelines and the backend fact
 The exact configuration that will be generated. Use it for details not shown in the summary: timeouts, JWT settings, per-resource mediation notes, KVM entry keys. Secret values are not visible because they have already moved to Secret Manager.
 
 ### 3.3 Open the design if needed
-Click the design link in the header to compare with the approved specification and its **Confluence pages**.
+Click the design link in the header to compare with the approved specification, and **Design pages in Confluence** to compare target, authentication, limits and success rules with what was agreed.
 
 ### 3.4 Record your decision
 In the **Development review** panel on the right:
@@ -90,7 +90,7 @@ After approval, stay on the **Provisioning** tab. It refreshes every 3 seconds.
 | Create / update Jenkins pipelines | Folder missing; credentials ID wrong | Create the Jenkins folder; check `JENKINS_GIT_CREDENTIALS_ID` |
 | Deploy target server / KVM / shared flow / proxy | apigeelint errors; deployment conflicts; agent offline | Open the Jenkins build link in **Run variables** |
 | Create API product / grant access | Product name clash | Rename the product in the request (Request changes on a new cycle) or clean up |
-| Update Confluence | Space permissions | Grant the portal user rights on the space |
+| Publish the developer pages in Confluence | Space permissions; another page has the title | Grant the portal user rights on the space; rename or move that page |
 
 When fixed, you or the developer click **Retry provisioning**. The run resumes from the failed step. Every step is idempotent, so retrying is safe.
 

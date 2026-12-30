@@ -256,8 +256,8 @@ Rules for F9 ([Guide 27](guides/27-testing-quality-framework.md), [Guide 28](gui
 | Task | Where |
 |---|---|
 | New governance rule | `modules/governance/rules.ts` + guideline section + test |
-| New dev-request field | `devRequest.schema.ts` (+ refinement) → generator/flowPlan → `DevRequestFormPage.tsx` → Confluence template |
+| New dev-request field | `devRequest.schema.ts` (+ refinement) → generator/flowPlan → `DevRequestFormPage.tsx` → developer template in Confluence |
 | New policy | `generator/flowPlan.ts` (order/purpose) + `generator/policies.ts` (XML) + `proxyGenerator.ts` switch |
 | New provisioning step | `provisioning/*.workflow.ts` |
 | New page | `apps/portal-web/src/pages/...` + route in `App.tsx` + menu in `AppLayout.tsx` |
-| New Confluence variable | `confluence.service.ts buildContext()` + templates |
+| New Confluence variable | `confluence/confluence.context.ts` (`designContext` / `developerContext`) + `confluence.sample.ts` + templates in `templates/confluence/<set>` |

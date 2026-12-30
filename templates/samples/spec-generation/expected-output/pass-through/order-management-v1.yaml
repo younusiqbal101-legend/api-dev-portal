@@ -46,7 +46,7 @@ x-generation:
     format: Swagger 2.0
     version: "2.3"
     resources: 7
-  generatedAt: 2026-12-29T11:29:36.250Z
+  generatedAt: 2026-12-30T10:18:40.827Z
   securityReviewRequired: true
 servers:
   - url: https://api.company.com/order-management/v1
@@ -93,6 +93,8 @@ paths:
               - SHIPPED
               - DELIVERED
               - CANCELLED
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
       responses:
         "200":
           description: Orders
@@ -119,6 +121,13 @@ paths:
                       product_code: sample-product-code
                       quantity: 1
                       unit_price: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -194,6 +203,13 @@ paths:
                     product_code: sample-product-code
                     quantity: 1
                     unit_price: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -206,6 +222,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
   /orders/{orderId}:
     parameters:
       - in: path
@@ -260,6 +279,13 @@ paths:
                     product_code: sample-product-code
                     quantity: 1
                     unit_price: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -272,6 +298,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
     put:
       tags:
         - Orders
@@ -337,6 +366,13 @@ paths:
                     product_code: sample-product-code
                     quantity: 1
                     unit_price: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -349,6 +385,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
   /orders/{orderId}/cancelOrder:
     parameters:
       - in: path
@@ -410,6 +449,13 @@ paths:
                     product_code: sample-product-code
                     quantity: 1
                     unit_price: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -424,6 +470,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
   /orders/{orderId}/lines:
     parameters:
       - in: path
@@ -475,6 +524,13 @@ paths:
                 product_code: sample-product-code
                 quantity: 1
                 unit_price: 10.5
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -487,6 +543,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
   /getOrderMilestones/{orderId}:
     parameters:
       - in: path
@@ -526,6 +585,13 @@ paths:
                 - milestone_status: sample-milestone-status
                   reached_at: 2026-01-15T10:00:00Z
                   changed_by: sample-changed-by
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -538,6 +604,9 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/ServerError"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
 components:
   securitySchemes:
     oauth2:
@@ -550,10 +619,39 @@ components:
             orders.read: Read orders
             orders.write: Create and change orders
             order-milestones.read: Read order milestones
-  parameters: {}
+  parameters:
+    clientIdentifier:
+      name: X-Client-Identifier
+      in: header
+      required: false
+      description: Identifies the calling application or channel, e.g. mobile-app. Returned unchanged in the response.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$
+      example: mobile-app
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientIdentifier
+    clientCorrelationId:
+      name: X-Client-CorrelationId
+      in: header
+      required: false
+      description: The consumer's own id of this call. Returned unchanged in the response, so the consumer can match the two.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$
+      example: 7f3a1c52-0b9e-4d1f-8a57-2c6e9d40b311
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientCorrelationId
   responses:
     BadRequest:
       description: Invalid request
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -561,6 +659,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/BadRequest
     Unauthorized:
       description: Missing or invalid credentials
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -568,6 +673,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Unauthorized
     Forbidden:
       description: Not allowed (scope, permission or certificate)
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -575,6 +687,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Forbidden
     NotFound:
       description: Resource not found
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -582,6 +701,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/NotFound
     Conflict:
       description: Conflict with the current state of the resource
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -589,6 +715,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Conflict
     UnprocessableEntity:
       description: Business rule violation
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -596,6 +729,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/UnprocessableEntity
     TooManyRequests:
       description: Rate limit exceeded
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -603,6 +743,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/TooManyRequests
     ServerError:
       description: Unexpected error
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -767,3 +914,22 @@ components:
                 type: string
                 maxLength: 256
       x-standard: api-standards/v1/common.yaml#/components/schemas/Error
+  headers:
+    XClientIdentifier:
+      description: The X-Client-Identifier of the request (left out when the request had none).
+      schema:
+        type: string
+        maxLength: 64
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientIdentifier
+    XClientCorrelationId:
+      description: The X-Client-CorrelationId of the request (left out when the request had none).
+      schema:
+        type: string
+        maxLength: 64
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientCorrelationId
+    XAPIMsgRefId:
+      description: Reference of this call given by the API gateway. Quote it when you contact support.
+      schema:
+        type: string
+        maxLength: 128
+      x-standard: api-standards/v1/common.yaml#/components/headers/XAPIMsgRefId

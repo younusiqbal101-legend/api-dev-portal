@@ -17,7 +17,7 @@ submit
 
 You own the **API contract**: an OpenAPI 3 specification that follows the enterprise API design guidelines. The portal:
 * checks your YAML live and **blocks saving while any error-level violation exists**
-* lets you **publish** the approved API to the developer portal (API Catalog, after a publisher approves), to Confluence (Northbound, Mediation per resource, Southbound pages), or both
+* lets you **publish** the approved API to the developer portal (API Catalog, after a publisher approves), to Confluence (design pages that you complete there), or both
 * notifies the design governance team that your design is ready for review
 
 | Design status | Meaning | Who acts |
@@ -84,6 +84,7 @@ security:
 * `summary` and `description` (OP-002)
 * at least one tag declared in the global `tags` list (OP-003, warning)
 * a request body for POST/PUT/PATCH and none for GET/DELETE (OP-004)
+* the request headers `X-Client-Identifier` and `X-Client-CorrelationId` (HDR-001); both and `X-APIMsgRefId` on every response, errors included (HDR-002). Click **Add standard headers** in the editor, or use the library components
 * a 2xx response with a schema, except 204 (RESP-001), plus examples (RESP-004, warning)
 * these error responses (RESP-002):
 
@@ -176,7 +177,7 @@ Details: [Guide 24, section 2](24-design-governance-user-guide.md#2-api-designer
 
 If you have a BRD, user stories, a solution design, a target design document or the target's specification (OpenAPI, Swagger, API document), use **Design governance → YAML Generator** instead of writing the YAML by hand. The portal:
 * identifies one API per integration point, with the same resources as the target
-* builds a **standard** API (guideline names) or a **pass-through** API (the target's success payload as is, APIM standard error for failures)
+* builds a **standard** API (payload in the portal's standard; you enter the fields it cannot derive) or a **pass-through** API (the target's success payload as is, APIM standard error for failures)
 * applies the security model and data governance for your consumers (internal, partner, public) and the design guidelines
 * gives you compliant YAML to review, plus a **Create design draft** button that continues with section 5 below
 
@@ -213,7 +214,7 @@ The design page has these tabs:
 | Specification | how consumers will see the API (Swagger UI) |
 | YAML | the stored source (read-only) |
 | Governance report | all remaining warnings |
-| Confluence pages | a **preview** of the Root, Northbound, every Mediation page (one per resource) and Southbound page that will be published |
+| Confluence pages | a **preview** of the design pages: Overview, Northbound, every Mediation page (one per resource) and Southbound. After the approval you publish and update them here |
 
 To change the YAML, click **Edit YAML**, fix it, and **Save design** again. `apiName` and `info.version` cannot change on an existing design.
 
@@ -249,10 +250,14 @@ On the approved design's page, click **Publish** (only the designer who owns the
 | Choice | Result |
 |---|---|
 | **Developer portal** | You choose the **audience** (internal developers, public developers, or both). A **publisher** must approve; then the API is listed in the **API Catalog** with all details: overview, resources and the full specification. Only APIs published here appear in the catalog and can be requested in consumer onboarding; consumers see only Public/Both APIs. |
-| **Confluence** | The Confluence page tree is created: `<Title> v1 (1.0.0)` → `… - Northbound`, `… - Mediation` (one child page per resource), `… - Southbound`. If the API is already built and deployed, the pages include the development details. |
+| **Confluence** | The **design pages** are created in the design folder: `<Title> v1 (1.0.0) - Design` → `… - Northbound`, `… - Mediation` (one child page per resource), `… - Southbound`. Complete them in Confluence (section 7b); the developer builds the proxy from them. |
 | **Both** | Both of the above. |
 
-The **Overview** tab shows **Published to**, the developer-portal audience, and *waiting for publisher approval* while a request is open. You can publish again later to add the other target. To change the audience or publish a modified spec, use the **API Publishing** page: see [09-api-publishing-guide.md](09-api-publishing-guide.md). When the developer's work is deployed, the Confluence pages are updated with the development details, but only if the API was published to Confluence.
+The **Overview** tab shows **Published to**, the developer-portal audience, and *waiting for publisher approval* while a request is open. You can publish again later to add the other target. To change the audience or publish a modified spec, use the **API Publishing** page: see [09-api-publishing-guide.md](09-api-publishing-guide.md). When the developer's work is deployed, the **developer pages** are published in their own folder, but only if you published the API to Confluence.
+
+### 7b. Complete the design pages
+
+Replace every *To complete:* with what you agreed with the target team, the consumers and the business: target operation, authentication, limits, field mapping and transformation logic, target samples, target error mapping. Your text stays when the portal publishes again (**Confluence pages → Update design pages**). Where both changed the same place, the portal lists its content at the end of the page under *Portal updates to check*. Never write credentials or real personal data on a page. Steps: [Guide 42, section 1](42-confluence-pages-standard-contract-user-guide.md#1-api-designer-designer).
 
 ---
 
@@ -280,6 +285,8 @@ response field `deprecated: true` instead of removing it. Steps: [Guide 30](30-a
 | OP-001 | `operationId "GetAccount" must be camelCase` | `getAccount` |
 | RESP-002 | `Missing error responses: 401, 403, 429` | Add `$ref`s to the standard responses |
 | RESP-003 | `Response 404 must reference #/components/schemas/Error` | Point the response content schema to `Error` |
+| HDR-001 / HDR-002 | `Missing request header(s): …` / `Response 200 misses the header(s) …` | Click **Add standard headers** in the editor |
+| SCHEMA-003 | `"Order" has no fields yet` | Enter the fields in the YAML generator (tab **Standard payloads**), or define them in the YAML and remove `x-fields-required` |
 | SEC-003 | `PARTNER APIs must set top-level x-mtls-required: true` | Add `x-mtls-required: true` and an `oauth2` `clientCredentials` scheme |
 | SEC-002 | `HTTP Basic is not allowed` | Use OAuth2 or JWT bearer |
 | SCHEMA-001 | `Property "account_id" must be camelCase` | `accountId` |
@@ -298,6 +305,8 @@ response field `deprecated: true` instead of removing it. Steps: [Guide 30](30-a
 - [ ] `x-api-metadata` complete; correct `consumerType` and `dataClassification`
 - [ ] Security scheme matches the consumer type; least-privilege scopes per operation
 - [ ] Standard error responses and Error schema everywhere – from the standards library, unchanged (F1)
+- [ ] Standard headers on every operation and response (**Add standard headers**)
+- [ ] Standard API: the payload is a business payload, not the target's
 - [ ] `Idempotency-Key` on every create; naming registry checked; findings you keep are covered by an approved waiver (F1)
 - [ ] Pagination on collections; `maxLength`/`maxItems` on inputs
 - [ ] Personal / sensitive fields marked (`x-data-term`, `x-pii`); the **Data** tab shows no *looks personal* hint (F3)

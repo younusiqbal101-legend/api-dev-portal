@@ -1,0 +1,51 @@
+<p>How consumers call the API.</p>
+
+<h2>Endpoint</h2>
+<table><tbody>
+<tr><th>Base URL (development)</th><td><code>{{gatewayUrl}}</code></td></tr>
+<tr><th>Protocol</th><td>HTTPS, TLS 1.2 or higher{{#if spec.mtlsRequired}}, with a client certificate (mutual TLS){{/if}}</td></tr>
+<tr><th>Consumer type</th><td>{{spec.consumerType}}</td></tr>
+</tbody></table>
+
+<h2>Consumers</h2>
+<table><tbody>
+<tr><th>Consumer</th><th>Purpose</th><th>Expected traffic</th><th>Contact</th></tr>
+<tr><td>{{fill "application or partner"}}</td><td></td><td></td><td></td></tr>
+</tbody></table>
+
+<h2>Security</h2>
+<table><tbody>
+<tr><th>Topic</th><th>Decision</th><th>Notes</th></tr>
+<tr><td>Authentication</td><td>{{valueOr authentication "API key, OAuth 2.0 client credentials, JWT …"}}</td><td></td></tr>
+<tr><td>Authorization</td><td>{{#if scopes}}Scopes: {{join scopes ", "}}{{else}}{{fill "scopes, roles or permissions"}}{{/if}}</td><td></td></tr>
+<tr><td>Client certificate</td><td>{{#if spec.mtlsRequired}}Required{{else}}Not required{{/if}}</td><td></td></tr>
+<tr><td>IP ranges</td><td>{{fill "allowed ranges, or none"}}</td><td></td></tr>
+<tr><td>Browser origins (CORS)</td><td>{{fill "origins, or not called from a browser"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>Traffic</h2>
+<table><tbody>
+<tr><th>Rule</th><th>Value</th><th>Notes</th></tr>
+<tr><td>Quota per consumer</td><td>{{fill "calls per minute, hour or day"}}</td><td></td></tr>
+<tr><td>Spike arrest per consumer</td><td>{{fill "calls per second"}}</td><td></td></tr>
+<tr><td>Consumers with other limits</td><td>{{fill "consumer and limit, or none"}}</td><td></td></tr>
+</tbody></table>
+
+<h2>Headers</h2>
+<table><tbody>
+<tr><th>Header</th><th>In</th><th>Meaning</th></tr>
+<tr><td><code>X-Client-Identifier</code></td><td>Request, response</td><td>The calling application or channel; returned unchanged</td></tr>
+<tr><td><code>X-Client-CorrelationId</code></td><td>Request, response</td><td>The consumer's own id of the call; returned unchanged</td></tr>
+<tr><td><code>X-APIMsgRefId</code></td><td>Response</td><td>Reference of the call at the gateway; quote it when you contact support</td></tr>
+<tr><td><code>X-Correlation-ID</code></td><td>Request, response</td><td>Correlation id across all systems; created by the gateway when it is missing</td></tr>
+</tbody></table>
+
+<h2>Resources</h2>
+<table><tbody>
+<tr><th>Resource</th><th>Operation</th><th>Summary</th><th>Scopes</th></tr>
+{{#each spec.resources}}<tr><td><code>{{verb}} {{path}}</code></td><td>{{operationId}}</td><td>{{summary}}</td><td>{{join scopes ", "}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Errors</h2>
+<p>Every error has the standard error object of the portal. The cases of each resource are on its mediation page.</p>

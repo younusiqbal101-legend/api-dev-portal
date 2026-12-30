@@ -242,7 +242,7 @@ export function analyzeHeuristically(docs: SourceDocument[], input: GenerationIn
         { name: 'description', type: 'string', required: false, readOnly: false, pii: false, maxLength: 1000 },
         { name: 'status', type: 'string', required: false, readOnly: true, pii: false },
       ];
-      openQuestions.push(`"${e.key}": no field list found – placeholder fields (name, description, status) were used. Add an "Entity: ${e.key}" section with fields.`);
+      openQuestions.push(`"${e.key}": no field list found – placeholder fields (name, description, status) were used. Enter the real fields under "Standard payloads", or add an "Entity: ${e.key}" section with fields to the document.`);
     }
   }
   if (!entities.size) throw new Error('No entities or user stories could be recognised. Use the document structure described in the Designer YAML Generation guide, or enable the AI analyzer.');
