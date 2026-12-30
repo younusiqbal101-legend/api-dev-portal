@@ -1,0 +1,40 @@
+<p>The steps every call runs through, in this order. The steps of a single resource are on its own page.</p>
+
+<h2>1. Request, before the resource</h2>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each preFlow}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>2. Response, after the resource</h2>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each postFlow}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>3. Around every call of the target</h2>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each targetHooks}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>4. Errors</h2>
+<p>Every failure gets the standard error object. These steps run when a call fails in the proxy, and when the target fails.</p>
+<h3>Proxy</h3>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each faults}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+<h3>Target</h3>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Purpose</th><th>Condition</th></tr>
+{{#each targetFaults}}<tr><td><code>{{policy}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{purpose}}</td><td>{{#if condition}}<code>{{condition}}</code>{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Pages of the resources</h2>
+<ac:structured-macro ac:name="children"><ac:parameter ac:name="all">true</ac:parameter></ac:structured-macro>

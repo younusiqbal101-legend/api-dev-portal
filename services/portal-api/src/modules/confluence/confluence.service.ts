@@ -1,143 +1,81 @@
-import { responseText } from '../targetresponse/targetresponse.standard';
-import fs from 'node:fs';
-import path from 'node:path';
-import Handlebars from 'handlebars';
-import { config } from '../../config';
-import { queryOne } from '../../db/pool';
-import { confluenceClient, PageRef } from '../../integrations/confluence/confluence.client';
-import type { SpecSummary } from '../designs/specParser';
+/**
+ * Confluence pages of an API, in two folders:
+ *   DESIGN      northbound, mediation (one page per resource) and southbound as agreed. Published by the designer after the
+ *               approval; the designer completes them in Confluence, the developers build the proxy from them.
+ *   DEVELOPER   what was built: steps, policies, shared flows, configuration. Published with every deployment to development.
+ */
+import { createHash } from 'node:crypto';
 import type { DevRequestConfig } from '../devrequests/devRequest.schema';
-import { buildFlowPlan, defaultConfigForDesign } from '../generator/flowPlan';
-import { backendUrl, resourceTargets, usedTargetServers } from '../generator/targets';
-import { proxyLimitsFromRequest } from '../traffic/traffic.request';
-import { fmtQuota, type LimitSpec } from '../traffic/traffic.limits';
+import { bodyProblem, defaultTemplate, loadTemplate, previewHtml, renderTemplate, TEMPLATE_KEYS, type Area, type TemplateKey } from './confluence.templates';
+import { designContext, developerContext, type DeveloperMeta } from './confluence.context';
+import { publishTree, type RenderedPage } from './confluence.publish';
+import { confluenceRepo } from './confluence.repository';
 
-export const TEMPLATE_KEYS = ['confluence.northbound', 'confluence.mediation', 'confluence.southbound', 'confluence.root'] as const;
-export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
-
-const hb = Handlebars.create();
-hb.registerHelper('eq', (a: unknown, b: unknown) => a === b);
-hb.registerHelper('join', (arr: unknown, sep: unknown) => (Array.isArray(arr) ? arr.join(typeof sep === 'string' ? sep : ', ') : ''));
-hb.registerHelper('inc', (n: number) => n + 1);
-hb.registerHelper('or', (a: unknown, b: unknown) => a || b);
-
-/** Template precedence: DB (edited by governance in Admin > Templates) -> file in /templates/confluence. */
-export async function loadTemplate(key: TemplateKey): Promise<string> {
-  const row = await queryOne<{ content: string }>('SELECT content FROM doc_templates WHERE key=$1', [key]);
-  if (row) return row.content;
-  return fs.readFileSync(path.join(config.templatesDir, 'confluence', `${key.split('.')[1]}.hbs`), 'utf8');
-}
-
-export interface RenderedPage {
-  key: string;
+export interface DesignInput {
+  id: string;
   title: string;
-  body: string;
-  children?: RenderedPage[];
+  version: string;
+  spec_json: any;
+  designUrl: string;
+}
+type Loader = (key: TemplateKey) => Promise<string>;
+
+const TITLE_MAX = 255;
+/** Confluence titles are unique in a space and at most 255 characters long. */
+const titled = (spec: { title: string; majorVersion: string; version: string }, set: string) => (section?: string) => {
+  const end = ` ${spec.majorVersion} (${spec.version}) - ${set}`;
+  const text = `${spec.title}${end}${section ? ` - ${section}` : ''}`;
+  // shortened titles stay different from each other
+  return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 11)}… ${createHash('sha256').update(text).digest('hex').slice(0, 8)}` : text;
+};
+
+export async function renderDesignPages(d: DesignInput, load: Loader = loadTemplate): Promise<RenderedPage> {
+  const ctx = { ...designContext(d.spec_json), designUrl: d.designUrl };
+  const [root, nb, med, res, sb] = await Promise.all((['root', 'northbound', 'mediation', 'resource', 'southbound'] as const).map((k) => load(`confluence.design.${k}`)));
+  const title = titled(ctx.spec, 'Design');
+  const page = (key: string, label: string, body: string, children?: RenderedPage[]): RenderedPage => ({ key, label, title: title(key === 'root' ? undefined : label), body, ...(children ? { children } : {}) });
+  return page('root', 'Overview', renderTemplate(root, ctx), [
+    page('northbound', 'Northbound', renderTemplate(nb, ctx)),
+    page('mediation', 'Mediation', renderTemplate(med, ctx), ctx.resources.map((r) => ({ ...page(`mediation:${r.operationId}`, `Mediation - ${r.verb} ${r.path}`, renderTemplate(res, { ...ctx, r })) }))),
+    page('southbound', 'Southbound', renderTemplate(sb, ctx)),
+  ]);
 }
 
-/** F4: "1,000 / minute · 20ps" */
-const limitText = (l?: LimitSpec) => (l ? [l.quota ? fmtQuota(l.quota) : '', l.spike ?? ''].filter(Boolean).join(' · ') : '');
-
-/** Southbound routing and F4 limits of a development request, ready for the templates. */
-function routingContext(dev?: DevRequestConfig) {
-  if (!dev) return { routes: null, targetServers: null, trafficLimits: null, defaultResponse: null };
-  const doc = proxyLimitsFromRequest(dev);
-  return {
-    routes: resourceTargets(dev).map((t) => ({ ...t, url: backendUrl(t), responseRules: responseText(t.response) })),
-    defaultResponse: responseText(dev.target.response),
-    targetServers: usedTargetServers(dev),
-    trafficLimits: dev.frameworks.traffic
-      ? {
-          tier: dev.traffic.tier,
-          productQuota: fmtQuota({ limit: dev.traffic.quota.limit, interval: dev.traffic.quota.interval, unit: dev.traffic.quota.timeUnit }),
-          productSpike: dev.traffic.productSpike,
-          backendSpike: doc.backend?.spike,
-          proxyDefault: limitText(doc.proxy?.default),
-          proxyCeiling: limitText(doc.proxy?.ceiling),
-          resources: Object.fromEntries(Object.entries(doc.resources ?? {}).map(([op, r]) => [op, { default: limitText(r.default), ceiling: limitText(r.ceiling), heavy: !!r.heavy }])),
-        }
-      : null,
-  };
+export async function renderDeveloperPages(d: DesignInput, dev: DevRequestConfig, meta: DeveloperMeta, load: Loader = loadTemplate): Promise<RenderedPage> {
+  const ctx = developerContext(d.spec_json, dev, meta, d);
+  const [root, nb, med, res, sb, conf] = await Promise.all((['root', 'northbound', 'mediation', 'resource', 'southbound', 'configuration'] as const).map((k) => load(`confluence.developer.${k}`)));
+  const title = titled(ctx.spec, 'Development');
+  const page = (key: string, label: string, body: string, children?: RenderedPage[]): RenderedPage => ({ key, label, title: title(key === 'root' ? undefined : label), body, ...(children ? { children } : {}) });
+  return page('root', 'Overview', renderTemplate(root, ctx), [
+    page('northbound', 'Northbound', renderTemplate(nb, ctx)),
+    page('mediation', 'Mediation', renderTemplate(med, ctx), ctx.resources.map((r) => page(`mediation:${r.operationId}`, `Mediation - ${r.verb} ${r.path}`, renderTemplate(res, { ...ctx, r })))),
+    page('southbound', 'Southbound', renderTemplate(sb, ctx)),
+    page('configuration', 'Shared flows and configuration', renderTemplate(conf, ctx)),
+  ]);
 }
 
-function buildContext(spec: SpecSummary, dev?: DevRequestConfig) {
-  const cfg = dev ?? { ...defaultConfigForDesign(spec.consumerType), proxyName: undefined, product: undefined, consumers: [], kvms: [] };
-  const plan = buildFlowPlan(cfg as DevRequestConfig);
-  const host = config.apigee.hostnames.dev;
-  return {
-    spec,
-    dev,
-    isDraft: !dev,
-    gatewayUrl: `https://${host}${dev?.basePath ?? spec.basePath}`,
-    security: cfg.security,
-    traffic: cfg.traffic,
-    cors: cfg.cors,
-    ipAllowlist: cfg.ipAllowlist,
-    target: dev?.target,
-    backend: spec.backend,
-    ...routingContext(dev),
-    plan,
-    generatedAt: new Date().toISOString(),
-    standardErrors: [
-      { code: '400', meaning: 'Request validation failed (OASValidation / threat protection)' },
-      { code: '401', meaning: 'Missing / invalid credentials or token' },
-      { code: '403', meaning: 'Valid credentials but not allowed (scope, IP allowlist, certificate mismatch)' },
-      { code: '404', meaning: 'Resource not found / no matching flow' },
-      { code: '429', meaning: 'Spike arrest or quota exceeded' },
-      { code: '500', meaning: 'Unexpected gateway error' },
-      { code: '502/503/504', meaning: 'Backend unavailable or timed out' },
-    ],
-  };
-}
-
-const pageTitle = (spec: SpecSummary, section: string) => `${spec.title} ${spec.majorVersion} (${spec.version}) - ${section}`;
+const flat = (p: RenderedPage): RenderedPage[] => [p, ...(p.children ?? []).flatMap(flat)];
 
 export const confluenceService = {
-  /** Renders all pages: root, Northbound, Mediation (+ one child page per resource) and Southbound. */
-  async renderDesignPages(spec: SpecSummary, dev?: DevRequestConfig): Promise<RenderedPage[]> {
-    const ctx = buildContext(spec, dev);
-    const [root, nb, med, sb] = await Promise.all([
-      loadTemplate('confluence.root'),
-      loadTemplate('confluence.northbound'),
-      loadTemplate('confluence.mediation'),
-      loadTemplate('confluence.southbound'),
-    ]);
-    const medT = hb.compile(med);
-    return [
-      { key: 'root', title: `${spec.title} ${spec.majorVersion} (${spec.version})`, body: hb.compile(root)(ctx) },
-      { key: 'northbound', title: pageTitle(spec, 'Northbound'), body: hb.compile(nb)(ctx) },
-      {
-        key: 'mediation',
-        title: pageTitle(spec, 'Mediation'),
-        body: `<p>Mediation design for each resource. Common flow (PreFlow/PostFlow) applies to every resource; resource-specific behaviour is described on the child pages.</p>
-<ac:structured-macro ac:name="children"><ac:parameter ac:name="all">true</ac:parameter></ac:structured-macro>`,
-        children: spec.resources.map((r) => ({
-          key: `mediation:${r.operationId}`,
-          title: pageTitle(spec, `Mediation - ${r.verb} ${r.path}`),
-          body: medT({
-            ...ctx,
-            resource: r,
-            resourceCfg: dev?.resources.find((x) => x.operationId === r.operationId),
-            resourceTarget: ctx.routes?.find((x) => x.operationId === r.operationId),
-            resourceLimits: ctx.trafficLimits?.resources[r.operationId],
-          }),
-        })),
-      },
-      { key: 'southbound', title: pageTitle(spec, 'Southbound'), body: hb.compile(sb)(ctx) },
-    ];
-  },
+  /** The pages as the portal generates them now, as HTML for the portal (without what people changed in Confluence). */
+  preview: (root: RenderedPage) => flat(root).map((p) => ({ key: p.key, label: p.label, title: p.title, html: previewHtml(p.body, (p.children ?? []).map((c) => c.label)) })),
 
-  /** Publishes (create or new version) the page tree under the configured parent page. */
-  async publishDesignPages(spec: SpecSummary, dev?: DevRequestConfig, _existing?: unknown) {
-    const pages = await this.renderDesignPages(spec, dev);
-    const [root, ...sections] = pages;
-    const rootRef = await confluenceClient.upsertPage(root.title, root.body, config.confluence.parentPageId);
-    const published: (PageRef & { key: string })[] = [{ key: 'root', ...rootRef }];
-    for (const s of sections) {
-      const ref = await confluenceClient.upsertPage(s.title, s.body, rootRef.id);
-      published.push({ key: s.key, ...ref });
-      for (const child of s.children ?? []) published.push({ key: child.key, ...(await confluenceClient.upsertPage(child.title, child.body, ref.id)) });
-    }
-    return { rootPageId: rootRef.id, url: rootRef.url, pages: published, publishedAt: new Date().toISOString() };
-  },
+  publishDesign: async (d: DesignInput) => publishTree(await renderDesignPages(d), d.id, 'DESIGN', confluenceRepo),
+  publishDeveloper: async (d: DesignInput, dev: DevRequestConfig, meta: DeveloperMeta) => publishTree(await renderDeveloperPages(d, dev, meta), d.id, 'DEVELOPER', confluenceRepo),
 };
+
+/** Why a template cannot be saved: it is rendered with a small sample API, and the result has to be a valid page. */
+export async function templateProblem(key: TemplateKey, content: string): Promise<string | undefined> {
+  const { SAMPLE_SPEC, sampleDevRequest } = await import('./confluence.sample');
+  const load: Loader = async (k) => (k === key ? content : defaultTemplate(k));
+  const d: DesignInput = { id: 'sample', title: 'Sample', version: '1.0.0', spec_json: SAMPLE_SPEC, designUrl: 'https://portal.example.com' };
+  try {
+    const root = key.startsWith('confluence.design.')
+      ? await renderDesignPages(d, load)
+      : await renderDeveloperPages(d, sampleDevRequest(), { environment: 'dev', branch: 'portal/sample-v1', designUrl: d.designUrl, requestUrl: d.designUrl }, load);
+    return flat(root).map((p) => bodyProblem(p.body)).find(Boolean);
+  } catch (e: any) {
+    return `The template cannot be read: ${String(e?.message ?? e).split('\n').slice(0, 4).join(' ')}`;
+  }
+}
+export { TEMPLATE_KEYS, loadTemplate, type Area, type TemplateKey };

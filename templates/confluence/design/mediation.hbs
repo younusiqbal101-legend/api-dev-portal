@@ -1,0 +1,20 @@
+<p>What the proxy does between the consumer and the target. One page per resource: target endpoint, security, traffic rules, field mapping, samples and target errors.</p>
+
+<h2>Resources</h2>
+<table><tbody>
+<tr><th>Resource</th><th>Target</th><th>Mapping agreed</th></tr>
+{{#each resources}}<tr><td><code>{{verb}} {{path}}</code></td><td>{{#if target.path}}<code>{{target.method}} {{target.path}}</code>{{else}}{{fill "target operation"}}{{/if}}</td><td>{{fill "yes / no, with whom"}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Rules for every resource</h2>
+<table><tbody>
+<tr><th>Topic</th><th>Rule</th></tr>
+<tr><td>Payloads</td><td>{{#if passThrough}}Passed through unchanged{{else}}Mapped between the standard payload and the target's payload{{/if}}</td></tr>
+<tr><td>Dates and times</td><td>{{#if passThrough}}As the target sends them{{else}}ISO 8601 in UTC for the consumer; {{fill "format and time zone of the target"}}{{/if}}</td></tr>
+<tr><td>Empty and missing values</td><td>{{fill "left out, null or default"}}</td></tr>
+<tr><td>Reference data and codes</td><td>{{fill "where the codes come from"}}</td></tr>
+</tbody></table>
+
+<h2>Pages of the resources</h2>
+<ac:structured-macro ac:name="children"><ac:parameter ac:name="all">true</ac:parameter></ac:structured-macro>

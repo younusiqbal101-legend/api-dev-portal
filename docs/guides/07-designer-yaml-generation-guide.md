@@ -29,7 +29,7 @@ You make three decisions; the portal does the rest:
 
 | Your decision | Effect |
 |---|---|
-| **Standard or pass-through API** | Standard: names and payloads follow the design guidelines. Pass-through: the target's resources and success payloads are used as they are (section 2) |
+| **Standard or pass-through API** | Standard: names and payloads follow the portal's standard, not the target. Pass-through: the target's resources and success payloads are used as they are (section 2) |
 | **Who consumes the API**: internal, partner or public | All security measures and the data governance checks (sections 8 and 9) |
 | **Which resources are built** | The target specification decides. Without one, you confirm the list before any YAML is written (section 6.6) |
 
@@ -65,10 +65,11 @@ The wizard asks this first.
 | Target specification | Recommended | **Required** |
 | Resources | The same number as in the target. Without a target specification: the resources you confirm | Exactly the target's |
 | Paths | Guideline names: `/getOrderMilestones/{order_id}` becomes `/order-milestones/{orderId}` | The target's own path is kept |
-| Success payload | Guideline names (`order_number` becomes `orderNumber`), paging and field limits | **As is**: field names, structure and types of the target |
+| Success payload | **Standard payload of the portal**: no envelope, `{ items, total }` for lists, standard names (`cust_nm` becomes `customerName`), `Money` and `Address`. Fields the target does not describe are entered by you (section 7.1a) | **As is**: field names, structure and types of the target |
 | Failure payload | **APIM standard error** | **APIM standard error**. The target's own error payload is never published |
+| Standard headers | `X-Client-Identifier`, `X-Client-CorrelationId`, `X-APIMsgRefId` | The same |
 | Security, data governance, metadata | Applied | Applied, exactly the same |
-| Work in the proxy | Maps the names. The YAML keeps the target's names in `x-target-operation` and `x-target-name` | None for the payload |
+| Work in the proxy | The developer builds the mapping. The YAML keeps where each field comes from in `x-target-…` markers | None for the payload |
 
 **In both types** a version in the target's path (`/api/v1/…`) moves to the backend base path, because the gateway has its own version. The names of path parameters become camelCase; they are not part of what is sent.
 
@@ -186,7 +187,7 @@ Ask the target team for the OpenAPI or Swagger file first: it holds types, limit
 * **Operations**: method and path on one line (`GET /customers/{customerId}`) or in table cells, in either order.
 * **Payloads**: JSON samples below an operation. Only the structure is used; the sample values are never copied, because they can be personal data.
 
-Where a success payload is missing, the schema accepts any object and an open question tells you.
+Where a success payload is missing: a standard API takes it from the same business object elsewhere in the API, or you enter its fields (section 7.1a); in a pass-through API the schema accepts any object and an open question tells you.
 
 ### 5.5 How documents and target specifications are matched
 An integration point in the documents belongs to a target specification when the host is the same, or when the name shares a word with the specification's title or file name. The matched documents add requirement IDs and field descriptions to the YAML.
@@ -245,7 +246,7 @@ Without a target specification the job stops after the analysis with the status 
 * **Add resource**: type a plural noun, choose the operation, and if needed the resource it belongs to. The portal shows the address it will get. For an action, enter its name, for example `cancel`.
 * **Confirm and generate YAML**: only now is the YAML written.
 
-A resource you add has only placeholder fields. An open question reminds you to complete them in the YAML.
+A resource you add has no business fields yet. Complete them in the tab **Standard payloads** (section 7.1a).
 
 ---
 
@@ -257,6 +258,7 @@ There is one panel per API, labelled with its **integration point**. Each panel 
 | Tab / button | Use |
 |---|---|
 | **YAML** | Editable specification (Monaco editor) |
+| **Standard payloads** | Standard API only: the fields of every request and response object (section 7.1a) |
 | **Governance report** | Result of the active ruleset. Errors block the design draft; read the warnings. |
 | **Preview** | Swagger UI rendering, the way consumers will read it |
 | **Target resources (n of n)** | Every resource of the target next to the generated one. Missing or extra resources are listed; the comparison is repeated when you save an edit |
@@ -266,6 +268,17 @@ There is one panel per API, labelled with its **integration point**. Each panel 
 | **Save changes** | Store your edits (re-checked automatically); the panel shows the *edited* tag |
 | **Download YAML** | File `<api-name>-v<major>.yaml` for use elsewhere (IDE, repository, reviews) |
 | **Create design draft** | Creates a DRAFT design in **API Designs** through the normal governed upload. Enabled only when the YAML has no blocking violations. |
+
+### 7.1a Standard payloads tab
+A standard API never publishes the target's payload. The portal derives a standard payload from the target; here you check and complete it.
+
+1. Open an object. The tags show the resources that use it.
+2. Change names, types, *List*, *Required*, *Read only*; open a row with **+** for description, length and allowed values.
+3. **Field of the target** is the mapping for the developer; leave it empty when the name is the same.
+4. An object marked **fields needed** could not be derived. Enter its fields; until then `SCHEMA-003` blocks the design draft.
+5. **Save payloads** updates the YAML, its examples and the governance report.
+
+Names are camelCase, allowed values UPPER_SNAKE_CASE. What the portal changes automatically: [Guide 41, section 6](41-confluence-pages-standard-contract-framework.md#6-standard-payloads).
 
 ### 7.2 Analysis tab
 * **Target specifications**: title, host, authentication and number of resources.
@@ -278,6 +291,7 @@ There is one panel per API, labelled with its **integration point**. Each panel 
 - [ ] The **API split** is right: one API per system of record or capability, nothing mixed or missing
 - [ ] **API names** describe business capabilities (vendor and tech words are removed automatically; rename if needed)
 - [ ] **Resources and operations** match the user stories, with nothing extra exposed (remove operations you don't want)
+- [ ] **Standard payloads**: every object holds business fields, not a copy of the target; no object is marked *fields needed*
 - [ ] **Fields**: names, types, required flags, enums and lengths are correct; placeholder fields replaced
 - [ ] **Personal data** flagged (`x-pii`) and minimised
 - [ ] **Examples** contain no real personal data
@@ -312,7 +326,7 @@ Applied for every consumer:
 | Personal and sensitive fields | Compares each field name with the **field catalogue** (Data governance → Field Catalogue). Matches get `x-pii: true` and `x-data-term` |
 | Classification | Raised to the class of the most sensitive field, for example INTERNAL to CONFIDENTIAL when an e-mail address is returned. The YAML header says so |
 | Partner and public consumers | An open question lists every personal field that leaves the company. Confirm that each one is needed, or remove it |
-| Payload | Never changed. The markers are annotations, also in a pass-through API |
+| Payload | Not changed by data governance. The markers are annotations, also in a pass-through API |
 
 The markers feed the debug masks, the payload logging rules and the data review. A name the catalogue does not know is not marked: check the fields yourself, and ask the DATA role to add missing names to the catalogue.
 
@@ -320,7 +334,7 @@ The markers feed the debug masks, the payload logging rules and the data review.
 
 ## 10. Design guidelines applied automatically
 
-This table describes a **standard API**. A pass-through API gets the metadata, server URL, error responses, security and backend rows; its names and success payloads stay as in the target.
+This table describes a **standard API**. A pass-through API gets the metadata, server URL, headers, error responses, security and backend rows; its names and success payloads stay as in the target.
 
 | Guideline | How the generator applies it |
 |---|---|
@@ -328,12 +342,13 @@ This table describes a **standard API**. A pass-through API gets the metadata, s
 | Server URL (`SRV-001/002`) | `https://<gateway>/<api-name>/v<major>` |
 | Naming (`PATH-001..003`, `SCHEMA-001`) | Plural kebab-case resources, camelCase path params and properties, PascalCase schemas, UPPER_SNAKE enum values, verbs turned into noun sub-resources (`cancel` → `/cancellation`) |
 | Operations (`OP-001..004`) | Unique camelCase `operationId` (`listOrders`, `cancelOrder`), summary, description (with the quoted user story), tags |
+| Headers (`HDR-001`, `HDR-002`) | `X-Client-Identifier` and `X-Client-CorrelationId` on every request; both and `X-APIMsgRefId` on every response |
 | Responses (`RESP-001..004`) | 2xx with schema and example; 400/401/403/(404)/(409)/429/500 referencing the standard `Error` schema |
 | Schemas (`SCHEMA-002`) | `<Entity>`, `<Entity>Create`, `<Entity>Update`, `<Entity>List`, all via `$ref` |
 | Pagination (`PAG-001`) | `limit` / `offset` on every collection GET |
 | Idempotency | `Idempotency-Key` header on create and action operations; `Location` header on 201 |
 | Backend | `x-backend` from the target specification or the integration point (host, base path) |
-| Target | `x-target-operation` (method and path of the target) per operation, `x-target-name` per renamed field or parameter |
+| Target | `x-target-operation` (method and path) and `x-target-payload` (place of the business object) per operation; `x-target-name`, `x-target-fields`, `x-target-type`, `x-target-values` per field. The design pages in Confluence show them as the mapping table |
 | Provenance | `x-generation` (job, analyzer, documents, requirement refs, timestamp) and `x-source-refs` per operation |
 
 ---
@@ -385,9 +400,9 @@ All YAMLs contain `x-mtls-required: true` and OAuth 2.0 client credentials with 
 
 ## 12. From generated YAML to a deployed API
 1. **Create design draft** on each panel. The design appears in **API Designs** with status DRAFT.
-2. On the design page, check the **Confluence pages** preview, then **Submit for review** (see the API Designer Guide).
+2. On the design page, check the **Confluence pages** preview, then **Submit for review** (see the API Designer Guide). After the approval you publish the design pages and complete them.
 3. Design governance approves and assigns a developer. The developer form is **pre-filled** from the YAML, including the backend from `x-backend`.
-4. **Standard API with changed paths:** the generated proxy sends the path of the API to the target. Where the paths differ, the developer maps them; `x-target-operation` in the YAML holds the target's path. The open question on the job page lists how many paths are affected.
+4. **Standard API:** the generated proxy sends the path and payload of the API to the target. The developer builds the mapping of paths and fields from the `x-target-…` markers and the design pages. The open question on the job page lists how many paths are affected.
 5. The development reviewer approves and the portal deploys to dev.
 
 ---
@@ -400,6 +415,7 @@ All YAMLs contain `x-mtls-required: true` and OAuth 2.0 client credentials with 
 | "No readable text found in <file>" | Scanned image PDF | Export a text-based PDF or DOCX, or paste the content into a .txt or .md file |
 | "No entities or user stories could be recognised" | Rule-based analyzer could not find the structures | Add `Entity:` sections and `As a …, I want to …` stories (section 5), or ask an administrator to enable the AI analyzer |
 | Only one API generated, but you expected several | No `Integration point:` sections, or entities not linked to them | Add one integration point section per system and place its entities inside it |
+| "Order" has no fields yet (`SCHEMA-003`) | The target or the documents do not describe the payload | Enter the fields in the tab **Standard payloads** |
 | Placeholder fields (name, description, status) | No field list for an entity | Add a field list, or edit the YAML |
 | Wrong resource name (e.g. a phrase fragment) | Ambiguous story wording | Rephrase the story as "I want to `<verb> <object>`", or rename in the YAML |
 | "Create design draft" disabled | Governance errors after your edits | Open the **Governance report** tab, fix, **Re-check** |

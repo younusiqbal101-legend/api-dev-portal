@@ -1,4 +1,4 @@
-import { BadRequest, Conflict, Forbidden, GovernanceViolation, InvalidState, NotFound } from '../../common/errors';
+import { AppError, BadRequest, Conflict, Forbidden, GovernanceViolation, InvalidState, NotFound } from '../../common/errors';
 import { hasRole } from '../../middleware/auth';
 import type { AuthUser, DesignStatus } from '../../types/domain';
 import YAML from 'yaml';
@@ -8,7 +8,9 @@ import { checklistProblems, CHECKLIST_VERSION } from '../designgov/designgov.sta
 import { lintWithActiveRuleset } from '../governance/governance.service';
 import { summarizeSpec } from './specParser';
 import { designsRepo } from './designs.repository';
-import { confluenceService } from '../confluence/confluence.service';
+import { confluenceService, renderDesignPages, renderDeveloperPages, type Area, type DesignInput } from '../confluence/confluence.service';
+import type { DeveloperMeta } from '../confluence/confluence.context';
+import { config } from '../../config';
 import { devRequestsRepo } from '../devrequests/devRequests.repository';
 import { notify, notifyRole } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
@@ -85,6 +87,47 @@ async function securityReviewState(d: { id: string; consumer_type: string; data_
 }
 
 import { dataReviewState, reviewRequiredFor } from '../data/data.service';
+
+export const designInput = (d: { id: string; title: string; version: string; spec_json: any }): DesignInput => ({ id: d.id, title: d.title, version: d.version, spec_json: d.spec_json, designUrl: `${config.portalBaseUrl}/designs/${d.id}` });
+
+/** Development details of the deployed API for its developer pages. */
+async function developerInput(d: { id: string; title: string; version: string; spec_json: any; confluence: any }) {
+  const req = await designsRepo.deployedRequest(d.id);
+  if (!req) throw InvalidState('The developer pages can be published once the API is deployed to development');
+  const parsed = DevRequestConfig.safeParse(req.config);
+  if (!parsed.success) throw InvalidState('The development request of this API was made with an older version of the portal. Open it, complete it and deploy it again.');
+  const input = designInput(d);
+  const meta: DeveloperMeta = {
+    environment: req.environment, revision: req.revision, branch: `portal/${parsed.data.proxyName}`, designUrl: input.designUrl,
+    requestUrl: `${config.portalBaseUrl}/dev-requests/${req.id}`, designPagesUrl: designPagesUrl(d.confluence),
+  };
+  return { input, cfg: parsed.data, meta, req };
+}
+/** Link to the designer pages; pages of the former single tree are not design pages. */
+export const designPagesUrl = (confluence: any): string | null => (confluence?.layout === 2 ? confluence.url : null);
+const conflictCount = (t: { pages: { conflicts: unknown[] }[] }) => t.pages.reduce((n, p) => n + p.conflicts.length, 0);
+
+async function confluenceErrors<T>(designId: string, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (e: any) {
+    if (e instanceof AppError) throw e;
+    logger.error({ err: e?.message, status: e?.response?.status, designId }, 'confluence publish failed');
+    throw BadRequest(`Confluence page generation failed: ${e.message}`);
+  }
+}
+
+async function writeDesignPages(d: { id: string; title: string; version: string; spec_json: any }, user: AuthUser) {
+  const pages = await confluenceErrors(d.id, () => confluenceService.publishDesign(designInput(d)));
+  await designsRepo.setConfluence(d.id, 'DESIGN', pages);
+  // the developers build from these pages: tell them when something changed
+  if (pages.pages.some((p) => p.result !== 'unchanged')) {
+    const requests: any[] = await devRequestsRepo.listByDesign(d.id);
+    for (const r of requests.filter((x, i) => x.assignee_id && x.assignee_id !== user.id && requests.findIndex((y) => y.assignee_id === x.assignee_id) === i))
+      await notify(r.assignee_id, `Design pages updated: ${d.title} v${d.version}`, 'The design pages of this API in Confluence were published or updated.', `/dev-requests/${r.id}`);
+  }
+  return pages;
+}
 
 export const designsService = {
   list: designsRepo.list,
@@ -359,30 +402,43 @@ export const designsService = {
     // developer portal: request first, so a guideline violation or an open request stops before anything is created
     const publication = wanted.includes('DEV_PORTAL') ? await publicationsService.requestFromDesign(id, audience!, undefined, user) : null;
 
-    if (wanted.includes('CONFLUENCE')) {
-      // include development details when the API has already been built
-      const [dev] = await query(
-        `SELECT r.config FROM api_deployments p JOIN dev_requests r ON r.id = p.dev_request_id WHERE p.design_id=$1 ORDER BY p.deployed_at DESC LIMIT 1`,
-        [id],
-      );
-      const cfg = dev ? DevRequestConfig.safeParse(dev.config) : undefined;
-      try {
-        const pages = await confluenceService.publishDesignPages(summarizeSpec(d.spec_json), cfg?.success ? cfg.data : undefined, d.confluence);
-        await designsRepo.setConfluence(id, pages);
-      } catch (e: any) {
-        logger.error({ e, designId: id }, 'confluence publish failed');
-        throw BadRequest(`Confluence page generation failed: ${e.message}`);
-      }
-    }
+    if (wanted.includes('CONFLUENCE')) await writeDesignPages(d, user);
     // DEV_PORTAL is added to published_targets when the publisher approves the request
     const row = wanted.includes('CONFLUENCE') ? await designsRepo.addPublishedTargets(id, ['CONFLUENCE'], user.id) : d;
     await audit(user.id, 'DESIGN_PUBLISHED', 'design', id, { targets: wanted, audience });
     return { ...row, publicationRequest: publication };
   },
 
-  async confluencePreview(id: string) {
+  /**
+   * Creates or refreshes the Confluence pages of one area. DESIGN: the designer, once the design is approved (all reviews are
+   * then done). DEVELOPER: the developer, once the API is deployed to development. What people changed on the pages stays.
+   */
+  async publishConfluence(id: string, area: Area, user: AuthUser) {
     const d = await designsRepo.get(id);
     if (!d) throw NotFound('API design');
-    return confluenceService.renderDesignPages(summarizeSpec(d.spec_json));
+    if (area === 'DESIGN') {
+      if (d.owner_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the designer who owns this API (or an admin) can publish its design pages');
+      if (d.status !== 'APPROVED') throw InvalidState('The design pages can be published once the design is approved');
+      const pages = await writeDesignPages(d, user);
+      await designsRepo.addPublishedTargets(id, ['CONFLUENCE'], user.id);
+      await audit(user.id, 'DESIGN_PUBLISHED', 'design', id, { targets: ['CONFLUENCE'] });
+      return pages;
+    }
+    const { input, cfg, meta, req } = await developerInput(d);
+    if (req.assignee_id !== user.id && !hasRole(user, 'ADMIN')) throw Forbidden('Only the developer of this API (or an admin) can publish its developer pages');
+    const pages = await confluenceErrors(id, () => confluenceService.publishDeveloper(input, cfg, meta));
+    await designsRepo.setConfluence(id, 'DEVELOPER', pages);
+    await audit(user.id, 'CONFLUENCE_DEVELOPER_PAGES', 'design', id, { pages: pages.pages.length, conflicts: conflictCount(pages) });
+    return pages;
+  },
+
+  /** What the portal writes on the pages now. Developer pages exist only for a deployed API: an empty list before. */
+  async confluencePreview(id: string, area: Area = 'DESIGN') {
+    const d = await designsRepo.get(id);
+    if (!d) throw NotFound('API design');
+    if (area === 'DESIGN') return confluenceService.preview(await renderDesignPages(designInput(d)));
+    if (!(await designsRepo.deployedRequest(id))) return [];
+    const { input, cfg, meta } = await developerInput(d);
+    return confluenceService.preview(await renderDeveloperPages(input, cfg, meta));
   },
 };

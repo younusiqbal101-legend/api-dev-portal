@@ -1,0 +1,32 @@
+<p>How the proxy calls its targets.</p>
+
+<h2>Target servers</h2>
+<table><tbody>
+<tr><th>Target server</th><th>Host and port ({{meta.environment}})</th><th>TLS</th><th>Client certificate</th></tr>
+{{#each targetServers}}<tr><td>{{name}}</td><td><code>{{host}}:{{port}}</code></td><td>{{#if tls}}on{{else}}off{{/if}}</td><td>{{#if mtls}}{{mtls}}{{else}}none{{/if}}</td></tr>
+{{/each}}
+</tbody></table>
+<p>The hosts of the other environments are in the portal under Configuration &amp; environments → API Configuration.</p>
+
+<h2>Authentication at the target</h2>
+<p>{{backendAuth}}. Credentials are in Secret Manager, never in the proxy.</p>
+
+<h2>Target endpoints</h2>
+<p>Every resource has its own target endpoint. The endpoint <code>default</code> is used only when no other route matches.</p>
+<table><tbody>
+<tr><th>Resource</th><th>Target endpoint</th><th>Target</th><th>Timeouts</th></tr>
+{{#each resources}}<tr><td><code>{{verb}} {{path}}</code></td><td><code>{{endpoint}}</code></td><td>{{server}}: <code>{{url}}</code></td><td>connect {{connectTimeoutMs}} ms, answer {{ioTimeoutMs}} ms</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Success and errors of the target</h2>
+<p><code>sf-target-response-v1</code> checks every answer. A success goes on to the consumer; an error becomes the standard error object with the target's code and description.</p>
+<table><tbody>
+<tr><th>Target endpoint</th><th>Rules</th></tr>
+<tr><td><code>default</code></td><td>{{defaultResponse}}</td></tr>
+{{#each resources}}<tr><td><code>{{endpoint}}</code></td><td>{{responseRules}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Notes</h2>
+<p>{{fill "network, certificates, agreements with the target team"}}</p>

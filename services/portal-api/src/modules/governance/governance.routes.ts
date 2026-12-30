@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, validateBody } from '../../common/http';
+import { BadRequest } from '../../common/errors';
 import { requireRole } from '../../middleware/auth';
+import { addStandardHeadersToText } from './standardHeaders';
 import { parseSpec } from './ruleEngine';
 import * as svc from './governance.service';
 import { audit } from '../audit/audit.service';
@@ -20,6 +22,19 @@ governanceRouter.post(
     } catch (e: any) {
       if (e.report) return res.json(e.report);
       throw e;
+    }
+  }),
+);
+
+/** Adds the standard request / response headers (HDR-001, HDR-002) to a spec text. Nothing is stored. */
+governanceRouter.post(
+  '/standard-headers',
+  validateBody(z.object({ spec: z.string().min(1).max(5_000_000) })),
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(addStandardHeadersToText(req.body.spec));
+    } catch (e: any) {
+      throw BadRequest(`The headers cannot be added: ${e.message}`);
     }
   }),
 );

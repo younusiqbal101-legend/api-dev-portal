@@ -42,7 +42,7 @@ x-generation:
     format: OpenAPI 3.0
     version: 2.0.0
     resources: 3
-  generatedAt: 2026-12-29T11:29:35.893Z
+  generatedAt: 2026-12-30T10:18:40.027Z
   securityReviewRequired: true
 servers:
   - url: https://api.company.com/shipment-tracking/v1
@@ -70,6 +70,9 @@ paths:
         method: GET
         path: /shipments
         operationId: searchShipments
+      x-target-payload:
+        response: items[]
+        total: total
       security:
         - oauth2:
             - shipments.read
@@ -98,13 +101,15 @@ paths:
             type: integer
             minimum: 0
             default: 0
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
       responses:
         "200":
           description: Shipments
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ShipmentPage"
+                $ref: "#/components/schemas/ShipmentList"
               example:
                 items:
                   - shipmentId: ITE-1001
@@ -118,6 +123,13 @@ paths:
                       city: sample-city
                       recordedAt: 2026-01-15T10:00:00Z
                 total: 1
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -173,6 +185,13 @@ paths:
                   longitude: 10.5
                   city: sample-city
                   recordedAt: 2026-01-15T10:00:00Z
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -191,6 +210,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
+      parameters:
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
   /shipments/{shipmentId}/location-updates:
     parameters:
       - in: path
@@ -215,24 +244,37 @@ paths:
         method: GET
         path: /shipments/{shipmentId}/location-updates
         operationId: listLocationUpdates
+      x-target-payload:
+        response: "[]"
       security:
         - oauth2:
             - shipments.read
       parameters:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/offset"
+        - $ref: "#/components/parameters/clientIdentifier"
+        - $ref: "#/components/parameters/clientCorrelationId"
       responses:
         "200":
           description: Positions
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ListLocationUpdatesResponse"
+                $ref: "#/components/schemas/PositionList"
               example:
-                - latitude: 10.5
-                  longitude: 10.5
-                  city: sample-city
-                  recordedAt: 2026-01-15T10:00:00Z
+                items:
+                  - latitude: 10.5
+                    longitude: 10.5
+                    city: sample-city
+                    recordedAt: 2026-01-15T10:00:00Z
+                total: 1
+          headers:
+            X-Client-Identifier:
+              $ref: "#/components/headers/XClientIdentifier"
+            X-Client-CorrelationId:
+              $ref: "#/components/headers/XClientCorrelationId"
+            X-APIMsgRefId:
+              $ref: "#/components/headers/XAPIMsgRefId"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -277,9 +319,38 @@ components:
         minimum: 0
         default: 0
       x-standard: api-standards/v1/common.yaml#/components/parameters/offset
+    clientIdentifier:
+      name: X-Client-Identifier
+      in: header
+      required: false
+      description: Identifies the calling application or channel, e.g. mobile-app. Returned unchanged in the response.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$
+      example: mobile-app
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientIdentifier
+    clientCorrelationId:
+      name: X-Client-CorrelationId
+      in: header
+      required: false
+      description: The consumer's own id of this call. Returned unchanged in the response, so the consumer can match the two.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$
+      example: 7f3a1c52-0b9e-4d1f-8a57-2c6e9d40b311
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientCorrelationId
   responses:
     BadRequest:
       description: Invalid request
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -287,6 +358,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/BadRequest
     Unauthorized:
       description: Missing or invalid credentials
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -294,6 +372,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Unauthorized
     Forbidden:
       description: Not allowed (scope, permission or certificate)
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -301,6 +386,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Forbidden
     NotFound:
       description: Resource not found
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -308,6 +400,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/NotFound
     Conflict:
       description: Conflict with the current state of the resource
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -315,6 +414,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/Conflict
     UnprocessableEntity:
       description: Business rule violation
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -322,6 +428,13 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/UnprocessableEntity
     TooManyRequests:
       description: Rate limit exceeded
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
@@ -329,17 +442,33 @@ components:
       x-standard: api-standards/v1/common.yaml#/components/responses/TooManyRequests
     ServerError:
       description: Unexpected error
+      headers:
+        X-Client-Identifier:
+          $ref: "#/components/headers/XClientIdentifier"
+        X-Client-CorrelationId:
+          $ref: "#/components/headers/XClientCorrelationId"
+        X-APIMsgRefId:
+          $ref: "#/components/headers/XAPIMsgRefId"
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
       x-standard: api-standards/v1/common.yaml#/components/responses/ServerError
   schemas:
-    ListLocationUpdatesResponse:
-      type: array
-      maxItems: 500
-      items:
-        $ref: "#/components/schemas/Position"
+    PositionList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Position"
+        total:
+          type: integer
+          minimum: 0
+          description: Number of items that match the request
     Position:
       type: object
       properties:
@@ -394,8 +523,11 @@ components:
           description: one of CREATED, PICKED_UP, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, EXCEPTION
         currentLocation:
           $ref: "#/components/schemas/Position"
-    ShipmentPage:
+    ShipmentList:
       type: object
+      required:
+        - items
+        - total
       properties:
         items:
           type: array
@@ -404,6 +536,8 @@ components:
             $ref: "#/components/schemas/Shipment"
         total:
           type: integer
+          minimum: 0
+          description: Number of items that match the request
     Error:
       type: object
       required:
@@ -433,3 +567,22 @@ components:
                 type: string
                 maxLength: 256
       x-standard: api-standards/v1/common.yaml#/components/schemas/Error
+  headers:
+    XClientIdentifier:
+      description: The X-Client-Identifier of the request (left out when the request had none).
+      schema:
+        type: string
+        maxLength: 64
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientIdentifier
+    XClientCorrelationId:
+      description: The X-Client-CorrelationId of the request (left out when the request had none).
+      schema:
+        type: string
+        maxLength: 64
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientCorrelationId
+    XAPIMsgRefId:
+      description: Reference of this call given by the API gateway. Quote it when you contact support.
+      schema:
+        type: string
+        maxLength: 128
+      x-standard: api-standards/v1/common.yaml#/components/headers/XAPIMsgRefId

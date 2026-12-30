@@ -22,7 +22,7 @@ import { OBS_JOB, observabilityJobParams } from '../observability/observability.
 import { SEC_JOB, securityJobParams, securityService } from '../security/security.service';
 import { DATA_JOB, dataJobParams, dataService } from '../data/data.service';
 import { confluenceService } from '../confluence/confluence.service';
-import { summarizeSpec } from '../designs/specParser';
+import { designInput, designPagesUrl } from '../designs/designs.service';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { logger } from '../../common/logger';
@@ -372,13 +372,17 @@ registerWorkflow({
     },
     {
       key: 'CONFLUENCE_UPDATE',
-      title: 'Update Confluence pages with development details',
-      // only for APIs the designer published to Confluence
+      title: 'Publish the developer pages in Confluence',
+      // only for APIs the designer published to Confluence; the developer can publish them later from the request
       skip: async (ctx) => !((await load(ctx)).design.published_targets ?? []).includes('CONFLUENCE'),
       run: async (ctx) => {
-        const { cfg, design } = await load(ctx);
-        const pages = await confluenceService.publishDesignPages(summarizeSpec(design.spec_json), cfg);
-        await designsRepo.setConfluence(design.id, pages);
+        const { cfg, design, branch, req } = await load(ctx);
+        const input = designInput(design);
+        const pages = await confluenceService.publishDeveloper(input, cfg, {
+          environment: ENV(), revision: ctx.vars.proxyRevision ? String(ctx.vars.proxyRevision) : null, branch, designUrl: input.designUrl,
+          requestUrl: `${config.portalBaseUrl}/dev-requests/${req.id}`, designPagesUrl: designPagesUrl(design.confluence),
+        });
+        await designsRepo.setConfluence(design.id, 'DEVELOPER', pages);
         return { confluenceUrl: pages.url };
       },
     },

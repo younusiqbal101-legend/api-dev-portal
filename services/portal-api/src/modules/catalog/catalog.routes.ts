@@ -116,7 +116,7 @@ async function loadApi(id: string, roles: Role[]) {
   const d = await queryOne(
     `SELECT pb.id, pb.api_name AS name, pb.version, pb.title, pb.description, pb.domain, pb.consumer_type, pb.data_classification,
             pb.spec_json, pb.resources, pb.published_at AS approved_at, pb.published_at, pb.audience, pb.source, pb.design_id,
-            CASE WHEN 'CONFLUENCE' = ANY(ds.published_targets) THEN ds.confluence END AS confluence,
+            CASE WHEN 'CONFLUENCE' = ANY(ds.published_targets) THEN jsonb_build_object('url', ds.confluence->>'url') END AS confluence,
             ds.status AS lifecycle_status, ds.sunset_date, ds.deprecation_reason, ds.replacement_design_id,
             rd.title AS replacement_title, rd.version AS replacement_version, po.name AS product_owner_name
      FROM api_publications pb LEFT JOIN api_designs ds ON ds.id = pb.design_id LEFT JOIN api_designs rd ON rd.id = ds.replacement_design_id

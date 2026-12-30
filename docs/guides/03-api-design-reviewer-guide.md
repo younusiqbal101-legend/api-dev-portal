@@ -42,7 +42,7 @@ Open the design. The header shows title, version, status and owner. Work through
 | **Specification** | Read it as a consumer would: naming, payloads, examples, error responses, pagination |
 | **YAML** | Detail checks: schemas, constraints, extensions |
 | **Governance report** | The design passed all *error* rules or it could not have been saved. Check every **warning** and decide whether it is acceptable. |
-| **Confluence pages** | A rendered preview of Northbound, each Mediation page and Southbound (real pages are created only when the designer publishes the approved API to Confluence). Is the documentation complete and correct? |
+| **Confluence pages** | A rendered preview of the design pages: Northbound, each Mediation page and Southbound (real pages are created only when the designer publishes the approved API to Confluence). Is the documentation complete and correct? |
 | Side panel **Review history** | Earlier decisions and comments, so you can check that requested changes were made |
 
 ### 3.1 Review checklist
@@ -102,7 +102,7 @@ You can assign the same design more than once if needed. Every request is listed
 
 * **Development governance → Development Requests** shows the status of everything you assigned: ASSIGNED, IN_PROGRESS, SUBMITTED, CHANGES_REQUESTED, PROVISIONING, DEPLOYED_DEV or FAILED.
 * After approval the designer **publishes** the API: to the developer portal (API Catalog), Confluence, or both.
-* After the development reviewer approves, the portal deploys automatically to dev and, if the API was published to Confluence, **updates the Confluence pages** with development details (target server, policies, quotas).
+* After the development reviewer approves, the portal deploys automatically to dev and, if the API was published to Confluence, publishes the **developer pages** in their own folder (policies, shared flows, target servers, limits). The design pages stay as the designer completed them.
 * The API appears in the **API Catalog** with its deployment and becomes available for consumer onboarding.
 
 ---
@@ -130,13 +130,13 @@ Impact:
 * announce severity increases to designers in advance
 
 ### 6.2 Documentation templates (Administration → Doc Templates)
-The standard Confluence templates: **root**, **northbound**, **mediation** (rendered once per resource) and **southbound**.
+Two sets of Confluence templates. **Design pages**: overview, northbound, mediation, mediation of a resource (rendered once per resource), southbound. **Developer pages**: the same and *shared flows and configuration*.
 
-* Written in Confluence storage format with Handlebars placeholders, for example `{{spec.title}}`, `{{#each spec.resources}}…{{/each}}`, `{{#if security.mtlsRequired}}…{{/if}}`.
-* Variables available: `spec`, `dev` (after development approval), `plan` (ordered policies), `resource` (mediation only), `target`, `traffic`, `security`, `cors`, `ipAllowlist`, `standardErrors`.
-* Helpers: `eq`, `join`, `inc`, `or`.
+* Written in Confluence storage format with Handlebars placeholders, for example `{{spec.title}}`, `{{#each spec.resources}}…{{/each}}`, `{{#if spec.mtlsRequired}}…{{/if}}`.
+* The variables of each set are listed above the editor.
+* Helpers: `fill` (a place people complete), `valueOr`, `code`, `yesNo`, `eq`, `join`, `inc`, `or`.
 
-To change a template: edit it in the editor → **Save template**. The next publish to Confluence or provisioning uses it. Check the result in any design's **Confluence pages** preview tab.
+To change a template: edit it in the editor → **Save template**. A template that does not give a valid page is refused. The next publish uses it; what people wrote on published pages stays. Keep headings and the first column of tables stable, because the merge recognises its content by them. Check the result in any design's **Confluence pages** preview. Details: [Guide 41, section 4](41-confluence-pages-standard-contract-framework.md#4-templates).
 
 ### 6.3 Guidelines page
 **Discover → Guidelines & Rules** shows designers the active ruleset. Keep the guideline documents (`docs/04-api-design-guidelines.md`, `docs/06-security-guidelines.md`) in step with rule changes.

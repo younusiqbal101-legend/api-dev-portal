@@ -7,7 +7,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > **Version 1.1 – aligned with the API Developer Portal.** Changes from 1.0:
 > - Nothing is approved automatically. Every onboarding request is reviewed by a person: the product owner and/or Security depending on classification and consumer type, otherwise Security or a design approver.
 > - The DPO has no portal role. The DPO agrees outside the portal; **Security records the DPO agreement and contract reference** when approving Restricted designs and onboarding requests.
-> - Confluence pages are **not** created at submit. Reviewers use the Confluence preview; pages are created when the approved API is **published** to Confluence.
+> - Confluence pages are **not** created at submit. Reviewers use the Confluence preview; the designer publishes the **design pages** when the API is approved.
 > - Publishing to the developer portal (API Catalog) is requested by the designer and approved by a **PUBLISHER**.
 > - Product owners are named on each design (PRODUCT_OWNER role) and approve onboarding, quota requests and deprecation.
 > - Now in the portal **[NOW]**: security review gate on designs, deprecation and retirement, catalog search and environment filter, credential rotation, revocation, app deletion, quota requests and certificate renewal.
@@ -25,6 +25,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **Target and service callout logging (F5) [NOW]**: the Pre- and Post-target flow hooks write **one log entry per backend call** (target endpoint, target server, URL, redacted headers, status, latency, fault) and `sf-callout-log-v1` **one per ServiceCallout** – the developer adds it right after each ServiceCallout, and the quality gate `calloutLogging` blocks a bundle without it. All entries carry the call's correlation id. **SECURITY / DATA** decide payload logging per environment (on outside production, off in production by default): bodies masked with the credentials baseline and the API's F3 mask set (`maskFields`), capped, never for RESTRICTED APIs. Manuals: [Guide 35](../guides/35-target-callout-logging-framework.md), [Guide 36](../guides/36-target-callout-logging-user-guide.md).
 > - **SQL injection protection [NOW]**: the developer chooses per API **off, general settings or specific settings** (query parameters, path, headers, payload fields; block or monitor only). The shared flow `sf-sqli-protection-v1` checks the requests; patterns and settings are maintained on **Security → SQL Injection**, approved by a second person and deployed per environment ([Guide 37](../guides/37-sql-injection-framework.md) / [38](../guides/38-sql-injection-user-guide.md)).
 > - **Target response handling [NOW]**: the developer captures per backend **the response format (JSON, XML, SOAP), the success codes, the error object or status field, and where the error code and description stand**. `sf-target-response-v1` checks every backend answer on every target endpoint: a success is returned as it is, an error becomes the standard error object through the error framework ([Guide 39](../guides/39-target-response-framework.md) / [40](../guides/40-target-response-user-guide.md)).
+> - **Confluence design and developer pages, standard headers and payloads [NOW]**: two folders in Confluence – **design pages**, published by the designer after all reviews and completed there with the agreements (target, security, limits, field mapping, samples, error mapping), and **developer pages**, written from the generated proxy with every deployment to dev; people's text is never overwritten, places changed on both sides are listed on the page. Every operation declares `X-Client-Identifier` and `X-Client-CorrelationId`, every response also `X-APIMsgRefId` (lint HDR-001 / HDR-002). A standard API gets a standard payload instead of the target's; the designer enters fields the target does not describe (SCHEMA-003). Manuals: [Guide 41](../guides/41-confluence-pages-standard-contract-framework.md), [Guide 42](../guides/42-confluence-pages-standard-contract-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -230,7 +231,7 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 |---|---|---|---|
 | API Developer Portal (React, Node.js, PostgreSQL) | All roles | Designs, reviews, development requests, provisioning, catalog, onboarding, audit | **[NOW]** |
 | Portal YAML Generator | Designer | YAML from BRD, user stories, solution design and target specifications; standard or pass-through | **[NOW]** |
-| Confluence (generated pages) | Designer, Developer, reviewers | Root, Northbound, Mediation per resource, Southbound pages – preview on the design; created when the approved API is published to Confluence | **[NOW]** |
+| Confluence (two folders) | Designer, Developer, reviewers | **Design pages** (what was agreed): published by the designer after the approval and completed there. **Developer pages** (what was built): published with the deployment to dev. What people write stays | **[NOW]** |
 | GitHub `apigee-apim` | Developer, Dev Reviewer, DevOps, Release | Proxy bundles, target servers, KVMs, products, apps, tests; PRs to `develop`; default branch for prod | **[NOW]** |
 | Jenkins folder `apigee` | DevOps, Release, Developer | Per-artifact jobs: auto, `…-branch`, `…-prod`, `apigee-truststore` | **[NOW]** |
 | Apigee X (orgs, environments, products, apps) | Developer, DevOps, Release | Runtime and management | **[NOW]** |
@@ -523,6 +524,8 @@ Give every operation a security requirement with the **least-privilege scopes** 
 - 2xx response with schema (RESP-001) and examples (RESP-004).
 - Error responses: 400 (inputs), 401/403 (secured), 404 (path parameter), 429 and 500 always (RESP-002), all referencing the standard `Error` schema (RESP-003).
 - Pagination on collection GETs (PAG-001).
+- Standard headers on every operation (HDR-001) and every response (HDR-002): button **Add standard headers**.
+- A standard API has a business payload, never the target's; every payload has fields (SCHEMA-003).
 - No personal data in paths or query strings (SEC-005); use opaque IDs or POST search.
 
 ### Step 5 — Schemas and data governance tagging
@@ -559,7 +562,7 @@ Click **Save design** (status DRAFT). Then check each tab:
 | Overview | Consumer type, classification, domain; Resources table (method, path, operation, scopes) |
 | Specification | Read it as a consumer would — is it understandable without backend knowledge? |
 | Governance report | Remaining warnings |
-| Confluence pages | Preview of Root, Northbound, Mediation per resource, Southbound (the real pages are created when you publish the approved API) |
+| Confluence pages | Preview of the design pages: Overview, Northbound, Mediation per resource, Southbound (the real pages are created when you publish the approved API) |
 
 ### Step 8 — Publish a mock for early feedback
 
@@ -582,7 +585,7 @@ Register the API in API hub with owner, domain, classification and lifecycle sta
 
 | Decision | You do |
 |---|---|
-| Approved | The reviewer assigns a developer; follow it under *Development requests* on the design page. Then click **Publish**: **Confluence** (creates the page tree) and/or **Developer portal** with the audience (internal, public or both). A **PUBLISHER** approves the catalog listing (see the API Publishing guide) |
+| Approved | The reviewer assigns a developer; follow it under *Development requests* on the design page. Then click **Publish**: **Confluence** (creates the design pages; complete target, security, limits, field mapping, samples and error mapping there, see [Guide 42](../guides/42-confluence-pages-standard-contract-user-guide.md#1-api-designer-designer)) and/or **Developer portal** with the audience (internal, public or both). A **PUBLISHER** approves the catalog listing (see the API Publishing guide) |
 | Security concerns | Read the Security comment in **Review history**, fix the design and save; Security reviews again |
 | Changes requested | Read **Review history** → **Edit YAML** → fix → **Save** → **Submit** again |
 | Rejected | Discuss with the Design Authority; start a new design if the approach changes |
@@ -758,7 +761,7 @@ You implement the approved contract on Apigee X. The portal generates most of th
 ## Before you start
 
 1. Open the request from **Dashboard → My work queue** ("Develop: <API> v<version>") or **Development governance → Development Requests**.
-2. Read the approved spec, the designer's and reviewer's notes, and the Northbound/Southbound pages (in Confluence once published, otherwise the **Confluence pages** preview on the design).
+2. Read the approved spec, the designer's and reviewer's notes, and the **design pages** in Confluence: per resource the target, authentication, limits, field mapping, samples and error mapping agreed by the designer. Ask the designer to complete what is missing.
 3. Contact the backend team: host, port, base path, authentication, timeouts, capacity and test data.
 4. Confirm quotas and spike arrest with the product owner and backend owner.
 
@@ -781,7 +784,7 @@ Use **Save draft** any time. Click **Validate** until you see *"All checks passe
 
 ## What provisioning does after approval **[NOW]**
 
-After the development reviewer approves (G2), the **Provisioning** tab shows 14 automated steps: validate → create developers/AppGroups → create apps → generate artifacts → commit to `portal/<proxy>` → create Jenkins jobs → deploy target servers (one per new server) → KVMs → shared flows → proxy to **dev** → create product → grant apps → update Confluence (only when the design was published to Confluence; otherwise skipped) → record deployment and open a PR to `develop`.
+After the development reviewer approves (G2), the **Provisioning** tab shows 14 automated steps: validate → create developers/AppGroups → create apps → generate artifacts → commit to `portal/<proxy>` → create Jenkins jobs → deploy target servers (one per new server) → KVMs → shared flows → proxy to **dev** → create product → grant apps → publish the developer pages in Confluence (only when the design pages were published; otherwise skipped) → record deployment and open a PR to `develop`.
 
 If a step fails, read the error on the failing step, fix the cause (often permissions, agent or configuration) with DevOps, then **Retry provisioning** — completed steps are not repeated.
 
@@ -1112,7 +1115,7 @@ You prove that the API does what the contract says, rejects what it should, perf
 
 Start when the design is submitted (not when the code is ready).
 
-1. Read the spec, product brief (tier, volumes, classification) and Confluence Mediation pages.
+1. Read the spec, product brief (tier, volumes, classification) and the design pages in Confluence (mediation page per resource: field mapping, samples, error mapping).
 2. Write the test plan in Confluence or Jira with: operations in scope, environments, test data, entry/exit criteria, performance target, security cases.
 3. Agree **test data** with the backend team: synthetic only; never production personal data. For Restricted APIs use generated MSISDNs/IDs in reserved test ranges.
 

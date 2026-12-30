@@ -40,6 +40,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | E31 | F5 target and service callout logging | Pre- / Post-target flow hooks and `sf-target-logging-v1` (one `apim-target v1` entry per backend call: endpoint, server, URL, redacted headers, status, latency, fault; TargetEndpoint fault rules and proxy fault fallback), `sf-callout-log-v1` after every ServiceCallout (`apim-callout v1`) with quality gate `calloutLogging`, payload logging per environment decided by SECURITY / DATA (masked with the baseline + F3 `maskFields`, capped, never RESTRICTED), all with the call's correlation id | 39 |
 | E32 | SQL injection protection | Shared flow `sf-sqli-protection-v1` checks query string, path, headers and payload against patterns from the `sqli-protection` KVM; the developer chooses off, general or API-specific settings in the development request; page for patterns and settings with approval by another person, try-out and deployment per environment through the F7 configuration change | 33 |
 | E33 | Target response handling | The developer captures per backend (and per resource where it differs) the response format, success codes, error object or status field and error fields; `sf-target-response-v1` on every target endpoint returns a success as it is and raises an error through the error framework with the backend's code and description | 26 |
+| E34 | Confluence design and developer pages, standard headers and payloads | Design pages (what was agreed, completed by the designer) and developer pages (what was built) in two folders, merged with people's changes; client and reference headers in every operation, checked by the lint; standard APIs get a standard payload instead of the target's, missing fields are entered by the designer | 39 |
 
 ## User stories
 
@@ -196,7 +197,7 @@ Status column reflects the delivered code base: ✅ implemented in this reposito
 | US-1415 | As a designer I want to confirm the resources when there is no target specification | status AWAITING_CONFIRMATION; remove, add, address preview, confirm; no YAML before | M | 5 | ✅ |
 | US-1416 | As DATA I want data governance derived from the consumers | catalogue terms marked, classification raised, personal data to partner / public consumers as open question | M | 3 | ✅ |
 | US-1417 | As a designer I want a guide | Guide 07 (version 2.0) and PDF | M | 3 | ✅ |
-| US-1418 | As a DEVELOPER I want renamed paths and fields mapped in the proxy | the proxy generator uses `x-target-operation` / `x-target-name` for the target path and the payload mapping | S | 8 | ⬜ |
+| US-1418 | As a DEVELOPER I want renamed paths and fields mapped in the proxy | the proxy generator uses `x-target-operation` / `x-target-name` / `x-target-fields` / `x-target-payload` for the target path and the payload mapping | S | 8 | ⬜ |
 
 ### E15 – API publishing with approval
 | ID | Story | Acceptance criteria | P | SP | Status |
@@ -558,6 +559,19 @@ Guides: [`docs/guides/35-target-callout-logging-framework.md`](guides/35-target-
 | US-3307 | As OPS I want the check measured on the gateway | latency of `JS-TrespCheck` for small and large XML payloads in eval; pilot with one JSON and one SOAP backend | M | 2 | ⬜ |
 | US-3308 | As a DEVELOPER I want to try an answer against the rules | paste status and payload, see the decision and the error object; same script as the gateway | S | 3 | ⬜ |
 
+### E34 – Confluence design and developer pages, standard headers and payloads
+| ID | Story | Acceptance criteria | Prio | SP | Status |
+|---|---|---|---|---|---|
+| US-3401 | As a DESIGNER I want design pages for every approved API | own folder; overview, Northbound, Mediation with one page per resource, Southbound; target endpoint, security, traffic, field mapping, samples and target errors to complete; only after the approval | M | 8 | ✅ |
+| US-3402 | As a DEVELOPER I want developer pages of what was built | own folder; steps, policies, shared flows, KVMs, targets and limits read from the generated proxy; published with the deployment to dev; names only, never values or secrets | M | 8 | ✅ |
+| US-3403 | As a DESIGNER / DEVELOPER I want my changes on the pages kept | three-way merge by section, row and cell; people's text never overwritten; places changed on both sides listed on the page and in the portal | M | 8 | ✅ |
+| US-3404 | As an ARCHITECT I want the same headers in every API | library 1.1.0; `HDR-001`, `HDR-002` block upload; button *Add standard headers*; generator adds them; gateway returns them, also for errors | M | 5 | ✅ |
+| US-3405 | As a DESIGNER I want a standard payload for a standard API | envelopes removed, `{ items, total }`, standard names, `Money` / `Address` / `OperationResult`; mapping to the target kept in the YAML; pass-through unchanged | M | 5 | ✅ |
+| US-3406 | As a DESIGNER I want to enter payload fields the target does not describe | tab *Standard payloads*; `SCHEMA-003` blocks the upload until every payload has fields | M | 3 | ✅ |
+| US-3407 | As every role I want guides | Guides 41 / 42; guidelines 04, Guides 00, 02–08, role guides, README updated | M | 2 | ✅ |
+| US-3408 | As OPS I want the headers checked on the gateway | `sf-trace-context-v1` and `sf-hook-postproxy-v1` deployed to eval; success and error answer with and without client headers | M | 2 | ⬜ |
+| US-3409 | As a DESIGNER I want to see on the design which pages still have places to complete | count of *To complete* per page; reminder before the assignment | S | 3 | ⬜ |
+
 ## Release & sprint plan (2-week sprints)
 
 | Sprint | Scope | Outcome |
@@ -586,7 +600,8 @@ Guides: [`docs/guides/35-target-callout-logging-framework.md`](guides/35-target-
 | S22 | E30 (US-3001…3008) | Target endpoint per resource (TargetEndpoint + RouteRule per resource, several target servers) and traffic limits captured per F4 (proxy / resource defaults and ceilings, checked at submit, seeded at G2) |
 | S23 | E31 (US-3101…3106), E32 (US-3201…3206) | F5 target and service callout logging; SQL injection protection: shared flow, choice per API, patterns page, approval, deployments |
 | S24 | E33 (US-3301…3306) | Target response handling: rules per backend in the development request, `sf-target-response-v1` on every target endpoint, backend errors through the error framework |
-| S25+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316, US-2412…2417, US-2512…2516, US-2613…2616, US-2713…2718, US-2813…2816, US-2911…2913, US-3009…3011, US-3107…3109, US-3207…3209, US-3307…3308 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation, response filtering, data flow register, DLP log scan, residency, API hub sync, re-lint debt report, rule impact simulation, pipeline re-lint, library repository, pattern impact analysis, duplicate-of-pattern lint, pattern regression proxies, planned patterns, ZAP / auth-matrix tests, k6 performance gates, mock backends, JavaScript coverage gate, functional suite runner, Jira defect sync, deprecation headers, notification schedule, retirement runbook pipeline, per-operation impact, KVM entry import / export, KVM key usage index, production approval rules, backend path rewriting, operation-level x-backend, target load balancing |
+| S25 | E34 (US-3401…3407) | Design and developer pages in Confluence with merge, standard headers in every contract, standard payloads |
+| S26+ | E12 (rest), E13, US-1915/1916, US-2010…2012, US-2113…2116, US-2211…2216, US-2313…2316, US-2412…2417, US-2512…2516, US-2613…2616, US-2713…2718, US-2813…2816, US-2911…2913, US-3009…3011, US-3107…3109, US-3207…3209, US-3307…3308, US-3408…3409 | Production onboarding, SSO hardening, operations, traffic dashboards, SLOs, error-code analytics, SIEM export, feature flags, secret rotation, Terraform environments, production drift, Advanced API Security gate, BOLA library, key rotation, response filtering, data flow register, DLP log scan, residency, API hub sync, re-lint debt report, rule impact simulation, pipeline re-lint, library repository, pattern impact analysis, duplicate-of-pattern lint, pattern regression proxies, planned patterns, ZAP / auth-matrix tests, k6 performance gates, mock backends, JavaScript coverage gate, functional suite runner, Jira defect sync, deprecation headers, notification schedule, retirement runbook pipeline, per-operation impact, KVM entry import / export, KVM key usage index, production approval rules, backend path rewriting, operation-level x-backend, target load balancing |
 
 ## Definition of Ready
 * Story has acceptance criteria, role, priority; UX sketch for UI stories; dependencies identified (Apigee/GitHub/Jenkins access).

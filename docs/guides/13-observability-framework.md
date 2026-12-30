@@ -51,7 +51,7 @@ This guide describes how framework **F5 Observability & Logging** (Apigee X Plat
 |---|---|---|---|
 | **PreProxyFlowHook** (every proxy, before the proxy's PreFlow) | `sf-hook-preproxy-v1` → `sf-trace-context-v1` | `FC-TraceContext` | Correlation and trace ids exist before anything can fail, and the error framework puts them in error bodies. |
 | Operation flow (generated proxies) | – | `AM-Op-<operationId>` (first step) | Sets `obs.input.operation` and `obs.input.pathTemplate`. |
-| **PostProxyFlowHook** (every proxy, after the proxy's PostFlow, success path) | `sf-hook-postproxy-v1` | `AM-ObsResponseHeaders` (X-Correlation-ID on the response), `FC-AnalyticsDimensions` → `sf-analytics-dimensions-v1`, `FC-Logging` → `sf-logging-v1` | One place for all post-proxy work. |
+| **PostProxyFlowHook** (every proxy, after the proxy's PostFlow, success path) | `sf-hook-postproxy-v1` | `AM-ObsResponseHeaders` (X-Correlation-ID on the response), `AM-MessageReferenceHeader` (X-APIMsgRefId = message id, also in the log entry), `AM-ClientIdentifierHeader` / `AM-ClientCorrelationHeader` (the client's own headers back), `FC-AnalyticsDimensions` → `sf-analytics-dimensions-v1`, `FC-Logging` → `sf-logging-v1` | One place for all post-proxy work. |
 | **DefaultFaultRule** (generated proxies, error path) | `FC-sf-hook-postproxy-v1` (condition `obs.logged != "true"`) | same as the post-proxy hook | Apigee does not run post-proxy flow hooks when a call ends in a fault. |
 
 Apigee allows **one shared flow per flow hook**. The hook wrappers hold the F5 steps; F2 (security baseline) adds its steps to `sf-hook-preproxy-v1` later instead of replacing it. Every F5 policy and every hook has `continueOnError="true"`: **observability never breaks a call**.
@@ -64,6 +64,8 @@ Apigee allows **one shared flow per flow hook**. The hook wrappers hold the F5 s
 | missing or invalid `traceparent` | new trace (flags `00`); an invalid one also drops `tracestate`; `obs.trace.invalidInbound = true` |
 | valid `X-Correlation-ID` (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`) | reused |
 | missing or invalid `X-Correlation-ID` (too long, spaces, quotes …) | replaced by the trace id (`obs.correlation.replaced = true`) – stops log injection |
+| valid `X-Client-Identifier` / `X-Client-CorrelationId` (same pattern) | kept (`obs.client.identifier` / `obs.client.correlationId`), sent to the backend and returned in the response |
+| invalid `X-Client-Identifier` / `X-Client-CorrelationId` | removed: not sent to the backend and not returned |
 
 The backend receives `traceparent` and `X-Correlation-ID`; the consumer gets `X-Correlation-ID` back on every response, including errors. The existing `AM-CorrelationId` policy in generated proxies stays as a fallback for environments without the hook (it keeps a value that is already set).
 
@@ -298,5 +300,5 @@ All shared-flow bundles pass `apigeelint` without errors or warnings. The deploy
 | Other backend | `errors/errors.service.ts`, `errors.repository.ts`, `errors.routes.ts`, `platform/platform.artifacts.ts`, `admin/health.service.ts`, `integrations/apigee/apigee.client.ts`, `integrations/jenkins/jenkins.client.ts`, `scripts/bootstrap-apim.ts`, `types/domain.ts`, `app.ts` |
 | Frontend | `apps/portal-web/src/pages/observability/ObservabilityPage.tsx`, `App.tsx`, `layout/AppLayout.tsx`, `api/index.ts`, `types.ts`, `pages/errors/ErrorDetailPage.tsx`, `pages/catalog/ApiDetailPage.tsx`, `pages/devrequests/DevRequestFormPage.tsx` |
 | APIM repo templates | `templates/apim-repo/sharedflows/sf-logging-v1/` (extended), `sf-trace-context-v1/`, `sf-analytics-dimensions-v1/`, `sf-hook-preproxy-v1/`, `sf-hook-postproxy-v1/`, `ci/Jenkinsfile.observability`, `ci/Jenkinsfile.release-prod`, `ci/Jenkinsfile.release-branch`, `ci/scripts/apigee-deploy.sh`, `README.md` |
-| Confluence | `templates/confluence/mediation.hbs` |
+| Confluence | `templates/confluence/developer/mediation.hbs` |
 | Docs | this guide, [Guide 14](14-observability-framework-user-guide.md), role guides RG00–RG10, backlog epic E20 |

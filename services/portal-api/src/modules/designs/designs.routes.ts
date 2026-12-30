@@ -5,6 +5,7 @@ import { asyncHandler, param, validateBody } from '../../common/http';
 import { BadRequest } from '../../common/errors';
 import { requireRole } from '../../middleware/auth';
 import { designsService, PUBLISH_TARGETS } from './designs.service';
+import { AREAS } from '../confluence/confluence.templates';
 import { AUDIENCES } from '../publications/publication.rules';
 
 export const designsRouter = Router();
@@ -27,7 +28,20 @@ designsRouter.get(
 
 designsRouter.get('/:id', asyncHandler(async (req, res) => res.json(await designsService.get(param(req, 'id')))));
 
-designsRouter.get('/:id/confluence-preview', asyncHandler(async (req, res) => res.json(await designsService.confluencePreview(param(req, 'id')))));
+const area = z.enum(AREAS);
+designsRouter.get('/:id/confluence-preview', asyncHandler(async (req, res) => res.json(await designsService.confluencePreview(param(req, 'id'), 'DESIGN'))));
+// what was built (hosts, policies, KVMs): not for API consumers
+designsRouter.get(
+  '/:id/confluence-preview/developer',
+  requireRole('DESIGNER', 'APPROVER', 'DEVELOPER', 'REVIEWER', 'SECURITY', 'DATA', 'ARCHITECT', 'OPS', 'TESTER', 'PRODUCT_OWNER'),
+  asyncHandler(async (req, res) => res.json(await designsService.confluencePreview(param(req, 'id'), 'DEVELOPER'))),
+);
+designsRouter.post(
+  '/:id/confluence',
+  requireRole('DESIGNER', 'DEVELOPER', 'ADMIN'),
+  validateBody(z.object({ area })),
+  asyncHandler(async (req, res) => res.json(await designsService.publishConfluence(param(req, 'id'), req.body.area, req.user!))),
+);
 
 designsRouter.post(
   '/',

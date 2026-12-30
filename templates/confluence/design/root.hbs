@@ -1,0 +1,38 @@
+<ac:structured-macro ac:name="info"><ac:rich-text-body>
+<p>These are the <strong>design pages</strong> of the API: what was agreed with the target system, the consumers and the business. The designer completes them here; the developers build the proxy from them.</p>
+<p>The API developer portal keeps the parts it knows up to date. Everything you write stays: when both you and the portal changed the same place, your text is kept and the portal's content is listed at the end of the page.</p>
+</ac:rich-text-body></ac:structured-macro>
+
+<h2>API</h2>
+<table><tbody>
+<tr><th>API name</th><td>{{spec.name}}</td></tr>
+<tr><th>Version</th><td>{{spec.version}}</td></tr>
+<tr><th>Domain</th><td>{{spec.domain}}</td></tr>
+<tr><th>Owner team</th><td>{{spec.ownerTeam}}</td></tr>
+<tr><th>Consumer type</th><td>{{spec.consumerType}}</td></tr>
+<tr><th>Data classification</th><td>{{spec.dataClassification}}</td></tr>
+<tr><th>Payloads</th><td>{{#if passThrough}}Pass-through: the target's payloads are published as they are{{else}}Standard payloads of the portal, mapped to the target{{/if}}</td></tr>
+<tr><th>Specification and approval</th><td><a href="{{designUrl}}">Design in the API developer portal</a></td></tr>
+</tbody></table>
+
+<h2>Description</h2>
+<p>{{spec.description}}</p>
+
+<h2>Agreements</h2>
+<p>What was decided, with whom and when.</p>
+<table><tbody>
+<tr><th>Topic</th><th>Agreement</th><th>Agreed with</th><th>Date</th></tr>
+<tr><td>Business purpose and scope</td><td>{{fill "the business process this API supports and what is out of scope"}}</td><td></td><td></td></tr>
+<tr><td>Target system</td><td>{{fill "interface version, environments, availability, change notice"}}</td><td></td><td></td></tr>
+<tr><td>Consumers</td><td>{{fill "who calls the API, expected calls per day and at peak"}}</td><td></td><td></td></tr>
+<tr><td>Service level</td><td>{{fill "availability, response time, support hours"}}</td><td></td><td></td></tr>
+<tr><td>Data and privacy</td><td>{{fill "purpose of personal data, retention, legal basis"}}</td><td></td><td></td></tr>
+</tbody></table>
+
+<h2>Open points</h2>
+<table><tbody>
+<tr><th>Point</th><th>Owner</th><th>Due</th><th>Result</th></tr>
+</tbody></table>
+
+<h2>Pages</h2>
+<ac:structured-macro ac:name="children"><ac:parameter ac:name="all">true</ac:parameter></ac:structured-macro>

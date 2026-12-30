@@ -6,6 +6,7 @@
  */
 import type { LintViolation, Severity } from '../../types/domain';
 import { apiClassOf, CLASS_MARKER, isSensitive, looksPersonal, markedNodes, rank, TERM_MARKER, TERM_RE } from '../data/data.standard';
+import { missingRequestHeaders, missingResponseHeaders } from './standardHeaders';
 import { inLibraryComponent, lookalike, modifiedStandards, STANDARD_MARKER } from './standards';
 
 export type OpenApiDoc = Record<string, any>;
@@ -592,6 +593,45 @@ export const RULES: Rule[] = [
           return !params.some((p: any) => p?.in === 'header' && String(p?.name ?? '').toLowerCase() === 'idempotency-key');
         })
         .map(({ path, verb }) => ({ message: `Create operation without an Idempotency-Key header: add $ref: 'api-standards/v1/common.yaml#/components/parameters/idempotencyKey'`, path: opLoc(path, verb) })),
+  },
+  // ---------------- Standard headers (API design guidelines §4.3)
+  {
+    id: 'HDR-001',
+    category: 'design',
+    description: 'Every operation declares the request headers X-Client-Identifier and X-Client-CorrelationId',
+    guideline: 'Design §4.3',
+    defaultSeverity: 'error',
+    check: ({ doc, operations }) =>
+      operations.flatMap(({ path, verb, op }) => {
+        const missing = missingRequestHeaders(doc, path, op);
+        return missing.length ? [{ message: `Missing request header(s): ${missing.join(', ')} – use "Add standard headers", or $ref 'api-standards/v1/common.yaml#/components/parameters/clientIdentifier' and …/clientCorrelationId`, path: opLoc(path, verb) }] : [];
+      }),
+  },
+  {
+    id: 'HDR-002',
+    category: 'design',
+    description: 'Every response (success and error) declares the headers X-Client-Identifier, X-Client-CorrelationId and X-APIMsgRefId',
+    guideline: 'Design §4.3',
+    defaultSeverity: 'error',
+    check: ({ doc, operations }) =>
+      operations.flatMap(({ path, verb, op }) =>
+        Object.entries<any>(op.responses ?? {})
+          .map(([code, r]) => ({ code, missing: missingResponseHeaders(doc, r) }))
+          .filter((x) => x.missing.length)
+          .map((x) => ({ message: `Response ${x.code} misses the header(s) ${x.missing.join(', ')} – use "Add standard headers", or the headers and responses of the standards library`, path: `${opLoc(path, verb)}.responses.${x.code}` })),
+      ),
+  },
+  // ---------------- YAML generator: a standard payload the designer still has to complete
+  {
+    id: 'SCHEMA-003',
+    category: 'design',
+    description: 'A payload the YAML generator could not derive (x-fields-required: true) needs its fields before the design is uploaded',
+    guideline: 'Design §6.5',
+    defaultSeverity: 'error',
+    check: ({ doc }) =>
+      Object.entries<any>(doc.components?.schemas ?? {})
+        .filter(([, s]) => s?.['x-fields-required'] === true)
+        .map(([name]) => ({ message: `"${name}" has no fields yet: enter them in the YAML generator (tab Standard payloads), or define them here and remove x-fields-required`, path: `components.schemas.${name}` })),
   },
 ];
 

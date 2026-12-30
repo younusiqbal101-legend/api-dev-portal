@@ -1,0 +1,39 @@
+<p>Which shared flows, policies and settings the proxy uses, and where each setting is maintained.</p>
+
+<h2>Shared flows</h2>
+<table><tbody>
+<tr><th>Shared flow</th><th>Called by</th><th>Settings in</th><th>Maintained in</th></tr>
+{{#each sharedFlows}}<tr><td><code>{{name}}</code></td><td>{{join calledBy ", "}}</td><td>{{#if kvm}}KVM <code>{{kvm}}</code>{{/if}}</td><td>{{managed}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Policies</h2>
+<table><tbody>
+<tr><th>Policy</th><th>Type</th><th>Shared flow</th><th>Parameters</th><th>Purpose</th></tr>
+{{#each policies}}<tr><td><code>{{name}}</code></td><td>{{type}}</td><td>{{sharedFlow}}</td><td>{{join parameters "; "}}</td><td>{{purpose}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Key value maps</h2>
+<p>Names only: values and secrets are never written on this page.</p>
+<table><tbody>
+<tr><th>KVM</th><th>Keys of this proxy</th><th>Used for</th><th>Maintained in</th></tr>
+{{#each kvms}}<tr><td><code>{{name}}</code></td><td>{{join keys ", "}}</td><td>{{use}}</td><td>{{managed}}</td></tr>
+{{/each}}
+</tbody></table>
+
+{{#if propertySets}}
+<h2>Property sets</h2>
+<table><tbody>
+<tr><th>Property set</th><th>Keys</th></tr>
+{{#each propertySets}}<tr><td><code>{{name}}</code></td><td>{{join keys ", "}}</td></tr>
+{{/each}}
+</tbody></table>
+{{/if}}
+
+<h2>Files in the repository</h2>
+<ul>
+{{#each files}}<li><code>{{this}}</code></li>
+{{/each}}
+</ul>
+<p>Policies are in <code>proxies/{{dev.proxyName}}/apiproxy/policies</code>, target endpoints in <code>proxies/{{dev.proxyName}}/apiproxy/targets</code>.</p>

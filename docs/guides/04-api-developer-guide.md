@@ -36,6 +36,8 @@ ASSIGNED ─▶ you fill the form (IN_PROGRESS) ─▶ Validate ─▶ Submit (S
 * **Bell icon** / email: "New development request: …" with the designer's notes.
 * **Development governance → Development Requests** (status filter).
 
+Before you start, read the **design pages** in Confluence (link in the header of the request): they hold what the designer agreed with the target team, per resource ([Guide 42, section 3](42-confluence-pages-standard-contract-user-guide.md#3-api-developer-developer)).
+
 Open a request and click **Open development form**. The button is visible to the assignee while the status is ASSIGNED, IN_PROGRESS or CHANGES_REQUESTED.
 
 ---
@@ -67,7 +69,7 @@ One row per operation in the YAML. You cannot add resources that are not in the 
 | Method / Path / Operation | From the YAML (read-only) |
 | Quota override (Policy mode) | Only without the traffic framework: optional stricter limit for expensive operations, e.g. search at 100 per minute. With the framework, resource limits are entered on the Traffic tab (3.4) |
 | Target endpoint | The resource's target server and path, chosen on the Target & KVM tab (3.5) |
-| Mediation notes | Transformations or mappings for this resource. They appear on its Confluence Mediation page. |
+| Mediation notes | Transformations or mappings for this resource. They appear on its developer page in Confluence. |
 
 ### 3.3 Tab: Security
 
@@ -243,7 +245,7 @@ Open the request → **Provisioning** tab. Each step shows status, time, attempt
 | 7–11 | Deploy target server → KVMs → property sets → shared flows → (F2: register the security profile, `SECURITY_REGISTER`) → (F3: register the mask set and data class, `DATA_REGISTER`) → proxy to dev | Each waits for its Jenkins build; the proxy build runs the quality gates (F8) and checks the environment's configuration is complete (F7) |
 | 11 | Create / update API product | Operations from the enabled resources |
 | 12 | Grant apps access to the API product | |
-| 13 | Update Confluence pages | Southbound and Mediation pages show the real configuration |
+| 13 | Publish the developer pages in Confluence | Policies, shared flows, targets, limits and configuration of the proxy in the developer folder; your notes on the pages stay. Skipped when the designer has not published the design pages; publish later in the tab **Confluence pages** |
 | 14 | Record deployment & open pull request | API appears in the catalog and in **Releases** (first release, bundle hash, gate results); PR to `develop` |
 
 You receive **"Deployed to dev: <proxy>"** with the PR link. Expand **Run variables** to see the commit, the Jenkins build URLs, the revision, the PR, the Confluence URL and the client IDs.

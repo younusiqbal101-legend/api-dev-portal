@@ -11,7 +11,7 @@ The MVP of F1 was already in the portal: the rule engine, blocking upload, desig
         ▼
  DESIGNER: editor / upload / YAML generator ──▶ lint (governance.service → ruleEngine.lintSpec)
                                                   1 bundle library refs → components, marked x-standard (LIB-003 = error)
-                                                  2 OpenAPI validation + 34 rules (LIB-001/002, IDEM-001 new)
+                                                  2 OpenAPI validation + 37 rules (LIB-001/002, IDEM-001 new)
                                                   3 + naming registry (NAME-001/002, from the database)
                                                   4 approved rule waivers mark findings "waived" (not counted)
                                                   report: rulesetVersion, waivedCount, standards
@@ -29,7 +29,7 @@ The MVP of F1 was already in the portal: the rule engine, blocking upload, desig
 
 | Area | Change |
 |---|---|
-| Shared standards library | New folder `templates/api-standards/v1/common.yaml`: `Error`, `ProblemDetails`, `Money`, `Address`, `Pagination`; parameters `limit`, `offset`, `idempotencyKey`, `correlationId`; responses `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `UnprocessableEntity`, `TooManyRequests`, `TooManyRequestsWithLimits`, `ServerError`; headers `XCorrelationId`, `RetryAfter`, `XRateLimit*`. Owned by ARCHITECT, changed by pull request; a breaking change is a new folder `v2`. |
+| Shared standards library | New folder `templates/api-standards/v1/common.yaml`: `Error`, `ProblemDetails`, `Money`, `Address`, `Pagination`; parameters `limit`, `offset`, `idempotencyKey`, `correlationId` (since 1.1.0 also `clientIdentifier`, `clientCorrelationId`, the matching headers, `XAPIMsgRefId` and the schema `OperationResult`: [Guide 41](41-confluence-pages-standard-contract-framework.md)); responses `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `UnprocessableEntity`, `TooManyRequests`, `TooManyRequestsWithLimits`, `ServerError`; headers `XCorrelationId`, `RetryAfter`, `XRateLimit*`. Owned by ARCHITECT, changed by pull request; a breaking change is a new folder `v2`. |
 | `$ref` resolution | Specs refer to it with `$ref: 'api-standards/v1/common.yaml#/components/<kind>/<Name>'` (any path prefix before `api-standards/` is accepted, so `../api-standards/...` from an IDE works). The lint **bundles** the components into `components`, marked `x-standard: <canonical ref>`, together with the components they refer to (`Error` for `BadRequest`). The stored spec is the bundled one. |
 | New lint rules | **LIB-001** (warn) a schema looks like `Money` / `Address` / `ProblemDetails` · **LIB-002** (warn) a library copy was changed or names an unknown component · **LIB-003** (error, not waivable) unresolvable library ref or a name clash · **IDEM-001** (warn) a POST answering 201 without `Idempotency-Key`. |
 | Naming registry | New tab listing every API (latest version, not rejected / retired) by domain with base path and resources. The lint adds **NAME-001** (warn: similar name – word overlap ≥ 0.6 – or same title) and **NAME-002** (warn: base path already used). |

@@ -188,7 +188,7 @@ Resources tab (Policy mode only). A validate hint asks API key / OAuth CC APIs w
 ## 5. Rollout and rollback
 
 * **No platform change.** No new shared flow, no Apigee or Jenkins setup, no migration. The portal change is enough.
-* The Confluence templates (`templates/confluence/*.hbs`) have new sections. If an admin has saved their own copy of a template in
+* The Confluence templates (now `templates/confluence/developer/*.hbs`, see [Guide 41](41-confluence-pages-standard-contract-framework.md)) have new sections. If an admin has saved their own copy of a template in
   the portal (table `doc_templates`), that copy wins: add the new sections to it.
 * Existing proxies change only when they are generated again (a new development request). The new bundle routes each resource to
   its own TargetEndpoint, on the same backend unless the developer changes it. Calls behave the same: same server, path and

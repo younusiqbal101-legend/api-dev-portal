@@ -19,7 +19,7 @@ manually maintained Confluence pages, manually created Jenkins jobs) with govern
 |---|---|
 | S1 | Role-based portal (Designer, Developer, Reviewer, Approver/design governance, Security governance, Admin, Consumer) |
 | S2 | OpenAPI 3 authoring/upload with automatic validation against design & security guidelines; **violations block upload** |
-| S3 | Automatic generation of Confluence pages – **Northbound**, **Mediation (one per resource)**, **Southbound** – from standard templates |
+| S3 | Automatic generation of Confluence pages from standard templates in two sets: **design pages** (what was agreed) and **developer pages** (what was built), each with **Northbound**, **Mediation (one per resource)** and **Southbound** |
 | S4 | Design review & approval workflow; assignment of approved designs to developers |
 | S5 | Development request capture: proxy name, base path, resources (from YAML), consumer type → authN/authZ, quota, spike arrest, CORS, IP allowlist, threat protection, target server/endpoint, KVMs, shared flows (PreFlow, PostFlow, Target PreFlow, Target PostFlow), consumers, API product |
 | S6 | Development review (approve / request changes loop) |
@@ -68,16 +68,15 @@ flowchart LR
   A[Designer uploads YAML] --> B{Governance lint}
   B -- errors --> A
   B -- ok --> C[Draft saved]
-  C --> D[Submit] --> E[Confluence pages generated]
-  E --> F{Design governance review}
+  C --> D[Submit] --> F{Security, data and design review}
   F -- changes/reject --> A
-  F -- approve --> G[Assign to developer]
+  F -- approve --> E[Design pages in Confluence] --> G[Assign to developer]
   G --> H[Developer fills details] --> I{Validation}
   I -- issues --> H
   I -- ok --> J{Development review}
   J -- changes --> H
   J -- approve --> K[Automated provisioning]
-  K --> L[Deployed to dev + developer notified]
+  K --> L[Deployed to dev + developer pages in Confluence + developer notified]
   L --> M[API in catalog] --> N[Consumer onboarding] --> O{Security approval}
   O -- approve --> P[Credentials + sandbox]
 ```
@@ -115,10 +114,10 @@ Priority: **M** = Must, **S** = Should, **C** = Could.
 ### 6.3 Confluence documentation (FR-CONF)
 | ID | Requirement | P |
 |---|---|---|
-| FR-CONF-01 | On design submission the system generates a page tree: root page, **Northbound**, **Mediation** (parent) with **one child page per resource** (verb + path), **Southbound**. | M |
+| FR-CONF-01 | After the design is approved the designer publishes the **design pages**: overview, **Northbound**, **Mediation** (parent) with **one child page per resource** (verb + path), **Southbound**. The designer completes them in Confluence. | M |
 | FR-CONF-02 | Pages are rendered from standard templates managed by design governance (Admin → Doc Templates); templates fall back to repository defaults. | M |
-| FR-CONF-03 | Re-submission updates existing pages (new Confluence version) instead of duplicating them. | M |
-| FR-CONF-04 | After development approval the pages are re-published with development details (target server, policies, quotas). | M |
+| FR-CONF-03 | Publishing again updates the existing pages instead of duplicating them and **merges with the changes people made**: their text is never overwritten; where both changed the same place, the portal's content is listed on the page for a check. | M |
+| FR-CONF-04 | After the deployment to development the **developer pages** are published in a separate folder, with all policies, shared flows, configuration, target servers and limits of the proxy. | M |
 | FR-CONF-05 | Portal shows a preview of every page and links to published pages. | S |
 | FR-CONF-06 | Mediation pages list the ordered policy pipeline derived from the same plan used to generate the proxy (no drift). | M |
 
@@ -159,7 +158,7 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 | 7–10 | Deploy | Trigger & await: target server → KVMs → shared flows → proxy (dependency order) to **dev** | M |
 | 11 | API product | Create/update product with operations from enabled resources and quota | M |
 | 12 | Grant access | Add product to each app credential | M |
-| 13 | Confluence | Re-publish pages with development details | M |
+| 13 | Confluence | Publish the developer pages (when the design pages were published) | M |
 | 14 | Record | Deployment record; pull request to `develop` | M |
 | 15 | Notify | Developer notified (in-app + e-mail) that the dev deployment is ready for further modification | M |
 | FR-PROV-02 | A failed run shows the failing step and error; *Retry* resumes from the failed step. | | M |
@@ -285,7 +284,7 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 
 ## 11. Acceptance criteria (release level)
 1. A spec with any error-severity violation cannot be uploaded or submitted (verified with rule test suite).
-2. Submitting a valid spec creates 3 + N Confluence pages (N = resources) using the governed templates.
+2. Publishing an approved design creates 4 + N design pages (N = resources), and the deployment to dev 5 + N developer pages, using the governed templates.
 3. Approving a development request results – without manual intervention – in: Apigee developer/AppGroup and app with client ID recorded; artifacts committed; pipelines created and green; proxy deployed to dev; product created and attached; README present; developer notified.
 4. A partner can be onboarded end-to-end with mTLS + OAuth2 CC and call the sandbox from the portal.
 5. Every approval/decision is attributable in the audit log.

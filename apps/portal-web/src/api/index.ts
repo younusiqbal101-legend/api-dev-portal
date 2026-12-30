@@ -1,7 +1,7 @@
 import { http } from './client';
 import type {
-  Design, DesignSummary, DevRequest, ErrorDefinition, ErrorDeployment, ErrorFacets, ErrorSelection, ErrorSetPreview, ErrorSystem, GenerationJob, PlannedApi, ResourcePlan, TargetSummary,
-  GenerationResult, LintReport, PlatformRun, PlatformStatus, ProvisioningRun, User,
+  ConfluenceArea, ConfluenceTree, Design, DesignSummary, DevRequest, ErrorDefinition, ErrorDeployment, ErrorFacets, ErrorSelection, ErrorSetPreview, ErrorSystem, GenerationJob, PlannedApi, ResourcePlan, TargetSummary,
+  GenerationResult, LintReport, PayloadField, PayloadObject, PlatformRun, PlatformStatus, ProvisioningRun, User,
   AppEffectiveLimits, ConsumerLimit, ProxyLimitsDetail, ProxyLimitsDoc, TrafficApp, TrafficDeployment, TrafficProxySummary, TrafficSelection,
   TrafficSetPreview, TrafficTier,
   ObsApiLinks, ObsDeployment, ObsFindResult, ObsOperatorSettings, ObsSettings, ObsStandard, ObsStatus,
@@ -33,6 +33,8 @@ export const api = {
   },
   governance: {
     lint: (spec: string) => d<LintReport>(http.post('/governance/lint', { spec })),
+    /** adds the standard request / response headers to every resource (HDR-001, HDR-002) */
+    standardHeaders: (spec: string) => d<{ spec: string; added: number }>(http.post('/governance/standard-headers', { spec })),
     rules: () => d<{ ruleset: any; rules: any[] }>(http.get('/governance/rules')),
     rulesets: () => d<any[]>(http.get('/governance/rulesets')),
     publish: (name: string, rules: Record<string, { enabled: boolean; severity: string }>) => d(http.post('/governance/rulesets', { name, rules })),
@@ -55,8 +57,11 @@ export const api = {
     retire: (id: string) => d<Design & { deployments: { proxy_name: string; environment: string }[] }>(http.post(`/designs/${id}/retire`)),
     setProductOwner: (id: string, productOwnerId: string) => d<Design>(http.put(`/designs/${id}/product-owner`, { productOwnerId })),
     assign: (id: string, body: { assigneeId: string; dueDate?: string; notes?: string }) => d<{ id: string }>(http.post(`/designs/${id}/assign`, body)),
-    publish: (id: string, targets: string[], audience?: string) => d<Design>(http.post(`/designs/${id}/publish`, { targets, audience })),
-    confluencePreview: (id: string) => d<{ key: string; title: string; body: string; children?: any[] }[]>(http.get(`/designs/${id}/confluence-preview`)),
+    publish: (id: string, targets: string[], audience?: string) => d<Design>(http.post(`/designs/${id}/publish`, { targets, audience }, { timeout: 300000 })),
+    confluencePreview: (id: string, area: ConfluenceArea) =>
+      d<{ key: string; label: string; title: string; html: string }[]>(http.get(`/designs/${id}/confluence-preview${area === 'DEVELOPER' ? '/developer' : ''}`)),
+    /** creates or updates the pages of one area; changes people made on the pages stay */
+    publishConfluence: (id: string, area: ConfluenceArea) => d<ConfluenceTree>(http.post(`/designs/${id}/confluence`, { area }, { timeout: 300000 })),
   },
   specGen: {
     settings: () => d<{ analyzer: 'anthropic' | 'heuristic'; model: string | null; allowedExtensions: string[]; maxFiles: number }>(http.get('/spec-generation/settings')),
@@ -64,6 +69,9 @@ export const api = {
     get: (id: string) => d<GenerationJob>(http.get(`/spec-generation/${id}`)),
     create: (form: FormData) => d<{ id: string }>(http.post('/spec-generation', form, { timeout: 120000 })),
     saveResult: (id: string, index: number, yaml: string) => d<GenerationResult>(http.put(`/spec-generation/${id}/results/${index}`, { yaml })),
+    payloads: (id: string, index: number) => d<{ objects: PayloadObject[]; libraryObjects: string[] }>(http.get(`/spec-generation/${id}/results/${index}/payloads`)),
+    savePayloads: (id: string, index: number, objects: { name: string; fields: PayloadField[] }[]) =>
+      d<GenerationResult>(http.put(`/spec-generation/${id}/results/${index}/payloads`, { objects })),
     createDesign: (id: string, index: number) => d<{ id: string }>(http.post(`/spec-generation/${id}/results/${index}/design`)),
     retry: (id: string) => d(http.post(`/spec-generation/${id}/retry`)),
     inspectTarget: (file: File) => {

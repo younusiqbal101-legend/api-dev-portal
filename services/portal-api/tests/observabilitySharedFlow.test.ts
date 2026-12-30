@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import nodeCrypto from 'node:crypto';
+import YAML from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DATA_COLLECTORS, LOG_SCHEMA, latencyBucket } from '../src/modules/observability/observability.standard';
 
@@ -106,6 +107,36 @@ describe('sf-trace-context-v1 (trace-context.js)', () => {
     expect(c.v['obs.correlationId']).toBe(c.v['obs.trace.traceId']);
     expect(c.v['request.header.X-Correlation-ID']).toBe(c.v['obs.trace.traceId']);
     expect(c.v['obs.correlation.replaced']).toBe('true');
+  });
+
+  it('keeps the client headers for the response and removes invalid ones', () => {
+    const c = ctx({ 'request.header.X-Client-Identifier': 'mobile-app', 'request.header.X-Client-CorrelationId': 'abc"} {"admin":true' });
+    c.exec(traceJs);
+    expect(c.v['obs.client.identifier']).toBe('mobile-app');
+    expect(c.v['request.header.X-Client-Identifier']).toBe('mobile-app');
+    expect(c.v).not.toHaveProperty(['obs.client.correlationId']);
+    expect(c.removed).toEqual(['request.header.X-Client-CorrelationId']);
+    const none = ctx({});
+    none.exec(traceJs);
+    expect(Object.keys(none.v).filter((k) => /client/i.test(k))).toEqual([]);
+  });
+
+  it('accepts exactly the client header values the standards library documents', () => {
+    const p = YAML.parse(fs.readFileSync(path.join(SF, '../../api-standards/v1/common.yaml'), 'utf8')).components.parameters;
+    const inScript = /CORRELATION = \/(.+)\/;/.exec(traceJs)![1].replace('\\-', '-');
+    expect([p.clientIdentifier.schema.pattern, p.clientCorrelationId.schema.pattern]).toEqual([inScript, inScript]);
+  });
+
+  it('returns the standard headers on every response, the client headers only when they were sent', () => {
+    const hook = read('sf-hook-postproxy-v1/sharedflowbundle/sharedflows/default.xml');
+    const header = (f: string) => /<Header name="([^"]+)">([^<]+)</.exec(read(`sf-hook-postproxy-v1/sharedflowbundle/policies/${f}.xml`))!.slice(1);
+    expect(header('AM-MessageReferenceHeader')).toEqual(['X-APIMsgRefId', '{messageid}']);
+    expect(header('AM-ClientIdentifierHeader')).toEqual(['X-Client-Identifier', '{obs.client.identifier}']);
+    expect(header('AM-ClientCorrelationHeader')).toEqual(['X-Client-CorrelationId', '{obs.client.correlationId}']);
+    expect(hook).toContain('<Step><Name>AM-MessageReferenceHeader</Name></Step>');
+    expect(hook).toMatch(/AM-ClientIdentifierHeader<\/Name>\s*<Condition>obs\.client\.identifier != null</);
+    expect(hook).toMatch(/AM-ClientCorrelationHeader<\/Name>\s*<Condition>obs\.client\.correlationId != null</);
+    expect(hook.indexOf('AM-MessageReferenceHeader')).toBeLessThan(hook.indexOf('FC-Logging'));
   });
 });
 

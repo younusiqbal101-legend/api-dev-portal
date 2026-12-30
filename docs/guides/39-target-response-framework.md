@@ -43,7 +43,7 @@ Tell the consumers of an existing API before its proxy is generated again if the
 | Pipelines | `config-check.js` refuses a proxy release when its entry is missing for the environment. `apigee-deploy.sh` (`-prod` / `-branch` jobs) now also applies the KVM files under `framework/` (section 6) |
 | Target log (F5) | New field `errorCode`: the backend's code when the answer was an error |
 | Error catalogue | Migration `026_target_response.sql`: error system `BACKEND` with `DEFAULT` and `UNEXPECTED_RESPONSE` |
-| Documentation | Generated README and the Confluence Southbound and Mediation pages list the rules of every endpoint |
+| Documentation | Generated README and the Confluence developer pages (Southbound and Mediation) list the rules of every endpoint |
 | Roles | No new role |
 
 ## 3. The rules

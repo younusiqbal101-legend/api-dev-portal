@@ -1,0 +1,49 @@
+<p>What the proxy enforces towards the consumers.</p>
+
+<h2>Endpoint</h2>
+<table><tbody>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>URL</td><td><code>{{gatewayUrl}}</code></td></tr>
+<tr><td>Consumer type</td><td>{{dev.consumerType}}</td></tr>
+<tr><td>API product</td><td>{{dev.product.name}}, approval {{dev.product.approvalType}}</td></tr>
+</tbody></table>
+
+<h2>Security</h2>
+<table><tbody>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Authentication</td><td>{{security.authType}}{{#if security.profile}}, security profile {{security.profile}} (checked by sf-security-baseline-v1 before the proxy){{/if}}</td></tr>
+{{#if security.audience}}<tr><td>Audience</td><td>{{security.audience}}</td></tr>{{/if}}
+<tr><td>Scopes</td><td>{{#if security.scopes}}{{join security.scopes ", "}}{{else}}none{{/if}}</td></tr>
+<tr><td>Client certificate</td><td>{{#if security.mtls}}required{{#if security.certBinding}}, the token is bound to it{{/if}}{{else}}not required{{/if}}</td></tr>
+<tr><td>IP ranges</td><td>{{#if security.ipRanges}}{{join security.ipRanges ", "}}{{else}}not restricted{{/if}}</td></tr>
+<tr><td>Browser origins (CORS)</td><td>{{#if security.origins}}{{join security.origins ", "}}{{else}}off{{/if}}</td></tr>
+<tr><td>Largest payload</td><td>{{security.payloadLimitKb}} KB</td></tr>
+<tr><td>JSON structure limits</td><td>{{#if security.json}}on{{else}}off{{/if}}</td></tr>
+<tr><td>Validation against the specification</td><td>{{#if security.oas}}on{{else}}off{{/if}}</td></tr>
+<tr><td>SQL injection protection</td><td>{{security.sqlInjection}}</td></tr>
+</tbody></table>
+
+<h2>Traffic</h2>
+<p>{{#if traffic.framework}}Limits count per consumer and are checked by <code>sf-traffic-policy-v1</code>. The values below are those of the deployment; the current ones are in the portal under Traffic &amp; consumption.{{else}}Limits are policies of this proxy.{{/if}}</p>
+<table><tbody>
+<tr><th>Limit</th><th>Value</th></tr>
+<tr><td>Quota per consumer</td><td>{{traffic.quota}}{{#if traffic.tier}} (tier {{traffic.tier}}){{/if}}</td></tr>
+{{#if traffic.productSpike}}<tr><td>Spike arrest per consumer</td><td>{{traffic.productSpike}}</td></tr>{{/if}}
+<tr><td>Protection of the target, all consumers</td><td>{{traffic.backendSpike}}</td></tr>
+{{#if traffic.proxyDefault}}<tr><td>Proxy limit per consumer</td><td>{{traffic.proxyDefault}}</td></tr>{{/if}}
+{{#if traffic.proxyCeiling}}<tr><td>Highest limit a consumer can get</td><td>{{traffic.proxyCeiling}}</td></tr>{{/if}}
+</tbody></table>
+
+<h2>Consumer apps</h2>
+<table><tbody>
+<tr><th>App</th><th>Consumer</th><th>Type</th></tr>
+{{#each apps}}<tr><td>{{name}}</td><td>{{consumer}}</td><td>{{kind}}</td></tr>
+{{/each}}
+</tbody></table>
+
+<h2>Resources</h2>
+<table><tbody>
+<tr><th>Resource</th><th>Operation</th><th>Scopes</th><th>Own limits</th></tr>
+{{#each resources}}<tr><td><code>{{verb}} {{path}}</code></td><td>{{operationId}}</td><td>{{join scopes ", "}}</td><td>{{limits}}</td></tr>
+{{/each}}
+</tbody></table>

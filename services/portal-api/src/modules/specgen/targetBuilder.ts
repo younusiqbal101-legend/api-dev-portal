@@ -3,13 +3,16 @@
  * resources (one operation per target operation, recorded in x-target-operation) and replace every failure by the APIM
  * standard error:
  *   PASS_THROUGH  paths, parameters and success / request payloads stay as the target defines them
- *   STANDARD      the same resources with the names of the design guidelines (kebab-case nouns, camelCase fields, limits,
- *                 pagination, idempotency); a renamed field or parameter keeps the target's name in x-target-name
+ *   STANDARD      the same resources with the names of the design guidelines (kebab-case nouns, limits, pagination, idempotency)
+ *                 and the portal's standard payloads instead of the target's (standardPayload.ts); a field that differs from
+ *                 the target keeps its origin in x-target-name / x-target-fields
  * Security, metadata and data governance are added by assembleSpec, as for documents.
  */
 import type { GenerationInput } from './specgen.schema';
 import { apiNameFor, assembleSpec, ERR, exampleFor, securityModel, type BuildMeta, type BuiltOperation, type BuiltSpec, type TraceEntry } from './specBuilder';
 import { camel, FORBIDDEN_VERBS, kebab, pascal, pluralize, uniqueName, words } from './naming';
+import { standardCopy } from '../governance/standards';
+import { LIBRARY_SCHEMAS, libraryMatch, moneyFields, standardEnum, standardFieldName, standardisePayloads, standardValue, TARGET_FIELDS_MARKER, TARGET_PAYLOAD_MARKER, type Standardised } from './standardPayload';
 import { derivedOperationId, freeForm, type MediaMap, type TargetApi, type TargetOperation } from './targetSpec';
 
 /** What the requirement documents say about one target operation. */
@@ -84,11 +87,23 @@ class SchemaMapper {
   readonly schemas: Record<string, any> = {};
   renamed = 0;
   limited = 0;
-  constructor(private t: TargetApi, private standard: boolean, private used: Set<string>, private fields: Record<string, string>) {
-    for (const n of Object.keys(t.schemas)) this.names.set(n, uniqueName(standard ? pascal(n) : n, used));
+  constructor(private t: TargetApi, private std: Standardised | null, private used: Set<string>, private fields: Record<string, string>) {
+    for (const n of Object.keys(t.schemas)) this.names.set(n, uniqueName(std?.names.get(n) ?? n, used));
+    if (std) for (const n of LIBRARY_SCHEMAS) used.add(n);
+  }
+  private get standard() {
+    return !!this.std;
   }
   private name(ref: string) {
-    return this.names.get(ref.split('/').pop()!)!;
+    const n = ref.split('/').pop()!;
+    return this.names.get(n) ?? n; // a library schema keeps its name
+  }
+  /** A reference to a component – or to the library schema that has the same content. */
+  private reference(ref: string): any {
+    const lib = this.std ? libraryMatch(this.t.schemas[ref.split('/').pop()!]) : null;
+    if (!lib) return { $ref: `#/components/schemas/${this.name(ref)}` };
+    const own = { $ref: `#/components/schemas/${lib.name}` };
+    return Object.entries(lib.fields).some(([a, b]) => a !== b) ? { allOf: [own], [TARGET_FIELDS_MARKER]: lib.fields } : own;
   }
   /** Adds a component; returns its reference. */
   component(name: string, schema: any): { $ref: string } {
@@ -96,8 +111,8 @@ class SchemaMapper {
     this.schemas[n] = this.top(schema);
     return { $ref: `#/components/schemas/${n}` };
   }
-  private top(schema: any) {
-    const s = this.map(schema);
+  private top(schema: any, owner?: string) {
+    const s = this.map(schema, owner);
     return this.standard || typeof s.$ref === 'string' ? s : { ...s, [TARGET_SCHEMA_MARKER]: true };
   }
   /** Copies the target components that are used, following their references. */
@@ -110,14 +125,15 @@ class SchemaMapper {
       if (done.has(n)) continue;
       done.add(n);
       const original = reverse.get(n);
-      if (original && !this.schemas[n]) this.schemas[n] = this.top(this.t.schemas[original]);
+      if (original && !this.schemas[n]) this.schemas[n] = this.top(this.t.schemas[original], this.std?.owners.get(original));
       queue.push(...refsOf(this.schemas[n]));
     }
   }
-  map(node: any): any {
+  /** owner = the entity whose object this is: it names a field called "id" */
+  map(node: any, owner?: string): any {
     if (!node || typeof node !== 'object') return node;
-    if (typeof node.$ref === 'string') return { $ref: `#/components/schemas/${this.name(node.$ref)}` };
-    const out: Record<string, any> = { ...node };
+    if (typeof node.$ref === 'string') return this.reference(node.$ref);
+    const out: Record<string, any> = this.standard ? standardEnum({ ...node }) : { ...node };
     for (const k of ['items', 'not', 'additionalProperties']) if (node[k] && typeof node[k] === 'object') out[k] = this.map(node[k]);
     for (const k of ['allOf', 'oneOf', 'anyOf']) if (Array.isArray(node[k])) out[k] = node[k].map((s: any) => this.map(s));
     if (node.discriminator?.mapping) out.discriminator = { ...node.discriminator, mapping: Object.fromEntries(Object.entries<any>(node.discriminator.mapping).map(([k, v]) => [k, String(v).startsWith('#/') ? `#/components/schemas/${this.name(v)}` : v])) };
@@ -129,11 +145,19 @@ class SchemaMapper {
     if (node.properties) {
       const used = new Set<string>();
       const rename = new Map<string, string>();
+      const money = moneyFields(node.properties);
+      const own = new Set(Object.keys(node.properties));
       out.properties = Object.fromEntries(
-        Object.entries<any>(node.properties).map(([n, s]) => {
-          const name = uniqueName(camel(n), used);
+        Object.entries<any>(node.properties).filter(([n]) => n !== money?.currency).map(([n, s]) => {
+          // "id" next to an existing "orderId" keeps its name
+          const wanted = standardFieldName(n, owner);
+          const name = uniqueName(wanted !== n && own.has(wanted) ? camel(n) : wanted, used);
           rename.set(n, name);
-          let p = this.map(s);
+          if (money?.amounts.includes(n)) {
+            this.renamed++;
+            return [name, { allOf: [{ $ref: '#/components/schemas/Money' }], ...(s.description ? { description: s.description } : {}), ...(s.readOnly ? { readOnly: true } : {}), [TARGET_FIELDS_MARKER]: { amount: n, currency: money.currency } }];
+          }
+          let p = standardValue(this.map(s), name);
           if (!p.$ref && !p.description && this.fields[name]) p = { ...p, description: this.fields[name] };
           if (name !== n) {
             this.renamed++;
@@ -143,7 +167,10 @@ class SchemaMapper {
           return [name, p];
         }),
       );
-      if (Array.isArray(out.required)) out.required = out.required.map((r: string) => rename.get(r) ?? camel(r));
+      if (Array.isArray(out.required)) {
+        out.required = out.required.filter((r: string) => r !== money?.currency).map((r: string) => rename.get(r) ?? camel(r));
+        if (!out.required.length) delete out.required;
+      }
       if (out.discriminator?.propertyName) out.discriminator = { ...out.discriminator, propertyName: rename.get(out.discriminator.propertyName) ?? out.discriminator.propertyName };
     }
     this.limit(out);
@@ -189,6 +216,7 @@ export function sampleOf(schema: any, schemas: Record<string, any>, name = 'valu
     if (depth > 3) return undefined;
     return Object.fromEntries(Object.entries<any>(schema.properties ?? {}).map(([n, s]) => [n, sampleOf(s, schemas, n, depth + 1, hops + 1)]).filter(([, v]) => v !== undefined));
   }
+  if (name === 'total' && schema.type === 'integer') return Math.max(1, schema.minimum ?? 0); // the list examples hold one item
   if (schema.type === 'integer' || schema.type === 'number') return schema.minimum !== undefined ? schema.minimum + (schema.exclusiveMinimum ? 1 : 0) : schema.type === 'integer' ? 1 : 10.5;
   if (schema.type === 'boolean') return true;
   const byFormat: Record<string, string> = { date: '2026-01-15', 'date-time': '2026-01-15T10:00:00Z', email: 'user@example.com', uuid: '3f2b8c1e-6d4a-4f7b-9a2e-1c5d7e9f0a11', uri: 'https://example.com', binary: '', byte: 'c2FtcGxl' };
@@ -198,14 +226,17 @@ export function sampleOf(schema: any, schemas: Record<string, any>, name = 'valu
 
 const isJson = (ct: string) => /json/i.test(ct) || ct === '*/*';
 
-export function buildFromTarget(t: TargetApi, ctx: TargetContext, input: GenerationInput, meta: BuildMeta): BuiltSpec {
-  const standard = input.buildMode === 'STANDARD';
+export function buildFromTarget(source: TargetApi, ctx: TargetContext, input: GenerationInput, meta: BuildMeta): BuiltSpec {
+  // only a pass-through API publishes the target's payloads: a standard API gets the portal's
+  const std = input.buildMode === 'STANDARD' ? standardisePayloads(source) : null;
+  const standard = !!std;
+  const t = std?.api ?? source;
   const apiName = apiNameFor(ctx.integrationPoint ?? t.title, t.title, meta);
   const sec = securityModel(input);
-  const assumptions = [...t.notes];
-  const openQuestions = [...t.openQuestions];
+  const assumptions = [...t.notes, ...(std?.assumptions ?? [])];
+  const openQuestions = [...(std?.openQuestions ?? []), ...t.openQuestions];
   const usedSchemas = new Set<string>(['Error']);
-  const mapper = new SchemaMapper(t, standard, usedSchemas, ctx.fields);
+  const mapper = new SchemaMapper(t, std, usedSchemas, ctx.fields);
   const own: Record<string, any> = {}; // schemas the generator adds
   const addOwn = (name: string, schema: any) => {
     if (!own[name]) usedSchemas.add(name), (own[name] = schema);
@@ -278,12 +309,12 @@ export function buildFromTarget(t: TargetApi, ctx: TargetContext, input: Generat
     const parameters: any[] = [];
     for (const p of o.parameters) {
       const isPath = p.in === 'path';
-      const name = isPath ? rename.get(camel(p.name)) ?? camel(p.name) : standard && ['query', 'cookie'].includes(p.in) ? uniqueName(camel(p.name), names) : p.name;
-      const schema = mapper.limit(mapper.map(p.schema));
+      const name = isPath ? rename.get(camel(p.name)) ?? camel(p.name) : standard && ['query', 'cookie'].includes(p.in) ? uniqueName(standardFieldName(p.name), names) : p.name;
+      const schema = mapper.limit(standard ? standardValue(mapper.map(p.schema), name) : mapper.map(p.schema));
       const { schema: _s, name: _n, example, ...rest } = p;
       const param = {
         ...rest, name, description: p.description ?? (isPath ? `${words(name).join(' ')} of the ${firstNoun.replace(/-/g, ' ')}.` : `${words(name).join(' ')}.`), schema,
-        ...(example !== undefined ? { example } : {}), ...(name !== p.name ? { [TARGET_NAME_MARKER]: p.name } : {}),
+        ...(example !== undefined && !standard ? { example } : {}), ...(name !== p.name ? { [TARGET_NAME_MARKER]: p.name } : {}),
       };
       const sensitive = ['query', 'path'].includes(p.in) && SENSITIVE_WORDS.test(words(p.name).join(' '));
       if (sensitive) openQuestions.push(`${source}: "${p.name}" is sensitive and is sent in the ${p.in} (blocked by SEC-005). Agree with the target team to move it to a header or the body.`);
@@ -371,6 +402,7 @@ export function buildFromTarget(t: TargetApi, ctx: TargetContext, input: Generat
       ...(o.deprecated ? { deprecated: true } : {}),
       ...(refs.length ? { 'x-source-refs': refs } : {}),
       [TARGET_OP_MARKER]: { method: o.method, path: o.sourcePath, ...(o.operationId ? { operationId: o.operationId } : {}) },
+      ...payloadMarker(std?.payloads[i]),
       security: [{ [sec.scheme]: sec.scoped ? [`${scope}.${write ? 'write' : 'read'}`] : [] }],
       ...(parameters.length ? { parameters } : {}),
       ...(requestBody ? { requestBody } : {}),
@@ -382,6 +414,11 @@ export function buildFromTarget(t: TargetApi, ctx: TargetContext, input: Generat
 
   mapper.collect([paths, mapper.schemas]);
   const schemas = { ...mapper.schemas, ...own };
+  if (standard) {
+    // library schemas used by the standard payloads
+    const used = new Set(refsOf([paths, schemas]));
+    for (const n of LIBRARY_SCHEMAS) if (used.has(n)) schemas[n] = standardCopy('schemas', n);
+  }
   // examples for success and request payloads the target gave none for
   for (const p of Object.values<any>(paths))
     for (const op of Object.values<any>(p))
@@ -392,7 +429,7 @@ export function buildFromTarget(t: TargetApi, ctx: TargetContext, input: Generat
   const list = (a: string[]) => `${a.slice(0, 8).join(', ')}${a.length > 8 ? ` and ${a.length - 8} more` : ''}`;
   assumptions.unshift(`${t.operations.length} resource(s) in the target specification ${t.fileName}, ${built.length} generated.`);
   if (standard) {
-    if (mapper.renamed) assumptions.push(`${mapper.renamed} field(s) were renamed to camelCase; ${TARGET_NAME_MARKER} holds the target's name for the mapping in the proxy.`);
+    if (mapper.renamed) assumptions.push(`${mapper.renamed} field(s) got their standard name or type; ${TARGET_NAME_MARKER} and ${TARGET_FIELDS_MARKER} hold the target's fields for the mapping in the proxy.`);
     if (mapper.limited) assumptions.push(`${mapper.limited} text / list field(s) have no limit in the target specification: 255 characters / 100 entries were set. Check them.`);
     if (paged.length) openQuestions.push(`Pagination (limit, offset) was added to ${list(paged)} because the guidelines require it. Confirm that the target supports it, or how it is mapped.`);
     if (nonJson.length) openQuestions.push(`The target has no JSON payload for ${list(nonJson)}. Standard APIs use JSON: decide on a conversion.`);
@@ -422,6 +459,11 @@ export function buildFromTarget(t: TargetApi, ctx: TargetContext, input: Generat
     openQuestions: [...openQuestions.filter((q) => !(hostKnown && /target host (is not|was not)/.test(q))), ...spec.openQuestions],
   };
 }
+
+const payloadMarker = (p?: Standardised['payloads'][number]) => {
+  const at = Object.fromEntries(Object.entries(p ?? {}).filter(([, v]) => v));
+  return Object.keys(at).length ? { [TARGET_PAYLOAD_MARKER]: at } : {};
+};
 
 const derivedNoun = (o: TargetOperation, fallback: string) => words(o.operationId ?? '').filter((w) => !FORBIDDEN_VERBS.includes(w)).join('-') || fallback;
 

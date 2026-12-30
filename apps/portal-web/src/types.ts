@@ -68,6 +68,21 @@ export interface DesignSummary {
   updated_at: string;
 }
 
+export type ConfluenceArea = 'DESIGN' | 'DEVELOPER';
+/** A page tree of an API in Confluence, as of the last publish. */
+export interface ConfluenceTree {
+  /** missing: published before the designer and developer folders existed */
+  layout?: 2;
+  url: string;
+  publishedAt: string;
+  pages: {
+    key: string; title: string; url: string; label?: string;
+    result?: 'created' | 'updated' | 'merged' | 'unchanged';
+    /** places people and the portal both changed: the page's text was kept */
+    conflicts?: { where: string; portal: string; page: string }[];
+  }[];
+}
+
 export interface Design extends DesignSummary {
   description?: string;
   /** F10: compatibility with the latest approved version below this one */
@@ -78,7 +93,9 @@ export interface Design extends DesignSummary {
   spec_json: any;
   resources: ApiResource[];
   lint_report?: LintReport;
-  confluence?: { url: string; pages: { key: string; title: string; url: string }[]; publishedAt: string };
+  /** designer pages and developer pages in Confluence */
+  confluence?: ConfluenceTree | null;
+  confluence_dev?: ConfluenceTree | null;
   /** where the approved API is published: DEV_PORTAL (API Catalog) and/or CONFLUENCE */
   published_targets?: PublishTarget[];
   published_at?: string | null;
@@ -162,7 +179,7 @@ export interface DevRequest {
   notes?: string;
   due_date?: string;
   config?: any;
-  design: { id: string; title: string; version: string; resources: ApiResource[]; consumer_type: ConsumerType };
+  design: { id: string; title: string; version: string; resources: ApiResource[]; consumer_type: ConsumerType; confluence?: ConfluenceTree | null; confluence_dev?: ConfluenceTree | null };
   reviews: { id: string; decision: string; comments?: string; reviewer_name: string; created_at: string; checklist?: Record<string, boolean> }[];
   provisioning?: ProvisioningRun | null;
 }
@@ -230,6 +247,31 @@ export interface GenerationResult {
   coverage?: TargetCoverage;
   assumptions?: string[];
   openQuestions?: string[];
+}
+
+/** One field of a standard request / response payload as the designer edits it. */
+export interface PayloadField {
+  /** name before the change; empty for a new field */
+  was?: string;
+  name: string;
+  /** a simple type or the name of another object */
+  type: string;
+  list: boolean;
+  required: boolean;
+  readOnly: boolean;
+  description?: string;
+  maxLength?: number;
+  enum?: string[];
+  target?: string;
+}
+export interface PayloadObject {
+  name: string;
+  description?: string;
+  /** no fields could be derived: the designer enters them */
+  incomplete: boolean;
+  locked?: string;
+  usedBy: { operationId: string; method: string; path: string; as: 'request' | 'response' | 'nested' }[];
+  fields: PayloadField[];
 }
 
 export interface GenerationJob {

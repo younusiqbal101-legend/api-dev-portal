@@ -1,0 +1,24 @@
+<ac:structured-macro ac:name="info"><ac:rich-text-body>
+<p>These are the <strong>developer pages</strong> of the API: what was built and deployed. The API developer portal writes them from the approved development request and the generated proxy, and updates them with every deployment.</p>
+<p>You can add your own notes. They stay: when both you and the portal changed the same place, your text is kept and the portal's content is listed at the end of the page.</p>
+</ac:rich-text-body></ac:structured-macro>
+
+<h2>Proxy</h2>
+<table><tbody>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>API</td><td>{{spec.title}} {{spec.version}}</td></tr>
+<tr><td>Proxy</td><td><code>{{dev.proxyName}}</code></td></tr>
+<tr><td>Base path</td><td><code>{{dev.basePath}}</code></td></tr>
+<tr><td>Environment and revision</td><td>{{meta.environment}}{{#if meta.revision}}, revision {{meta.revision}}{{/if}}</td></tr>
+<tr><td>API product</td><td>{{dev.product.name}} ({{dev.product.displayName}})</td></tr>
+<tr><td>Design pages</td><td>{{#if meta.designPagesUrl}}<a href="{{meta.designPagesUrl}}">What was agreed</a>{{else}}not published{{/if}}</td></tr>
+<tr><td>Portal</td><td><a href="{{meta.designUrl}}">Design</a>, <a href="{{meta.requestUrl}}">development request</a></td></tr>
+<tr><td>Source code</td><td>Repository {{meta.repo}}, branch <code>{{meta.branch}}</code>, folder <code>proxies/{{dev.proxyName}}</code></td></tr>
+<tr><td>Pipeline</td><td>{{meta.pipeline}}</td></tr>
+</tbody></table>
+
+<h2>Differences from the design</h2>
+<p>{{fill "what was built differently, why, and who agreed"}}</p>
+
+<h2>Pages</h2>
+<ac:structured-macro ac:name="children"><ac:parameter ac:name="all">true</ac:parameter></ac:structured-macro>

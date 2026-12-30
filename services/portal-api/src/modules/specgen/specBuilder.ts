@@ -8,6 +8,7 @@
  *   Error schema, pagination, idempotency, examples, maxLength/maxItems, no sensitive query params.
  */
 import { standardCopy } from '../governance/standards';
+import { addStandardHeaders } from '../governance/standardHeaders';
 import YAML from 'yaml';
 import type { BlueprintApi, BlueprintField, BlueprintOperation, BlueprintResource, BuildMode, GenerationInput } from './specgen.schema';
 import { securityReviewRequired } from '../onboarding/approval.rules';
@@ -136,7 +137,9 @@ function buildEntitySchemas(m: ResourceModel, schemas: Record<string, any>, exam
   const fields = m.res.entity.fields
     .map((f) => ({ ...f, name: camel(f.name) }))
     .filter((f) => !reserved.has(f.name) && !seen.has(f.name) && seen.add(f.name));
-  if (!fields.filter((f) => !f.readOnly).length) fields.push({ name: 'name', type: 'string', description: `${E} name`, required: true, readOnly: false, pii: false });
+  // nothing in the documents (or a resource the designer added): one placeholder, and the designer completes the fields
+  const incomplete = !fields.length;
+  if (!fields.some((f) => !f.readOnly)) fields.push({ name: 'name', type: 'string', description: `${E} name`, required: true, readOnly: false, pii: false });
 
   const props: Record<string, any> = { [m.idParam]: { type: 'string', maxLength: 64, readOnly: true, description: `${E} identifier` } };
   for (const f of fields) props[f.name] = fieldSchema(f);
@@ -152,9 +155,11 @@ function buildEntitySchemas(m: ResourceModel, schemas: Record<string, any>, exam
     description: m.res.entity.description ?? m.res.description ?? `${E} resource`,
     required: [m.idParam, ...fields.filter((f) => f.required).map((f) => f.name), 'createdAt'],
     properties: props,
+    ...(incomplete ? { 'x-fields-required': true } : {}),
   };
-  schemas[`${E}Create`] = { type: 'object', ...(requiredCreate.length ? { required: requiredCreate } : {}), properties: createProps };
-  schemas[`${E}Update`] = { type: 'object', description: 'Fields that can be changed. Only supplied fields are updated.', properties: createProps };
+  const derived = incomplete ? { 'x-derived': E } : {}; // filled together with the entity (payloadFields.ts)
+  schemas[`${E}Create`] = { type: 'object', ...derived, ...(requiredCreate.length ? { required: requiredCreate } : {}), properties: createProps };
+  schemas[`${E}Update`] = { type: 'object', ...derived, description: 'Fields that can be changed. Only supplied fields are updated.', properties: createProps };
   schemas[`${E}List`] = {
     type: 'object',
     required: ['items', 'total'],
@@ -407,7 +412,7 @@ export interface SpecParts {
 
 /**
  * The frame every generated specification gets, whether it is built from documents or from a target specification:
- * metadata, versioned server URL, security by consumer type, the standard error model and the data governance markers.
+ * standard headers, metadata, versioned server URL, security by consumer type, the standard error model and the data governance markers.
  */
 export function assembleSpec(p: SpecParts, input: GenerationInput, meta: BuildMeta): { doc: Record<string, any>; title: string; yaml: string; assumptions: string[]; openQuestions: string[] } {
   const sec = securityModel(input);
@@ -461,6 +466,9 @@ export function assembleSpec(p: SpecParts, input: GenerationInput, meta: BuildMe
       schemas: p.schemas,
     },
   };
+
+  // the standard request / response headers on every operation, whatever the build type (HDR-001, HDR-002)
+  addStandardHeaders(doc);
 
   // F3: personal data is marked (x-pii, x-data-term) and the API is classified as high as the most sensitive data it exposes
   const gov = applyDataGovernance(doc, input.consumerType, meta.terms);

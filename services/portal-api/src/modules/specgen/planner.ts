@@ -157,7 +157,7 @@ export function applyPlan(analysis: StoredAnalysis, plan: ResourcePlan): StoredA
           ? { ...known, operations: [] }
           : { name: o.resource, ...(o.parent ? { parent: o.parent } : {}), entity: { name: entityName(o.resource), fields: [] }, operations: [] };
         resources.set(seg(o.resource), r);
-        if (!known) openQuestions.push(`"${o.resource}" was added by the designer: complete the fields of ${entityName(o.resource)} in the YAML.`);
+        if (!known) openQuestions.push(`"${o.resource}" was added by the designer: enter the fields of ${entityName(o.resource)} under "Standard payloads".`);
       }
       const existing = known?.operations.find((x) => x.kind === o.kind && (o.kind !== 'ACTION' || actionSegment(x.actionName ?? '') === actionSegment(o.actionName!)));
       r.operations.push(existing ?? { kind: o.kind, ...(o.kind === 'ACTION' ? { actionName: o.actionName } : {}), filters: [], sourceRefs: [] });

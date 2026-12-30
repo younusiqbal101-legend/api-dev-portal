@@ -34,11 +34,17 @@ paths:
       summary: List accounts
       description: Returns a paginated list of customer accounts visible to the calling partner.
       parameters:
+        - $ref: '#/components/parameters/clientIdentifier'
+        - $ref: '#/components/parameters/clientCorrelationId'
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/offset'
       responses:
         '200':
           description: Page of accounts
+          headers:
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
           content:
             application/json:
               schema:
@@ -59,6 +65,8 @@ paths:
       security:
         - oauth2: [accounts.write]
       parameters:
+        - $ref: '#/components/parameters/clientIdentifier'
+        - $ref: '#/components/parameters/clientCorrelationId'
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
         required: true
@@ -69,6 +77,10 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
           content:
             application/json:
               schema:
@@ -90,9 +102,16 @@ paths:
       operationId: getAccount
       summary: Get account
       description: Returns a single customer account by its identifier.
+      parameters:
+        - $ref: '#/components/parameters/clientIdentifier'
+        - $ref: '#/components/parameters/clientCorrelationId'
       responses:
         '200':
           description: Account
+          headers:
+            X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+            X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+            X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
           content:
             application/json:
               schema:
@@ -137,29 +156,82 @@ components:
       description: Unique key so that a retried request is not processed twice.
       schema: { type: string, maxLength: 64 }
       x-standard: api-standards/v1/common.yaml#/components/parameters/idempotencyKey
+    clientIdentifier:
+      name: X-Client-Identifier
+      in: header
+      required: false
+      description: Identifies the calling application or channel, e.g. mobile-app. Returned unchanged in the response.
+      schema: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$' }
+      example: mobile-app
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientIdentifier
+    clientCorrelationId:
+      name: X-Client-CorrelationId
+      in: header
+      required: false
+      description: The consumer's own id of this call. Returned unchanged in the response, so the consumer can match the two.
+      schema: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$' }
+      example: 7f3a1c52-0b9e-4d1f-8a57-2c6e9d40b311
+      x-standard: api-standards/v1/common.yaml#/components/parameters/clientCorrelationId
+  headers:
+    XClientIdentifier:
+      description: The X-Client-Identifier of the request (left out when the request had none).
+      schema: { type: string, maxLength: 64 }
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientIdentifier
+    XClientCorrelationId:
+      description: The X-Client-CorrelationId of the request (left out when the request had none).
+      schema: { type: string, maxLength: 64 }
+      x-standard: api-standards/v1/common.yaml#/components/headers/XClientCorrelationId
+    XAPIMsgRefId:
+      description: Reference of this call given by the API gateway. Quote it when you contact support.
+      schema: { type: string, maxLength: 128 }
+      x-standard: api-standards/v1/common.yaml#/components/headers/XAPIMsgRefId
   responses:
     BadRequest:
       description: Invalid request
+      headers:
+        X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+        X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+        X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
       x-standard: api-standards/v1/common.yaml#/components/responses/BadRequest
     Unauthorized:
       description: Missing or invalid credentials
+      headers:
+        X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+        X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+        X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
       x-standard: api-standards/v1/common.yaml#/components/responses/Unauthorized
     Forbidden:
       description: Not allowed (scope, permission or certificate)
+      headers:
+        X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+        X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+        X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
       x-standard: api-standards/v1/common.yaml#/components/responses/Forbidden
     NotFound:
       description: Resource not found
+      headers:
+        X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+        X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+        X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
       x-standard: api-standards/v1/common.yaml#/components/responses/NotFound
     TooManyRequests:
       description: Rate limit exceeded
+      headers:
+        X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+        X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+        X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
       x-standard: api-standards/v1/common.yaml#/components/responses/TooManyRequests
     ServerError:
       description: Unexpected error
+      headers:
+        X-Client-Identifier: { $ref: '#/components/headers/XClientIdentifier' }
+        X-Client-CorrelationId: { $ref: '#/components/headers/XClientCorrelationId' }
+        X-APIMsgRefId: { $ref: '#/components/headers/XAPIMsgRefId' }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
       x-standard: api-standards/v1/common.yaml#/components/responses/ServerError
   schemas:

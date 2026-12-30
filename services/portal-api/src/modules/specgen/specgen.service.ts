@@ -9,6 +9,11 @@ import { DOC_TYPES, GenerationInput, ResourcePlan, StoredAnalysis } from './spec
 import { ALLOWED_EXTENSIONS, extensionOf, extractText, MAX_FILES, SPEC_EXTENSIONS } from './documentExtractor';
 import { findOperations, parseStructured, readDocument, readOpenApi, summarizeTarget } from './targetSpec';
 import { coverageOf } from './targetBuilder';
+import { LIBRARY_SCHEMAS } from './standardPayload';
+import { applyPayloads, payloadsOf, type PayloadChange } from './payloadFields';
+import { termAliases } from './dataGovernance';
+import { activeTerms } from '../data/data.service';
+import { DEFAULT_TERMS } from '../data/data.standard';
 import { applyPlan, planOf } from './planner';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
 import { lintWithActiveRuleset } from '../governance/governance.service';
@@ -52,6 +57,22 @@ async function readTarget(f: UploadedFile) {
   } catch (e: any) {
     throw BadRequest(e.message);
   }
+}
+
+/** A result whose payloads the designer may define: standard APIs only, before the design exists. */
+async function standardResult(id: string, index: number, user: AuthUser) {
+  const job = await ownedJob(id, user);
+  const r = job.results[index];
+  if (!r) throw NotFound('Generated specification');
+  if (r.buildMode === 'PASS_THROUGH') throw InvalidState("A pass-through API publishes the target's payloads as they are. Choose Standard API to define them.");
+  let doc: any;
+  try {
+    doc = YAML.parse(r.yaml);
+  } catch (e: any) {
+    throw BadRequest(`Invalid YAML: ${e.message}`);
+  }
+  if (!doc || typeof doc !== 'object') throw BadRequest('The YAML is empty');
+  return { r, doc };
 }
 
 export const specgenService = {
@@ -145,6 +166,23 @@ export const specgenService = {
     job.results[index] = { ...r, yaml: yamlText, lint, edited: true, ...(target ? { coverage: coverageOf(doc, target.api) } : {}) };
     await specgenRepo.update(id, { results: job.results });
     return job.results[index];
+  },
+
+  /** Request and response objects of a standard API with their fields (from the saved YAML). */
+  async payloads(id: string, index: number, user: AuthUser) {
+    const { doc } = await standardResult(id, index, user);
+    return { objects: payloadsOf(doc), libraryObjects: LIBRARY_SCHEMAS };
+  },
+
+  /** The designer enters or changes request / response fields: written into the YAML, examples and markers follow. */
+  async savePayloads(id: string, index: number, change: PayloadChange, user: AuthUser) {
+    const { r, doc } = await standardResult(id, index, user);
+    const terms = await activeTerms();
+    const { changed } = applyPayloads(doc, change, termAliases(terms.length ? terms : DEFAULT_TERMS));
+    const comments = /^(?:#[^\n]*\n)*/.exec(r.yaml)![0];
+    const saved = await this.saveResult(id, index, comments + YAML.stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false }), user);
+    await audit(user.id, 'SPEC_GENERATION_PAYLOADS_CHANGED', 'spec_generation', id, { apiName: r.apiName, objects: changed });
+    return saved;
   },
 
   /** Hands a generated YAML over to the normal design workflow (DRAFT design, governed upload). */

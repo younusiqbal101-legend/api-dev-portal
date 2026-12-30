@@ -4,7 +4,7 @@ import { asyncHandler, param, validateBody } from '../../common/http';
 import { query } from '../../db/pool';
 import { requireRole } from '../../middleware/auth';
 import { BadRequest } from '../../common/errors';
-import { loadTemplate, TEMPLATE_KEYS, TemplateKey } from '../confluence/confluence.service';
+import { loadTemplate, TEMPLATE_KEYS, TemplateKey, templateProblem } from '../confluence/confluence.service';
 import { listAudit, audit } from '../audit/audit.service';
 import { notificationsRepo } from '../notifications/notification.service';
 import { integrationHealth } from './health.service';
@@ -26,6 +26,8 @@ adminRouter.put(
   asyncHandler(async (req, res) => {
     const key = param(req, 'key') as TemplateKey;
     if (!TEMPLATE_KEYS.includes(key)) throw BadRequest('Unknown template');
+    const problem = await templateProblem(key, req.body.content);
+    if (problem) throw BadRequest(problem);
     await query(
       `INSERT INTO doc_templates(key, content, updated_by) VALUES ($1,$2,$3)
        ON CONFLICT (key) DO UPDATE SET content=EXCLUDED.content, updated_by=EXCLUDED.updated_by, updated_at=now()`,

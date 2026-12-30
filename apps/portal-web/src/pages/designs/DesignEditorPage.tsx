@@ -22,6 +22,7 @@ export default function DesignEditorPage() {
   const [report, setReport] = useState<LintReport | null>(null);
   const [linting, setLinting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
   const timer = useRef<number>();
 
@@ -45,6 +46,20 @@ export default function DesignEditorPage() {
 
   const loadSample = async () => setSpec(await (await fetch('/samples/customer-accounts-v1.yaml')).text());
   const loadTemplate = async () => setSpec(await (await fetch('/samples/api-design-template.yaml')).text());
+
+  const addHeaders = async () => {
+    setAdding(true);
+    try {
+      const r = await api.governance.standardHeaders(spec);
+      setSpec(r.spec);
+      message.success(r.added ? 'Standard headers added to every resource – check and save' : 'Every resource already has the standard headers');
+    } catch (e) {
+      message.error(errorBody(e).message);
+    } finally {
+      setAdding(false);
+    }
+  };
+  const headersMissing = !!report?.violations.some((v) => v.ruleId === 'HDR-001' || v.ruleId === 'HDR-002');
 
   const save = async () => {
     setSaving(true);
@@ -74,6 +89,7 @@ export default function DesignEditorPage() {
             {!id && <Button icon={<FileAddOutlined />} onClick={loadTemplate}>Load blank template</Button>}
             {!id && <Button icon={<FileAddOutlined />} onClick={loadSample}>Load reference sample</Button>}
             {!id && <LinkButton to="/yaml-generator/new">Generate from documents</LinkButton>}
+            {headersMissing && <Button loading={adding} onClick={addHeaders}>Add standard headers</Button>}
             <Button onClick={() => setLibOpen(true)}>Standards library</Button>
             <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!report?.valid || linting} onClick={save}>Save design</Button>
           </>
