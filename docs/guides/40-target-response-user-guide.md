@@ -138,7 +138,7 @@ For every backend (use a mock when an error cannot be produced):
 | XML / SOAP: status 200 with an HTML page | code `UNEXPECTED_RESPONSE` |
 | description with a stack trace or database error | not in the answer |
 
-Every error answer has `code`, `system`, `message`, `reason` and `correlationId`, and never the backend's own body.
+Every error answer has exactly `code`, `message`, `reason`, `APIMsgRefId` and `timestamp`, and never the backend's own body.
 
 ## 6. Architect and Security
 

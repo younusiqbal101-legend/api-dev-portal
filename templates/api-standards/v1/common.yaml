@@ -6,11 +6,12 @@
 #  Keep a copy of this folder next to your spec (api-standards/v1/common.yaml) so your IDE and Spectral resolve it.
 #  On upload the portal bundles the referenced components into your spec (marked x-standard) – do not edit them there.
 #  Owner: architects (ARCHITECT). Change only through a pull request; a breaking change is a new folder (v2).
+#  Exception 1.2.0: the schema Error changed in place, because the gateway returns one error object for every API.
 # =====================================================================================
 openapi: 3.0.3
 info:
   title: API standards library
-  version: 1.1.0
+  version: 1.2.0
   description: Shared parameters, headers, responses and schemas referenced by every API of the enterprise.
 paths: {}
 components:
@@ -64,7 +65,7 @@ components:
       description: Reference of this call given by the API gateway. Quote it when you contact support.
       schema: { type: string, maxLength: 128 }
     XCorrelationId:
-      description: Correlation id of the call (also in every error body).
+      description: Correlation id of the call across all systems.
       schema: { type: string, maxLength: 64 }
     RetryAfter:
       description: Seconds to wait before retrying.
@@ -149,19 +150,14 @@ components:
   schemas:
     Error:
       type: object
-      required: [code, message, correlationId]
+      description: Standard error object of every 4xx and 5xx response.
+      required: [code, message, reason, APIMsgRefId, timestamp]
       properties:
-        code: { type: string, maxLength: 64 }
-        message: { type: string, maxLength: 512 }
-        correlationId: { type: string, maxLength: 64 }
-        details:
-          type: array
-          maxItems: 50
-          items:
-            type: object
-            properties:
-              field: { type: string, maxLength: 128 }
-              issue: { type: string, maxLength: 256 }
+        code: { type: string, maxLength: 64, description: Error code. }
+        message: { type: string, maxLength: 1000, description: Text that explains the error. }
+        reason: { type: string, maxLength: 100, description: 'Short reason in capitals, for example NOT_FOUND.' }
+        APIMsgRefId: { type: string, maxLength: 128, description: Reference of this call given by the API gateway. Quote it when you contact support. }
+        timestamp: { type: string, format: date-time, description: Time of the error (UTC). }
     ProblemDetails:
       type: object
       description: RFC 9457 problem details (only where a partner contract requires it; the default is Error).

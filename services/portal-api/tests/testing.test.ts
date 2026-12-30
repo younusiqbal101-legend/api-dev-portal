@@ -137,7 +137,7 @@ describe('F9 contract validator', () => {
 
 describe('F9 runner', () => {
   const s = t.generateSuite(mini, opts);
-  const err = (code: string) => JSON.stringify({ code, message: 'm', correlationId: 'c' });
+  const err = (code: string) => JSON.stringify({ code, message: 'm', reason: 'R', APIMsgRefId: 'c', timestamp: '2026-12-30T10:00:00.000Z' });
   type Req = { method: string; url: string; headers: Record<string, string>; body?: string };
   const seen: Req[] = [];
   const server = async (req: Req) => {
@@ -212,10 +212,10 @@ describe('F9 CLI end to end', () => {
       res.setHeader('content-type', 'application/json');
       if (!ok) {
         res.statusCode = 401;
-        res.end(JSON.stringify({ code: 'AUTH', message: 'no', correlationId: 'c' }));
+        res.end(JSON.stringify({ code: 'AUTH', message: 'no', reason: 'R', APIMsgRefId: 'c', timestamp: '2026-12-30T10:00:00.000Z' }));
       } else if (req.url?.endsWith('ORD-9999')) {
         res.statusCode = 404;
-        res.end(JSON.stringify({ code: 'NF', message: 'no', correlationId: 'c' }));
+        res.end(JSON.stringify({ code: 'NF', message: 'no', reason: 'R', APIMsgRefId: 'c', timestamp: '2026-12-30T10:00:00.000Z' }));
       } else {
         res.statusCode = 200;
         res.end(JSON.stringify({ id: 'o1', status: 'BROKEN' }));

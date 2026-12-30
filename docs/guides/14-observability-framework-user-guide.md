@@ -106,11 +106,11 @@ Deploy again whenever you change settings. New APIs get their dashboard and aler
 
 ### 2.5 Find one call
 
-A consumer or backend team gives you a correlation id or trace id:
+A consumer gives you the `APIMsgRefId` of an error body (or the header `X-APIMsgRefId`), a backend team a correlation id or trace id:
 
 1. **Observability → Find a call** → paste the id → optionally choose the environment → **Find**.
 2. **Logs** opens Logs Explorer with the query; **Trace** opens Cloud Trace (when sampling caught the call). The query is shown so you can copy it.
-3. An id that is refused (*Not a valid correlation id*) never reached the logs: the gateway replaced it. Ask for the `X-Correlation-ID` the consumer **got back**.
+3. An id that is refused (*Not a valid correlation id*) never reached the logs: the gateway replaced it. Ask for the `APIMsgRefId` or the `X-Correlation-ID` the consumer **got back**.
 
 ### 2.6 Runbooks
 
@@ -284,6 +284,6 @@ Administrators pass every role check; still follow segregation of duties.
 | `operation` / `pathTemplate` empty | Same, or the call failed before the operation flow (e.g. invalid key) – expected. |
 | `tenant` empty | App created before F5: add the app attribute `tenant`. |
 | `clientIpHash` always null | No salt reference in the settings, or the deployment has not run since. |
-| Find a call: *Not a valid correlation id* | The id has characters the gateway does not accept; use the id returned in the response. |
+| Find a call: *Not a valid correlation id or APIMsgRefId* | The id has characters the gateway does not accept; use the id returned in the response. |
 | Development run: *monitoringWarning* | Dashboard / alerts not applied for the new API; the next observability deployment applies them. Fix the cause shown (Jenkinsfile missing → bootstrap; 403 → IAM). |
 | Settings: *changed by someone else* | Reload the page and make your change again. |

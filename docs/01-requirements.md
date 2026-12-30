@@ -212,7 +212,7 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 ### 6.11 Error framework (FR-ERR) – see guide 10
 | ID | Requirement | P |
 |---|---|---|
-| FR-ERR-01 | Shared flow `sf-error-handler-v1` takes `errfw.input.*` (system, code, httpStatus, message, reason, language, override, details, raise) and returns `{code, system, message, reason, correlationId, details?}` with the error's HTTP status. | M |
+| FR-ERR-01 | Shared flow `sf-error-handler-v1` takes `errfw.input.*` (system, code, httpStatus, message, reason, language, override, raise) and returns `{code, message, reason, APIMsgRefId, timestamp}` with the error's HTTP status. | M |
 | FR-ERR-02 | Lookup order in the environment KVM `error-catalog`: `SYSTEM.CODE` → `SYSTEM.DEFAULT` → `GLOBAL.DEFAULT` → built-in 500. A missing or unreadable KVM never breaks error handling. | M |
 | FR-ERR-03 | `override=true` replaces code, status, message and reason of a *default* error with the input values; a catalogue entry is never overridden. | M |
 | FR-ERR-04 | Language: input language → `Accept-Language` → base language → the error's default language → `en` → first available. | M |

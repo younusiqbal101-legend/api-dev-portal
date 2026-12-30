@@ -318,7 +318,7 @@ Cloud: REST v2 (`/wiki/api/v2/pages`); Data Center: `/rest/api/content`. Two fol
 | POST /designs/{id}/review · /assign | APPROVER | decision · create dev request |
 | GET /designs/{id}/confluence-preview · /developer | any · staff | design pages / developer pages as the portal writes them |
 | POST /designs/{id}/confluence | DESIGNER (owner) / DEVELOPER (assignee) | publish or update the pages of one area (`DESIGN`, `DEVELOPER`) |
-| POST /governance/standard-headers | any | specification text with the standard headers added |
+| POST /governance/standard-headers | any | specification text with the standard headers added and the error object updated |
 | GET /dev-requests · /{id} · /{id}/prefill | DEVELOPER/REVIEWER | list / detail / pre-filled config |
 | PUT /dev-requests/{id}/config · POST /validate · /submit | DEVELOPER (assignee) | draft / validate / submit |
 | POST /dev-requests/{id}/review · /retry | REVIEWER | approve (starts automation) / retry |

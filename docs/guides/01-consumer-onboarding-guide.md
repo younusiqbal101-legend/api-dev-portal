@@ -256,7 +256,7 @@ curl --cert partner-client.crt --key partner-client.key \
 | Respect `429 Too Many Requests` and back off with retries | Spike arrest and quota protect the backend |
 | Use pagination (`limit`/`offset` or `pageSize`/`pageToken`) | Large responses are capped |
 | Keep payloads within limits (default 512 KB) | Larger requests get 413 |
-| Handle the standard error body `{code, message, correlationId, details}` | Same format for every API |
+| Handle the standard error body `{code, message, reason, APIMsgRefId, timestamp}` | Same format for every API |
 
 ---
 
@@ -274,9 +274,9 @@ curl --cert partner-client.crt --key partner-client.key \
 | 400 | Request does not match the API specification | Check required fields, types and lengths in the spec |
 | 413 `PAYLOAD_TOO_LARGE` | Body larger than allowed | Reduce the payload or paginate |
 | 429 | Spike arrest or quota exceeded | Back off and retry; if your contract needs more, use **Manage → Request higher quota** (section 11.3) |
-| 502 `BACKEND_ERROR` / 503 / 504 | Backend problem | Retry with backoff; contact support with the `correlationId` |
+| 502 `BACKEND_ERROR` / 503 / 504 | Backend problem | Retry with backoff; contact support with the `APIMsgRefId` |
 
-When you contact support, always give the **correlationId**, the time (with timezone), the environment and your app name.
+When you contact support, always give the **APIMsgRefId** and the **timestamp** from the error body, the environment and your app name.
 
 ---
 

@@ -34,7 +34,7 @@ export const api = {
   governance: {
     lint: (spec: string) => d<LintReport>(http.post('/governance/lint', { spec })),
     /** adds the standard request / response headers to every resource (HDR-001, HDR-002) */
-    standardHeaders: (spec: string) => d<{ spec: string; added: number }>(http.post('/governance/standard-headers', { spec })),
+    standardHeaders: (spec: string) => d<{ spec: string; added: number; errorUpdated: boolean }>(http.post('/governance/standard-headers', { spec })),
     rules: () => d<{ ruleset: any; rules: any[] }>(http.get('/governance/rules')),
     rulesets: () => d<any[]>(http.get('/governance/rulesets')),
     publish: (name: string, rules: Record<string, { enabled: boolean; severity: string }>) => d(http.post('/governance/rulesets', { name, rules })),

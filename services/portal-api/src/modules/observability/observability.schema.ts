@@ -36,7 +36,7 @@ export const DeploymentInput = z.object({
 });
 
 export const FindInput = z.object({
-  id: z.string().trim().min(1).max(64),
+  id: z.string().trim().min(1).max(128), // APIMsgRefId: at most 128
   environment: z.string().trim().max(63).optional(),
 });
 

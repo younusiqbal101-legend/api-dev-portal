@@ -138,16 +138,16 @@ Other codes when applicable: 409 conflict, 412 precondition, 415 media type, 422
 ```yaml
 Error:
   type: object
-  required: [code, message, correlationId]
+  required: [code, message, reason, APIMsgRefId, timestamp]
   properties:
-    code:          { type: string, maxLength: 64,  example: VALIDATION_FAILED }
-    message:       { type: string, maxLength: 512 }
-    correlationId: { type: string, maxLength: 64 }
-    details:
-      type: array
-      maxItems: 50
-      items: { type: object, properties: { field: { type: string }, issue: { type: string } } }
+    code:        { type: string, maxLength: 64 }      # error code, e.g. E1001
+    message:     { type: string, maxLength: 1000 }    # text that explains the error
+    reason:      { type: string, maxLength: 100 }     # short reason in capitals, e.g. NOT_FOUND
+    APIMsgRefId: { type: string, maxLength: 128 }     # reference of the call, same value as the header X-APIMsgRefId
+    timestamp:   { type: string, format: date-time }  # time of the error, UTC
 ```
+The object has exactly these fields. `RESP-003` refuses a specification whose `Error` misses one, leaves one optional or adds another. Take it from the library (`$ref: 'api-standards/v1/common.yaml#/components/schemas/Error'`), or click **Update error object** in the design editor. Details: [Guide 43](guides/43-error-object-framework.md).
+
 All 4xx/5xx responses `$ref: '#/components/schemas/Error'`. Gateway-generated errors (Apigee faults) use the same shape. Never return stack traces or backend error bodies: errors of the backend reach the consumer in this shape too, through `sf-target-response-v1` ([Guide 39](guides/39-target-response-framework.md)).
 
 ### 5.4 Examples — `RESP-004`
@@ -178,7 +178,7 @@ A suspended consumer gets 403 `TRAFFIC.SUSPENDED` (already covered by the mandat
 
 ## 6. Data & schemas
 ### 6.1 Naming — `SCHEMA-001`
-camelCase property names; enums UPPER_SNAKE_CASE; booleans as `isX`/`hasX` where natural.
+camelCase property names (only exception: `APIMsgRefId` of the standard error object); enums UPPER_SNAKE_CASE; booleans as `isX`/`hasX` where natural.
 ### 6.2 Reuse — `SCHEMA-002`
 Reusable schemas under `components/schemas`; request/response bodies reference them via `$ref`.
 ### 6.3 Types & formats
@@ -250,7 +250,7 @@ Findings the team accepts for a while are not "approved around": they need a **r
 
 ### 12.1 Shared standards library — `LIB-001`, `LIB-002`, `LIB-003`
 Common building blocks live once, in `templates/api-standards/v1/common.yaml` (owned by the architects, changed only by
-pull request; a breaking change is a new folder `v2`). Download it from **Design Standards & Waivers → Standards library**
+pull request; a breaking change is a new folder `v2`. The `Error` of release 1.2.0 was the agreed exception, see 5.3). Download it from **Design Standards & Waivers → Standards library**
 and keep it next to your spec as `api-standards/v1/common.yaml` so your IDE and Spectral resolve it.
 
 | Kind | Components |

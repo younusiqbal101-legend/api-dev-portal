@@ -28,7 +28,7 @@ This version adds the **Next** stage of the framework: generated positive and ne
    Jenkinsfile.proxy         dev    profile full    credential apim-test-<proxy>
    Jenkinsfile.promote       next   profile full    credential apim-test-<proxy>
    Jenkinsfile.release-prod  prod   profile smoke   credential apim-test-<proxy>-prod
-     every answer → documented response schema · every 4xx/5xx → standard error model (code, message, correlationId)
+     every success → documented response schema · every 4xx/5xx → standard error model (code, message, reason, APIMsgRefId, timestamp)
      gate apiTests (ci/quality-gates.json): off | warn | block
      build description line 2:  apim-tests artifact=… env=… rev=… result=pass passed=… failed=… … coverage=…
      archived: api-tests-report.json (ids, codes, violation paths / rules – never bodies, values or credentials)
@@ -48,7 +48,7 @@ This version adds the **Next** stage of the framework: generated positive and ne
 | Area | Change |
 |---|---|
 | Test generator | New script `templates/apim-repo/ci/scripts/api-tests.js` (Node 18+, no dependencies). `generateSuite(oas, opts)` builds the suite of an API from its contract: a **positive** test for every operation from the documented example, and the **negative** tests of the framework: missing auth → 401, wrong scope → 403, unknown id → 404, invalid body → 400, over-long string → 400, oversized payload → 413, rate limit → 429. |
-| Contract tests | `runSuite` validates every answer against the documented response schema of its status code, and every 4xx / 5xx against the **standard error model** of the error framework (`code`, `message`, `correlationId`). A violation is recorded as a path and a rule, never as the value. |
+| Contract tests | `runSuite` validates every success against the documented response schema of its status code, and every 4xx / 5xx against the **standard error model** of the error framework (exactly `code`, `message`, `reason`, `APIMsgRefId`, `timestamp`; always the model of the script, also for older suites). A violation is recorded as a path and a rule, never as the value. |
 | Generator | `generateAll` adds `tests/api/<proxy>.json` to the files provisioning commits. The suite is regenerated with every development request, so it follows the contract. |
 | Pipelines | New stage **API tests** in `Jenkinsfile.proxy` (dev), `Jenkinsfile.promote` (every non-production promotion) and `Jenkinsfile.release-prod` (production, smoke profile only). It appends the `apim-tests …` line to the build description and archives `api-tests-report.json`. |
 | Quality gate | New setting `apiTests` (`off` / `warn` / `block`, default `warn`) in `ci/quality-gates.json` and in the portal's release policy (F8). `block` fails the build on a failed test. |

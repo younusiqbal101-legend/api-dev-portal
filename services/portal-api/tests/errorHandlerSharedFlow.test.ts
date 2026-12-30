@@ -42,7 +42,9 @@ describe('sf-error-handler-v1', () => {
     expect(r.body.code).toBe('E1001');
     expect(r.body.reason).toBe('PAYMENT_NOT_FOUND');
     expect(r.vars['errfw.result.source']).toBe('CATALOG');
-    expect(r.body.correlationId).toBe('msg-1');
+    expect(r.body).toEqual({ code: 'E1001', message: 'The payment does not exist.', reason: 'PAYMENT_NOT_FOUND', APIMsgRefId: 'msg-1', timestamp: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/) });
+    expect(r.vars['errfw.result.correlationId']).toBe('msg-1');
+    expect(r.vars['errfw.result.system']).toBe('PAYMENTS');
   });
 
   it('picks the language from input, then Accept-Language, then the default language', () => {
@@ -82,14 +84,14 @@ describe('sf-error-handler-v1', () => {
     expect(builtIn.vars['errfw.result.source']).toBe('BUILT_IN');
   });
 
-  it('ignores invalid override status and malformed KVM values, and adds details', () => {
+  it('ignores invalid override status and malformed KVM values, and never adds fields to the error object', () => {
     const r = runSharedFlow({ 'PAYMENTS.E1002': '{not json', ...KVM }, {
       'errfw.input.system': 'PAYMENTS', 'errfw.input.code': 'E1002', 'errfw.input.override': 'true', 'errfw.input.httpStatus': '200',
       'errfw.input.details': '[{"field":"amount","issue":"must be positive"}]',
     });
     expect(r.status).toBe(502); // 200 is not an error status -> default status kept
     expect(r.vars['errfw.result.warning']).toBeTruthy();
-    expect(r.body.details).toEqual([{ field: 'amount', issue: 'must be positive' }]);
+    expect(Object.keys(r.body)).toEqual(['code', 'message', 'reason', 'APIMsgRefId', 'timestamp']);
   });
 
   describe('return actual error code / description (per error in the catalogue)', () => {
@@ -104,7 +106,7 @@ describe('sf-error-handler-v1', () => {
     it('returns the passed code and description, keeping status, reason and system from the catalogue', () => {
       const r = runSharedFlow(DEP, { 'errfw.input.system': 'CORE', 'errfw.input.code': 'BACKEND_FAILURE', 'errfw.input.message': 'ORA-12541: TNS no listener' });
       expect(r.status).toBe(502);
-      expect(r.body).toMatchObject({ code: 'BACKEND_FAILURE', system: 'CORE', reason: 'DEPENDENCY_FAILED', message: 'ORA-12541: TNS no listener' });
+      expect(r.body).toMatchObject({ code: 'BACKEND_FAILURE', reason: 'DEPENDENCY_FAILED', message: 'ORA-12541: TNS no listener' });
       expect(r.vars['errfw.result.source']).toBe('CATALOG');
       expect([r.vars['errfw.result.actualCode'], r.vars['errfw.result.actualMessage']]).toEqual(['true', 'true']);
     });

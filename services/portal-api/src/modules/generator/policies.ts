@@ -5,8 +5,12 @@ import type { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { esc, XML_HEADER } from './xml';
 
 const wrap = (body: string) => XML_HEADER + body.trim() + '\n';
-const errorPayload = (code: string, message: string) =>
-  `{"code":"${code}","message":"${message}","correlationId":"{request.header.X-Correlation-ID}"}`;
+/** A time format with colons must come from a variable, a template cannot hold it as a literal. */
+const errorTimeFormat = (indent: string) =>
+  ['<AssignVariable>', '  <Name>apierror.timeFormat</Name>', "  <Value>yyyy-MM-dd'T'HH:mm:ss.SSS'Z'</Value>", '</AssignVariable>'].map((l) => indent + l).join('\n');
+/** Standard error object (standards library, schema Error); needs errorTimeFormat() earlier in the same policy. */
+const errorPayload = (code: string, message: string, reason: string) =>
+  `{"code":"${code}","message":"${message}","reason":"${reason}","APIMsgRefId":"{messageid}","timestamp":"{timeFormatUTCMs(apierror.timeFormat,system.timestamp)}"}`;
 
 export const policies = {
   correlationId: () =>
@@ -52,11 +56,12 @@ ${rules}
     wrap(`
 <RaiseFault continueOnError="false" enabled="true" name="RF-mTLS-Required">
   <FaultResponse>
+${errorTimeFormat('    ')}
     <Set>
       <StatusCode>403</StatusCode>
       <ReasonPhrase>Forbidden</ReasonPhrase>
       <Headers><Header name="Content-Type">application/json</Header></Headers>
-      <Payload contentType="application/json">${errorPayload('MTLS_REQUIRED', 'A valid client certificate is required')}</Payload>
+      <Payload contentType="application/json">${errorPayload('MTLS_REQUIRED', 'A valid client certificate is required', 'FORBIDDEN')}</Payload>
     </Set>
   </FaultResponse>
   <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
@@ -122,10 +127,11 @@ ${scopes.length ? `  <Scope>${esc(scopes.join(' '))}</Scope>\n` : ''}</OAuthV2>`
     wrap(`
 <RaiseFault continueOnError="false" enabled="true" name="RF-PayloadTooLarge">
   <FaultResponse>
+${errorTimeFormat('    ')}
     <Set>
       <StatusCode>413</StatusCode>
       <ReasonPhrase>Payload Too Large</ReasonPhrase>
-      <Payload contentType="application/json">${errorPayload('PAYLOAD_TOO_LARGE', 'Request payload exceeds the allowed size')}</Payload>
+      <Payload contentType="application/json">${errorPayload('PAYLOAD_TOO_LARGE', 'Request payload exceeds the allowed size', 'PAYLOAD_TOO_LARGE')}</Payload>
     </Set>
   </FaultResponse>
   <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
@@ -365,22 +371,37 @@ ${
     wrap(`
 <RaiseFault continueOnError="false" enabled="true" name="RF-NotFound">
   <FaultResponse>
+${errorTimeFormat('    ')}
     <Set>
       <StatusCode>404</StatusCode>
       <ReasonPhrase>Not Found</ReasonPhrase>
-      <Payload contentType="application/json">${errorPayload('RESOURCE_NOT_FOUND', 'No resource matches {request.verb} {proxy.pathsuffix}')}</Payload>
+      <Payload contentType="application/json">${errorPayload('RESOURCE_NOT_FOUND', 'No resource matches {request.verb} {proxy.pathsuffix}', 'NOT_FOUND')}</Payload>
     </Set>
   </FaultResponse>
   <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
 </RaiseFault>`),
 
-  /** Builds the standard error body for any policy fault while keeping the fault's HTTP status. */
+  /**
+   * Builds the standard error body for any policy fault while keeping the fault's HTTP status. The variables come first:
+   * the policy runs its elements in order, and a template cannot nest functions.
+   */
   errorDefault: () =>
     wrap(`
 <AssignMessage continueOnError="false" enabled="true" name="AM-Error-Default">
+${errorTimeFormat('  ')}
+  <AssignVariable>
+    <Name>apierror.code</Name>
+    <Value>GATEWAY_ERROR</Value>
+    <Ref>fault.name</Ref>
+  </AssignVariable>
+  <AssignVariable>
+    <Name>apierror.message</Name>
+    <Value>Request could not be processed</Value>
+    <Ref>error.message</Ref>
+  </AssignVariable>
   <Set>
     <Headers><Header name="X-Correlation-ID">{request.header.X-Correlation-ID}</Header></Headers>
-    <Payload contentType="application/json">{"code":"{firstnonnull(fault.name,'GATEWAY_ERROR')}","message":"{escapeJSON(firstnonnull(error.message,'Request could not be processed'))}","correlationId":"{request.header.X-Correlation-ID}"}</Payload>
+    <Payload contentType="application/json">${errorPayload('{apierror.code}', '{escapeJSON(apierror.message)}', 'GATEWAY_ERROR')}</Payload>
   </Set>
   <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
   <AssignTo createNew="false" transport="http" type="response"/>

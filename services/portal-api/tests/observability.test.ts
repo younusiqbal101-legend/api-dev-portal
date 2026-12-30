@@ -12,6 +12,7 @@ import { frameworkSharedFlows } from '../src/modules/generator/frameworks';
 import {
   DEFAULT_SETTINGS, environmentDeploymentFiles, environmentFile, proxyAlerts, proxyDashboard,
 } from '../src/modules/observability/observability.files';
+import { FindInput } from '../src/modules/observability/observability.schema';
 import { observabilityService } from '../src/modules/observability/observability.service';
 import {
   CORRELATION_ID_RE, DATA_COLLECTORS, ERROR_METRIC_RESOURCE, FLOW_HOOKS, LOG_SCHEMA, NEVER_LOGGED, OBS_SHARED_FLOWS, PH, PROXY_FAULT_PATH_FLOWS, dashboardTitle, latencyBucket,
@@ -119,11 +120,18 @@ describe('F5 find a call / links (no logs are read by the portal)', () => {
   it('builds a Logs Explorer query for a correlation id and a trace id', async () => {
     const byCorr = await observabilityService.find('order-123');
     expect(byCorr.kind).toBe('CORRELATION_ID');
-    expect(byCorr.logsQuery).toContain('jsonPayload.correlationId="order-123"');
+    expect(byCorr.logsQuery).toContain('(jsonPayload.correlationId="order-123" OR jsonPayload.messageId="order-123")');
     expect(byCorr.logsUrl).toMatch(/^https:\/\/console\.cloud\.google\.com\/logs\/query;query=/);
     const byTrace = await observabilityService.find('4BF92F3577B34DA6A3CE929D0E0E4736');
     expect(byTrace.kind).toBe('TRACE_ID');
     expect(byTrace.logsQuery).toContain('jsonPayload.traceId="4bf92f3577b34da6a3ce929d0e0e4736"');
+  });
+
+  it('accepts the APIMsgRefId of an error body, up to the length of the contract', async () => {
+    const id = 'r'.repeat(128);
+    expect(FindInput.parse({ id }).id).toBe(id);
+    expect((await observabilityService.find(id)).logsQuery).toContain(`jsonPayload.messageId="${id}"`);
+    expect(FindInput.safeParse({ id: `${id}r` }).success).toBe(false);
   });
 
   it('rejects ids the gateway would never log (no query injection)', async () => {

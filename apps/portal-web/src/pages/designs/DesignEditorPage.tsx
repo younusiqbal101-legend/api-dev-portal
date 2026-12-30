@@ -52,13 +52,15 @@ export default function DesignEditorPage() {
     try {
       const r = await api.governance.standardHeaders(spec);
       setSpec(r.spec);
-      message.success(r.added ? 'Standard headers added to every resource – check and save' : 'Every resource already has the standard headers');
+      const done = [headersMissing && 'standard headers added to every resource', r.errorUpdated && 'error object updated'].filter(Boolean).join(', ');
+      message.success(r.added ? `${done ? done[0].toUpperCase() + done.slice(1) : 'Specification updated'} – check and save` : 'The specification already has the standard headers and error object');
     } catch (e) {
       message.error(errorBody(e).message);
     } finally {
       setAdding(false);
     }
   };
+  const errorOutdated = !!report?.violations.some((v) => v.ruleId === 'RESP-003' && v.path === 'components.schemas.Error');
   const headersMissing = !!report?.violations.some((v) => v.ruleId === 'HDR-001' || v.ruleId === 'HDR-002');
 
   const save = async () => {
@@ -89,7 +91,7 @@ export default function DesignEditorPage() {
             {!id && <Button icon={<FileAddOutlined />} onClick={loadTemplate}>Load blank template</Button>}
             {!id && <Button icon={<FileAddOutlined />} onClick={loadSample}>Load reference sample</Button>}
             {!id && <LinkButton to="/yaml-generator/new">Generate from documents</LinkButton>}
-            {headersMissing && <Button loading={adding} onClick={addHeaders}>Add standard headers</Button>}
+            {(headersMissing || errorOutdated) && <Button loading={adding} onClick={addHeaders}>{headersMissing ? 'Add standard headers' : 'Update error object'}</Button>}
             <Button onClick={() => setLibOpen(true)}>Standards library</Button>
             <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!report?.valid || linting} onClick={save}>Save design</Button>
           </>

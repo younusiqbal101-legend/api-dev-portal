@@ -92,7 +92,7 @@ export const SPECTRAL_RULES: Record<string, SpectralRule> = {
     given: `${OPS}.responses[?(@property.match(/^2/))].content[*]`,
     then: { function: 'schema', functionOptions: { schema: { anyOf: [{ required: ['example'] }, { required: ['examples'] }, { properties: { schema: { required: ['example'] } }, required: ['schema'] }] } } },
   },
-  'SCHEMA-001': { description: '', given: '$..properties', then: { field: '@key', function: 'casing', functionOptions: { type: 'camel' } } },
+  'SCHEMA-001': { description: '', given: '$..properties', then: { field: '@key', function: 'pattern', functionOptions: { match: '^([a-z][a-zA-Z0-9]*|APIMsgRefId)$' } } },
   'SCHEMA-002': {
     description: '',
     given: [`${OPS}.requestBody.content[*].schema`, `${OPS}.responses[*].content[*].schema`],

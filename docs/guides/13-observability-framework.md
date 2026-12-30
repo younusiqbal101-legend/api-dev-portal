@@ -179,7 +179,7 @@ Jobs: `apigee-observability-platform` (non-production, refuses production) and t
 | **Observability → Settings** | OPS, ARCHITECT edit; others read | hook mode, trace sampling (production max 20 %), IP-salt Secret Manager reference, monitoring project, notification channels, thresholds. Optimistic locking (version). |
 | **Observability → Deployments** | OPS, ARCHITECT deploy; others read | preview of the files, deploy, history, retry; detail page with steps, PR, build and read-back |
 | **Observability → Log standard** | all staff | fields, never-logged list, dimensions, latency buckets, runtime facts |
-| **Observability → Find a call** | all staff | correlation id or trace id → Logs Explorer and Cloud Trace links and the query; the portal never reads logs itself |
+| **Observability → Find a call** | all staff | `APIMsgRefId`, correlation id or trace id → Logs Explorer and Cloud Trace links and the query; the portal never reads logs itself |
 | API page → **Monitoring (F5)** | staff | dashboard, API logs, API error logs |
 | Error Catalogue → error → **Runbook** | OPS, ARCHITECT, DEVELOPER, DESIGNER edit | link (http/https) per error code; history and audit |
 

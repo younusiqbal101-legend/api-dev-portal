@@ -3,10 +3,11 @@
  *   request   X-Client-Identifier, X-Client-CorrelationId
  *   response  X-Client-Identifier, X-Client-CorrelationId, X-APIMsgRefId – on every documented response, errors included
  * The definitions live in the API standards library. The lint checks them, the YAML generator and the button "Add standard
- * headers" of the design editor add them with the same code. At runtime sf-hook-postproxy-v1 sets the response headers.
+ * headers" of the design editor add them with the same code, which also replaces an outdated error object (RESP-003). At runtime sf-hook-postproxy-v1 sets the response headers.
  */
 import YAML from 'yaml';
 import type { OpenApiDoc } from './rules';
+import { isStandardError } from './standardError';
 import { canonicalRef, findComponent, LIB_REF_RE, stable, standardCopy, STANDARD_MARKER, type LibraryKind } from './standards';
 
 export const REQUEST_HEADERS = [
@@ -47,7 +48,7 @@ interface Edit {
 }
 
 /**
- * Adds the missing standard headers and brings outdated copies of the library responses up to date.
+ * Adds the missing standard headers and brings outdated copies of the library responses and of the error object up to date.
  * asReference: the text refers to the library itself ("api-standards/v1/…"), so the new components are references too.
  * Changes the document and returns the changes, so the same can be applied to a YAML text without losing its comments.
  */
@@ -77,6 +78,14 @@ export function addStandardHeaders(doc: Record<string, any>, asReference = false
     for (const h of RESPONSE_HEADERS) if (missing.includes(h.name)) set([...path, 'headers', h.name], use('headers', h.component));
   };
 
+  // the error object: the gateway returns the one of the library, so an older or own version is replaced
+  const error = doc.components?.schemas?.Error;
+  if (error && typeof error.$ref !== 'string') {
+    const lib = standardCopy('schemas', 'Error');
+    if (!isStandardError(error) || (error[STANDARD_MARKER] === lib[STANDARD_MARKER] && stable(error) !== stable(lib)))
+      set(['components', 'schemas', 'Error'], asReference ? { $ref: lib[STANDARD_MARKER] } : lib);
+  }
+
   // responses kept under components: library copies are replaced by the current library version, others get the headers
   for (const [name, r] of Object.entries<any>(doc.components?.responses ?? {})) {
     if (!r || typeof r !== 'object' || typeof r.$ref === 'string') continue;
@@ -102,14 +111,15 @@ export function addStandardHeaders(doc: Record<string, any>, asReference = false
   return edits;
 }
 
-/** The same for a YAML / JSON text: comments and formatting of everything else stay. */
-export function addStandardHeadersToText(text: string): { spec: string; added: number } {
+/** The same for a YAML / JSON text: comments and formatting of everything else stay. errorUpdated: the error object was replaced. */
+export function addStandardHeadersToText(text: string): { spec: string; added: number; errorUpdated: boolean } {
   const y = YAML.parseDocument(text);
   if (y.errors.length) throw new Error(y.errors[0].message.split('\n')[0]);
   const doc = y.toJS();
   if (!doc || typeof doc !== 'object') throw new Error('The document is empty');
   const edits = addStandardHeaders(doc, /\$ref['"]?\s*:\s*['"][^'"]*api-standards\/v\d/.test(text));
-  if (!edits.length) return { spec: text, added: 0 };
+  if (!edits.length) return { spec: text, added: 0, errorUpdated: false };
+  const errorUpdated = edits.some((e) => e.path.join('.') === 'components.schemas.Error');
   // response codes may be written as numbers (200:) in the text
   const real = (path: Edit['path']) => {
     const out: any[] = [];
@@ -122,5 +132,5 @@ export function addStandardHeadersToText(text: string): { spec: string; added: n
     return out;
   };
   for (const e of edits) y.setIn(real(e.path), y.createNode(e.value));
-  return { spec: /^\s*\{/.test(text) ? JSON.stringify(doc, null, 2) : y.toString({ lineWidth: 0 }), added: edits.length };
+  return { spec: /^\s*\{/.test(text) ? JSON.stringify(doc, null, 2) : y.toString({ lineWidth: 0 }), added: edits.length, errorUpdated };
 }
