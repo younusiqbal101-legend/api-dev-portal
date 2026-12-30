@@ -101,7 +101,7 @@ The error framework then looks up `<SYSTEM>.<CODE>`:
 * **Not in the catalogue:** the values above are returned, with the message of `<SYSTEM>.DEFAULT` when the backend gave no description.
 
 ```json
-{ "code": "E1001", "system": "BACKEND", "message": "No such account", "reason": "NOT_FOUND", "correlationId": "…" }
+{ "code": "E1001", "message": "No such account", "reason": "NOT_FOUND", "APIMsgRefId": "…", "timestamp": "2026-12-30T10:05:07.089Z" }
 ```
 
 ## 5. Runtime

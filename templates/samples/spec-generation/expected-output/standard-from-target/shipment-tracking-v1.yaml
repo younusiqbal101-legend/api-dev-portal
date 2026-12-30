@@ -42,7 +42,7 @@ x-generation:
     format: OpenAPI 3.0
     version: 2.0.0
     resources: 3
-  generatedAt: 2026-12-30T10:18:40.027Z
+  generatedAt: 2026-12-30T12:57:08.701Z
   securityReviewRequired: true
 servers:
   - url: https://api.company.com/shipment-tracking/v1
@@ -540,32 +540,34 @@ components:
           description: Number of items that match the request
     Error:
       type: object
+      description: Standard error object of every 4xx and 5xx response.
       required:
         - code
         - message
-        - correlationId
+        - reason
+        - APIMsgRefId
+        - timestamp
       properties:
         code:
           type: string
           maxLength: 64
+          description: Error code.
         message:
           type: string
-          maxLength: 512
-        correlationId:
+          maxLength: 1000
+          description: Text that explains the error.
+        reason:
           type: string
-          maxLength: 64
-        details:
-          type: array
-          maxItems: 50
-          items:
-            type: object
-            properties:
-              field:
-                type: string
-                maxLength: 128
-              issue:
-                type: string
-                maxLength: 256
+          maxLength: 100
+          description: Short reason in capitals, for example NOT_FOUND.
+        APIMsgRefId:
+          type: string
+          maxLength: 128
+          description: Reference of this call given by the API gateway. Quote it when you contact support.
+        timestamp:
+          type: string
+          format: date-time
+          description: Time of the error (UTC).
       x-standard: api-standards/v1/common.yaml#/components/schemas/Error
   headers:
     XClientIdentifier:

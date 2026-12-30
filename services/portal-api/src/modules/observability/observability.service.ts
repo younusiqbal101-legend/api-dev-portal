@@ -19,7 +19,7 @@ import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { jobName, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { DEFAULT_SETTINGS, environmentDeploymentFiles, ObservabilitySettings } from './observability.files';
 import {
-  ALWAYS_REDACTED, CALLOUT_LOG_FLOW, CALLOUT_LOG_SCHEMA, calloutLogSnippet, CORRELATION_ID_RE, DATA_COLLECTORS, dashboardsUrl, dashboardTitle, FLOW_HOOKS,
+  ALWAYS_REDACTED, CALL_ID_RE, CALLOUT_LOG_FLOW, CALLOUT_LOG_SCHEMA, calloutLogSnippet, DATA_COLLECTORS, dashboardsUrl, dashboardTitle, FLOW_HOOKS,
   LATENCY_BUCKETS, LOG_ID, LOG_LABELS, LOG_SCHEMA, LOG_SCHEMA_VERSION, logsExplorerUrl, logsQuery, NEVER_LOGGED, OBS_SHARED_FLOWS, PAYLOAD_MAX_BYTES, TARGET_LOG_FLOW,
   TARGET_LOG_SCHEMA, TRACE_ID_RE, traceUrl,
 } from './observability.standard';
@@ -260,17 +260,17 @@ export const observabilityService = {
     };
   },
 
-  /** Links for a correlation id (X-Correlation-ID) or W3C trace id. Nothing is read from Cloud Logging by the portal. */
+  /** Links for a correlation id (X-Correlation-ID), the APIMsgRefId of an error body or a W3C trace id. Nothing is read from Cloud Logging by the portal. */
   async find(id: string, env?: string) {
     if (env) assertEnv(env);
     const settings = env ? await this.getSettings(env) : null;
     const proj = project(settings);
     const isTrace = TRACE_ID_RE.test(id.toLowerCase());
-    if (!isTrace && !CORRELATION_ID_RE.test(id))
-      throw BadRequest('Not a valid correlation id (1–64 characters A–Z a–z 0–9 . _ : -) or trace id (32 hex). The gateway replaces other values, so such ids never reach the logs.');
+    if (!isTrace && !CALL_ID_RE.test(id))
+      throw BadRequest('Not a valid correlation id or APIMsgRefId (letters, digits, . _ : -) or trace id (32 hex). The gateway replaces other values, so such ids never reach the logs.');
     const q = isTrace
       ? `logName="projects/${config.apigee.org}/logs/${LOG_ID}"\njsonPayload.traceId="${id.toLowerCase()}"`
-      : logsQuery({ org: config.apigee.org, correlationId: id, env: env && !isProdFolder(env) ? env : undefined });
+      : logsQuery({ org: config.apigee.org, callId: id, env: env && !isProdFolder(env) ? env : undefined });
     return {
       id,
       kind: isTrace ? 'TRACE_ID' : 'CORRELATION_ID',
@@ -280,7 +280,7 @@ export const observabilityService = {
       traceUrl: isTrace || TRACE_ID_RE.test(id) ? traceUrl(proj, id.toLowerCase()) : null,
       hint: isTrace
         ? 'Trace ids are shared with the backend (traceparent header): search the backend logs for the same id.'
-        : 'The consumer gets this id in the X-Correlation-ID response header and in every error body. The backend receives it in X-Correlation-ID.',
+        : 'The consumer gets the correlation id in the X-Correlation-ID response header and the APIMsgRefId in every error body and the X-APIMsgRefId header. The backend receives the correlation id in X-Correlation-ID.',
     };
   },
 

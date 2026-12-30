@@ -78,7 +78,7 @@ export const LOG_SCHEMA: LogField[] = [
   { name: 'timestamp', type: 'string', source: 'system.timestamp', description: 'Time the entry was written (ISO 8601, UTC)', classification: 'Internal' },
   { name: 'correlationId', type: 'string', source: 'sf-trace-context-v1', description: 'X-Correlation-ID (reused from the consumer when valid, otherwise generated); returned to the consumer and sent to the backend', classification: 'Internal' },
   { name: 'traceId', type: 'string|null', source: 'sf-trace-context-v1', description: 'W3C trace id (traceparent) shared with the backend', classification: 'Internal' },
-  { name: 'messageId', type: 'string|null', source: 'messageid', description: 'Apigee message id (matches Apigee debug sessions)', classification: 'Internal' },
+  { name: 'messageId', type: 'string|null', source: 'messageid', description: 'Apigee message id (matches Apigee debug sessions); the consumer gets it as APIMsgRefId in every error body and as X-APIMsgRefId', classification: 'Internal' },
   { name: 'apiName', type: 'string', source: 'apiproxy.name', description: 'Proxy name', classification: 'Internal' },
   { name: 'proxyRevision', type: 'string', source: 'apiproxy.revision', description: 'Deployed proxy revision', classification: 'Internal' },
   { name: 'env', type: 'string', source: 'environment.name', description: 'Apigee environment', classification: 'Internal' },
@@ -250,10 +250,11 @@ export const PH = {
 const enc = encodeURIComponent;
 
 /** Logs Explorer query for one call or for one API. */
-export function logsQuery(opts: { org: string; correlationId?: string; apiName?: string; env?: string; errorsOnly?: boolean; logType?: 'apim.transaction' | 'apim.target' | 'apim.callout' }) {
+export function logsQuery(opts: { org: string; correlationId?: string; callId?: string; apiName?: string; env?: string; errorsOnly?: boolean; logType?: 'apim.transaction' | 'apim.target' | 'apim.callout' }) {
   const lines = [`logName="projects/${opts.org}/logs/${LOG_ID}"`];
   if (opts.logType) lines.push(`jsonPayload.logType="${opts.logType}"`);
   if (opts.correlationId) lines.push(`jsonPayload.correlationId="${opts.correlationId}"`);
+  if (opts.callId) lines.push(`(jsonPayload.correlationId="${opts.callId}" OR jsonPayload.messageId="${opts.callId}")`);
   if (opts.apiName) lines.push(`labels.apiName="${opts.apiName}"`);
   if (opts.env) lines.push(`labels.env="${opts.env}"`);
   if (opts.errorsOnly) lines.push('jsonPayload.status>=400');
@@ -268,4 +269,6 @@ export const dashboardTitle = (apiName: string) => `APIM – ${apiName}`;
 
 /** Correlation id format accepted by sf-trace-context-v1 (anything else is replaced at the gateway). */
 export const CORRELATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+/** What a consumer can quote: X-Correlation-ID, or APIMsgRefId of the error object (the Apigee message id). */
+export const CALL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 export const TRACE_ID_RE = /^[0-9a-f]{32}$/;

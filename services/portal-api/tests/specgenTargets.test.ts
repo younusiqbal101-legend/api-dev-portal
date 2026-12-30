@@ -154,7 +154,7 @@ describe('pass-through APIs', () => {
 
   it("keeps the target's own error schema out and its other codes in", async () => {
     const b = build(shipments(), { buildMode: 'PASS_THROUGH' });
-    expect(b.doc.components.schemas.Error.required).toEqual(expect.arrayContaining(['code', 'message', 'correlationId']));
+    expect(b.doc.components.schemas.Error.required).toEqual(['code', 'message', 'reason', 'APIMsgRefId', 'timestamp']);
     expect(b.doc.paths['/shipments/{shipmentId}'].get.responses['503'].content['application/json'].schema.$ref).toMatch(/Error$/);
     expect(await errorsOf(b.yaml)).toEqual([]);
   });

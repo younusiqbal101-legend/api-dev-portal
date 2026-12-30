@@ -102,12 +102,16 @@ components:
   schemas:
     Error:
       type: object
-      required: [code, message, correlationId]
+      required: [code, message, reason, APIMsgRefId, timestamp]
       properties:
-        code:          { type: string, maxLength: 64 }
-        message:       { type: string, maxLength: 512 }
-        correlationId: { type: string, maxLength: 64 }
+        code:        { type: string, maxLength: 64 }
+        message:     { type: string, maxLength: 1000 }
+        reason:      { type: string, maxLength: 100 }
+        APIMsgRefId: { type: string, maxLength: 128 }
+        timestamp:   { type: string, format: date-time }
 ```
+Exactly these five fields. An older specification still has `correlationId` and `details`: click **Update error object** (or **Add standard headers**, which does both) in the editor.
+
 Tip: define reusable responses (`components/responses/BadRequest` and so on) once and `$ref` them everywhere, as the sample does.
 
 ### 3.4 Paths and schemas
@@ -285,6 +289,7 @@ response field `deprecated: true` instead of removing it. Steps: [Guide 30](30-a
 | OP-001 | `operationId "GetAccount" must be camelCase` | `getAccount` |
 | RESP-002 | `Missing error responses: 401, 403, 429` | Add `$ref`s to the standard responses |
 | RESP-003 | `Response 404 must reference #/components/schemas/Error` | Point the response content schema to `Error` |
+| RESP-003 | `Schema Error misses reason, APIMsgRefId, timestamp; …` | Click **Update error object** in the editor |
 | HDR-001 / HDR-002 | `Missing request header(s): …` / `Response 200 misses the header(s) …` | Click **Add standard headers** in the editor |
 | SCHEMA-003 | `"Order" has no fields yet` | Enter the fields in the YAML generator (tab **Standard payloads**), or define them in the YAML and remove `x-fields-required` |
 | SEC-003 | `PARTNER APIs must set top-level x-mtls-required: true` | Add `x-mtls-required: true` and an `oauth2` `clientCredentials` scheme |

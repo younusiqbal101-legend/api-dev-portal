@@ -26,6 +26,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **SQL injection protection [NOW]**: the developer chooses per API **off, general settings or specific settings** (query parameters, path, headers, payload fields; block or monitor only). The shared flow `sf-sqli-protection-v1` checks the requests; patterns and settings are maintained on **Security → SQL Injection**, approved by a second person and deployed per environment ([Guide 37](../guides/37-sql-injection-framework.md) / [38](../guides/38-sql-injection-user-guide.md)).
 > - **Target response handling [NOW]**: the developer captures per backend **the response format (JSON, XML, SOAP), the success codes, the error object or status field, and where the error code and description stand**. `sf-target-response-v1` checks every backend answer on every target endpoint: a success is returned as it is, an error becomes the standard error object through the error framework ([Guide 39](../guides/39-target-response-framework.md) / [40](../guides/40-target-response-user-guide.md)).
 > - **Confluence design and developer pages, standard headers and payloads [NOW]**: two folders in Confluence – **design pages**, published by the designer after all reviews and completed there with the agreements (target, security, limits, field mapping, samples, error mapping), and **developer pages**, written from the generated proxy with every deployment to dev; people's text is never overwritten, places changed on both sides are listed on the page. Every operation declares `X-Client-Identifier` and `X-Client-CorrelationId`, every response also `X-APIMsgRefId` (lint HDR-001 / HDR-002). A standard API gets a standard payload instead of the target's; the designer enters fields the target does not describe (SCHEMA-003). Manuals: [Guide 41](../guides/41-confluence-pages-standard-contract-framework.md), [Guide 42](../guides/42-confluence-pages-standard-contract-user-guide.md).
+> - **Standard error object [NOW]**: every error of every API has exactly `code`, `message`, `reason`, `APIMsgRefId` (reference of the call, also in the header `X-APIMsgRefId`) and `timestamp` (UTC). Specifications must declare it (RESP-003, button **Update error object**), the error framework returns it, the API tests check it, and **Observability → Find a call** finds a call by its `APIMsgRefId`. Manuals: [Guide 43](../guides/43-error-object-framework.md), [Guide 44](../guides/44-error-object-user-guide.md).
 > - Still **[TARGET]**: production onboarding as its own request, plans, flagging apps without traffic for 180 days, secret rotation reminders. Certificate expiry reminders (30/14/7 days and on expiry) are **[NOW]**.
 
 ## Contents
@@ -275,7 +276,7 @@ The portal's active ruleset (Discover → Guidelines & Rules) is the enforced de
 
 | Topic | Portal ruleset today | D6 target standard | Decision owner |
 |---|---|---|---|
-| Error body | `Error` schema with `code`, `message`, `correlationId` | RFC 9457 problem details with `code` and `traceId` | Design Authority |
+| Error body | `Error` schema with `code`, `message`, `reason`, `APIMsgRefId`, `timestamp` ([Guide 43](../guides/43-error-object-framework.md)) | RFC 9457 problem details with `code` and `traceId` | Design Authority |
 | Pagination | `limit` + `offset` or `pageSize` + `pageToken` | Cursor (`limit`, `cursor`) by default | Design Authority |
 | OpenAPI version | 3.0.x or 3.1.x | 3.1 | Design Authority |
 | Base path | `/{api-name}/v{major}` | `/<domain>/<api-name>/v<major>` | Design Authority |
@@ -522,7 +523,7 @@ Give every operation a security requirement with the **least-privilege scopes** 
 - Unique camelCase `operationId`, `summary`, `description`, a tag (OP-001/002/003).
 - Request body for POST/PUT/PATCH only (OP-004).
 - 2xx response with schema (RESP-001) and examples (RESP-004).
-- Error responses: 400 (inputs), 401/403 (secured), 404 (path parameter), 429 and 500 always (RESP-002), all referencing the standard `Error` schema (RESP-003).
+- Error responses: 400 (inputs), 401/403 (secured), 404 (path parameter), 429 and 500 always (RESP-002), all referencing the standard `Error` schema, which has exactly `code`, `message`, `reason`, `APIMsgRefId`, `timestamp` (RESP-003; button **Update error object** for older specifications).
 - Pagination on collection GETs (PAG-001).
 - Standard headers on every operation (HDR-001) and every response (HDR-002): button **Add standard headers**.
 - A standard API has a business payload, never the target's; every payload has fields (SCHEMA-003).
@@ -1156,7 +1157,7 @@ Minimum cases per operation:
 | Missing/invalid token or key | 401 |
 | Valid token, missing scope | 403 |
 | Another customer's/partner's ID (BOLA) | 403 or 404, never data |
-| Invalid body / parameter | 400 with standard error body |
+| Invalid body / parameter | 400 with the standard error body (`code`, `message`, `reason`, `APIMsgRefId`, `timestamp`) |
 | Unknown path | 404 |
 | Oversized payload | 413 |
 | Quota/spike exceeded | 429 with `Retry-After`; traffic framework: error code `QUOTA_PRODUCT` / `QUOTA_PROXY` / `QUOTA_RESOURCE` / `SPIKE` and `X-RateLimit-*` headers on every response |

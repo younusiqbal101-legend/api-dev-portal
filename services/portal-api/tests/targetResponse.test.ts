@@ -191,9 +191,9 @@ describe('with sf-error-handler-v1: what the consumer gets', () => {
 
   it('a code that is not in the catalogue: standard error object with the backend\'s details', () => {
     expect(answer(x, { 'errfw.kvm.systemDefault': entry('DEFAULT', 502, 'The backend service returned an error.') }))
-      .toEqual({ status: '404', body: { code: 'E1001', system: 'BACKEND', message: 'No such account', reason: 'NOT_FOUND', correlationId: 'm1' } });
+      .toEqual({ status: '404', body: { code: 'E1001', message: 'No such account', reason: 'NOT_FOUND', APIMsgRefId: 'm1', timestamp: expect.any(String) } });
     expect(answer(check({}, 500, 'java.lang.Error'), { 'errfw.kvm.systemDefault': entry('DEFAULT', 502, 'The backend service returned an error.') }))
-      .toEqual({ status: '502', body: { code: 'HTTP_500', system: 'BACKEND', message: 'The backend service returned an error.', reason: 'BACKEND_ERROR', correlationId: 'm1' } });
+      .toEqual({ status: '502', body: { code: 'HTTP_500', message: 'The backend service returned an error.', reason: 'BACKEND_ERROR', APIMsgRefId: 'm1', timestamp: expect.any(String) } });
   });
 
   it('a catalogue entry decides status, reason and message', () => {

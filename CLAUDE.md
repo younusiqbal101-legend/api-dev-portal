@@ -31,7 +31,8 @@ to the APIM GitHub repo, Jenkins pipelines, deploy to dev, API product, Confluen
     `35-target-callout-logging-framework.md` (F5 target / service callout logging internals) and `36-target-callout-logging-user-guide.md` (per role),
     `37-sql-injection-framework.md` (SQL injection protection internals) and `38-sql-injection-user-guide.md` (per role),
     `39-target-response-framework.md` (target response handling internals) and `40-target-response-user-guide.md` (per role),
-    `41-confluence-pages-standard-contract-framework.md` (Confluence design / developer pages, standard headers and payloads internals) and `42-confluence-pages-standard-contract-user-guide.md` (per role)
+    `41-confluence-pages-standard-contract-framework.md` (Confluence design / developer pages, standard headers and payloads internals) and `42-confluence-pages-standard-contract-user-guide.md` (per role),
+    `43-error-object-framework.md` (standard error object internals) and `44-error-object-user-guide.md` (per role)
 - `docs/role-guides/` – lifecycle role guides RG00–RG10 (target process, [NOW]/[TARGET]); keep them in step with portal changes
 
 ## Commands (services/portal-api)
@@ -146,6 +147,10 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
 - Standard headers (`governance/standardHeaders.ts`, HDR-001 / HDR-002): `X-Client-Identifier`, `X-Client-CorrelationId` (request and response) and
   `X-APIMsgRefId` (response) on every operation; definitions only in `api-standards`; the same code adds them in the generator and the editor.
   At runtime `sf-trace-context-v1` validates and `sf-hook-postproxy-v1` returns them (also called on the fault path).
+- Standard error object: exactly `code`, `message`, `reason`, `APIMsgRefId` (= `messageid`), `timestamp` (UTC). Defined once in the library schema `Error`
+  (`governance/standardError.ts` reads the fields); RESP-003, `errfw-build-error.js`, `errorPayload` in `generator/policies.ts`, `RF-CertMismatch.xml`,
+  `ERROR_MODEL` in `api-tests.js` and `NEW_ERROR` in `oas-diff.js` stay in step (tested). Error system and correlation id stay in `errfw.result.*`, the logs
+  and `X-Correlation-ID`, never in the body. In Apigee templates functions cannot be nested and a time format with colons must come from a variable.
 - YAML generator (`modules/specgen`, DESIGNER only): a target specification decides the resources – `targetBuilder.ts` builds exactly one operation
   per target operation (`coverageOf` proves it); without one a standard API is built only after the designer confirmed the resources
   (`AWAITING_CONFIRMATION` → run `SPEC_BUILD`), a pass-through API never. A standard API never publishes the target's payload: `standardPayload.ts` rewrites it, where that is not possible

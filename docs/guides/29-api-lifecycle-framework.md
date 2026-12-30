@@ -88,7 +88,7 @@ Findings hold the rule, the operation and a JSON path. They never hold a value. 
 | `PARAM_REQUIRED_ADDED`, `PARAM_REQUIRED_NOW` | `REQ_FIELD_REMOVED`, `REQ_PATTERN_CHANGED` | `PARAM_OPTIONAL_ADDED`, `REQ_FIELD_OPTIONAL_ADDED` | `RESP_ERROR_ADDED`, `RESP_ERROR_REMOVED` |
 | `BODY_REQUIRED_ADDED`, `BODY_REQUIRED_NOW`, `MEDIA_REMOVED` | `RESP_SUCCESS_ADDED` | `REQ_TYPE_WIDENED` (integer → number), `REQ_ENUM_WIDENED` | `DOCS_CHANGED` |
 | `REQ_FIELD_REQUIRED_ADDED`, `REQ_FIELD_REQUIRED_NOW`, `REQ_TYPE_CHANGED`, `REQ_ENUM_NARROWED`, `REQ_CONSTRAINT_TIGHTENED`, `REQ_NULLABLE_REMOVED` | `RESP_ENUM_WIDENED` | `RESP_FIELD_ADDED`, `RESP_ENUM_NARROWED` | |
-| `RESP_SUCCESS_REMOVED`, `RESP_FIELD_REMOVED`, `RESP_FIELD_OPTIONAL_NOW`, `RESP_TYPE_CHANGED`, `RESP_NULLABLE_ADDED` | `COMPOSITION_CHANGED` | | |
+| `RESP_SUCCESS_REMOVED`, `RESP_FIELD_REMOVED`, `RESP_FIELD_OPTIONAL_NOW`, `RESP_TYPE_CHANGED`, `RESP_NULLABLE_ADDED` | `COMPOSITION_CHANGED`, `RESP_ERROR_MODEL` | | |
 
 The full list with texts is in the portal under **API Inventory & Versions → Versioning policy**.
 
@@ -108,6 +108,8 @@ Two rules point in opposite directions on purpose, because the request and the r
 | VER-002 | warn | There is a COMPATIBLE or WARNING finding and only the patch number went up. |
 
 `requiredBump` is major, minor, patch or none. `actualBump` is major, minor, patch, none, lower or unknown (unknown means not SemVer; VER-001 is not raised then, and the lint's version rule reports it).
+
+`RESP_ERROR_MODEL` is the change from the old standard error object (`code`, `message`, `correlationId`, `details`) to the current one. The gateway changed it for every API at once, so it is one warning per operation (minor version), not a breaking change. Every other change of an error response is compared as usual ([Guide 43](43-error-object-framework.md)).
 
 ### 2.5 Command line
 

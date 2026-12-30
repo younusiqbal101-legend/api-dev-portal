@@ -49,7 +49,7 @@ describe('standard headers', () => {
     const report = await lintSpec(YAML.parse(r.spec));
     expect(report.violations.filter((v) => /^(HDR|LIB)-/.test(v.ruleId))).toEqual([]);
     expect(report.valid).toBe(true);
-    expect(addStandardHeadersToText(r.spec)).toEqual({ spec: r.spec, added: 0 });
+    expect(addStandardHeadersToText(r.spec)).toEqual({ spec: r.spec, added: 0, errorUpdated: false });
   });
 
   it('accepts headers of the path item, any case, and references to the library', async () => {

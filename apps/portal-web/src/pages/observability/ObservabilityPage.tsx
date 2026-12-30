@@ -405,17 +405,17 @@ function FindTab({ envs }: { envs: string[] }) {
   return (
     <Card size="small" title="Find a call" style={{ maxWidth: 900 }}>
       <Typography.Paragraph type="secondary">
-        Paste the <code>X-Correlation-ID</code> from the consumer's response header or error body (<code>correlationId</code>), or a W3C trace id.
+        Paste the <code>APIMsgRefId</code> from the consumer's error body, the <code>X-Correlation-ID</code> from the response header, or a W3C trace id.
         The portal does not read logs itself: it opens Cloud Logging and Cloud Trace with your own Google access.
       </Typography.Paragraph>
       <Space.Compact direction={phone ? 'vertical' : 'horizontal'} style={{ width: '100%', marginBottom: 12 }}>
         <Select allowClear placeholder="Any environment" style={{ width: phone ? '100%' : 200 }} value={env} onChange={setEnv} options={envs.map((e) => ({ value: e, label: e }))} />
-        <Input placeholder="Correlation id or trace id" value={id} onChange={(e) => setId(e.target.value)} onPressEnter={find} />
+        <Input placeholder="APIMsgRefId, correlation id or trace id" value={id} onChange={(e) => setId(e.target.value)} onPressEnter={find} />
         <Button type="primary" onClick={find} disabled={!id.trim()}>Find</Button>
       </Space.Compact>
       {res && (
         <Descriptions size="small" column={1} bordered>
-          <Descriptions.Item label="Recognised as">{res.kind === 'TRACE_ID' ? 'Trace id' : 'Correlation id'}</Descriptions.Item>
+          <Descriptions.Item label="Recognised as">{res.kind === 'TRACE_ID' ? 'Trace id' : 'Correlation id or APIMsgRefId'}</Descriptions.Item>
           <Descriptions.Item label="Logs"><a href={res.logsUrl} target="_blank" rel="noreferrer">Open in Logs Explorer <ExternalLink size={12} /></a></Descriptions.Item>
           {res.traceUrl && <Descriptions.Item label="Trace"><a href={res.traceUrl} target="_blank" rel="noreferrer">Open in Cloud Trace <ExternalLink size={12} /></a></Descriptions.Item>}
           <Descriptions.Item label="Query"><pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{res.logsQuery}</pre></Descriptions.Item>

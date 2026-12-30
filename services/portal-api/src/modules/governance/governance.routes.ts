@@ -26,7 +26,7 @@ governanceRouter.post(
   }),
 );
 
-/** Adds the standard request / response headers (HDR-001, HDR-002) to a spec text. Nothing is stored. */
+/** Adds the standard request / response headers (HDR-001, HDR-002) and the current error object (RESP-003) to a spec text. Nothing is stored. */
 governanceRouter.post(
   '/standard-headers',
   validateBody(z.object({ spec: z.string().min(1).max(5_000_000) })),
@@ -34,7 +34,7 @@ governanceRouter.post(
     try {
       res.json(addStandardHeadersToText(req.body.spec));
     } catch (e: any) {
-      throw BadRequest(`The headers cannot be added: ${e.message}`);
+      throw BadRequest(`The specification cannot be updated: ${e.message}`);
     }
   }),
 );

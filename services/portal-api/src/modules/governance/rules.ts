@@ -6,6 +6,7 @@
  */
 import type { LintViolation, Severity } from '../../types/domain';
 import { apiClassOf, CLASS_MARKER, isSensitive, looksPersonal, markedNodes, rank, TERM_MARKER, TERM_RE } from '../data/data.standard';
+import { errorSchemaProblems } from './standardError';
 import { missingRequestHeaders, missingResponseHeaders } from './standardHeaders';
 import { inLibraryComponent, lookalike, modifiedStandards, STANDARD_MARKER } from './standards';
 
@@ -300,11 +301,18 @@ export const RULES: Rule[] = [
     defaultSeverity: 'error',
     check: ({ doc, operations }) => {
       const v: { message: string; path: string }[] = [];
-      const errSchema = doc.components?.schemas?.Error;
-      if (!errSchema) v.push({ message: 'components.schemas.Error is required', path: 'components.schemas' });
-      else {
-        const req: string[] = errSchema.required ?? [];
-        for (const f of ['code', 'message', 'correlationId']) if (!req.includes(f)) v.push({ message: `Error schema must require "${f}"`, path: 'components.schemas.Error' });
+      if (!doc.components?.schemas?.Error) v.push({ message: 'components.schemas.Error is required', path: 'components.schemas' });
+      // exactly the fields the gateway returns (standards library)
+      for (const name of ['Error', 'ErrorResponse']) {
+        if (!doc.components?.schemas?.[name]) continue;
+        const p = errorSchemaProblems(resolveRef(doc, doc.components.schemas[name]));
+        const parts = [
+          p.missing.length ? `misses ${p.missing.join(', ')}` : '',
+          p.notRequired.length ? `must require ${p.notRequired.join(', ')}` : '',
+          p.extra.length ? `has field(s) the gateway does not return: ${p.extra.join(', ')}` : '',
+        ].filter(Boolean);
+        if (parts.length)
+          v.push({ message: `Schema ${name} ${parts.join('; ')} – use "Update error object", or $ref 'api-standards/v1/common.yaml#/components/schemas/Error'`, path: `components.schemas.${name}` });
       }
       for (const { path, verb, op } of operations) {
         for (const [code, resp] of Object.entries<any>(op.responses ?? {})) {
@@ -345,7 +353,9 @@ export const RULES: Rule[] = [
     check: ({ doc }) => {
       const props: { name: string; loc: string }[] = [];
       for (const [name, s] of Object.entries<any>(doc.components?.schemas ?? {})) walkSchemaProps(doc, s, `components.schemas.${name}`, props);
-      return props.filter((p) => !CAMEL.test(p.name)).map((p) => ({ message: `Property "${p.name}" must be camelCase`, path: p.loc }));
+      // APIMsgRefId of the standard error object is written like the header X-APIMsgRefId
+      const standard = (p: { name: string; loc: string }) => /^components\.schemas\.(Error|ErrorResponse)\.properties\.APIMsgRefId$/.test(p.loc);
+      return props.filter((p) => !CAMEL.test(p.name) && !standard(p)).map((p) => ({ message: `Property "${p.name}" must be camelCase`, path: p.loc }));
     },
   },
   {

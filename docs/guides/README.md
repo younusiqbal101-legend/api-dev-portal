@@ -37,5 +37,6 @@ Each framework has two guides: **what changed and how it works** (internals, set
 | SQL injection protection (`sf-sqli-protection-v1`, patterns and settings per API) | [Guide 37](37-sql-injection-framework.md) | [Guide 38](38-sql-injection-user-guide.md) |
 | Target response handling (`sf-target-response-v1`, success and error rules per backend) | [Guide 39](39-target-response-framework.md) | [Guide 40](40-target-response-user-guide.md) |
 | Confluence design and developer pages, standard headers (`HDR-001`, `HDR-002`) and standard payloads (`SCHEMA-003`) | [Guide 41](41-confluence-pages-standard-contract-framework.md) | [Guide 42](42-confluence-pages-standard-contract-user-guide.md) |
+| Standard error object `code`, `message`, `reason`, `APIMsgRefId`, `timestamp` (`RESP-003`, `sf-error-handler-v1`) | [Guide 43](43-error-object-framework.md) | [Guide 44](44-error-object-user-guide.md) |
 
 Lifecycle role guides (RG00–RG10): [`../role-guides/`](../role-guides/README.md). Backlog: [`../03-product-backlog.md`](../03-product-backlog.md).

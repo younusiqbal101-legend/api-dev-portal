@@ -20,7 +20,7 @@ Find your role in the table and follow your section. How it works inside is in [
 * **Suite**: the generated tests of one API, `tests/api/<proxy>.json` in the APIM repo. It is regenerated with every development request.
 * **Positive test**: calls an operation with the documented example and expects the documented 2xx answer.
 * **Negative test**: missing auth → 401, wrong scope → 403, unknown id → 404, invalid body → 400, over-long string → 400, oversized payload → 413, rate limit → 429.
-* **Contract check**: every answer must match the schema in the contract; every error must have `code`, `message` and `correlationId`. A mismatch is a **contract violation**.
+* **Contract check**: every success must match the schema in the contract; every error must have exactly `code`, `message`, `reason`, `APIMsgRefId` and `timestamp`. A mismatch is a **contract violation**.
 * **Profile**: which tests run: *full* (dev and test environments), *smoke* (production: read-only, nothing is created), *traffic* (adds the rate-limit test).
 * **Run**: one execution of the suite against one environment, read back from the pipeline.
 * **Gate `apiTests`**: *off*, *warn* (default: the run is recorded, nothing is blocked) or *block* (a failed run fails the build and blocks promotion).

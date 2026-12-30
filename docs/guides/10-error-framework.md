@@ -29,7 +29,6 @@ Set the inputs with FlowCallout `<Parameters>`. All inputs use the `errfw.` pref
 | `errfw.input.reason` | no | Error reason to use when overriding |
 | `errfw.input.language` | no | `en`, `hi`, … If empty, the first language of the `Accept-Language` header is used |
 | `errfw.input.override` | no | `true`: when the code is **not** in the catalogue, the input values replace the default error's values |
-| `errfw.input.details` | no | JSON array or object, returned as `details` |
 | `errfw.input.raise` | no | `true` when called from a request or response flow (raises a fault). Leave it empty when called from a FaultRule (sets the response). |
 
 ### 1.2 Lookup and result
@@ -47,7 +46,7 @@ Set the inputs with FlowCallout `<Parameters>`. All inputs use the `errfw.` pref
 | *Return actual error code* | `code` is `errfw.input.code` exactly as passed (not upper-cased), instead of the catalogue code |
 | *Return actual error description* | `message` is `errfw.input.message` (max. 1000 characters), instead of the catalogue message. If no description was passed, the catalogue message is used |
 
-HTTP status, `reason` and `system` always come from the catalogue. The settings belong to the error that was resolved, so they also work on `SYSTEM.DEFAULT` and `GLOBAL.DEFAULT` (e.g. `CORE.DEFAULT` with *Return actual error code* on returns every unknown core-banking code as passed). They never apply to the built-in 500. Entries deployed before these settings existed behave as if both were off.
+HTTP status and `reason` always come from the catalogue, and so does the error system in the logs. The settings belong to the error that was resolved, so they also work on `SYSTEM.DEFAULT` and `GLOBAL.DEFAULT` (e.g. `CORE.DEFAULT` with *Return actual error code* on returns every unknown core-banking code as passed). They never apply to the built-in 500. Entries deployed before these settings existed behave as if both were off.
 
 ```xml
 <!-- backend failed: map it to CORE.BACKEND_FAILURE (502), show the consumer the backend's code and text -->
@@ -70,8 +69,10 @@ HTTP/1.1 404 Not Found
 Content-Language: en
 X-Correlation-ID: 3f6c…
 
-{"code":"E1001","system":"PAYMENTS","message":"The payment does not exist.","reason":"PAYMENT_NOT_FOUND","correlationId":"3f6c…"}
+{"code":"E1001","message":"The payment does not exist.","reason":"PAYMENT_NOT_FOUND","APIMsgRefId":"8b1f…","timestamp":"2026-12-30T10:05:07.089Z"}
 ```
+
+The body always has exactly these five fields. `APIMsgRefId` is the message id of the call, the same value as the header `X-APIMsgRefId`. `timestamp` is the time of the error in UTC. The error system and the correlation id are not in the body: they are in the output variables, the logs and the header `X-Correlation-ID`. Since when and why: [Guide 43](43-error-object-framework.md).
 
 **Output variables:**
 
