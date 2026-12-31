@@ -28,6 +28,7 @@ const resolveJs = read(BASE, 'resources/jsc/security-resolve.js');
 const identityJs = read(BASE, 'resources/jsc/security-identity.js');
 const threatJs = read(BASE, 'resources/jsc/security-threat-check.js');
 const authzJs = read('sf-authz-claim-match-v1/sharedflowbundle/resources/jsc/authz-check.js');
+const bindingJs = read('sf-mtls-cert-binding-v1/sharedflowbundle/resources/jsc/normalize-fingerprints.js');
 const spec = YAML.parse(fs.readFileSync(path.join(ROOT, 'templates/samples/customer-accounts-v1.yaml'), 'utf8'));
 
 // ---------------------------------------------------------------- fixtures
@@ -107,6 +108,15 @@ const resolve = (vars: Record<string, unknown>) => {
   c.exec(resolveJs);
   return c.v;
 };
+// sf-mtls-cert-binding-v1 fingerprint normalisation (runs in the same no-Packages sandbox as Apigee X).
+const binding = (expected: string | null, presented: string | null) => {
+  const c = ctx({ 'mtls.expected.raw': expected, 'request.header.X-Client-Cert-Hash': presented });
+  c.exec(bindingJs);
+  return c.v;
+};
+const hexFp = 'AB:'.repeat(31) + 'AB'; // 32-byte SHA-256 in portal colon-hex form
+const hexNoColon = hexFp.replace(/:/g, '');
+const b64Fp = Buffer.from(hexNoColon, 'hex').toString('base64'); // same 32 bytes, base64 (GCLB header form)
 
 // ================================================================= standard
 describe('F2 standard', () => {
@@ -397,6 +407,9 @@ describe('security-resolve.js', () => {
     expect(resolve({ 'secbase.kvm.entry': entry({}) })).toMatchObject({ 'secbase.result.code': 'MISSING_CREDENTIALS', 'secbase.result.status': '401' });
     const partner = entry({ profile: 'partner-mtls-oauth', mechanism: 'OAUTH2_CC', mtls: true, certBinding: true });
     expect(resolve({ 'secbase.kvm.entry': partner, 'request.header.authorization': 'Bearer abc' })['secbase.result.code']).toBe('CERT_REQUIRED');
+    // X-Client-Cert-Present passing the mTLS gate is ONLY safe because the load balancer writes this header on every
+    // backend service (overwriting any client-sent copy); see docs/06-security-guidelines.md 2.3 and go-live 4.4.
+    // Without that LB config a caller can forge the header — do not treat this header as trustworthy on its own.
     expect(resolve({ 'secbase.kvm.entry': partner, 'request.header.X-Client-Cert-Present': 'true' })['secbase.result.code']).toBe('MISSING_CREDENTIALS');
     expect(resolve({ 'secbase.kvm.entry': partner, 'request.header.X-Client-Cert-Present': 'true', 'request.header.authorization': 'Bearer abc' })).toMatchObject({ 'secbase.result.raise': 'false', 'secbase.apply.oauth': 'true', 'secbase.apply.certBinding': 'true' });
   });
@@ -413,6 +426,39 @@ describe('security-resolve.js', () => {
   it('lets the CORS preflight of a browser API through without credentials', () => {
     const e = entry({ profile: 'public-pkce', mechanism: 'JWT', cors: true });
     expect(resolve({ 'secbase.kvm.entry': e, 'request.verb': 'OPTIONS', 'request.header.Access-Control-Request-Method': 'GET' })).toMatchObject({ 'secbase.preflight': 'true', 'secbase.result.raise': 'false', 'secbase.apply.auth': 'false' });
+  });
+});
+
+describe('sf-mtls-cert-binding-v1 normalize-fingerprints.js', () => {
+  it('matches the LB base64 fingerprint against the hex app attribute (no Java bridge needed)', () => {
+    // The GCLB header arrives base64; the app attribute is colon-hex. This is the real 8443 path and must match.
+    expect(binding(hexFp, b64Fp)['mtls.fingerprint.match']).toBe('true');
+  });
+
+  it('matches hex against hex, with or without colons', () => {
+    expect(binding(hexFp, hexFp)['mtls.fingerprint.match']).toBe('true');
+    expect(binding(hexNoColon, hexFp)['mtls.fingerprint.match']).toBe('true');
+    expect(binding(hexFp, b64Fp.replace(/=+$/, ''))['mtls.fingerprint.match']).toBe('true'); // base64 without padding
+  });
+
+  it('refuses a different fingerprint', () => {
+    const other = 'CD:'.repeat(31) + 'CD';
+    expect(binding(hexFp, other)['mtls.fingerprint.match']).toBe('false');
+    expect(binding(hexFp, Buffer.from(other.replace(/:/g, ''), 'hex').toString('base64'))['mtls.fingerprint.match']).toBe('false');
+  });
+
+  it('fails closed when the header or the attribute is missing', () => {
+    expect(binding(hexFp, null)['mtls.fingerprint.match']).toBe('false');
+    expect(binding(null, b64Fp)['mtls.fingerprint.match']).toBe('false');
+    expect(binding('', '')['mtls.fingerprint.match']).toBe('false');
+  });
+
+  it('accepts either of two bound fingerprints during a certificate-renewal overlap', () => {
+    const renewed = 'EF:'.repeat(31) + 'EF';
+    const both = `${hexFp},${renewed}`;
+    expect(binding(both, b64Fp)['mtls.fingerprint.match']).toBe('true'); // old cert still presented
+    expect(binding(both, Buffer.from(renewed.replace(/:/g, ''), 'hex').toString('base64'))['mtls.fingerprint.match']).toBe('true'); // new cert
+    expect(binding(both, Buffer.from(('CD:'.repeat(31) + 'CD').replace(/:/g, ''), 'hex').toString('base64'))['mtls.fingerprint.match']).toBe('false');
   });
 });
 

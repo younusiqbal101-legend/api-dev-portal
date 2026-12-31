@@ -199,8 +199,8 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       const h = await jenkinsClient.health();
       const hints: string[] = [];
       if (!h.folder) hints.push(`Folder "${config.jenkins.folder}" not found – create a Folder item with that name (or set JENKINS_FOLDER=)`);
-      if (config.jenkins.manualPipelines && h.misplacedJobs.length) {
-        hints.push(`${h.misplacedJobs.length} manual job(s) are still directly in "${config.jenkins.folder}", e.g. ${h.misplacedJobs[0]} – move …-branch jobs to "${config.jenkins.branchFolder || config.jenkins.folder}" and …-prod jobs to "${config.jenkins.prodFolder || config.jenkins.folder}" (Jenkins: job > Move)`);
+      if (h.misplacedJobs.length) {
+        hints.push(`${h.misplacedJobs.length} job(s) are still directly in "${config.jenkins.folder}", e.g. ${h.misplacedJobs[0]} – move them to their folder (Guide 09, section 8)`);
       }
       if (!h.truststoreJob) hints.push(`Job "${config.jenkins.truststoreJob}" not created yet – it is created on first partner onboarding or by "npm run bootstrap:apim"`);
       if (config.jenkins.manualPipelines && config.jenkins.branchPicker === 'auto' && !h.gitParameterPlugin) {
@@ -209,7 +209,7 @@ export async function integrationHealth(): Promise<{ mode: string; mocked: strin
       if (config.jenkins.manualPipelines) {
         hints.push('Manual release jobs need: the "Credentials Binding" + Git plugins (gitUsernamePassword), an HTTPS username/token git credential, and the global property APIGEE_PROD_ENV once production is known (Manage Jenkins > System > Global properties)');
       }
-      const warn = !h.truststoreJob || (config.jenkins.manualPipelines && h.misplacedJobs.length > 0) || (config.jenkins.manualPipelines && config.jenkins.branchPicker === 'auto' && !h.gitParameterPlugin);
+      const warn = !h.truststoreJob || h.misplacedJobs.length > 0 || (config.jenkins.manualPipelines && config.jenkins.branchPicker === 'auto' && !h.gitParameterPlugin);
       return {
         status: !h.folder ? 'FAIL' : warn ? 'WARN' : 'OK',
         message: `authenticated as ${h.user}; manual release jobs: ${config.jenkins.manualPipelines ? `on (branch picker: ${h.branchPicker}, non-prod: ${config.apigee.nonProdEnvs.join(', ')})` : 'off'}`,

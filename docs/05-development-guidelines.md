@@ -34,7 +34,7 @@ Part B covers development of the portal code base itself.
 | Jenkins job run by the portal | `apigee-{kind}-{name}` | `apigee-proxy-customer-accounts-v1` |
 | Jenkins job started by hand | `apigee-{kind}-{name}-branch` · `apigee-{kind}-{name}-prod` | `apigee-proxy-customer-accounts-v1-prod` |
 | Jenkins job for the whole platform | `apigee-{purpose}-platform` | `apigee-config-platform` |
-| Jenkins folder | `release-{environment}`, kebab-case | `release-nonprod`, `release-prod` |
+| Jenkins folder | `deploy-portal` (run by the portal) · `release-{environment}` (started by hand), kebab-case | `release-nonprod`, `release-prod` |
 | Jenkins tab (view) | the Apigee or portal term, plural | *API proxies*, *Shared flows* |
 | Git branch | `portal/{proxy}` · `feature/{ticket}-{desc}` | `portal/customer-accounts-v1` |
 

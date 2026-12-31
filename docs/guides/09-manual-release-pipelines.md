@@ -11,7 +11,7 @@ Next to it, every artifact gets **two manual Jenkins jobs**. They are never star
 
 `<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset` (F7) or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
 
-**Where to find them:** in Jenkins, open the folder `apigee`, then `release-prod` for the `…-prod` jobs or `release-nonprod` for the `…-branch` jobs. The jobs the portal runs itself are directly in `apigee` (section 8).
+**Where to find them:** in Jenkins, open the folder `apigee`, then `release-prod` for the `…-prod` jobs or `release-nonprod` for the `…-branch` jobs. The jobs the portal runs itself are in `deploy-portal` (section 8).
 
 The same two jobs exist for:
 
@@ -158,32 +158,33 @@ Details: [Guide 19](19-security-profiles-framework.md); steps per role: [Guide 2
 | Git plugin 4.8+ and Credentials Binding (for `gitUsernamePassword`); `github-apim` must be a username + token credential | Jenkins |
 | Git Parameter plugin (optional, for the branch dropdown) | Jenkins |
 | `APIGEE_PROD_ENV` and the other production properties, once known | Jenkins global properties |
-| `APIGEE_NONPROD_ENVS`, `JENKINS_MANUAL_PIPELINES=true`, `JENKINS_BRANCH_PICKER=auto`, `JENKINS_BRANCH_FOLDER=release-nonprod`, `JENKINS_PROD_FOLDER=release-prod` | portal `.env` |
+| `APIGEE_NONPROD_ENVS`, `JENKINS_MANUAL_PIPELINES=true`, `JENKINS_BRANCH_PICKER=auto`, `JENKINS_PORTAL_FOLDER=deploy-portal`, `JENKINS_BRANCH_FOLDER=release-nonprod`, `JENKINS_PROD_FOLDER=release-prod` | portal `.env` |
 | API jobs are created or refreshed at the next provisioning of each proxy; platform artifact jobs by `npm run bootstrap:apim` or a platform deployment; error set jobs by an error deployment | portal |
 
 The **Admin → Integration health** page shows:
 * whether the new Jenkinsfiles exist in the repository,
 * whether the Git Parameter plugin is installed,
 * which non-production environments the branch job offers,
-* how many manual jobs are not in their folder yet.
+* how many jobs are not in their folder yet.
 
 ---
 
 ## 8. Jenkins folders, tabs and names
 
 ```
-apigee/                 jobs the portal runs: apigee-proxy-orders-v1, apigee-promote-platform, apigee-truststore …
+apigee/
+├── deploy-portal/      jobs the portal runs: apigee-proxy-orders-v1, apigee-promote-platform, apigee-truststore …
 ├── release-nonprod/    manual …-branch jobs: any branch to a non-production environment
 └── release-prod/       manual …-prod jobs: default branch to production, including apigee-rollback-platform-prod
 ```
 
-* The folder names come from `JENKINS_BRANCH_FOLDER` and `JENKINS_PROD_FOLDER` in the portal `.env`. Empty means directly in `apigee`. Restart the API after a change.
+* The folder names come from `JENKINS_PORTAL_FOLDER`, `JENKINS_BRANCH_FOLDER` and `JENKINS_PROD_FOLDER` in the portal `.env`. Empty means directly in `apigee`. Restart the API after a change.
 * The portal creates a missing folder with the first job that belongs in it. Its Jenkins user needs Job/Create, Job/Configure and Job/Read there; it never needs Job/Build in `release-prod`.
 * **Job names are the same in every folder** (`apigee-<kind>-<name>`, manual jobs end in `-branch` or `-prod`; [development guidelines](../05-development-guidelines.md), section 2). Do not rename a job: the release pipelines read the kind and the artifact from its name.
-* Never move the jobs directly in `apigee`: the portal starts them there, and its saved build links point there.
+* Do not move or rename the jobs in `deploy-portal` by hand: the portal starts them there. Its database holds the links of their builds, and releases and test runs recognise a build by its link.
 * Production can have its own permissions: `release-prod` → **Configure** → project-based security (Matrix Authorization plugin).
 
-**Tabs.** The jobs directly in `apigee` are grouped by tabs (Jenkins views). Each tab selects its jobs with a regular expression on the name, so a new job appears by itself, and every job is in exactly one tab:
+**Tabs.** Each of the three folders has the same tabs (Jenkins views). Each tab selects its jobs with a regular expression on the name, so a new job appears by itself, and every job of the folder is in exactly one tab:
 
 | Tab | Jobs | Regular expression |
 |---|---|---|
@@ -192,16 +193,17 @@ apigee/                 jobs the portal runs: apigee-proxy-orders-v1, apigee-pro
 | Target servers | one per target server | `apigee-targetserver-.*` |
 | KVMs and property sets | one per KVM or property set | `apigee-(kvm\|propertyset)-.*` |
 | Error sets and traffic limits | one per set | `apigee-(errors\|traffic)-.*` |
-| Platform | one for the whole platform | `apigee-(.+-platform\|truststore)` |
+| Platform | one for the whole platform | `apigee-(.+-platform(-branch\|-prod)?\|truststore)` |
 
-The portal does not create the tabs. On a new Jenkins, add them by hand: `apigee` → **+** → *List View* → *Use a regular expression to include jobs into the view* (in this table `\|` stands for `|`). A new kind of job needs a new tab or a changed expression; until then it is only under *All*.
+The portal does not create the tabs. On a new Jenkins, add them by hand in each folder: **+** → *List View* → *Use a regular expression to include jobs into the view* (in this table `\|` stands for `|`). A new kind of job needs a new tab or a changed expression; until then it is only under *All*.
 
 **Switching the folders on when the jobs already exist**
 
-1. Make sure no `…-branch` or `…-prod` build is running and no provisioning or deployment runs in the portal.
-2. Create the folders `release-nonprod` and `release-prod` inside `apigee`.
+1. Make sure no build is running and no provisioning or deployment runs in the portal.
+2. Create the folders `deploy-portal`, `release-nonprod` and `release-prod` inside `apigee`.
 3. Move the jobs with **Move** on the job page. Moving keeps the build history; do not delete and create them again.
-4. Set the two variables in `.env` and restart the API.
-5. **Admin → Integration health** → Jenkins must not list any manual job that is still directly in `apigee`.
+4. Back up the database, then change the saved links of the builds in `deploy-portal` from `…/job/apigee/job/<job>/` to `…/job/apigee/job/deploy-portal/job/<job>/` (`build_url` and `record_key` columns, run variables). Do this **before** step 5, otherwise the portal records these builds a second time.
+5. Set the three variables in `.env` and restart the API.
+6. **Admin → Integration health** → Jenkins must not list any job that is still directly in `apigee`.
 
-To rename a folder later, rename it in Jenkins and change its variable at the same time. To go back, move the jobs to `apigee`, empty the two variables and restart the API.
+To rename a folder later, rename it in Jenkins and change its variable at the same time (for `deploy-portal` also the saved links, as in step 4). To go back, move the jobs to `apigee`, change the links back, empty the variables and restart the API.

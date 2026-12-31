@@ -118,11 +118,41 @@ Portal credentials:
 
 ### 4.4 Partner mTLS at the load balancer
 Partner APIs require mTLS on the northbound HTTPS load balancer:
-* a **ServerTlsPolicy** with `clientValidationMode: REJECT_INVALID`
+* a **ServerTlsPolicy** with `clientValidationMode: REJECT_INVALID` (in `ALLOW_INVALID_OR_MISSING_CLIENT_CERT`, "present" does **not** mean "trusted")
 * a Certificate Manager **TrustConfig** named `apigee-<env>-partners`
 * custom request headers `X-Client-Cert-Present: {client_cert_present}` and `X-Client-Cert-Hash: {client_cert_sha256_fingerprint}`
 
-The `apigee-truststore` pipeline keeps the TrustConfig up to date with every approved partner certificate. Internal-only rollouts can postpone this step.
+> **Mandatory — do not skip, even for internal-only rollouts if any partner profile exists.**
+> The baseline (`sf-security-baseline-v1`) and every generated partner proxy (`RF-mTLS-Required`) decide "a client
+> certificate was presented" purely from the `X-Client-Cert-*` request headers. A GCLB custom request header
+> *overwrites* any header of the same name sent by the caller, so setting these on the backend services is what makes
+> the headers trustworthy. Without them: a caller can forge `X-Client-Cert-Present: true` and bypass mTLS on the
+> non-mTLS port, **and** a real partner on the mTLS port is refused (the proxy never sees the handshake result).
+> The proxy does **not** strip inbound copies — do not try to fix this inside the proxy; it cannot tell the LB's header
+> from a forged one and would refuse real partners.
+
+Set the headers on **every backend service** the url-map `apigee-proxy-url-map` routes to. The update **replaces the
+whole custom-header list**, so first read the existing headers and repeat any you need to keep:
+
+```bash
+# 1. list the backend services the url-map uses
+gcloud compute url-maps describe apigee-proxy-url-map --global \
+  --format="value(defaultService, pathMatchers[].defaultService, pathMatchers[].pathRules[].service)" | tr ';' '\n' | sort -u
+
+# 2. for EACH backend service, see what custom headers it already has
+gcloud compute backend-services describe BACKEND_SERVICE --global --format="yaml(customRequestHeaders)"
+
+# 3. set both cert headers (repeat any existing header from step 2 in the same command)
+gcloud compute backend-services update BACKEND_SERVICE --global \
+  --custom-request-header='X-Client-Cert-Present:{client_cert_present}' \
+  --custom-request-header='X-Client-Cert-Hash:{client_cert_sha256_fingerprint}'
+```
+
+Then verify (see the test matrix in `mtls-problem-statement.md` / the mTLS PR): a forged `X-Client-Cert-Present: true`
+on the non-mTLS port must still return `401 CERT_REQUIRED`, and a trusted certificate on the mTLS port must reach the
+proxy. Make sure Apigee cannot be reached by a path that skips this load balancer, or the headers could be forged there.
+
+The `apigee-truststore` pipeline keeps the TrustConfig up to date with every approved partner certificate.
 
 ---
 
@@ -145,7 +175,7 @@ The `apigee-truststore` pipeline keeps the TrustConfig up to date with every app
 | Item | Requirement |
 |---|---|
 | Plugins | Pipeline, Pipeline: Groovy, Git (4.8+), Credentials Binding, Folders, Timestamper (all standard); **Git Parameter** (optional, gives the branch dropdown in the manual `…-branch` jobs) |
-| Folder | Create a Folder item **`apigee`** (`JENKINS_FOLDER`). The portal creates the folders `release-nonprod` and `release-prod` inside it for the manual jobs (`JENKINS_BRANCH_FOLDER`, `JENKINS_PROD_FOLDER`; Guide 09, section 8) |
+| Folder | Create a Folder item **`apigee`** (`JENKINS_FOLDER`). The portal creates the folders `deploy-portal`, `release-nonprod` and `release-prod` inside it (`JENKINS_PORTAL_FOLDER`, `JENKINS_BRANCH_FOLDER`, `JENKINS_PROD_FOLDER`; Guide 09, section 8) |
 | Bot user | e.g. `portal-bot`, with an **API token** (`JENKINS_USER`, `JENKINS_API_TOKEN`) |
 | Permissions (bot, on folder `apigee`) | Job: Create, Configure, Build, Read, Discover; Overall: Read |
 | Credentials | `apigee-deployer-sa` (Secret file: key of apigee-deployer), `apigee-network-sa` (Secret file), `github-apim` (Username + token) |
@@ -287,6 +317,7 @@ JENKINS_URL=https://jenkins.company.com
 JENKINS_USER=portal-bot
 JENKINS_API_TOKEN=<from Secret Manager>
 JENKINS_FOLDER=apigee
+JENKINS_PORTAL_FOLDER=deploy-portal
 JENKINS_BRANCH_FOLDER=release-nonprod
 JENKINS_PROD_FOLDER=release-prod
 JENKINS_GIT_CREDENTIALS_ID=github-apim
