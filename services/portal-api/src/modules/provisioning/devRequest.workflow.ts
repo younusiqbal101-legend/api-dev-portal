@@ -22,6 +22,7 @@ import { OBS_JOB, observabilityJobParams } from '../observability/observability.
 import { SEC_JOB, securityJobParams, securityService } from '../security/security.service';
 import { DATA_JOB, dataJobParams, dataService } from '../data/data.service';
 import { confluenceService } from '../confluence/confluence.service';
+import { withConfluenceErrors } from '../confluence/confluence.errors';
 import { designInput, designPagesUrl } from '../designs/designs.service';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
@@ -378,10 +379,16 @@ registerWorkflow({
       run: async (ctx) => {
         const { cfg, design, branch, req } = await load(ctx);
         const input = designInput(design);
-        const pages = await confluenceService.publishDeveloper(input, cfg, {
-          environment: ENV(), revision: ctx.vars.proxyRevision ? String(ctx.vars.proxyRevision) : null, branch, designUrl: input.designUrl,
-          requestUrl: `${config.portalBaseUrl}/dev-requests/${req.id}`, designPagesUrl: designPagesUrl(design.confluence),
-        });
+        // Same clear Confluence messages as the manual publish path (token / access / unreachable); the engine
+        // surfaces a thrown message as "Publish the developer pages in Confluence: <message>".
+        const pages = await withConfluenceErrors(
+          () =>
+            confluenceService.publishDeveloper(input, cfg, {
+              environment: ENV(), revision: ctx.vars.proxyRevision ? String(ctx.vars.proxyRevision) : null, branch, designUrl: input.designUrl,
+              requestUrl: `${config.portalBaseUrl}/dev-requests/${req.id}`, designPagesUrl: designPagesUrl(design.confluence),
+            }),
+          { devRequestId: req.id, designId: design.id },
+        );
         await designsRepo.setConfluence(design.id, 'DEVELOPER', pages);
         return { confluenceUrl: pages.url };
       },
