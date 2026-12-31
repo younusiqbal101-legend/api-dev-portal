@@ -145,7 +145,7 @@ The `apigee-truststore` pipeline keeps the TrustConfig up to date with every app
 | Item | Requirement |
 |---|---|
 | Plugins | Pipeline, Pipeline: Groovy, Git (4.8+), Credentials Binding, Folders, Timestamper (all standard); **Git Parameter** (optional, gives the branch dropdown in the manual `…-branch` jobs) |
-| Folder | Create a Folder item **`apigee`** (`JENKINS_FOLDER`) |
+| Folder | Create a Folder item **`apigee`** (`JENKINS_FOLDER`). The portal creates the folders `branch` and `production` inside it for the manual jobs (`JENKINS_BRANCH_FOLDER`, `JENKINS_PROD_FOLDER`; Guide 09, section 8) |
 | Bot user | e.g. `portal-bot`, with an **API token** (`JENKINS_USER`, `JENKINS_API_TOKEN`) |
 | Permissions (bot, on folder `apigee`) | Job: Create, Configure, Build, Read, Discover; Overall: Read |
 | Credentials | `apigee-deployer-sa` (Secret file: key of apigee-deployer), `apigee-network-sa` (Secret file), `github-apim` (Username + token) |
@@ -287,6 +287,8 @@ JENKINS_URL=https://jenkins.company.com
 JENKINS_USER=portal-bot
 JENKINS_API_TOKEN=<from Secret Manager>
 JENKINS_FOLDER=apigee
+JENKINS_BRANCH_FOLDER=branch
+JENKINS_PROD_FOLDER=production
 JENKINS_GIT_CREDENTIALS_ID=github-apim
 
 CONFLUENCE_BASE_URL=https://acme.atlassian.net/wiki

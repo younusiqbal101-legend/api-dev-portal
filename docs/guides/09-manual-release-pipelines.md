@@ -11,6 +11,8 @@ Next to it, every artifact gets **two manual Jenkins jobs**. They are never star
 
 `<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset` (F7) or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
 
+**Where to find them:** in Jenkins, open the folder `apigee`, then `production` for the `…-prod` jobs or `branch` for the `…-branch` jobs. The jobs the portal runs itself are directly in `apigee` (section 8).
+
 The same two jobs exist for:
 
 * **Platform artifacts** (`oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1`, the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`): created by `npm run bootstrap:apim` and refreshed by every platform deployment from **Admin → Integration Health → Platform artifacts**. The card lists them per artifact. Example: `apigee-sharedflow-sf-error-handler-v1-prod`.
@@ -156,10 +158,37 @@ Details: [Guide 19](19-security-profiles-framework.md); steps per role: [Guide 2
 | Git plugin 4.8+ and Credentials Binding (for `gitUsernamePassword`); `github-apim` must be a username + token credential | Jenkins |
 | Git Parameter plugin (optional, for the branch dropdown) | Jenkins |
 | `APIGEE_PROD_ENV` and the other production properties, once known | Jenkins global properties |
-| `APIGEE_NONPROD_ENVS`, `JENKINS_MANUAL_PIPELINES=true`, `JENKINS_BRANCH_PICKER=auto` | portal `.env` |
+| `APIGEE_NONPROD_ENVS`, `JENKINS_MANUAL_PIPELINES=true`, `JENKINS_BRANCH_PICKER=auto`, `JENKINS_BRANCH_FOLDER=branch`, `JENKINS_PROD_FOLDER=production` | portal `.env` |
 | API jobs are created or refreshed at the next provisioning of each proxy; platform artifact jobs by `npm run bootstrap:apim` or a platform deployment; error set jobs by an error deployment | portal |
 
 The **Admin → Integration health** page shows:
 * whether the new Jenkinsfiles exist in the repository,
 * whether the Git Parameter plugin is installed,
-* which non-production environments the branch job offers.
+* which non-production environments the branch job offers,
+* how many manual jobs are not in their folder yet.
+
+---
+
+## 8. Jenkins folders
+
+```
+apigee/                 jobs the portal runs: apigee-proxy-orders-v1, apigee-promote-platform, apigee-truststore …
+├── branch/             manual …-branch jobs
+└── production/         manual …-prod jobs, including apigee-rollback-platform-prod
+```
+
+* The folder names come from `JENKINS_BRANCH_FOLDER` and `JENKINS_PROD_FOLDER` in the portal `.env`. Empty means directly in `apigee`. Restart the API after a change.
+* The portal creates a missing folder with the first job that belongs in it. Its Jenkins user needs Job/Create, Job/Configure and Job/Read there; it never needs Job/Build in `production`.
+* **Job names are the same in every folder.** Do not rename a job: the release pipelines read the kind and the artifact from its name.
+* Never move the jobs directly in `apigee`: the portal starts them there, and its saved build links point there.
+* Production can have its own permissions: `production` → **Configure** → project-based security (Matrix Authorization plugin).
+
+**Switching the folders on when the jobs already exist**
+
+1. Make sure no `…-branch` or `…-prod` build is running and no provisioning or deployment runs in the portal.
+2. Create the folders `branch` and `production` inside `apigee`.
+3. Move the jobs with **Move** on the job page. Moving keeps the build history; do not delete and create them again.
+4. Set the two variables in `.env` and restart the API.
+5. **Admin → Integration health** → Jenkins must not list any manual job that is still directly in `apigee`.
+
+To go back, move the jobs to `apigee`, empty the two variables and restart the API.
