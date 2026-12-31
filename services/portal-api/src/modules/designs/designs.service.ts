@@ -9,12 +9,12 @@ import { lintWithActiveRuleset } from '../governance/governance.service';
 import { summarizeSpec } from './specParser';
 import { designsRepo } from './designs.repository';
 import { confluenceService, renderDesignPages, renderDeveloperPages, type Area, type DesignInput } from '../confluence/confluence.service';
+import { withConfluenceErrors } from '../confluence/confluence.errors';
 import type { DeveloperMeta } from '../confluence/confluence.context';
 import { config } from '../../config';
 import { devRequestsRepo } from '../devrequests/devRequests.repository';
 import { notify, notifyRole } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
-import { logger } from '../../common/logger';
 import { query } from '../../db/pool';
 import { DevRequestConfig } from '../devrequests/devRequest.schema';
 import { publicationsService } from '../publications/publications.service';
@@ -113,35 +113,8 @@ const conflictCount = (t: { pages: { conflicts: unknown[] }[] }) => t.pages.redu
  * or wrong API token, a missing/incorrect space, Confluence being unreachable — get their own message naming what to fix,
  * instead of a bare "Request failed with status code 404".
  */
-async function confluenceErrors<T>(designId: string, write: () => Promise<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (e: any) {
-    if (e instanceof AppError) throw e;
-    const status: number | undefined = e?.response?.status;
-    const body = e?.response?.data;
-    const detail: string =
-      (typeof body === 'string' ? body : body?.message || body?.errors?.[0]?.title || body?.errors?.[0]?.detail || '') || '';
-    const baseUrl = config.confluence.baseUrl;
-    logger.error({ err: e?.message, status, detail, code: e?.code, designId }, 'confluence publish failed');
-
-    // Confluence unreachable (wrong base URL, server down, DNS/timeout)
-    if (!status && (['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET'].includes(e?.code) || /timeout/i.test(e?.message ?? ''))) {
-      throw BadRequest(`Could not reach Confluence at ${baseUrl}. Check that the server is online and CONFLUENCE_BASE_URL is correct, then publish again.`);
-    }
-    // Token / access problems. On Confluence Cloud an expired or wrong token comes back as 401, a 403
-    // ("caller cannot access Confluence"), or a 404 on the v2 API — all mean the same thing in practice.
-    if (status === 401 || status === 403 || status === 404 || /cannot access Confluence/i.test(detail)) {
-      throw BadRequest(
-        `Confluence rejected the request (HTTP ${status ?? '?'}). This is almost always an expired or invalid Confluence API token, ` +
-          `or the token's account cannot access Confluence or the space "${config.confluence.spaceKey}". ` +
-          `Create a new API token for the Confluence account and set CONFLUENCE_API_TOKEN in the portal's .env (and confirm CONFLUENCE_SPACE_KEY), then publish again.`,
-      );
-    }
-    // A page the portal tried to touch changed under it, or any other Confluence-side rejection
-    throw BadRequest(`Confluence publish failed (HTTP ${status ?? '?'})${detail ? `: ${detail}` : `: ${e.message}`}. Check the portal's Confluence settings and try again.`);
-  }
-}
+// Classification lives in confluence.errors.ts so manual publish and provisioning share one set of messages.
+const confluenceErrors = <T>(designId: string, write: () => Promise<T>): Promise<T> => withConfluenceErrors(write, { designId });
 
 async function writeDesignPages(d: { id: string; title: string; version: string; spec_json: any }, user: AuthUser) {
   const pages = await confluenceErrors(d.id, () => confluenceService.publishDesign(designInput(d)));
