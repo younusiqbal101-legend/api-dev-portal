@@ -50,7 +50,7 @@ sequenceDiagram
 
 * Client certificate: leaf (not CA), RSA ≥ 2048 or ECDSA P-256+, validity ≤ 825 days, not expired; private key never uploaded.
 * Certificates registered in `truststore/<env>/` and applied to the Certificate Manager TrustConfig by `Jenkinsfile.truststore`.
-* LB custom request headers: `X-Client-Cert-Present: {client_cert_present}`, `X-Client-Cert-Hash: {client_cert_sha256_fingerprint}`; the proxy strips any inbound copies (configure LB to overwrite).
+* LB custom request headers: `X-Client-Cert-Present: {client_cert_present}`, `X-Client-Cert-Hash: {client_cert_sha256_fingerprint}`, set on **every backend service** the url-map uses. A load-balancer custom header overwrites any header of the same name sent by the caller, so these become the authoritative client-certificate signal. **This is mandatory, not optional:** the baseline (`sf-security-baseline-v1`) and the generated proxy (`RF-mTLS-Required`) trust these headers directly and do **not** strip inbound copies — without the LB config a caller can forge `X-Client-Cert-Present: true` and bypass the mTLS gate, and real partners on the mTLS port are refused because the proxy never sees the result. See go-live guide 4.4 for the exact commands.
 * Access token lifetime ≤ 1 h (recommended 15 min), no refresh tokens for client credentials.
 * Scopes least privilege per operation; product scopes restrict what a client may request.
 * External consumers are modelled as **AppGroups** (company) with one app per integration.
