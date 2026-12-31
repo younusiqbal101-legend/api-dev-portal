@@ -1,14 +1,13 @@
 /**
- * Folders of the manual Jenkins jobs (JENKINS_BRANCH_FOLDER / JENKINS_PROD_FOLDER), against a small fake Jenkins:
- * …-branch and …-prod jobs go into their folder, the jobs the portal runs stay in JENKINS_FOLDER, and with empty
- * settings every job is where it always was.
+ * Folders of the Jenkins jobs (JENKINS_BRANCH_FOLDER / JENKINS_PROD_FOLDER / JENKINS_PORTAL_FOLDER), against a small fake
+ * Jenkins: …-branch, …-prod and portal-run jobs go into their folder, and with empty settings every job is where it always was.
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const jenkins = vi.hoisted(() => ({
-  url: '', user: 'bot', token: 't', folder: 'apigee', branchFolder: '', prodFolder: '', gitCredentialsId: 'github-apim',
+  url: '', user: 'bot', token: 't', folder: 'apigee', branchFolder: '', prodFolder: '', portalFolder: '', gitCredentialsId: 'github-apim',
   buildTimeoutSec: 60, truststoreJob: 'apigee-truststore', manualPipelines: true, branchPicker: 'text',
 }));
 vi.mock('../src/config', async (importOriginal) => {
@@ -16,7 +15,7 @@ vi.mock('../src/config', async (importOriginal) => {
   return { ...original, config: { ...original.config, jenkins }, isMock: () => false };
 });
 
-import { JenkinsClient, manualJobFolder } from '../src/integrations/jenkins/jenkins.client';
+import { JenkinsClient, jobFolder } from '../src/integrations/jenkins/jenkins.client';
 
 const REPO = 'https://github.com/acme/apim.git';
 /** items by path, e.g. /job/apigee/job/production */
@@ -58,17 +57,17 @@ afterAll(() => new Promise((r) => server.close(r)));
 beforeEach(() => {
   items = new Map([['/job/apigee', '']]);
   requests = [];
-  Object.assign(jenkins, { branchFolder: 'branch', prodFolder: 'production' });
+  Object.assign(jenkins, { branchFolder: 'branch', prodFolder: 'production', portalFolder: '' });
 });
 
 const paths = () => [...items.keys()].sort();
 
 describe('folders of the manual jobs', () => {
   it('finds the folder from the job name', () => {
-    expect(manualJobFolder('apigee-proxy-orders-v1-prod')).toBe('production');
-    expect(manualJobFolder('apigee-rollback-platform-prod')).toBe('production');
-    expect(manualJobFolder('apigee-proxy-orders-v1-branch')).toBe('branch');
-    expect(manualJobFolder('apigee-proxy-orders-v1')).toBe('');
+    expect(jobFolder('apigee-proxy-orders-v1-prod')).toBe('production');
+    expect(jobFolder('apigee-rollback-platform-prod')).toBe('production');
+    expect(jobFolder('apigee-proxy-orders-v1-branch')).toBe('branch');
+    expect(jobFolder('apigee-proxy-orders-v1')).toBe('');
   });
 
   it('creates the folders once and puts the manual jobs into them, names unchanged', async () => {
@@ -107,6 +106,31 @@ describe('folders of the manual jobs', () => {
     expect(requests).toContain('POST /job/apigee/job/apigee-errors-tag-prod/buildWithParameters');
   });
 
+  it('puts the jobs the portal runs into JENKINS_PORTAL_FOLDER, whatever their name, and starts them there', async () => {
+    jenkins.portalFolder = 'deploy-portal';
+    const client = new JenkinsClient();
+    await client.upsertJob('proxy', 'apigee-proxy-orders-v1', {}, REPO);
+    await client.upsertJob('errors', 'apigee-errors-tag-prod', {}, REPO);
+    await client.upsertReleaseJobs('proxy', 'orders-v1', REPO, 'main');
+    expect(paths()).toEqual([
+      '/job/apigee',
+      '/job/apigee/job/branch',
+      '/job/apigee/job/branch/job/apigee-proxy-orders-v1-branch',
+      '/job/apigee/job/deploy-portal',
+      '/job/apigee/job/deploy-portal/job/apigee-errors-tag-prod',
+      '/job/apigee/job/deploy-portal/job/apigee-proxy-orders-v1',
+      '/job/apigee/job/production',
+      '/job/apigee/job/production/job/apigee-proxy-orders-v1-prod',
+    ]);
+    expect(items.get('/job/apigee/job/deploy-portal')).toContain('Jobs run by the API Developer Portal');
+    expect(await client.jobExists('apigee-proxy-orders-v1')).toBe(true);
+    expect((await client.recentBuilds('apigee-proxy-orders-v1'))[0].url).toBe(`${jenkins.url}/job/apigee/job/deploy-portal/job/apigee-proxy-orders-v1/7/`);
+    for (const j of ['apigee-proxy-orders-v1', 'apigee-errors-tag-prod']) {
+      await expect(client.runAndWait(j, {})).rejects.toThrow(); // the fake has no queue
+      expect(requests).toContain(`POST /job/apigee/job/deploy-portal/job/${j}/buildWithParameters`);
+    }
+  });
+
   it('reads builds and their links from the folder', async () => {
     const client = new JenkinsClient();
     await client.upsertReleaseJobs('proxy', 'orders-v1', REPO, 'main');
@@ -124,6 +148,8 @@ describe('folders of the manual jobs', () => {
     await client.upsertJob('errors', 'apigee-errors-tag-prod', {}, REPO); // run by the portal: belongs where it is
     Object.assign(jenkins, { branchFolder: 'branch', prodFolder: 'production' });
     expect((await client.health()).misplacedJobs).toEqual(['apigee-proxy-a-v1-prod', 'apigee-proxy-a-v1-branch', 'apigee-rollback-platform-prod']);
+    jenkins.portalFolder = 'deploy-portal';
+    expect((await client.health()).misplacedJobs).toHaveLength(5); // + the two portal-run jobs
   });
 
   it('changes nothing while the settings are empty', async () => {

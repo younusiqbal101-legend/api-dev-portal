@@ -161,8 +161,8 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   `UPDATE_SAMPLES=1 npx vitest run tests/specgenSamples.test.ts` (samples in `templates/samples/spec-generation` and `public/samples` stay identical).
 - Specifications come from users: every parser of an uploaded specification runs without external resolution (`resolve: { external: false }`);
   external `$ref`s are a blocking `OAS-SCHEMA` finding (`governance/externalRefs.ts`), never fetched or opened (tested).
-- Jenkins folders (`jenkins.client.ts#manualJobFolder`): manual `…-branch` / `…-prod` jobs live in `JENKINS_BRANCH_FOLDER` / `JENKINS_PROD_FOLDER`
-  inside `JENKINS_FOLDER`, jobs the portal runs always directly in `JENKINS_FOLDER`. Job names never change with the folder (the release
+- Jenkins folders (`jenkins.client.ts#jobFolder`): manual `…-branch` / `…-prod` jobs live in `JENKINS_BRANCH_FOLDER` / `JENKINS_PROD_FOLDER`
+  inside `JENKINS_FOLDER`, jobs the portal runs in `JENKINS_PORTAL_FOLDER`. Job names never change with the folder (the release
   Jenkinsfiles parse them); every job path goes through the client's `jobPath` – never build one elsewhere. Setup and move: Guide 09, section 8.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).

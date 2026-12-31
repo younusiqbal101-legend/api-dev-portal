@@ -145,7 +145,7 @@ The `apigee-truststore` pipeline keeps the TrustConfig up to date with every app
 | Item | Requirement |
 |---|---|
 | Plugins | Pipeline, Pipeline: Groovy, Git (4.8+), Credentials Binding, Folders, Timestamper (all standard); **Git Parameter** (optional, gives the branch dropdown in the manual `…-branch` jobs) |
-| Folder | Create a Folder item **`apigee`** (`JENKINS_FOLDER`). The portal creates the folders `release-nonprod` and `release-prod` inside it for the manual jobs (`JENKINS_BRANCH_FOLDER`, `JENKINS_PROD_FOLDER`; Guide 09, section 8) |
+| Folder | Create a Folder item **`apigee`** (`JENKINS_FOLDER`). The portal creates the folders `deploy-portal`, `release-nonprod` and `release-prod` inside it (`JENKINS_PORTAL_FOLDER`, `JENKINS_BRANCH_FOLDER`, `JENKINS_PROD_FOLDER`; Guide 09, section 8) |
 | Bot user | e.g. `portal-bot`, with an **API token** (`JENKINS_USER`, `JENKINS_API_TOKEN`) |
 | Permissions (bot, on folder `apigee`) | Job: Create, Configure, Build, Read, Discover; Overall: Read |
 | Credentials | `apigee-deployer-sa` (Secret file: key of apigee-deployer), `apigee-network-sa` (Secret file), `github-apim` (Username + token) |
@@ -317,6 +317,7 @@ ANTHROPIC_API_KEY=<from Secret Manager, optional>
 Follow the *End-to-End Walkthrough* with the sample documents and check each result in the real systems:
 
 | Step | Verify in |
+JENKINS_PORTAL_FOLDER=deploy-portal
 |---|---|
 | Approved design published to Confluence | Confluence, design folder: page tree with Northbound, Mediation pages, Southbound |
 | Deployed to dev | Confluence, developer folder: page tree of the built proxy |

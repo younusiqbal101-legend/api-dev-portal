@@ -319,7 +319,7 @@ export function developerContext(doc: any, c: DevRequestConfig, meta: DeveloperM
 
   return {
     spec,
-    meta: { ...meta, pipeline: `${config.jenkins.folder ? `${config.jenkins.folder} / ` : ''}${jobName('proxy', c.proxyName)}`, repo: `${config.github.owner}/${config.github.repo}` },
+    meta: { ...meta, pipeline: `${[config.jenkins.folder, config.jenkins.portalFolder, jobName('proxy', c.proxyName)].filter(Boolean).join(' / ')}`, repo: `${config.github.owner}/${config.github.repo}` },
     dev: { proxyName: c.proxyName, basePath: c.basePath, description: c.description ?? '', consumerType: c.consumerType, product: c.product },
     gatewayUrl: `https://${config.apigee.hostnames.dev}${c.basePath}`,
     security: {
