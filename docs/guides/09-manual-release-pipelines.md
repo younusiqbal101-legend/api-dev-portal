@@ -197,6 +197,8 @@ apigee/
 
 The portal does not create the tabs. On a new Jenkins, add them by hand in each folder: **+** → *List View* → *Use a regular expression to include jobs into the view* (in this table `\|` stands for `|`). A new kind of job needs a new tab or a changed expression; until then it is only under *All*.
 
+**Number of jobs on each tab.** The Jenkins plugin `countjobs-viewstabbar` shows the count beside the tab name, e.g. *API proxies [11]*. It is optional and only changes how the tabs look. A Jenkins administrator installs it under *Manage Jenkins → Plugins*, then sets *Configure → Views Tab Bar* to *CountJobs Views TabBar* in each of the three folders. The plugin is old (version 1.0.1, 2019; checked with Jenkins 2.580.3): if the tabs look wrong after a Jenkins upgrade, set the field back to the default first, then remove the plugin.
+
 **Switching the folders on when the jobs already exist**
 
 1. Make sure no build is running and no provisioning or deployment runs in the portal.
