@@ -134,7 +134,7 @@ OPS can author, review (not their own changes) and deploy.
 * **Production:**
   1. A deployment to production stops at **Waiting for the production run**.
   2. Merge the pull request into the default branch.
-  3. Run `apigee-kvm-<kvm>-prod` in Jenkins and approve it.
+  3. Run `release-prod/apigee-kvm-<kvm>` in Jenkins and approve it.
   4. The portal shows the entries as prepared for production. Check them in Apigee, because the portal does not read production.
 * **Live check:** in **KVM Configuration → Live check**, pick an environment and a KVM:
   * *DIFFERENT* means somebody changed a value outside the portal;

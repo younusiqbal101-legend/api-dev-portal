@@ -31,7 +31,7 @@ This guide describes how framework **F2 API Security Profiles** (Apigee X Platfo
 | Scopes and object-level checks generated | Required scopes per operation come from the OpenAPI `security` of the operation (oauth2 / openIdConnect schemes). An optional **claim match** per operation (token claim = path parameter, e.g. `customerId`) is the BOLA pattern. Both run in `sf-authz-claim-match-v1` from a generated `FC-Authz-<operationId>`. |
 | API product | `security.profile` custom attribute and the operation scopes on the product. |
 | Registration | The development request writes the proxy's entry (`security/registrations/<env>/<proxy>.json`) and applies it in the dev environment (`SECURITY_REGISTER` step) before it deploys the proxy. |
-| Environment deployments | **Security Profiles → Deployments → Deploy to &lt;env&gt;** writes the full environment file (settings + every registered proxy + approved `NO_PROFILE` exceptions) and runs `apigee-security-platform`; read-back compares the KVM with the file. Production: commit + PR, then the `-prod` job. |
+| Environment deployments | **Security Profiles → Deployments → Deploy to &lt;env&gt;** writes the full environment file (settings + every registered proxy + approved `NO_PROFILE` exceptions) and runs `apigee-security-platform`; read-back compares the KVM with the file. Production: commit + PR, then the `release-prod` job. |
 | Quality gate `security` | New gate in `ci/scripts/quality-gates.js` (every proxy pipeline): profile proxy with its own authentication → FAIL; proxy with no authentication at all → FAIL; both allowed only with an approved exception in `security/exceptions.json`. Setting `securityBaseline: off \| warn \| block` (default `warn`); only SECURITY may weaken it. |
 | Exceptions | Requested by DEVELOPER / ARCHITECT / OPS, decided by SECURITY (never by the requester), at most **180 days**, revocable, expired automatically by the scheduler. |
 | Errors | New error system **AUTH** with 12 catalogue codes (section 6), returned through `sf-error-handler-v1`. |
@@ -123,7 +123,7 @@ P.legacy-v1     {"schema":"apim-security v1","exception":true,"rule":"NO_PROFILE
 
 | File | Written by | Applied by | Prune |
 |---|---|---|---|
-| `security/environments/<env>.json` | Security Profiles → Deployments (`portal/security-<env>` branch, PR) | `apigee-security-platform` (non-prod: the portal runs it; prod: `-prod` job) | **yes**: `P.*` keys not in the file are deleted |
+| `security/environments/<env>.json` | Security Profiles → Deployments (`portal/security-<env>` branch, PR) | `apigee-security-platform` (non-prod: the portal runs it; prod: `release-prod` job) | **yes**: `P.*` keys not in the file are deleted |
 | `security/registrations/<env>/<proxy>.json` | development request (`portal/<proxy>` branch) | `SECURITY_REGISTER` step | no (only that key) |
 | `security/exceptions.json` | every security deployment | read by the quality gate in every pipeline | – |
 
@@ -131,7 +131,7 @@ The environment folder is the F7 config folder (`prod` for production). A proxy 
 
 ### 4.3 `apigee-deploy.sh` kind `security`
 
-`KIND=security SEC_FILE=<path>` (default `security/environments/<CONFIG_FOLDER>.json` – what the `-prod` job applies): the path must match `security/(environments/<env>|registrations/<env>/<proxy>).json`; the file's `kvm` must be `security-profiles` and its `environment` must equal `CONFIG_FOLDER`. Creates the KVM (409 = exists), upserts only keys `SETTINGS` / `P.<proxy>`, and with `prune` pages through the KVM and deletes stale `P.*` keys (other keys are never touched). `Jenkinsfile.security` refuses production; `Jenkinsfile.release-prod` / `.release-branch` accept kind `security`.
+`KIND=security SEC_FILE=<path>` (default `security/environments/<CONFIG_FOLDER>.json` – what the `release-prod` job applies): the path must match `security/(environments/<env>|registrations/<env>/<proxy>).json`; the file's `kvm` must be `security-profiles` and its `environment` must equal `CONFIG_FOLDER`. Creates the KVM (409 = exists), upserts only keys `SETTINGS` / `P.<proxy>`, and with `prune` pages through the KVM and deletes stale `P.*` keys (other keys are never touched). `Jenkinsfile.security` refuses production; `Jenkinsfile.release-prod` / `.release-branch` accept kind `security`.
 
 ---
 
@@ -228,7 +228,7 @@ The development form has a **Security profile (F2)** card on the Security tab; t
 | F5 observability | Pre-proxy hook calls the baseline; hook attached with continueOnError=false |
 | F8 releases | gate `security`, setting `securityBaseline`, weakening = security field |
 | F7 configuration | environment folders reused; secrets never in the security files |
-| Platform artifacts / bootstrap | `sf-security-baseline-v1` and `sf-authz-claim-match-v1` deployed before `sf-hook-preproxy-v1`; `apigee-security-platform` (+ `-prod` / `-branch` with manual pipelines) |
+| Platform artifacts / bootstrap | `sf-security-baseline-v1` and `sf-authz-claim-match-v1` deployed before `sf-hook-preproxy-v1`; `apigee-security-platform` (+ `release-prod` / `release-nonprod` with manual pipelines) |
 | Health (Admin → Health) | new check *Security profiles (F2)* (OK / WARN, never FAIL): baseline deployed, Pre-proxy hook continueOnError=false, KVM present, a successful deployment per environment |
 
 ---
@@ -238,11 +238,11 @@ The development form has a **Security profile (F2)** card on the Security tab; t
 Do this after F8 (Guide 17, section 10). Cloud and Jenkins changes need the platform owner's OK.
 
 1. **Migrate**: `npm run seed` (applies `015_security_profiles.sql`).
-2. **APIM repo and jobs**: `npm run bootstrap:apim` – commits `ci/Jenkinsfile.security`, the updated `apigee-deploy.sh`, `quality-gates.js` / `.json`, Jenkinsfiles, the two new shared flows and the updated `sf-hook-preproxy-v1`; creates `apigee-security-platform` (and its `-prod` / `-branch` jobs with manual pipelines on). Merge the PR (base and default branch).
+2. **APIM repo and jobs**: `npm run bootstrap:apim` – commits `ci/Jenkinsfile.security`, the updated `apigee-deploy.sh`, `quality-gates.js` / `.json`, Jenkinsfiles, the two new shared flows and the updated `sf-hook-preproxy-v1`; creates `apigee-security-platform` (and its `release-prod` / `release-nonprod` jobs with manual pipelines on). Merge the PR (base and default branch).
 3. **Deploy the shared flows in this order** (`npm run bootstrap:apim -- --deploy`, or Admin → Platform artifacts): `sf-error-handler-v1`, `sf-mtls-cert-binding-v1` → `sf-security-baseline-v1` → `sf-authz-claim-match-v1` → `sf-hook-preproxy-v1`.
 4. **AUTH errors**: **Error Deployments** → select the system AUTH (seeded as APPROVED) → deploy to each environment (Guide 10) – otherwise callers get the generic `GLOBAL.DEFAULT` error instead of the AUTH codes.
 5. **Profiles**: SECURITY opens **Security Profiles → Profiles**, enters issuer and JWKS URI per environment for `internal-jwt` / `public-pkce` (if used), checks algorithms and ceilings.
-6. **Settings + first deployment per environment**: **Environments** → keep *Require a security profile* **off** until every proxy has a profile or exception → **Save settings** → **Deployments → Deploy to &lt;env&gt;**. Production: **Prepare production deployment**, merge, run `apigee-security-platform-prod`.
+6. **Settings + first deployment per environment**: **Environments** → keep *Require a security profile* **off** until every proxy has a profile or exception → **Save settings** → **Deployments → Deploy to &lt;env&gt;**. Production: **Prepare production deployment**, merge, run `release-prod/apigee-security-platform`.
 7. **Re-run the F5 observability deployment** per environment, so the Pre-proxy hook is attached with continueOnError=false.
 8. **Check**: Environments → *What is live* (no missing / outdated entries) and Admin → Health *Security profiles (F2)* OK.
 9. **Gate**: leave `securityBaseline: warn`; switch to `block` when Coverage shows no legacy proxy without an exception.
@@ -252,7 +252,7 @@ Do this after F8 (Guide 17, section 10). Cloud and Jenkins changes need the plat
 
 | Who | Needs | Why |
 |---|---|---|
-| Jenkins deployer SA (`apigee-deployer-sa`, prod credentials for `-prod`) | `apigee.keyvaluemaps.create/list`, `apigee.keyvaluemapentries.create/get/list/update/delete` (in *Apigee Environment Admin* / *Apigee API Admin*) | write and prune the `security-profiles` KVM |
+| Jenkins deployer SA (`apigee-deployer-sa`, prod credentials for `release-prod`) | `apigee.keyvaluemaps.create/list`, `apigee.keyvaluemapentries.create/get/list/update/delete` (in *Apigee Environment Admin* / *Apigee API Admin*) | write and prune the `security-profiles` KVM |
 | Portal SA | `apigee.keyvaluemapentries.list` on non-production environments | read-back / *What is live* |
 
 No new secrets: the security files contain issuers, JWKS URLs, audiences and service-account e-mails – public identifiers only.

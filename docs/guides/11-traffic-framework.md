@@ -7,7 +7,7 @@ This guide describes how framework **F4 Traffic & Consumption** (Apigee X Platfo
  ──────                                         ───────────────────                    ───────────────────────────
  Tiers (PO) ───────────▶ API product quota      traffic/sets/<set>.json                KVM "traffic-limits"
  Proxy Limits (DEV/ARCH) ─▶ review (ARCH) ─┐    apigee-traffic-<set>  ─────────────▶   X.<proxy>      defaults, ceilings, backend rate
- Consumer Limits (PO/ARCH/DEV) ─▶ PO (+ARCH)├─▶ apigee-traffic-<set>-prod (manual)     C.<client_id>  overrides of one app
+ Consumer Limits (PO/ARCH/DEV) ─▶ PO (+ARCH)├─▶ release-prod/apigee-traffic-<set> (manual)     C.<client_id>  overrides of one app
  Quota request (consumer) ─▶ PO ───────────┘                                                ▲
  Emergency suspension (SECURITY, immediate)                                                 │ cached 5 min
                                                           every operation flow ─▶ FC-Traffic-<op> ─▶ sf-traffic-policy-v1
@@ -26,7 +26,7 @@ This guide describes how framework **F4 Traffic & Consumption** (Apigee X Platfo
 | Roles | New portal role **ARCHITECT** (ceilings, approval of proxy defaults, approval above a ceiling). |
 | Approvals | Proxy defaults: developer → architect. Consumer limits: author → API's product owner (→ architect when above the ceiling). Emergency suspension: Security, immediately. |
 | Existing flows | An approved **quota request** (My Apps) now becomes an approved product-level consumer limit; it can be **temporary** (end date, max 90 days). Approving a development request with the traffic framework **seeds** the proxy limits. Key **rotation / revocation / app deletion** redeploys the app's limits to its non-production environment. |
-| Pipelines | New `ci/Jenkinsfile.traffic`, kind `traffic` in the manual release jobs (`apigee-traffic-<set>-prod` / `-branch`), `deploy_traffic` in `ci/scripts/apigee-deploy.sh`. |
+| Pipelines | New `ci/Jenkinsfile.traffic`, kind `traffic` in the manual release jobs (`release-prod/apigee-traffic-<set>` / `release-nonprod`), `deploy_traffic` in `ci/scripts/apigee-deploy.sh`. |
 | Governance | Rules **TRF-001** (`x-traffic-class` must be `standard` or `heavy`, error) and **TRF-002** (429 of heavy operations documents `Retry-After` and `X-RateLimit-*`, warning). Guideline: Design §5.5. |
 | Error catalogue | System `TRAFFIC` with `QUOTA_PRODUCT`, `QUOTA_PROXY`, `QUOTA_RESOURCE`, `SPIKE` (429) and `SUSPENDED` (403), approved by the migration. |
 | Database | Migration `011_traffic_framework.sql` (forward-only). |
@@ -151,7 +151,7 @@ ADMIN passes every role check, as everywhere in the portal.
 | DEV – API developer | `DEVELOPER` | Chooses the traffic framework and tier in the development form; maintains proxy and resource defaults; raises consumer limits for the API team; deploys sets |
 | DES – designer | `DESIGNER` | Marks expensive operations `x-traffic-class: heavy`; documents 429 headers (TRF-001/002) |
 | SEC – security | `SECURITY` | Immediate suspension during incidents; can end limits; can deploy |
-| OPS – DevOps / release | Jenkins (+ `DEVELOPER`/`ARCHITECT` in the portal) | Bootstrap, shared flow deployment, `-prod` jobs, IAM |
+| OPS – DevOps / release | Jenkins (+ `DEVELOPER`/`ARCHITECT` in the portal) | Bootstrap, shared flow deployment, `release-prod` jobs, IAM |
 | TEST – tester | – | Tests limits in non-production (Guide 12) |
 | Consumer | `CONSUMER` | My Limits; requests higher (optionally temporary) quota in My Apps |
 
@@ -215,9 +215,9 @@ A consumer entry always holds **all** approved limits of the app, whatever selec
 ### 5.2 Pipeline
 
 1. The portal commits `traffic/sets/<set>.json` on branch `portal/traffic-<set>` and opens a pull request.
-2. It creates/updates the Jenkins jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod` / `-branch` (manual).
+2. It creates/updates the Jenkins jobs `apigee-traffic-<set>` (portal, non-prod) and `release-prod/apigee-traffic-<set>` / `release-nonprod` (manual).
 3. **Non-production**: it runs `apigee-traffic-<set>` with the environment, then reads the KVM back and compares the versions (`VERIFY_KVM`).
-4. **Production**: status `AWAITING_MANUAL`. Merge the PR, run `apigee-traffic-<set>-prod` in Jenkins (approval step), then use **Check what is live → prod**.
+4. **Production**: status `AWAITING_MANUAL`. Merge the PR, run `release-prod/apigee-traffic-<set>` in Jenkins (approval step), then use **Check what is live → prod**.
 
 `deploy_traffic` in `ci/scripts/apigee-deploy.sh` creates the KVM if needed, writes every entry (`PUT`, `POST` if new), then for each **app lookup** reads the app in the **target org** (`/developers/<email>/apps/<app>` or `/appgroups/<id>/apps/<app>`) and writes the same value for each *approved* consumer key there. That is how production works when it is a separate Apigee org with different client IDs. Finally it removes the listed keys (404 = already removed).
 
@@ -227,7 +227,7 @@ A consumer entry always holds **all** approved limits of the app, whatever selec
 
 ### 5.4 Automatic redeployments
 
-* **Key rotation, revocation or app deletion** (My Apps) of an app with limits: the portal deploys `consumer-<app>` to the credential's non-production environment so `C.<client_id>` follows the keys. If that fails, the user is notified to ask the API team. Production follows with the next `-prod` run of the app's set.
+* **Key rotation, revocation or app deletion** (My Apps) of an app with limits: the portal deploys `consumer-<app>` to the credential's non-production environment so `C.<client_id>` follows the keys. If that fails, the user is notified to ask the API team. Production follows with the next `release-prod` run of the app's set.
 * Nothing is deployed automatically after an approval: the approval notification says which set to deploy.
 
 ---
@@ -258,7 +258,7 @@ Do these once per installation, in order. Steps that change cloud resources need
 | 6 | Deploy the **TRAFFIC** errors: Error Deployments → system `TRAFFIC` (+ defaults) → each environment (set `system-traffic`). | portal |
 | 7 | Review the seeded tiers with the product owners (Traffic & consumption → Tiers). | portal |
 | 8 | IAM: the Jenkins deployer already writes KVM entries (`roles/apigee.environmentAdmin`). For **app lookups** it also needs to read developer / app group apps in the target org (`apigee.developerapps.get`, `apigee.appgroupapps.get`, for example through `roles/apigee.readOnlyAdmin` or a custom role). For **Check what is live**, `portal-api` needs `apigee.keyvaluemapentries.list` (same as the error framework). | GCP |
-| 9 | Production: run `apigee-sharedflow-sf-traffic-policy-v1-prod`, the `TRAFFIC` error set `-prod`, then the traffic sets `-prod` (all manual, default branch, approval step; Guide 09). | Jenkins |
+| 9 | Production: run `release-prod/apigee-sharedflow-sf-traffic-policy-v1`, the `TRAFFIC` error set `release-prod`, then the traffic sets `release-prod` (all manual, default branch, approval step; Guide 09). | Jenkins |
 | 10 | Pilot: one API with the traffic framework end to end (Guide 12, section 13) before switching more APIs. Existing APIs move when their development request is changed to **Framework** and regenerated. | all |
 
 ---
@@ -285,7 +285,7 @@ The deploy script was smoke-tested with stubbed `curl`/`gcloud` (writes, app loo
 | Usage dashboards and analytics per consumer and level (F4.8 KPIs such as 429 rate, top consumers, limits close to exhaustion) | **Not built.** The shared flow sets `traffic.result.*` and `traffic.<level>.*` so logging (F5) or Apigee Analytics custom reports can use them. |
 | Monetization (rate plans, billing) | **Not built** (Advanced). Tiers have a free-text commercial note only. |
 | Consumer self-service for proxy / operation level | Consumers request product-level quota (My Apps). Proxy / operation limits are raised by the API team. |
-| Automatic production deployment | By design: production runs only through the manual `-prod` jobs. |
+| Automatic production deployment | By design: production runs only through the manual `release-prod` jobs. |
 | Verification of a production org different from the portal's org | Verify in that org; the portal says so. |
 | Automatic cleanup of expired limits | The gateway ignores them at once; ending them in the portal (after the reminder) removes them at the next deployment. |
 

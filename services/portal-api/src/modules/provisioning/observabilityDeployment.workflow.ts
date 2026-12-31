@@ -1,8 +1,8 @@
 /**
  * OBSERVABILITY_DEPLOYMENT run (F5): commit the environment's observability files to the APIM repo, create/refresh
- * Jenkins apigee-observability-platform (+ -prod / -branch), run it for non-production environments and read the
+ * Jenkins apigee-observability-platform (+ release-prod / release-nonprod), run it for non-production environments and read the
  * flow hooks and data collectors back from Apigee. Production stops after the commit and the job creation: a person
- * runs apigee-observability-platform-prod from the default branch (with approval).
+ * runs release-prod/apigee-observability-platform from the default branch (with approval).
  * Every step is idempotent (the pipeline itself checks before it creates), so a failed run can be retried.
  */
 import { config } from '../../config';

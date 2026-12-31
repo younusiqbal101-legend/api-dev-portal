@@ -185,7 +185,7 @@ When several APIs need the same mediation and no pattern covers it:
    2. replace the token URL and the references in the file;
    3. run the KVM job.
 
-   The deploy script refuses files that still contain `CHANGE-ME`. Production is changed only through the `-prod` jobs (F7 / F8).
+   The deploy script refuses files that still contain `CHANGE-ME`. Production is changed only through the `release-prod` jobs (F7 / F8).
 3. **Errors in operations**:
    * `PATTERN.TARGET_AUTH_CONFIG` (500): the KVM entry or a credential is missing or wrong in that environment.
    * `PATTERN.TARGET_AUTH_TOKEN` (502): the backend token endpoint refused, or did not answer (check its availability and the client credentials).

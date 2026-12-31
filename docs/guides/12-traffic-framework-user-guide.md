@@ -178,7 +178,7 @@ When something is approved, the notification names the set to deploy.
 2. **Preview**: check the KVM entries (`X.<proxy>` = proxy defaults, `C.<client id>` = a consumer), removals and anything *Not included* (e.g. not approved yet).
 3. Choose the **environment**, keep the proposed **set name**, add a comment → **Deploy**.
 4. The detail page shows the steps (commit → Jenkins job → pipeline → KVM read-back). **Retry** if it failed. The limit is live within 5 minutes.
-5. Production: choose `prod` → **Prepare production deployment**. Then the release manager merges the PR and runs `apigee-traffic-<set>-prod` (section 9).
+5. Production: choose `prod` → **Prepare production deployment**. Then the release manager merges the PR and runs `release-prod/apigee-traffic-<set>` (section 9).
 
 ### 5.4 Raise, lower or suspend a consumer limit
 
@@ -196,7 +196,7 @@ One open limit per app and target: to change an existing one, open it and **Chan
 
 ### 5.5 Key rotation
 
-When a consumer rotates, revokes a key or deletes an app with limits, the portal redeploys `consumer-<app>` to that non-production environment automatically. For production, run the set's `-prod` job (section 9).
+When a consumer rotates, revokes a key or deletes an app with limits, the portal redeploys `consumer-<app>` to that non-production environment automatically. For production, run the set's `release-prod` job (section 9).
 
 **Checklist:** framework and tier chosen · proxy defaults submitted after G2 · heavy operations have defaults · approved changes deployed to every non-production environment · production prepared.
 
@@ -264,10 +264,10 @@ See [Guide 11, section 7](11-traffic-framework.md#7-setup-checklist-go-live): bo
 
 1. The portal deployment shows **AWAITING MANUAL** with the PR link and the job name.
 2. Review and merge the PR (`traffic/sets/<set>.json`): check the keys and the removals.
-3. Jenkins → `apigee-traffic-<set>-prod` → **Build** → approve. The log shows each key added / updated / removed, and *app <name> not found* when an app does not exist in the production org.
+3. Jenkins → `release-prod/apigee-traffic-<set>` → **Build** → approve. The log shows each key added / updated / removed, and *app <name> not found* when an app does not exist in the production org.
 4. In the portal: **Traffic Deployments → Check what is live → prod** (only when production is in the portal's org).
 
-To test a changed `sf-traffic-policy-v1` from a feature branch: `apigee-sharedflow-sf-traffic-policy-v1-branch` with `BRANCH` and a non-production `TARGET_ENV`. Never change counter key formats in v1 (Guide 11, 2.3).
+To test a changed `sf-traffic-policy-v1` from a feature branch: `release-nonprod/apigee-sharedflow-sf-traffic-policy-v1` with `BRANCH` and a non-production `TARGET_ENV`. Never change counter key formats in v1 (Guide 11, 2.3).
 
 ### 9.3 Monitoring
 
@@ -314,7 +314,7 @@ Administrators pass every role check; still follow segregation of duties (do not
 | Lower a noisy consumer on one operation | DEV → PO | consumer limit at operation level (5.4) · approve · deploy |
 | Backend capacity changed | ARCH → DEV | change ceilings / backend rate (2.1) · approve · deploy `proxy-<proxy>` |
 | Temporary limit ending | PO / DEV | reminder → renew or end (1.6) · deploy |
-| Promote to production | DEV → release manager | prepare `prod` (5.3) · merge + `-prod` job (9.2) |
+| Promote to production | DEV → release manager | prepare `prod` (5.3) · merge + `release-prod` job (9.2) |
 
 ## 13. First pilot (end to end)
 
@@ -325,7 +325,7 @@ Administrators pass every role check; still follow segregation of duties (do not
 5. DEV: consumer limit for a test app, temporary, above the ceiling → submit. PO approves, ARCH approves.
 6. DEV: deploy `consumer-<app>`. TEST: run section 8.
 7. SEC: emergency suspension on one operation → deploy → 403 → end → deploy → 200.
-8. Release: prepare production, merge, run `-prod`.
+8. Release: prepare production, merge, run `release-prod`.
 
 ## 14. Troubleshooting
 

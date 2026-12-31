@@ -2,7 +2,7 @@
  * Error deployments: pick errors by proxy / APIM task / tag / system / keys / text, freeze their APPROVED versions,
  * commit errors/sets/<set>.json to the APIM repo and run the Jenkins job apigee-errors-<set> for the environment.
  *   - non-production environments: the portal runs the pipeline and verifies the KVM afterwards
- *   - production: the portal commits and creates apigee-errors-<set>-prod; a person runs it from the default branch
+ *   - production: the portal commits and creates release-prod/apigee-errors-<set>; a person runs it from the default branch
  */
 import { query, queryOne } from '../../db/pool';
 import { BadRequest, InvalidState, NotFound } from '../../common/errors';
@@ -10,6 +10,7 @@ import { config } from '../../config';
 import type { AuthUser } from '../../types/domain';
 import { audit } from '../audit/audit.service';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
+import { jobName, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { buildWhere, ErrorRow } from './errors.repository';
 import { DEFAULT_CODE, deriveSetName, GLOBAL_SYSTEM, kvmObject, searchTerms, Selection, SetEntry, SET_NAME_RE } from './errors.kvm';
@@ -81,8 +82,7 @@ export const errorDeploymentsService = {
 
   async preview(sel: Selection) {
     const r = await resolveSelection(sel);
-    const jobBase = `apigee-errors-${r.setName}`;
-    return { ...r, jobs: { portal: jobBase, production: `${jobBase}-prod`, anyBranch: `${jobBase}-branch` } };
+    return { ...r, jobs: { portal: jobName('errors', r.setName), production: releaseJobName('errors', r.setName, 'prod'), anyBranch: releaseJobName('errors', r.setName, 'branch') } };
   },
 
   async create(input: { selection: Selection; environment: string; setName?: string; comment?: string }, user: AuthUser) {

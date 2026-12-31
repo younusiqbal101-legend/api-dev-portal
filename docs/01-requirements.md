@@ -223,8 +223,8 @@ Executed as a durable, resumable run; each step is idempotent and visible in the
 | FR-ERR-09 | Reviewers deprecate errors (except `GLOBAL.DEFAULT`); the next deployment that selects a deprecated error removes its key from the KVM. | M |
 | FR-ERR-10 | Catalogue search by text and by system, code, status, HTTP status, proxy, APIM task, tag and language, in any combination. | M |
 | FR-ERR-11 | Every change is kept in a history with its APIM task; Task Tracking lists per task which errors it introduced and which it modified or deprecated, with field-level changes. | M |
-| FR-ERR-12 | Deployments select errors by proxy / task / tag / system / keys / text (+ defaults), freeze the approved versions, commit `errors/sets/<set>.json` to the APIM repo and use Jenkins jobs named after the set (`apigee-errors-<set>`, `-prod`, `-branch`). | M |
-| FR-ERR-13 | Non-production deployments are run by the portal and verified by reading the KVM back; production deployments are committed and wait for a manual `-prod` job run from the default branch. | M |
+| FR-ERR-12 | Deployments select errors by proxy / task / tag / system / keys / text (+ defaults), freeze the approved versions, commit `errors/sets/<set>.json` to the APIM repo and use Jenkins jobs named after the set (`apigee-errors-<set>`, `release-prod`, `release-nonprod`). | M |
+| FR-ERR-13 | Non-production deployments are run by the portal and verified by reading the KVM back; production deployments are committed and wait for a manual `release-prod` job run from the default branch. | M |
 | FR-ERR-14 | "Check what is live" reads an environment's KVM and reports errors in sync, outdated, approved but not deployed, and unknown to the portal. | S |
 
 ### 6.12 Administration, notifications, audit (FR-ADM / FR-NOT / FR-AUD)

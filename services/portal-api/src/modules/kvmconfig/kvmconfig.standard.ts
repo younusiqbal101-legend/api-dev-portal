@@ -4,7 +4,7 @@
  *   entry       environment + KVM name + key name + value (or a Secret Manager reference for a secret) + APIM task
  *   approval    every new version (and every removal) is approved by a reviewer who did not make the change
  *   deployment  approved entries are merged key by key into the F7 KVM file kvms/<env>/<kvm>.json (other keys are kept)
- *               and applied by the F7 configuration pipeline (apigee-config-platform); production through the -prod job
+ *               and applied by the F7 configuration pipeline (apigee-config-platform); production through the release-prod job
  *   runtime     proxies read a key with the shared flow sf-config-lookup-v1 (KVM name + key in, value out)
  *
  * Secret values never reach the portal database, git, Jenkins logs or the shared flow's public variables: they go to

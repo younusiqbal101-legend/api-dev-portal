@@ -3,7 +3,7 @@
  * shared flows to ONE non-production environment through their Jenkins jobs, from the APIM repo's base branch.
  * One step per artifact (shared flows first); unselected artifacts are skipped. A failed run resumes at the failed
  * artifact. Same jobs and parameters as `npm run bootstrap:apim -- --deploy`. Production is never deployed from here:
- * each step also creates / refreshes the artifact's manual …-prod and …-branch release jobs, which only a person runs.
+ * each step also creates / refreshes the artifact's manual release-prod and release-nonprod release jobs, which only a person runs.
  */
 import { config } from '../../config';
 import { registerWorkflow, StepContext } from './engine';

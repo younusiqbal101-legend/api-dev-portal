@@ -191,7 +191,7 @@ registerWorkflow({
         // F3: one data governance job for the whole platform; this API's run adds only its mask set and A.<proxy> entry
         if (ctx.vars.dataRegistration) jobs.push({ job: DATA_JOB, created: await jenkinsClient.upsertJob('datagov', DATA_JOB, dataJobParams(branch, ENV()), repo) });
 
-        // manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod).
+        // manual release jobs (release-prod from the default branch, release-nonprod for any branch to non-prod).
         // Created / refreshed here, but NEVER triggered by the portal.
         const releaseJobs: { job: string; created: boolean }[] = [];
         if (config.jenkins.manualPipelines) {

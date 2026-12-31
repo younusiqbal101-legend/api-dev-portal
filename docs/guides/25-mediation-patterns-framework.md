@@ -231,7 +231,7 @@ A unique index allows only one open proposal (REQUESTED or ACCEPTED) per name. T
 * **F4 traffic**: pattern steps run after `FC-Traffic-<op>`, so cached answers still count against quota and spike arrest.
 * **F5 observability**: the flow hooks log every call, including cache hits and replays. `X-Cache` and `Idempotent-Replayed` are visible to consumers.
 * **F7 configuration**: the target-auth KVM follows the F7 layout (`kvms/<env>/framework/…`). It goes through the configuration check (CHANGE-ME placeholders block deploys) and through drift detection (names only).
-* **F8 releases**: promotion deploys the same revision. The target-auth KVM of each environment is filled through the `-prod` jobs, never by the portal. The jobs `apigee-kvm-target-auth-prod` / `-branch` are created at provisioning and apply the files of all APIs ([Guide 39](39-target-response-framework.md) §6).
+* **F8 releases**: promotion deploys the same revision. The target-auth KVM of each environment is filled through the `release-prod` jobs, never by the portal. The jobs `release-prod/apigee-kvm-target-auth` / `release-nonprod` are created at provisioning and apply the files of all APIs ([Guide 39](39-target-response-framework.md) §6).
 
 ---
 
@@ -240,7 +240,7 @@ A unique index allows only one open proposal (REQUESTED or ACCEPTED) per name. T
 1. Apply migration 018 (`npm run seed` or the API start).
 2. Run `npm run bootstrap:apim`. The PR now contains the three shared flows. Merge it, then run `npm run bootstrap:apim -- --deploy` (or the platform release jobs). The order matters: `sf-error-handler-v1` comes before the three pattern flows, and they come before any proxy that uses them.
 3. Secret Manager: no new IAM is needed. `portal-api` already holds `roles/secretmanager.admin` and creates the credential secrets. `apigee-deployer` already holds `roles/secretmanager.secretAccessor`; it resolves the `valueFrom.secretManager` references when the KVM job deploys the file (go-live guide §4). Check this with `gcloud projects get-iam-policy` before the pilot. **Changing IAM needs the user's explicit OK.**
-4. For every production (and other release) environment, fill `kvms/<env>/framework/<proxy>/target-auth.json` (token URL and Secret Manager references) before the first `-prod` deploy of a proxy that uses backend authentication.
+4. For every production (and other release) environment, fill `kvms/<env>/framework/<proxy>/target-auth.json` (token URL and Secret Manager references) before the first `release-prod` deploy of a proxy that uses backend authentication.
 5. Pilot: one API with backend OAuth, one GET with cache, one POST with idempotency. Then compare the KPIs after two weeks.
 
 ### 7.1 Rollback of F6 itself

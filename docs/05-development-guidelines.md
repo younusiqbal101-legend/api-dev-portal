@@ -14,7 +14,7 @@ Part B covers development of the portal code base itself.
 3. Developer continues on the branch for custom logic; every push runs `apigee-proxy-<proxy>` (quality gates → import → deploy → release record → smoke test).
 4. PR to `develop` (opened by the portal) → code review → merge.
 5. **Releases → API → Promote** takes the same revision to the next environment with the approvals of the release policy; production via the
-   `-prod` job from the default branch, then *Check production run* (F8, [Guide 18](guides/18-cicd-release-user-guide.md)).
+   `release-prod` job from the default branch, then *Check production run* (F8, [Guide 18](guides/18-cicd-release-user-guide.md)).
 
 > **Regeneration rule:** re-running provisioning overwrites generated files. Put custom logic in **shared flows** or in policies prefixed `X-`
 > referenced from a dedicated `X-` conditional flow, and document it in the proxy README.
@@ -32,7 +32,7 @@ Part B covers development of the portal code base itself.
 | Developer app | `{consumer}-{api}` | `partner-inc-accounts` |
 | AppGroup | `{organisation}` kebab-case | `partner-inc` |
 | Jenkins job run by the portal | `apigee-{kind}-{name}` | `apigee-proxy-customer-accounts-v1` |
-| Jenkins job started by hand | `apigee-{kind}-{name}-branch` · `apigee-{kind}-{name}-prod` | `apigee-proxy-customer-accounts-v1-prod` |
+| Jenkins job started by hand | the same name in the folder `release-nonprod` or `release-prod`; written with the folder | `release-prod/apigee-proxy-customer-accounts-v1` |
 | Jenkins job for the whole platform | `apigee-{purpose}-platform` | `apigee-config-platform` |
 | Jenkins folder | `deploy-portal` (run by the portal) · `release-{environment}` (started by hand), kebab-case | `release-nonprod`, `release-prod` |
 | Jenkins tab (view) | the Apigee or portal term, plural | *API proxies*, *Shared flows* |
@@ -181,7 +181,7 @@ Everything that differs between environments lives in the APIM repo, one folder 
 |---|---|
 | proxy | auth → quality gates (`ci/scripts/quality-gates.js`: spec, apigeelint `--profile apigeex` 0 errors, secret scan, unit tests, Spectral, breaking changes against the default branch) → config check → zip/import → deploy (override) → wait READY → release record → smoke tests |
 | sharedflow | auth → quality gates → import → deploy → wait → release record |
-| promote / rollback | `apigee-promote-platform` / `apigee-rollback-platform` (+ `-prod`): deploy an **existing** revision (config check, override, wait READY, release record); production rollback with approval and change ticket |
+| promote / rollback | `apigee-promote-platform` / `apigee-rollback-platform` (+ `release-prod`): deploy an **existing** revision (config check, override, wait READY, release record); production rollback with approval and change ticket |
 | targetserver | validate JSON → create or update |
 | kvm | create (idempotent) → upsert entries (secrets from Secret Manager) |
 | truststore | validate cert → rebuild TrustConfig from `truststore/<env>` |

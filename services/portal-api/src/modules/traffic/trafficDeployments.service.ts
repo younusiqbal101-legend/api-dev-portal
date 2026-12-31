@@ -2,7 +2,7 @@
  * Traffic limit deployments: pick consumer apps / proxies / products / APIM tasks, freeze the APPROVED limits as KVM
  * entries, commit traffic/sets/<set>.json to the APIM repo and run Jenkins apigee-traffic-<set> for the environment.
  *   - non-production: the portal runs the pipeline and reads the KVM back
- *   - production: the portal commits and creates apigee-traffic-<set>-prod; a person runs it from the default branch
+ *   - production: the portal commits and creates release-prod/apigee-traffic-<set>; a person runs it from the default branch
  *
  * A consumer entry C.<client_id> always holds ALL approved limits of the app, whatever selected it, so a set never
  * drops limits that belong to another set. Several criteria are combined with OR (everything any criterion touches).
@@ -14,6 +14,7 @@ import type { AuthUser } from '../../types/domain';
 import { audit } from '../audit/audit.service';
 import { notify } from '../notifications/notification.service';
 import { createRun, latestRunFor, startRun } from '../provisioning/engine';
+import { jobName, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { apigeeClient } from '../../integrations/apigee/apigee.client';
 import { apigeeEnvOf } from '../credentials/selfservice.rules';
 import { appIndex, appOwner } from './traffic.context';
@@ -124,8 +125,7 @@ export const trafficDeploymentsService = {
 
   async preview(sel: TrafficSelection) {
     const r = await resolveSelection(sel);
-    const job = `apigee-traffic-${r.setName}`;
-    return { ...r, jobs: { portal: job, production: `${job}-prod`, anyBranch: `${job}-branch` } };
+    return { ...r, jobs: { portal: jobName('traffic', r.setName), production: releaseJobName('traffic', r.setName, 'prod'), anyBranch: releaseJobName('traffic', r.setName, 'branch') } };
   },
 
   async create(input: { selection: TrafficSelection; environment: string; setName?: string; comment?: string }, user: AuthUser) {

@@ -1,7 +1,7 @@
 /**
  * ERROR_DEPLOYMENT run: commit the error set to the APIM repo, create/refresh the Jenkins jobs named after the set,
  * run the pipeline for non-production environments and verify the KVM. Production stops after the commit and job
- * creation: a person runs apigee-errors-<set>-prod from the default branch (with approval).
+ * creation: a person runs release-prod/apigee-errors-<set> from the default branch (with approval).
  */
 import { config } from '../../config';
 import { query, queryOne } from '../../db/pool';

@@ -5,7 +5,7 @@
  *     monitoring project, alert thresholds and notification channels; payload logging of the target / service callout
  *     entries (SECURITY, DATA)
  *   - observability deployments: commit the environment's files to the APIM repo and run Jenkins
- *     apigee-observability-platform (non-production), or prepare apigee-observability-platform-prod (production)
+ *     apigee-observability-platform (non-production), or prepare release-prod/apigee-observability-platform (production)
  *   - "check what is live": flow hooks, data collectors, trace config and the F5 shared flows, read from Apigee
  *   - Find a call: Logs Explorer / Cloud Trace links for a correlation id or trace id; links per API
  */
@@ -25,7 +25,7 @@ import {
 } from './observability.standard';
 import type { PayloadLoggingInput, SettingsInput } from './observability.schema';
 
-/** The single artifact of the observability pipeline: apigee-observability-platform (+ -prod / -branch). */
+/** The single artifact of the observability pipeline: apigee-observability-platform (+ release-prod / release-nonprod). */
 export const OBS_ARTIFACT = 'platform';
 export const OBS_JOB = jobName('observability', OBS_ARTIFACT);
 /** Job parameters. OBS_SCOPE: all = everything; collectors = data collectors only; proxy:<name> = that proxy's dashboard and alerts. */
@@ -214,7 +214,7 @@ export const observabilityService = {
     return after;
   },
 
-  /** What is live in a non-production environment (production is checked in the -prod job's log). */
+  /** What is live in a non-production environment (production is checked in the release-prod job's log). */
   async status(env: string) {
     assertEnv(env);
     const settings = await this.getSettings(env);

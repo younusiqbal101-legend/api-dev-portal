@@ -78,7 +78,7 @@ Open the request: check **Checks at request time** (configuration complete, defa
 The request shows **AWAITING MANUAL** after all approvals.
 
 1. Make sure the release is merged into the **default branch** (the request shows whether the default branch holds the tested bundle).
-2. In Jenkins run **`apigee-proxy-<proxy>-prod`**, approve it in its approval stage (`APIGEE_PROD_APPROVERS`).
+2. In Jenkins run **`release-prod/apigee-proxy-<proxy>`**, approve it in its approval stage (`APIGEE_PROD_APPROVERS`).
 3. Back in the portal: **Check production run**. The portal finds the build, records the deployment and compares the bundle with the tested one.
    * *Same bundle* → **DEPLOYED**.
    * *Different bundle* → still recorded; OPS and the architect are notified. Find out what changed between the tested release and the default branch.
@@ -89,7 +89,7 @@ The request shows **AWAITING MANUAL** after all approvals.
 **Releases → API → Roll back** in the environment, pick the revision, give a reason (production: the change or incident ticket).
 
 * Non-production: runs at once (`apigee-rollback-platform`), the portal checks Apigee and shows **DEPLOYED**.
-* Production: after the rollback approvals of the policy (default none) the request waits for you: run **`apigee-rollback-platform-prod`** with the parameters shown on the request (ARTIFACT_NAME, REVISION, CHANGE_TICKET), approve it in Jenkins, then **Check production run**.
+* Production: after the rollback approvals of the policy (default none) the request waits for you: run **`release-prod/apigee-rollback-platform`** with the parameters shown on the request (ARTIFACT_NAME, REVISION, CHANGE_TICKET), approve it in Jenkins, then **Check production run**.
 
 Production rolls back only to a revision it has run before.
 
@@ -214,13 +214,13 @@ On the request: **Test evidence → Add**: a label ("UAT regression run 42") and
 ### 8.1 One-time setup
 
 1. Agents: Node 18+, `unzip`, `jq` (2.5).
-2. `npm run bootstrap:apim` (portal server) → merge the PR into the base branch and the default branch. Creates `apigee-promote-platform`, `apigee-rollback-platform`, `apigee-rollback-platform-prod`.
-3. Jenkins global properties as for the other `-prod` jobs: `APIGEE_PROD_ENV`, optional `APIGEE_PROD_ORG`, `APIGEE_PROD_CREDENTIALS_ID`, `APIGEE_PROD_APPROVERS`.
+2. `npm run bootstrap:apim` (portal server) → merge the PR into the base branch and the default branch. Creates `apigee-promote-platform`, `apigee-rollback-platform`, `release-prod/apigee-rollback-platform`.
+3. Jenkins global properties as for the other `release-prod` jobs: `APIGEE_PROD_ENV`, optional `APIGEE_PROD_ORG`, `APIGEE_PROD_CREDENTIALS_ID`, `APIGEE_PROD_APPROVERS`.
 
 ### 8.2 Production runs
 
-* Promotion: `apigee-proxy-<proxy>-prod` (no parameters to change; it builds the default branch, runs the gates, waits for approval, deploys, smoke test).
-* Rollback: `apigee-rollback-platform-prod` with ARTIFACT_KIND `proxy`, ARTIFACT_NAME, REVISION, CHANGE_TICKET (required) and REQUEST_ID from the portal request.
+* Promotion: `release-prod/apigee-proxy-<proxy>` (no parameters to change; it builds the default branch, runs the gates, waits for approval, deploys, smoke test).
+* Rollback: `release-prod/apigee-rollback-platform` with ARTIFACT_KIND `proxy`, ARTIFACT_NAME, REVISION, CHANGE_TICKET (required) and REQUEST_ID from the portal request.
 * After each: the requester or OPS presses **Check production run** in the portal.
 
 Do not change the build description of these jobs: the portal reads the `apim-release` line from it.
@@ -284,6 +284,6 @@ Do not change the build description of these jobs: the portal reads the `apim-re
 | *<a> and <b> are in different Apigee orgs* | Promotion across orgs is not possible; deploy through the target org's pipeline. |
 | Run fails *ci/Jenkinsfile.promote is not in the APIM repo branch …* | Bootstrap not merged (8.1), then **Retry**. |
 | Run fails *revision N of … does not exist* | The revision was deleted in Apigee: promote a newer one. |
-| *No apigee-proxy-…-prod build since the approval has a release record … yet* | Run the production job (or wait until it finished), then **Check production run** again. |
+| *No release-prod/apigee-proxy-… build since the approval has a release record … yet* | Run the production job (or wait until it finished), then **Check production run** again. |
 | *Production differs from the tested release* | The default branch is not what was tested: compare the commits; if wrong, roll back and promote the right release. |
 | *Revision N was never recorded in prod* | Production rolls back only to a revision it ran; pick one from the list. |

@@ -3,7 +3,7 @@
  *   non-production  apigee-promote-platform / apigee-rollback-platform deploys the EXISTING revision (nothing is rebuilt),
  *                   then the portal checks Apigee and records the deployment
  *   production      the jobs are created, the request waits (AWAITING_MANUAL) for a person to run
- *                   apigee-proxy-<proxy>-prod (promotion, from the default branch) or apigee-rollback-platform-prod (rollback);
+ *                   release-prod/apigee-proxy-<proxy> (promotion, from the default branch) or release-prod/apigee-rollback-platform (rollback);
  *                   "Check production run" then reads the build's release record (releaseService.checkProduction)
  * Every step is idempotent, so a failed run can be retried.
  */

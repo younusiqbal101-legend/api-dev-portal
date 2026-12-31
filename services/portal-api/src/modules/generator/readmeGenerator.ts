@@ -186,8 +186,8 @@ ${authHow[c.security.authType]}
 
 1. \`git checkout ${meta.branch}\` – the portal has already deployed this revision to **dev**.
 2. Make changes, run \`apigeelint -s proxies/${c.proxyName}/apiproxy -f table.js\` locally.
-3. Push, then run \`apigee-proxy-${c.proxyName}-branch\` with your branch and a non-prod environment to try the change.
-4. Raise a PR to the default branch. After the merge, run the \`…-prod\` jobs (see below) to release to production.
+3. Push, then run \`release-nonprod/apigee-proxy-${c.proxyName}\` with your branch and a non-prod environment to try the change.
+4. Raise a PR to the default branch. After the merge, run the \`release-prod\` jobs (see below) to release to production.
 
 ## Pipelines
 
@@ -228,8 +228,8 @@ edited and newly added files are always included. Each artifact has two jobs:
 
 | Job suffix | Branch | Environment |
 |---|---|---|
-| \`-prod\` | the repository's default branch only | production (\`APIGEE_PROD_ENV\`), after approval |
-| \`-branch\` | any branch, chosen at start | any non-production environment |
+| \`release-prod\` | the repository's default branch only | production (\`APIGEE_PROD_ENV\`), after approval |
+| \`release-nonprod\` | any branch, chosen at start | any non-production environment |
 
 Order for a first release: target server → KVMs → property sets → shared flows → proxy. Production values live in
 \`targetservers/prod/\`, \`kvms/prod/\` and \`propertysets/prod/\` (other environments: the same folders with the environment

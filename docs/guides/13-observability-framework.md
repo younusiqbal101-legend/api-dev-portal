@@ -35,7 +35,7 @@ This guide describes how framework **F5 Observability & Logging** (Apigee X Plat
 | Monitoring as code | `observability/` in the APIM repo: data collectors, a log-based metric (`apim_error_calls`), platform alerts (AUTH failures, 429 rejections), per proxy a golden-signal dashboard (traffic, errors, p95/p99, backend latency, saturation, error codes) and alerts (5xx ratio, p95), and per environment the settings. |
 | Portal | New menu group **Observability**: What is live, Settings, Deployments, Log standard, Find a call. **Monitoring (F5)** links on the API page. A **runbook link** per error code in the Error Catalogue. |
 | Roles | New portal role **OPS** (operations / SRE). OPS and ARCHITECT change settings and deploy; every staff role can read the standard, check what is live and find a call. |
-| Pipelines | New `ci/Jenkinsfile.observability` and Jenkins job `apigee-observability-platform` (non-production), kind `observability` in the manual release jobs (`apigee-observability-platform-prod` / `-branch`), `deploy_observability` in `ci/scripts/apigee-deploy.sh`. |
+| Pipelines | New `ci/Jenkinsfile.observability` and Jenkins job `apigee-observability-platform` (non-production), kind `observability` in the manual release jobs (`release-prod/apigee-observability-platform` / `release-nonprod`), `deploy_observability` in `ci/scripts/apigee-deploy.sh`. |
 | Existing flows | Development requests commit the proxy's dashboard and alerts and apply them after the deploy to dev (non-blocking step). New apps get the attribute **`tenant`** (consumer organisation). `bootstrap:apim` commits the data collectors file, creates the observability jobs and, with `--deploy`, creates the data collectors before deploying the shared flows. Deploying `sf-analytics-dimensions-v1` is refused while its data collectors are missing. |
 | Database | Migration `012_observability.sql` (forward-only): `observability_settings`, `observability_deployments`, `error_definitions.runbook_url`. |
 
@@ -165,7 +165,7 @@ Shared files contain placeholders (`${ORG}`, `${ENV}`, `${PROJECT}`, `${ERROR_RA
 
 Every step is idempotent: GET then create or update; alerts and dashboards are matched by display name. Flow hooks: **ATTACH** checks that the wrapper shared flow is deployed first, then sets the hook (`continueOnError`); **DETACH** removes only our own shared flow; **LEAVE** does nothing. Without an environment file the pipeline uses defaults and leaves hooks and trace untouched.
 
-Jobs: `apigee-observability-platform` (non-production, refuses production) and the manual `apigee-observability-platform-prod` / `-branch` (Guide 09). Production is applied only by the `-prod` job, from the default branch, with its approval step.
+Jobs: `apigee-observability-platform` (non-production, refuses production) and the manual `release-prod/apigee-observability-platform` / `release-nonprod` (Guide 09). Production is applied only by the `release-prod` job, from the default branch, with its approval step.
 
 ---
 
@@ -197,7 +197,7 @@ Jobs: `apigee-observability-platform` (non-production, refuses production) and t
 
 ### 6.3 Lifecycle of an observability deployment
 
-`PENDING → RUNNING → SUCCEEDED | AWAITING_MANUAL | FAILED`. Steps (workflow `OBSERVABILITY_DEPLOYMENT`, resumable): **GIT_COMMIT** (branch `portal/observability-<env>`, PR) → **JENKINS_JOBS** → **RUN_PIPELINE** (non-production) → **VERIFY** (read back hooks, collectors, trace). Production stops after the commit with `AWAITING_MANUAL`: run `apigee-observability-platform-prod` after the merge. Settings are frozen into the deployment, so later edits do not change a running deployment. One running deployment per environment.
+`PENDING → RUNNING → SUCCEEDED | AWAITING_MANUAL | FAILED`. Steps (workflow `OBSERVABILITY_DEPLOYMENT`, resumable): **GIT_COMMIT** (branch `portal/observability-<env>`, PR) → **JENKINS_JOBS** → **RUN_PIPELINE** (non-production) → **VERIFY** (read back hooks, collectors, trace). Production stops after the commit with `AWAITING_MANUAL`: run `release-prod/apigee-observability-platform` after the merge. Settings are frozen into the deployment, so later edits do not change a running deployment. One running deployment per environment.
 
 ### 6.4 Data model (`012_observability.sql`)
 
@@ -219,7 +219,7 @@ Jobs: `apigee-observability-platform` (non-production, refuses production) and t
 | Development request (provisioning) | Jenkins job `apigee-observability-platform` is created with the other jobs; after the deploy to dev, **OBSERVABILITY_MONITORING** applies the proxy's dashboard and alerts. It never blocks the API: problems become a warning in the run. |
 | Apps (development request, onboarding) | New apps get the attribute `tenant` = consumer / organisation name. |
 | Platform artifacts | The 5 F5 shared flows are platform artifacts (after `sf-traffic-policy-v1`). `sf-analytics-dimensions-v1` is refused while data collectors are missing. |
-| `bootstrap:apim` | commits `observability/datacollectors.json`, creates `apigee-observability-platform` (+ `-prod`, `-branch`); `--deploy` creates the collectors per environment first. |
+| `bootstrap:apim` | commits `observability/datacollectors.json`, creates `apigee-observability-platform` (+ `release-prod`, `release-nonprod`); `--deploy` creates the collectors per environment first. |
 | Integration Health | New check **Observability (F5)** (warning only): runtime service account, data collectors and flow hooks of the non-production environments. |
 
 ---
@@ -241,7 +241,7 @@ Do these once per installation, in order. Steps marked **cloud** change cloud re
 | 9 | **cloud** – OPS: Observability → Deployments → Deploy. With ATTACH this sets the flow hooks of the **whole environment**: every proxy there, including `oauth-token-v1` and proxies the portal did not generate, gets trace context and logging. | portal |
 | 10 | Verify: What is live all green; one call with `X-Correlation-ID`; Find a call shows it; the dashboard `APIM – <proxy>` has data; Analytics custom report with `dc_apim_*` after ~30 min. Work through 2.6. | portal, GCP console |
 | 11 | Existing proxies: success calls are logged by the hook at once. For **errors** and the `operation` / `pathTemplate` fields, regenerate them (change the development request and provision again). Proxies that call `sf-logging-v1` themselves can drop that step when regenerated. | DEV |
-| 12 | Production, after the pilot: shared flows through their `-prod` jobs, then OPS saves the **prod** settings and deploys (commit + PR), merge, then run `apigee-observability-platform-prod`. | portal, Jenkins |
+| 12 | Production, after the pilot: shared flows through their `release-prod` jobs, then OPS saves the **prod** settings and deploys (commit + PR), merge, then run `release-prod/apigee-observability-platform`. | portal, Jenkins |
 
 ### 8.1 IAM
 

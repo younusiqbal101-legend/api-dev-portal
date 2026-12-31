@@ -151,7 +151,7 @@ export function retirementTasks(d: { name: string; version: string; title: strin
       role: TASKS.OPS_RETIRE.role,
       title: `${TASKS.OPS_RETIRE.title}: ${d.title} v${d.version}`,
       detail: [
-        envs.length ? `Undeploy ${envs.join(', ')} (production through the -prod job).` : 'No deployment is recorded – check Apigee.',
+        envs.length ? `Undeploy ${envs.join(', ')} (production through the release-prod job).` : 'No deployment is recorded – check Apigee.',
         products.length ? `Remove the API products ${products.join(', ')} from the remaining apps, then delete them.` : 'No API product is recorded.',
         'Check the remaining traffic is zero (API Inventory & Versions → impact).',
       ].join(' '),

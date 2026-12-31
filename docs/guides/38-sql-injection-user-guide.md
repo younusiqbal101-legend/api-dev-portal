@@ -136,7 +136,7 @@ You cannot approve a change you worked on. An approval changes nothing on the ga
 4. The gateway uses the change within 2 minutes after the deployment.
 
 **Production:** *Prepare for production* only opens the pull request. After the merge an operator runs
-`apigee-kvm-sqli-protection-prod` in Jenkins.
+`release-prod/apigee-kvm-sqli-protection` in Jenkins.
 
 **Before you promote an API** to another environment, deploy the settings there first. Otherwise the API uses the general settings.
 
@@ -174,7 +174,7 @@ is correct: the request does not reach the backend.
 ## 6. Operations (OPS)
 
 - Deploy `sf-sqli-protection-v1` after `sf-error-handler-v1`, in every environment, before an API that uses it.
-- Run `apigee-kvm-sqli-protection-prod` after the merge of a production change.
+- Run `release-prod/apigee-kvm-sqli-protection` after the merge of a production change.
 - Do not edit `kvms/<env>/sqli-protection.json` or the KVM by hand: the next portal deployment overwrites it.
 - 500 `SQLI.SCAN_FAILED` in the log: the check reached its limits. Tell the API's developer (§1.4).
 

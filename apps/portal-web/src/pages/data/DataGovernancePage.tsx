@@ -401,7 +401,7 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
               </Descriptions>
             )}
             <Input.TextArea rows={2} maxLength={500} placeholder="Comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} style={{ margin: '12px 0' }} />
-            {env === prod && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: merge the pull request, then run the -prod job in Jenkins (it asks for approval)." />}
+            {env === prod && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: merge the pull request, then run the release-prod job in Jenkins (it asks for approval)." />}
             <Button type="primary" loading={busy} disabled={!can} onClick={deploy}>{env === prod ? 'Prepare production deployment' : `Deploy to ${env}`}</Button>
             {!can && <div><Typography.Text type="secondary">Deploying needs the DATA, OPS or architect role.</Typography.Text></div>}
           </Card>

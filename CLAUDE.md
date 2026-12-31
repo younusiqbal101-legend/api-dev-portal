@@ -68,11 +68,11 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
 - Configuration (F7, `modules/config`): `templates/apim-repo/ci/scripts/config-check.js` is the single source of the pre-deploy completeness
   check – the portal loads the same file (`config.standard.ts#configCheck`); never duplicate its rules. Per-environment config only in
   `targetservers|kvms|propertysets/<env>/`; secrets only as Secret Manager references – never read, compare, log or commit a secret value
-  (drift findings hold names only). Production is changed only by the `-prod` jobs (no revert from the portal).
+  (drift findings hold names only). Production is changed only by the `release-prod` jobs (no revert from the portal).
 - CI/CD & releases (F8, `modules/releases`): `templates/apim-repo/ci/scripts/quality-gates.js` is the single source of the quality gates,
   the secret scan, the bundle hash and the `apim-release` record line – the portal loads the same file (`release.standard.ts#qualityGates`);
   never duplicate them. Secret-scan findings hold path / line / rule only, never the matched text. Promotion deploys the existing revision
-  (build once); production only through the `-prod` jobs. Only SECURITY relaxes the secret scan or the Security approval of sensitive APIs;
+  (build once); production only through the `release-prod` jobs. Only SECURITY relaxes the secret scan or the Security approval of sensitive APIs;
   nobody approves their own release request.
 - Security profiles (F2, `modules/security`): `security.standard.ts` (profiles, rules, KVM entries, AUTH errors) and the JavaScript of
   `sf-security-baseline-v1` / `sf-authz-claim-match-v1` must stay in step (tested, as is migration 015). A proxy with a profile gets NO
@@ -115,7 +115,7 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   Secrets go to Secret Manager on save (`kvm-<env>-<kvm>-<key>`); the DB, API, history and git hold the reference only. Deployments merge
   key by key into the F7 file `kvms/<env>/<kvm>.json` (`mergeKvmFile`: other keys kept, `config.maskedKeys` recomputed, deployed keys
   outside the selection never dropped) and run as an F7 change (source `KVM_CATALOGUE`, branch `portal/kvm-config-<env>`); production
-  only via `apigee-kvm-<kvm>-prod`. Platform KVMs are refused – `RESERVED_KVM_DEFAULTS` stays in step with `sf-config-lookup-v1`'s
+  only via `release-prod/apigee-kvm-<kvm>`. Platform KVMs are refused – `RESERVED_KVM_DEFAULTS` stays in step with `sf-config-lookup-v1`'s
   `config-input.js` (tested); the flow returns secrets into `private.*` only. Proxies read values with a FlowCallout to
   `sf-config-lookup-v1`, never their own KeyValueMapOperations; `config-check.js` counts those FlowCallouts.
 - Target endpoint per resource (`generator/targets.ts`): every enabled resource gets its own TargetEndpoint (`targets/<operationId>.xml`) and a
@@ -130,7 +130,7 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   Per API OFF | GENERAL | SPECIFIC in the development request (`sqlInjection`); nothing named = everything, no place ticked = GENERAL; the proxy
   only gets `FC-SqlInjection` (order in `flowPlan.ts`: after authentication and payload limit, before request validation). Every change of a
   pattern / setting is approved by someone who did not work on it; deployments write approved versions only (F7 change, source `SQLI`, branch
-  `portal/sqli-<env>`, production via `apigee-kvm-sqli-protection-prod`). `sqli-protection` is a platform KVM (keep the lists in step). BLOCK fails
+  `portal/sqli-<env>`, production via `release-prod/apigee-kvm-sqli-protection`). `sqli-protection` is a platform KVM (keep the lists in step). BLOCK fails
   closed; the matched content is never logged, stored or returned – pattern id, place and field name only.
 - Target response handling (`modules/targetresponse`): `tresp-check.js` in `sf-target-response-v1` is the only implementation of the success / error
   decision; its `BUILT_IN` rules and field notation stay in step with `targetresponse.standard.ts` (tested). The generator puts
@@ -161,9 +161,10 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   `UPDATE_SAMPLES=1 npx vitest run tests/specgenSamples.test.ts` (samples in `templates/samples/spec-generation` and `public/samples` stay identical).
 - Specifications come from users: every parser of an uploaded specification runs without external resolution (`resolve: { external: false }`);
   external `$ref`s are a blocking `OAS-SCHEMA` finding (`governance/externalRefs.ts`), never fetched or opened (tested).
-- Jenkins folders (`jenkins.client.ts#jobFolder`): manual `…-branch` / `…-prod` jobs live in `JENKINS_BRANCH_FOLDER` / `JENKINS_PROD_FOLDER`
-  inside `JENKINS_FOLDER`, jobs the portal runs in `JENKINS_PORTAL_FOLDER`. Job names never change with the folder (the release
-  Jenkinsfiles parse them); every job path goes through the client's `jobPath` – never build one elsewhere. Setup and move: Guide 09, section 8.
+- Jenkins folders (`jenkins.client.ts`): a job is named `apigee-<kind>-<artifact>` in every folder, without `-prod` / `-branch`. Manual branch /
+  production jobs live in `JENKINS_BRANCH_FOLDER` / `JENKINS_PROD_FOLDER` inside `JENKINS_FOLDER`, jobs the portal runs in `JENKINS_PORTAL_FOLDER`.
+  In code, database and messages a manual job is always `<folder>/<name>` (`releaseJobName`, `manualJob`, `isProdJob`), a bare name is the
+  portal's job. The release Jenkinsfiles parse the job name; `Jenkinsfile.rollback` knows production by the parameter `CHANGE_TICKET`; every job path goes through the client's `jobPath` – never build one elsewhere. Setup and move: Guide 09, section 8.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

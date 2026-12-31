@@ -59,7 +59,7 @@ function ChangesTable({ changes }: { changes: CfgChange[] }) {
   );
 }
 
-/** Values of one environment: committed as one change (PR), applied in non-production, -prod jobs in production. */
+/** Values of one environment: committed as one change (PR), applied in non-production, release-prod jobs in production. */
 function EnvEditor({ proxy, env }: { proxy: string; env: CfgApiEnvironment }) {
   const [form] = Form.useForm();
   const { message } = App.useApp();
@@ -89,7 +89,7 @@ function EnvEditor({ proxy, env }: { proxy: string; env: CfgApiEnvironment }) {
         })),
         propertySets: (v.propertySets ?? []).map((p: any) => ({ name: p.name, entries: (p.entries ?? []).map((e: any) => ({ key: e.key, value: e.value ?? '' })) })),
       });
-      message.success(env.production ? 'Committed. Merge the pull request, then run the -prod jobs.' : `Committed; applying to ${env.name}.`);
+      message.success(env.production ? 'Committed. Merge the pull request, then run the release-prod jobs.' : `Committed; applying to ${env.name}.`);
       qc.invalidateQueries({ queryKey: ['cfg-api', proxy] });
       navigate(`/config/changes/${c.id}`);
     } catch (e) {
@@ -101,7 +101,7 @@ function EnvEditor({ proxy, env }: { proxy: string; env: CfgApiEnvironment }) {
 
   return (
     <Form form={form} layout="vertical" disabled={!canEdit}>
-      {env.production && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Production: the values are committed with a pull request. After the merge run the apigee-<kind>-<name>-prod jobs (approval in Jenkins)." />}
+      {env.production && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Production: the values are committed with a pull request. After the merge run the release-prod/apigee-<kind>-<name> jobs (approval in Jenkins)." />}
       <Form.List name="targetServers">
         {(fields) => fields.map((f) => (
           <Card key={f.key} size="small" title={<>Target server <code>{form.getFieldValue(['targetServers', f.name, 'name'])}</code></>} style={{ marginBottom: 12 }}>
@@ -197,7 +197,7 @@ export function ApiConfigPage() {
           <Row gutter={16}>
             <Col xs={24} xl={10}>
               <Card size="small" title="Completeness (same check as the pipeline)" style={{ marginBottom: 16 }}>
-                <Flex vertical gap={8}>{!e.liveChecked && <Alert type="info" showIcon message={e.liveError ? `Live check failed: ${e.liveError}` : e.readable ? 'Live check not available (Apigee mocked)' : 'Files only: the portal cannot read this environment; the -prod pipeline checks it live before deploying.'} />}
+                <Flex vertical gap={8}>{!e.liveChecked && <Alert type="info" showIcon message={e.liveError ? `Live check failed: ${e.liveError}` : e.readable ? 'Live check not available (Apigee mocked)' : 'Files only: the portal cannot read this environment; the release-prod pipeline checks it live before deploying.'} />}
                 <Table size="small" rowKey={(i) => `${i.kind}:${i.name}`} pagination={false} dataSource={e.items}
                   columns={[
                     { title: 'Item', render: (_: unknown, i) => <>{KIND_LABEL[i.kind]} <code>{i.name}</code></> },
@@ -240,7 +240,7 @@ export function ConfigChangeDetailPage() {
         extra={<Space><StatusTag status={c.status} />{c.status === 'FAILED' && hasRole(...CFG_EDITORS) && <Button type="primary" onClick={retry}>Retry</Button>}</Space>} />
       <Flex vertical gap={16}>{c.status === 'AWAITING_MANUAL' && (
         <Alert type="info" showIcon message="Waiting for the production run"
-          description={<>1. Merge {c.pr_url ? <a href={c.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run, in this order: {c.manual_jobs.map((j) => <Typography.Text key={j} code>{j}</Typography.Text>)}. 3. Run a drift check or the proxy's -prod job (it checks the configuration first).</>} />
+          description={<>1. Merge {c.pr_url ? <a href={c.pr_url} target="_blank" rel="noreferrer">the pull request</a> : 'the pull request'}. 2. In Jenkins run, in this order: {c.manual_jobs.map((j) => <Typography.Text key={j} code>{j}</Typography.Text>)}. 3. Run a drift check or the proxy's release-prod job (it checks the configuration first).</>} />
       )}
       {c.error && <Alert type="error" showIcon message="Change failed" description={c.error} />}
       <Row gutter={16}>

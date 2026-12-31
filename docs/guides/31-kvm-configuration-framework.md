@@ -12,7 +12,7 @@ timeouts, feature switches, partner ids, backend paths and secrets such as partn
 
 The framework is built on F7 (Guide 15). The values live in the F7 KVM files `kvms/<env>/<kvm>.json` of the APIM repo. The
 existing F7 configuration change workflow and the `apigee-config-platform` job deploy them, and production only goes through
-the `apigee-kvm-<kvm>-prod` job. Steps per role are in [Guide 32](32-kvm-configuration-user-guide.md).
+the `release-prod/apigee-kvm-<kvm>` job. Steps per role are in [Guide 32](32-kvm-configuration-user-guide.md).
 
 ---
 
@@ -159,7 +159,7 @@ The **KVM Deployments** page works like the error framework deployments:
    * refuses a second deployment to the same environment while one is pending or running.
 4. **The F7 workflow** then runs, with no new pipeline:
    * GIT_COMMIT: commit to `portal/kvm-config-<env>` and open the pull request "KVM configuration: <env>";
-   * JENKINS_JOBS: the `apigee-config-platform` job, plus the release jobs `apigee-kvm-<kvm>-prod` / `-branch` when manual
+   * JENKINS_JOBS: the `apigee-config-platform` job, plus the release jobs `release-prod/apigee-kvm-<kvm>` / `release-nonprod` when manual
      pipelines are on;
    * RUN_PIPELINE: `apigee-config-platform` with `CONFIG_SCOPE=kvm:<name>,…` and `PRUNE_ENTRIES` for removals. It creates a
      missing KVM, upserts every entry and resolves the secret references;
@@ -168,7 +168,7 @@ The **KVM Deployments** page works like the error framework deployments:
    * **Non-production:** after success, `onChangeFinished` records the deployed version per entry in `kvm_entry_live` (or deletes
      it for a removal) and writes the history record DEPLOYED.
    * **Production:** the change stops at AWAITING_MANUAL. Merge the pull request into the default branch, then an operator runs
-     `apigee-kvm-<kvm>-prod` in Jenkins and approves it. The history says PREPARED_FOR_PRODUCTION. The portal does not mark
+     `release-prod/apigee-kvm-<kvm>` in Jenkins and approves it. The history says PREPARED_FOR_PRODUCTION. The portal does not mark
      production entries as deployed, because it cannot read production (F7).
 
 **Prune.** A removal deploys with `PRUNE_ENTRIES=true`. Live keys of that KVM that are in neither the git file nor the catalogue
@@ -213,7 +213,7 @@ KeyValueMapOperations `Get`:
 * it checks that the KVM file of the target environment exists and holds the key (status MISSING_KEYS otherwise);
 * a lookup with `config.input.required=false`, or with a `ref` instead of a literal, is not counted as a hard requirement.
 
-This applies in the portal and in the `-prod` / `-branch` release jobs.
+This applies in the portal and in the `release-prod` / `release-nonprod` release jobs.
 
 ## 6. Data model (`021_kvm_config.sql`)
 
@@ -253,7 +253,7 @@ The migration also adds `KVM_CATALOGUE` to the `config_changes.source` check.
 ### 8.1 Rollback
 
 * **Pages and API:** remove the router mount and the menu entries. The tables can stay; they do no harm.
-* **A wrong value:** change it, have it approved and deploy again. In production, revert the PR and run the `-prod` job.
+* **A wrong value:** change it, have it approved and deploy again. In production, revert the PR and run the `release-prod` job.
 * **The shared flow:** undeploy `sf-config-lookup-v1` only after no proxy calls it. Proxies would otherwise fail with a
   FlowCallout error.
 
@@ -288,7 +288,7 @@ The migration also adds `KVM_CATALOGUE` to the `config_changes.source` check.
 ## 10. Not built (limits of this version)
 
 * **Production deployment state:** the portal does not read production, so production entries stay "prepared". Check them in
-  Apigee after the `-prod` job.
+  Apigee after the `release-prod` job.
 * **Bulk import / export** (CSV) of entries.
 * **A proxy-usage index:** which proxies call which key. The completeness check already finds missing keys.
 * **Scheduled secret rotation reminders:** the F7 secrets inventory covers rotation policies.

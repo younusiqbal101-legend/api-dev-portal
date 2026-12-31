@@ -19,7 +19,7 @@ const WRAP_TAG = { whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '10
 
 /**
  * Deploy approved limits: choose consumer apps, proxies, products or APIM tasks (combined: anything any of them
- * touches), preview the KVM entries, pick the environment. Pipeline apigee-traffic-<set>; production via the -prod job.
+ * touches), preview the KVM entries, pick the environment. Pipeline apigee-traffic-<set>; production via the release-prod job.
  */
 export default function TrafficDeploymentsPage() {
   const nav = useNavigate();
@@ -150,10 +150,10 @@ export default function TrafficDeploymentsPage() {
                 <Descriptions size="small" column={1} bordered>
                   <Descriptions.Item label="Repo file"><Typography.Text code>traffic/sets/{setName}.json</Typography.Text></Descriptions.Item>
                   <Descriptions.Item label="Pipeline (portal)"><Typography.Text code>apigee-traffic-{setName}</Typography.Text></Descriptions.Item>
-                  <Descriptions.Item label="Production (manual)"><Typography.Text code>apigee-traffic-{setName}-prod</Typography.Text></Descriptions.Item>
+                  <Descriptions.Item label="Production (manual)"><Typography.Text code>release-prod/apigee-traffic-{setName}</Typography.Text></Descriptions.Item>
                 </Descriptions>
                 <Form.Item name="comment" label="Comment" style={{ marginTop: 12 }}><Input.TextArea rows={2} maxLength={500} /></Form.Item>
-                {isProd && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: the portal commits the set and creates the job. Merge the pull request, then run the -prod job in Jenkins (it asks for approval)." />}
+                {isProd && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: the portal commits the set and creates the job. Merge the pull request, then run the release-prod job in Jenkins (it asks for approval)." />}
                 <Button type="primary" loading={busy} disabled={!hasRole(...DEPLOYERS) || !!nothing} onClick={deploy}>{isProd ? 'Prepare production deployment' : 'Deploy'}</Button>
                 {!hasRole(...DEPLOYERS) && <Hint block>Deploying needs the developer, architect or security role.</Hint>}
               </Col>

@@ -92,7 +92,7 @@ export function ReleaseRequestsPage() {
               { title: 'Type', dataIndex: 'type', responsive: ['sm'], render: (t: string) => <Tag color={t === 'ROLLBACK' ? 'volcano' : 'green'}>{t.toLowerCase()}</Tag> },
               { title: 'API', dataIndex: 'proxy_name', render: (p: string) => <Link to={`/releases/apis/${p}`}>{p}</Link> },
               { title: 'Environment', responsive: ['sm'], render: (_: unknown, r) => (r.type === 'PROMOTION' ? <>{r.source_env} → <b>{r.target_env}</b></> : <b>{r.target_env}</b>) },
-              { title: 'Revision', responsive: ['md'], render: (_: unknown, r) => (r.revision ? `r${r.revision}` : r.type === 'PROMOTION' ? 'built by the -prod job' : '–') },
+              { title: 'Revision', responsive: ['md'], render: (_: unknown, r) => (r.revision ? `r${r.revision}` : r.type === 'PROMOTION' ? 'built by the release-prod job' : '–') },
               { title: 'Approvals', dataIndex: 'required_approvals', responsive: ['lg'], render: (a: string[]) => (a.length ? a.map((x) => <Tag key={x}>{roleName(x)}</Tag>) : <Typography.Text type="secondary">none</Typography.Text>) },
               { title: 'Status', dataIndex: 'status', render: (s: string) => <StatusTag status={s} /> },
               { title: 'By', dataIndex: 'requested_by_name', responsive: ['md'] },

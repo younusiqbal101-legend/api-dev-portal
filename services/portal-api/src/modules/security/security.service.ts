@@ -5,7 +5,7 @@
  *   - settings per environment (SECURITY): require a profile, threat protection for proxies without a profile
  *   - exceptions (DEVELOPER / ARCHITECT / OPS request, SECURITY decides; always with an end date, max 180 days)
  *   - security deployments: commit security/environments/<env>.json (+ security/exceptions.json) and run Jenkins
- *     apigee-security-platform (non-production) or prepare apigee-security-platform-prod (production)
+ *     apigee-security-platform (non-production) or prepare release-prod/apigee-security-platform (production)
  *   - registration of one proxy by its development request (security/registrations/<env>/<proxy>.json)
  *   - coverage: every proxy, its profile and where it is registered; KPIs; what is live in an environment
  */
@@ -29,7 +29,7 @@ import {
 } from './security.standard';
 import type { ExceptionInput, ProfileUpdateInput, SettingsInput } from './security.schema';
 
-/** apigee-security-platform (+ -prod / -branch). SEC_FILE: the file to apply (default: the environment file). */
+/** apigee-security-platform (+ release-prod / release-nonprod). SEC_FILE: the file to apply (default: the environment file). */
 export const SEC_JOB = jobName('security', SEC_ARTIFACT);
 export const securityJobParams = (branch: string, env: string, file = '') => ({ BRANCH: branch, APIGEE_ENV: env, APIGEE_ORG: config.apigee.org, ARTIFACT_NAME: SEC_ARTIFACT, SEC_FILE: file });
 /** shared flows the baseline needs in every environment (deploy order: error handler, cert binding, baseline, authz, hook) */

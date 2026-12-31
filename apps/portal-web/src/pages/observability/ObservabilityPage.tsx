@@ -154,7 +154,7 @@ function SettingsTab({ env, prod }: { env: string; prod?: string }) {
     <>
     <Form form={form} layout="vertical" disabled={!canEdit}>
       {!s.saved && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`No settings saved for ${env} yet: these are the defaults. Save them before the first deployment.`} />}
-      {env === prod && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Production: saved settings are applied by the manual -prod Jenkins job after the pull request is merged." />}
+      {env === prod && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Production: saved settings are applied by the manual release-prod Jenkins job after the pull request is merged." />}
       <Row gutter={16}>
         <Col xs={24} xl={12}>
           <Card size="small" title="Runtime (Apigee)" style={{ marginBottom: 16 }}>
@@ -305,7 +305,7 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
               {env === prod ? ' prepares the manual production job.' : ` runs ${preview.data?.job ?? 'the pipeline'} and checks what is live.`}
             </Typography.Paragraph>
             <Input.TextArea rows={2} maxLength={500} placeholder="Comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} style={{ marginBottom: 12 }} />
-            {env === prod && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: merge the pull request, then run the -prod job in Jenkins (it asks for approval)." />}
+            {env === prod && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: merge the pull request, then run the release-prod job in Jenkins (it asks for approval)." />}
             <Button type="primary" loading={busy} disabled={!hasRole(...OBS_OPERATORS)} onClick={deploy}>{env === prod ? 'Prepare production deployment' : `Deploy to ${env}`}</Button>
             {!hasRole(...OBS_OPERATORS) && <div><Typography.Text type="secondary">Deploying needs the OPS or architect role.</Typography.Text></div>}
           </Col>

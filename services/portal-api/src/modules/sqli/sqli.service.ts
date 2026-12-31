@@ -3,7 +3,7 @@
  *   items        patterns, the general settings and the settings per API; DRAFT → SUBMITTED → APPROVED | REJECTED, a change
  *                is approved by someone who did not work on it. The settings of an API start with its development request.
  *   deployments  everything approved, written to kvms/<env>/sqli-protection.json and applied through the F7 configuration
- *                change (source SQLI); production waits for the job apigee-kvm-sqli-protection-prod
+ *                change (source SQLI); production waits for the job release-prod/apigee-kvm-sqli-protection
  *   try          runs the shared flow's own script on a sample request (nothing is stored or logged)
  */
 import type { ZodTypeAny } from 'zod';
@@ -108,7 +108,7 @@ async function approvedState() {
     proxies: of('PROXY') as { key: string; body: ProxySettings }[],
   };
 }
-/** version per item in an environment: what is live, for production what was last prepared for the -prod job */
+/** version per item in an environment: what is live, for production what was last prepared for the release-prod job */
 async function deployedVersions(env: { name: string; production: boolean }): Promise<Map<string, number>> {
   if (!env.production) {
     const rows = await query<{ item_id: string; version: number }>('SELECT item_id, version FROM sqli_live WHERE environment=$1', [env.name]);

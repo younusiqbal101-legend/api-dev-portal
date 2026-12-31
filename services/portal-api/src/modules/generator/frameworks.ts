@@ -81,7 +81,7 @@ function entriesFor(k: FrameworkKey, c: FrameworkInput): { name: string; value: 
 export interface FrameworkKvm {
   kvm: string;
   path: string;
-  /** the other environments have their own file: it needs the manual -prod / -branch jobs */
+  /** the other environments have their own file: it needs the manual release-prod / release-nonprod jobs */
   release?: boolean;
 }
 

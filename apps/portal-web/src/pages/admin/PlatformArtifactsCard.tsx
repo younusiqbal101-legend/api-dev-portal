@@ -21,7 +21,7 @@ function DeployedTag({ d }: { d?: { revisions: string[] | null; error?: string }
 /**
  * ADMIN: platform proxy / shared flows (oauth-token-v1, sf-…) – what is on the APIM repo base branch and deployed per
  * non-production environment, and deployment through their Jenkins jobs. Production is deployed in Jenkins only, with
- * the artifact's manual …-prod job (default branch, approval step); …-branch deploys any branch to a non-prod env.
+ * the artifact's manual release-prod job (default branch, approval step); release-nonprod deploys any branch to a non-prod env.
  */
 export default function PlatformArtifactsCard() {
   const qc = useQueryClient();
@@ -122,7 +122,7 @@ export default function PlatformArtifactsCard() {
             {runningForEnv ? `Deployment to ${env} running…` : `Deploy selected (${selected.length})`}
           </Button>
         </Popconfirm>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Non-production only – production is deployed by running the artifact's …-prod job in Jenkins.</Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Non-production only – production is deployed by running the artifact's release-prod job in Jenkins.</Typography.Text>
       </Space>
 
       <Typography.Title level={5} style={{ marginTop: 24 }}>Recent deployments</Typography.Title>

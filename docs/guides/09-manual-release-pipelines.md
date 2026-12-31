@@ -6,17 +6,17 @@ Next to it, every artifact gets **two manual Jenkins jobs**. They are never star
 
 | Job | Branch | Target environment | Extra safety |
 |---|---|---|---|
-| `apigee-<kind>-<name>-prod` | **Default branch only** (`main`, or whatever the repository's default is) | Production (`APIGEE_PROD_ENV`) | Fails if the checkout is not the default branch or not its latest commit; approval step before deploying |
-| `apigee-<kind>-<name>-branch` | **Any branch**, chosen when the build starts | **Any non-production** environment | Production is always refused |
+| `release-prod/apigee-<kind>-<name>` | **Default branch only** (`main`, or whatever the repository's default is) | Production (`APIGEE_PROD_ENV`) | Fails if the checkout is not the default branch or not its latest commit; approval step before deploying |
+| `release-nonprod/apigee-<kind>-<name>` | **Any branch**, chosen when the build starts | **Any non-production** environment | Production is always refused |
 
-`<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset` (F7) or `errors`. Examples: `apigee-proxy-orders-v1-prod`, `apigee-kvm-orders-creds-branch`.
+`<kind>` is `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset` (F7) or `errors`. Examples: `release-prod/apigee-proxy-orders-v1`, `release-nonprod/apigee-kvm-orders-creds`.
 
-**Where to find them:** in Jenkins, open the folder `apigee`, then `release-prod` for the `…-prod` jobs or `release-nonprod` for the `…-branch` jobs. The jobs the portal runs itself are in `deploy-portal` (section 8).
+**Where to find them:** in Jenkins, open the folder `apigee`, then `release-prod` for production or `release-nonprod` for a branch build. The jobs the portal runs itself are in `deploy-portal` (section 8). **A job has the same name in all three folders**, so always look at the folder before you start one.
 
 The same two jobs exist for:
 
-* **Platform artifacts** (`oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1`, the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`): created by `npm run bootstrap:apim` and refreshed by every platform deployment from **Admin → Integration Health → Platform artifacts**. The card lists them per artifact. Example: `apigee-sharedflow-sf-error-handler-v1-prod`.
-* **Error sets** (Guide 10): created by each error deployment. Example: `apigee-errors-all-prod`.
+* **Platform artifacts** (`oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1`, the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`): created by `npm run bootstrap:apim` and refreshed by every platform deployment from **Admin → Integration Health → Platform artifacts**. The card lists them per artifact. Example: `release-prod/apigee-sharedflow-sf-error-handler-v1`.
+* **Error sets** (Guide 10): created by each error deployment. Example: `release-prod/apigee-errors-all`.
 
 ---
 
@@ -44,7 +44,7 @@ The build description and log show exactly what was deployed, for example `proxy
 
 ---
 
-## 2. Production job (`…-prod`)
+## 2. Production job (`release-prod`)
 
 1. Open the job in Jenkins and click **Build with Parameters**. There is no branch or environment to choose.
 2. The job checks out the latest commit of the **default branch**. It asks GitHub which branch is the default at run time and fails if the job points anywhere else.
@@ -55,7 +55,7 @@ The build description and log show exactly what was deployed, for example `proxy
 
 | Property | Required | Meaning |
 |---|---|---|
-| `APIGEE_PROD_ENV` | yes | Apigee environment name for production. **Until it is set, every `…-prod` job stops with "production environment is not configured yet".** |
+| `APIGEE_PROD_ENV` | yes | Apigee environment name for production. **Until it is set, every `release-prod` job stops with "production environment is not configured yet".** |
 | `APIGEE_PROD_ORG` | no | Apigee org for production, if different from dev (default: the job's `APIGEE_ORG`) |
 | `APIGEE_PROD_CREDENTIALS_ID` | no | Jenkins secret-file credential of the production deployer service account (default `apigee-deployer-sa`) |
 | `APIGEE_PROD_PROXY_SERVICE_ACCOUNT` | no | Runtime service account for proxies and shared flows in production |
@@ -63,7 +63,7 @@ The build description and log show exactly what was deployed, for example `proxy
 
 ---
 
-## 3. Branch job (`…-branch`)
+## 3. Branch job (`release-nonprod`)
 
 1. **Build with Parameters** and choose:
    - **BRANCH**:
@@ -101,22 +101,22 @@ Property sets (F7) follow the same rule: `propertysets/<env>/<name>.properties` 
 
 ### 5.1 Configuration check before every proxy deployment (F7)
 
-Before a `…-prod` or `…-branch` job imports a proxy, `ci/scripts/config-check.js` checks the target environment: every target server, environment KVM (and each key the proxy reads) and property set the proxy uses must have a file without `CHANGE-ME` and exist in Apigee. If not, the build prints a table (`MISSING`, `PLACEHOLDER`, `MISSING_KEYS`, `NOT_LIVE`) and stops: *Nothing was deployed*. Items that are live but have no file (`NOT_IN_GIT`) are only a warning. Fix the items, run their jobs, then the proxy job again. Emergency bypass, only with an approved change ticket: `SKIP_CONFIG_CHECK=true` on the agent (logged). Details: Guide 15, section 3.
+Before a `release-prod` or `release-nonprod` job imports a proxy, `ci/scripts/config-check.js` checks the target environment: every target server, environment KVM (and each key the proxy reads) and property set the proxy uses must have a file without `CHANGE-ME` and exist in Apigee. If not, the build prints a table (`MISSING`, `PLACEHOLDER`, `MISSING_KEYS`, `NOT_LIVE`) and stops: *Nothing was deployed*. Items that are live but have no file (`NOT_IN_GIT`) are only a warning. Fix the items, run their jobs, then the proxy job again. Emergency bypass, only with an approved change ticket: `SKIP_CONFIG_CHECK=true` on the agent (logged). Details: Guide 15, section 3.
 
 ### 5.2 Quality gates, release record, promotion and rollback (F8)
 
-* **Quality gates**: before a `…-prod` or `…-branch` job imports a proxy or shared flow, `ci/scripts/quality-gates.js` runs the golden pipeline gates – spec, apigeelint (blocks), secret scan, unit tests in `tests/unit/<artifact>/`, Spectral – with the settings in `ci/quality-gates.json`. A failed gate prints the reason and stops: nothing is deployed. Target server, KVM and property set jobs secret-scan their file first. The report is archived as `gates-report.json`.
+* **Quality gates**: before a `release-prod` or `release-nonprod` job imports a proxy or shared flow, `ci/scripts/quality-gates.js` runs the golden pipeline gates – spec, apigeelint (blocks), secret scan, unit tests in `tests/unit/<artifact>/`, Spectral – with the settings in `ci/quality-gates.json`. A failed gate prints the reason and stops: nothing is deployed. Target server, KVM and property set jobs secret-scan their file first. The report is archived as `gates-report.json`.
 * **Release record**: every deploying job puts one line into its build description, e.g. `apim-release kind=proxy artifact=orders-v1 env=prod rev=12 bundle=sha256:… commit=… action=deploy gates=pass`. The portal reads it (Releases) to know what runs where. Do not edit build descriptions of these jobs.
-* **Production release of an API from the portal**: the promotion request is approved in the portal (**Releases**), then you run `apigee-proxy-<proxy>-prod` as in section 2 and press **Check production run** on the request. The portal compares the deployed bundle with the one tested in the previous environment.
-* **Promotion between non-production environments** is not a branch build any more: `apigee-promote-platform` (run by the portal) deploys the revision that was tested before. Use `…-branch` for trying a branch, not for promoting.
-* **Production rollback**: `apigee-rollback-platform-prod` – parameters `ARTIFACT_KIND`, `ARTIFACT_NAME`, `REVISION`, `CHANGE_TICKET` (required) and `REQUEST_ID` (from the portal request); same approval and production properties as section 2. Non-production rollbacks run from the portal (`apigee-rollback-platform`).
+* **Production release of an API from the portal**: the promotion request is approved in the portal (**Releases**), then you run `release-prod/apigee-proxy-<proxy>` as in section 2 and press **Check production run** on the request. The portal compares the deployed bundle with the one tested in the previous environment.
+* **Promotion between non-production environments** is not a branch build any more: `apigee-promote-platform` (run by the portal) deploys the revision that was tested before. Use `release-nonprod` for trying a branch, not for promoting.
+* **Production rollback**: `release-prod/apigee-rollback-platform` – parameters `ARTIFACT_KIND`, `ARTIFACT_NAME`, `REVISION`, `CHANGE_TICKET` (required) and `REQUEST_ID` (from the portal request); same approval and production properties as section 2. Non-production rollbacks run from the portal (`apigee-rollback-platform`).
 
 Details: [Guide 17](17-cicd-release-framework.md); steps per role: [Guide 18](18-cicd-release-user-guide.md).
 
 ### 5.3 Security profiles (F2)
 
-* `apigee-security-platform-prod` applies the production security file `security/environments/prod.json` (settings, the proxies' profiles, approved `NO_PROFILE` exceptions) to the `security-profiles` KVM, and deletes entries of proxies that are no longer in the file. Run it after Security has clicked **Prepare production deployment** in the portal and the PR is merged into the default branch. No parameter is needed: the job applies `security/environments/prod.json` by default. Then check **Security Profiles → Environments → What is live**.
-* The quality gates have a `security` gate: with `securityBaseline: block`, a profile proxy with its own authentication, or a proxy without any authentication, stops the `-prod` / `-branch` build unless Security approved an exception.
+* `release-prod/apigee-security-platform` applies the production security file `security/environments/prod.json` (settings, the proxies' profiles, approved `NO_PROFILE` exceptions) to the `security-profiles` KVM, and deletes entries of proxies that are no longer in the file. Run it after Security has clicked **Prepare production deployment** in the portal and the PR is merged into the default branch. No parameter is needed: the job applies `security/environments/prod.json` by default. Then check **Security Profiles → Environments → What is live**.
+* The quality gates have a `security` gate: with `securityBaseline: block`, a profile proxy with its own authentication, or a proxy without any authentication, stops the `release-prod` / `release-nonprod` build unless Security approved an exception.
 
 Details: [Guide 19](19-security-profiles-framework.md); steps per role: [Guide 20](20-security-profiles-user-guide.md).
 
@@ -127,14 +127,14 @@ Details: [Guide 19](19-security-profiles-framework.md); steps per role: [Guide 2
 **Try a feature branch in sandbox or test**
 
 1. Push your branch.
-2. Run `…-branch` with `BRANCH=<your branch>` and `TARGET_ENV=sandbox`.
+2. Run `release-nonprod` with `BRANCH=<your branch>` and `TARGET_ENV=sandbox`.
 
 **First production release of the platform** (once, before the first API)
 
 1. Make sure `APIGEE_PROD_ENV` is set in Jenkins.
-2. Run the shared flows: `apigee-sharedflow-sf-mtls-cert-binding-v1-prod`, `apigee-sharedflow-sf-error-handler-v1-prod`, then the F5 shared flows in this order: `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1` (each `apigee-sharedflow-<name>-prod`). The data collectors must exist first: `apigee-observability-platform-prod` (Guide 14, 10.2) creates them; run it once before `sf-analytics-dimensions-v1` and again after the hook wrappers to attach the hooks.
-3. Run `apigee-proxy-oauth-token-v1-prod`.
-4. Run `apigee-errors-all-prod`, so the error catalogue (at least `GLOBAL.DEFAULT`) exists in production.
+2. Run the shared flows: `release-prod/apigee-sharedflow-sf-mtls-cert-binding-v1`, `release-prod/apigee-sharedflow-sf-error-handler-v1`, then the F5 shared flows in this order: `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1` (each `release-prod/apigee-sharedflow-<name>`). The data collectors must exist first: `release-prod/apigee-observability-platform` (Guide 14, 10.2) creates them; run it once before `sf-analytics-dimensions-v1` and again after the hook wrappers to attach the hooks.
+3. Run `release-prod/apigee-proxy-oauth-token-v1`.
+4. Run `release-prod/apigee-errors-all`, so the error catalogue (at least `GLOBAL.DEFAULT`) exists in production.
 
 **First production release of a new API**
 
@@ -145,7 +145,7 @@ Details: [Guide 19](19-security-profiles-framework.md); steps per role: [Guide 2
 **Change an existing API in production**
 
 1. Merge the change into the default branch.
-2. Run only the job of the changed artifact, for example `apigee-proxy-orders-v1-prod`.
+2. Run only the job of the changed artifact, for example `release-prod/apigee-proxy-orders-v1`.
 
 ---
 
@@ -174,13 +174,13 @@ The **Admin → Integration health** page shows:
 ```
 apigee/
 ├── deploy-portal/      jobs the portal runs: apigee-proxy-orders-v1, apigee-promote-platform, apigee-truststore …
-├── release-nonprod/    manual …-branch jobs: any branch to a non-production environment
-└── release-prod/       manual …-prod jobs: default branch to production, including apigee-rollback-platform-prod
+├── release-nonprod/    manual jobs: any branch to a non-production environment
+└── release-prod/       manual jobs: default branch to production, including the production rollback
 ```
 
-* The folder names come from `JENKINS_PORTAL_FOLDER`, `JENKINS_BRANCH_FOLDER` and `JENKINS_PROD_FOLDER` in the portal `.env`. Empty means directly in `apigee`. Restart the API after a change.
+* The folder names come from `JENKINS_PORTAL_FOLDER`, `JENKINS_BRANCH_FOLDER` and `JENKINS_PROD_FOLDER` in the portal `.env`, and must be three different names. Restart the API after a change.
 * The portal creates a missing folder with the first job that belongs in it. Its Jenkins user needs Job/Create, Job/Configure and Job/Read there; it never needs Job/Build in `release-prod`.
-* **Job names are the same in every folder** (`apigee-<kind>-<name>`, manual jobs end in `-branch` or `-prod`; [development guidelines](../05-development-guidelines.md), section 2). Do not rename a job: the release pipelines read the kind and the artifact from its name.
+* **Job names are the same in every folder** (`apigee-<kind>-<name>`; [development guidelines](../05-development-guidelines.md), section 2); the folder says whether it is production. The portal, its messages and these guides therefore write a manual job with its folder: `release-prod/apigee-proxy-orders-v1`. Do not rename a job: the release pipelines read the kind and the artifact from its name.
 * Do not move or rename the jobs in `deploy-portal` by hand: the portal starts them there. Its database holds the links of their builds, and releases and test runs recognise a build by its link.
 * Production can have its own permissions: `release-prod` → **Configure** → project-based security (Matrix Authorization plugin).
 
@@ -194,8 +194,9 @@ apigee/
 | KVMs and property sets | one per KVM or property set | `apigee-(kvm\|propertyset)-.*` |
 | Error sets and traffic limits | one per set | `apigee-(errors\|traffic)-.*` |
 | Platform | one for the whole platform | `apigee-(.+-platform(-branch\|-prod)?\|truststore)` |
+| Others | every job that fits none of the tabs above; normally empty | `(?!(?:apigee-proxy-.*\|apigee-sharedflow-.*\|apigee-targetserver-.*\|apigee-(kvm\|propertyset)-.*\|apigee-(errors\|traffic)-.*\|apigee-(.+-platform(-branch\|-prod)?\|truststore))$).+` |
 
-The portal does not create the tabs. On a new Jenkins, add them by hand in each folder: **+** → *List View* → *Use a regular expression to include jobs into the view* (in this table `\|` stands for `|`). A new kind of job needs a new tab or a changed expression; until then it is only under *All*.
+The portal does not create the tabs. On a new Jenkins, add them by hand in each folder: **+** → *List View* → *Use a regular expression to include jobs into the view* (in this table `\|` stands for `|`). A new kind of job appears under *Others* until it gets its own tab or a changed expression. When you add or change a tab, change the expression of *Others* in the same way, otherwise the job is in both tabs.
 
 **Number of jobs on each tab.** The Jenkins plugin `countjobs-viewstabbar` shows the count beside the tab name, e.g. *API proxies [11]*. It is optional and only changes how the tabs look. A Jenkins administrator installs it under *Manage Jenkins → Plugins*, then sets *Configure → Views Tab Bar* to *CountJobs Views TabBar* in each of the three folders. The plugin is old (version 1.0.1, 2019; checked with Jenkins 2.580.3): if the tabs look wrong after a Jenkins upgrade, set the field back to the default first, then remove the plugin.
 
@@ -203,9 +204,9 @@ The portal does not create the tabs. On a new Jenkins, add them by hand in each 
 
 1. Make sure no build is running and no provisioning or deployment runs in the portal.
 2. Create the folders `deploy-portal`, `release-nonprod` and `release-prod` inside `apigee`.
-3. Move the jobs with **Move** on the job page. Moving keeps the build history; do not delete and create them again.
+3. Move the jobs with **Move** on the job page. Moving keeps the build history; do not delete and create them again. Manual jobs with an old name ending in `-prod` or `-branch` are then renamed without the ending (**Rename** on the job page): the pipelines take everything after `apigee-<kind>-` as the artifact, so a job with the old name stops with "not found on this branch".
 4. Back up the database, then change the saved links of the builds in `deploy-portal` from `…/job/apigee/job/<job>/` to `…/job/apigee/job/deploy-portal/job/<job>/` (`build_url` and `record_key` columns, run variables). Do this **before** step 5, otherwise the portal records these builds a second time.
 5. Set the three variables in `.env` and restart the API.
 6. **Admin → Integration health** → Jenkins must not list any job that is still directly in `apigee`.
 
-To rename a folder later, rename it in Jenkins and change its variable at the same time (for `deploy-portal` also the saved links, as in step 4). To go back, move the jobs to `apigee`, change the links back, empty the variables and restart the API.
+To rename a folder later, rename it in Jenkins and change its variable at the same time (for `deploy-portal` also the saved links, as in step 4). The branch jobs read their pipeline from the chosen branch: a branch of the APIM repo that is older than the change of the names needs the default branch merged into it first, otherwise its build stops with "Job name … does not follow …".

@@ -299,7 +299,7 @@ function TasksTab() {
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-        Retiring a version opens two tasks: OPS undeploys it and revokes its products (production through the -prod job), DATA checks retention and removes its data registrations.
+        Retiring a version opens two tasks: OPS undeploys it and revokes its products (production through the release-prod job), DATA checks retention and removes its data registrations.
       </Typography.Paragraph>
       {q.isLoading ? <ListSkeleton /> : <TasksTable tasks={q.data ?? []} />}
     </Space>

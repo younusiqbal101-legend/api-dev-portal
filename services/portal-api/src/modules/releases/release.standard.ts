@@ -8,7 +8,7 @@ import path from 'node:path';
 import { config } from '../../config';
 import type { Role } from '../../types/domain';
 import { configEnvironments, EnvironmentRef, Stage } from '../config/config.standard';
-import { jobName, releaseJobName } from '../../integrations/jenkins/jenkins.client';
+import { isProdJob, jobName, manualJob, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 
 // ---------------------------------------------------------------- shared script
 export interface GateSettings {
@@ -78,7 +78,7 @@ export function proxyBundleHash(proxy: string, files: Record<string, string>): s
 // ---------------------------------------------------------------- jobs and files
 export const PROMOTE_JOB = jobName('promote', 'platform');
 export const ROLLBACK_JOB = jobName('rollback', 'platform');
-export const ROLLBACK_PROD_JOB = `${ROLLBACK_JOB}-prod`;
+export const ROLLBACK_PROD_JOB = manualJob(ROLLBACK_JOB, 'prod');
 export const GATES_FILE = 'ci/quality-gates.json';
 export const POLICY_BRANCH = 'portal/release-policy';
 
@@ -250,10 +250,10 @@ export const nextInPath = (p: ReleasePolicy, env: string) => {
 
 export const CHANGE_TICKET_RE = /^[A-Za-z0-9][A-Za-z0-9_./-]{2,40}$/;
 
-/** Portal environment of a release record: production for the -prod jobs, otherwise the Apigee environment name. */
+/** Portal environment of a release record: production for the release-prod jobs, otherwise the Apigee environment name. */
 export function portalEnvOf(record: ReleaseRecord, job: string, envs: EnvironmentRef[] = configEnvironments()): string | null {
   const prod = envs.find((e) => e.production);
-  if (job.endsWith('-prod')) return prod?.name ?? null;
+  if (isProdJob(job)) return prod?.name ?? null;
   const e = envs.find((x) => !x.production && x.apigeeEnv === record.env);
   if (e) return e.name;
   if (prod && (record.env === prod.apigeeEnv || record.env === prod.name)) return prod.name;

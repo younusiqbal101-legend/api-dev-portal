@@ -220,7 +220,7 @@ Deprecation and retirement work as before (RG01, `designs.service.ts`, `lifecycl
 F10 adds:
 
 * **Retirement tasks** (`lifecycle_tasks`, one per kind and version, idempotent). They are created by `onRetired()` when a version is retired and notified to the role:
-  * **OPS_RETIRE** (OPS): undeploy every recorded proxy deployment (production through the `-prod` job), remove the API products from the remaining apps and delete them, and check the remaining traffic is zero.
+  * **OPS_RETIRE** (OPS): undeploy every recorded proxy deployment (production through the `release-prod` job), remove the API products from the remaining apps and delete them, and check the remaining traffic is zero.
   * **DATA_RETIRE** (DATA): check the retention of logs and data for the data class, and remove the registration from `data/registrations/<env>/<proxy>.json` with the next data deployment.
 * Only the task's role (or ADMIN) marks it done, with a note (≥ 5 characters). A done task cannot be completed again. The product owner is notified. The tasks show in the inventory, in the API drawer and on the OPS / DATA dashboards.
 * The dashboard shows the product owner their own APIs that are **past the sunset date**, so they retire them or chase the remaining consumers.

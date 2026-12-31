@@ -19,7 +19,7 @@ import { KVC_DEPLOYERS, useKvcStandard } from './kvmCommon';
 /**
  * Deploy approved KVM entries to an environment: choose the environment and a selection (KVMs, APIM tasks, entries),
  * preview the approved versions, deploy. The portal merges them key by key into kvms/<env>/<kvm>.json, opens a pull
- * request and runs apigee-config-platform; production waits for the apigee-kvm-<kvm>-prod job.
+ * request and runs apigee-config-platform; production waits for the release-prod/apigee-kvm-<kvm> job.
  */
 export default function KvmDeploymentsPage() {
   const nav = useNavigate();

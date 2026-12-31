@@ -1,7 +1,7 @@
 /**
  * TRAFFIC_DEPLOYMENT run (F4): commit the limit set to the APIM repo, create/refresh the Jenkins jobs named after the
  * set, run the pipeline for non-production environments and read the traffic-limits KVM back. Production stops after
- * the commit and job creation: a person runs apigee-traffic-<set>-prod from the default branch (with approval).
+ * the commit and job creation: a person runs release-prod/apigee-traffic-<set> from the default branch (with approval).
  * Every step is idempotent, so a failed run can be retried.
  */
 import { config } from '../../config';
