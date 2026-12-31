@@ -234,7 +234,7 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | Portal YAML Generator | Designer | YAML from BRD, user stories, solution design and target specifications; standard or pass-through | **[NOW]** |
 | Confluence (two folders) | Designer, Developer, reviewers | **Design pages** (what was agreed): published by the designer after the approval and completed there. **Developer pages** (what was built): published with the deployment to dev. What people write stays | **[NOW]** |
 | GitHub `apigee-apim` | Developer, Dev Reviewer, DevOps, Release | Proxy bundles, target servers, KVMs, products, apps, tests; PRs to `develop`; default branch for prod | **[NOW]** |
-| Jenkins folder `apigee` | DevOps, Release, Developer | Per-artifact jobs: auto and `apigee-truststore` directly in the folder, `…-branch` in `apigee/branch`, `…-prod` in `apigee/production` | **[NOW]** |
+| Jenkins folder `apigee` | DevOps, Release, Developer | Per-artifact jobs: auto and `apigee-truststore` directly in the folder, `…-branch` in `apigee/release-nonprod`, `…-prod` in `apigee/release-prod` | **[NOW]** |
 | Apigee X (orgs, environments, products, apps) | Developer, DevOps, Release | Runtime and management | **[NOW]** |
 | Google Secret Manager | Developer, DevOps | KVM secrets and client secrets | **[NOW]** |
 | apigeelint | Developer, Dev Reviewer, pipelines | Proxy static checks | **[NOW]** |
