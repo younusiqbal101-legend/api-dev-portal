@@ -52,6 +52,9 @@ const EnvSchema = z.object({
   JENKINS_USER: z.string().default(''),
   JENKINS_API_TOKEN: z.string().default(''),
   JENKINS_FOLDER: z.string().default('apigee'),
+  /** Folders inside JENKINS_FOLDER for the manual …-branch and …-prod jobs. Empty = directly in JENKINS_FOLDER. */
+  JENKINS_BRANCH_FOLDER: z.string().regex(/^[A-Za-z0-9_-]{0,60}$/).default(''),
+  JENKINS_PROD_FOLDER: z.string().regex(/^[A-Za-z0-9_-]{0,60}$/).default(''),
   JENKINS_GIT_CREDENTIALS_ID: z.string().default('github-apim'),
   JENKINS_BUILD_TIMEOUT_SEC: z.coerce.number().default(1200),
   JENKINS_TRUSTSTORE_JOB: z.string().default('apigee-truststore'),
@@ -150,6 +153,8 @@ export const config = {
     user: env.JENKINS_USER,
     token: env.JENKINS_API_TOKEN,
     folder: env.JENKINS_FOLDER,
+    branchFolder: env.JENKINS_BRANCH_FOLDER,
+    prodFolder: env.JENKINS_PROD_FOLDER,
     gitCredentialsId: env.JENKINS_GIT_CREDENTIALS_ID,
     buildTimeoutSec: env.JENKINS_BUILD_TIMEOUT_SEC,
     truststoreJob: env.JENKINS_TRUSTSTORE_JOB,
