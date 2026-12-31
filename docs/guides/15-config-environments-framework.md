@@ -7,7 +7,7 @@ This guide describes how framework **F7 Configuration, Environments & Secrets** 
  targetservers/<env>/<name>.json   ◀── commit + PR ── Configuration → API configuration (DEV)
  kvms/<env>/<name>.json  (secrets: Secret Manager reference only)   │
  propertysets/<env>/<name>.properties   (new)                       └─ non-prod: apigee-config-platform ──▶ target servers, KVMs, property sets
-                                                                       prod: apigee-<kind>-<name>-prod ─────▶ (after merge + approval)
+                                                                       prod: release-prod/apigee-<kind>-<name> ─────▶ (after merge + approval)
  proxies/<p>/apiproxy ──▶ ci/scripts/config-check.js ── every proxy deploy: is everything the proxy uses there? ──▶ deploy or stop
                                ▲ same file
  Portal: API configuration (completeness per environment)
@@ -22,9 +22,9 @@ This guide describes how framework **F7 Configuration, Environments & Secrets** 
 | Area | Change |
 |---|---|
 | Standard | One folder per environment in the APIM repo for **everything that differs between environments**: `targetservers/<env>/`, `kvms/<env>/` and, new, `propertysets/<env>/`. Production uses the folder `prod`. Secrets only as Secret Manager references (`valueFrom.secretManager`); the rule *what goes where* is in [05 – Development guidelines](../05-development-guidelines.md) (§ Configuration per environment). |
-| Property sets (new) | Non-secret settings (timeouts, feature switches, URLs) that a proxy reads as `propertyset.<name>.<key>`, without a KVM lookup. Captured in the development request, generated for dev with `CHANGE-ME` placeholders for the other environments, deployed by the new pipeline kind `propertyset` (`apigee-propertyset-<name>` + `-prod` / `-branch`). Keys that look like secrets are refused in the portal and in the pipeline. |
-| Pre-deploy completeness check | `ci/scripts/config-check.js` reads the proxy bundle and lists every **target server**, **environment KVM (with the literal keys the proxy reads)** and **property set** it uses. Before a proxy is deployed, each must exist for the environment: as a file without `CHANGE-ME` and live in Apigee. Runs in `Jenkinsfile.proxy` (dev), in `apigee-deploy.sh` before every `-prod` / `-branch` proxy release, and in the portal (same file). |
-| API configuration (portal) | **Configuration → API configuration**: per API and environment, what it needs, whether it is complete, and an editor for the values. Saving commits the files with a PR; non-production is then applied (`apigee-config-platform`) and read back; production waits for the `-prod` jobs. |
+| Property sets (new) | Non-secret settings (timeouts, feature switches, URLs) that a proxy reads as `propertyset.<name>.<key>`, without a KVM lookup. Captured in the development request, generated for dev with `CHANGE-ME` placeholders for the other environments, deployed by the new pipeline kind `propertyset` (`apigee-propertyset-<name>` + `release-prod` / `release-nonprod`). Keys that look like secrets are refused in the portal and in the pipeline. |
+| Pre-deploy completeness check | `ci/scripts/config-check.js` reads the proxy bundle and lists every **target server**, **environment KVM (with the literal keys the proxy reads)** and **property set** it uses. Before a proxy is deployed, each must exist for the environment: as a file without `CHANGE-ME` and live in Apigee. Runs in `Jenkinsfile.proxy` (dev), in `apigee-deploy.sh` before every `release-prod` / `release-nonprod` proxy release, and in the portal (same file). |
+| API configuration (portal) | **Configuration → API configuration**: per API and environment, what it needs, whether it is complete, and an editor for the values. Saving commits the files with a PR; non-production is then applied (`apigee-config-platform`) and read back; production waits for the `release-prod` jobs. |
 | Drift check (portal) | **Configuration → Drift check**: compares git with what is live (target servers, KVM keys and plain values, property sets, F5 flow hooks, age of the Secret Manager versions). Daily by the scheduler, or on demand. Each finding is **reverted** (git re-applied), **brought into git** (PR) or **accepted** with a reason. |
 | Environment matrix | **Configuration → Environments**: environments, stage, org, Apigee environment, environment groups and hostnames (read live), region, owner, daily drift check on/off, **secret rotation policy** (Security). |
 | Secrets | **Configuration → Secrets**: every Secret Manager reference an environment uses, which KVM entries use it, whether it exists and how old it is. Only metadata is read, never a value. |
@@ -56,7 +56,7 @@ This guide describes how framework **F7 Configuration, Environments & Secrets** 
 * A key that looks like a secret (`password`, `secret`, `token`, `apiKey`, `private_key`, `credential` …) is refused in property sets and as a plain KVM value.
 * Secret reference: `projects/<project>/secrets/<name>/versions/<number|latest>`. The owning team creates the secret; the portal checks it exists before it commits the reference.
 * `CHANGE-ME` = not filled yet. The pipeline refuses to deploy a file that still contains it.
-* Production values are reviewed in a pull request and deployed only from the default branch with the `-prod` jobs. Nobody changes production in the Apigee console; deploy rights belong to the pipeline service account (see 10.1).
+* Production values are reviewed in a pull request and deployed only from the default branch with the `release-prod` jobs. Nobody changes production in the Apigee console; deploy rights belong to the pipeline service account (see 10.1).
 
 ---
 
@@ -91,7 +91,7 @@ KVMs filled by platform pipelines (`error-catalog`, `traffic-limits`, `observabi
 | Place | Live check | On failure |
 |---|---|---|
 | `ci/Jenkinsfile.proxy` (portal dev deploys), stage *Configuration check* | yes (deployer SA token) | build fails before import |
-| `ci/scripts/apigee-deploy.sh` → `config_check` before every proxy import (`-prod`, `-branch`) | yes | `Nothing was deployed` |
+| `ci/scripts/apigee-deploy.sh` → `config_check` before every proxy import (`release-prod`, `release-nonprod`) | yes | `Nothing was deployed` |
 | Portal → API configuration | non-production (and production in the same org with `APIGEE_PROD_ENV`) | shown per environment |
 | Development request, step VALIDATE | reused target server / KVMs in dev | run fails with a clear message |
 
@@ -103,7 +103,7 @@ Emergency bypass: `SKIP_CONFIG_CHECK=true` on the agent skips the check and logs
 
 * **Development request** (Target & KVM tab → *Property sets (F7)*): name and keys with the **dev** values. Validation: names, keys, no secrets, no duplicates.
 * **Generator**: `propertysets/dev/<name>.properties` with the values; `propertysets/<other env>/<name>.properties` and `propertysets/prod/<name>.properties` with `CHANGE-ME` (write-once, never overwrite filled values). README lists the `propertyset.<name>.<key>` references.
-* **Provisioning**: job `apigee-propertyset-<name>` (+ `-prod`, `-branch`), new step **DEPLOY_PROPERTY_SETS** before the shared flows and the proxy.
+* **Provisioning**: job `apigee-propertyset-<name>` (+ `release-prod`, `release-nonprod`), new step **DEPLOY_PROPERTY_SETS** before the shared flows and the proxy.
 * **Pipeline** (`deploy_propertyset`): creates or updates the environment resource file of type `properties` (`POST …/resourcefiles?type=properties&name=<name>` / `PUT …/resourcefiles/properties/<name>`). Refuses secret-looking keys.
 * **Using it in a proxy**: `<AssignVariable><Name>backend.timeout</Name><Ref>propertyset.customer_core.timeout.ms</Ref></AssignVariable>` or `context.getVariable('propertyset.customer_core.timeout.ms')`. A change of a value takes effect without redeploying the proxy.
 
@@ -119,11 +119,11 @@ Emergency bypass: `SKIP_CONFIG_CHECK=true` on the agent skips the check and logs
 | Step | What |
 |---|---|
 | GIT_COMMIT | branch `portal/config-<proxy>-<env>`, one commit, pull request |
-| JENKINS_JOBS | `apigee-config-platform` and the `-prod` / `-branch` jobs of every item |
+| JENKINS_JOBS | `apigee-config-platform` and the `release-prod` / `release-nonprod` jobs of every item |
 | RUN_PIPELINE (non-production) | `apigee-config-platform` with `CONFIG_SCOPE=targetserver:<n>,kvm:<n>,propertyset:<n>` from the branch |
 | VERIFY (non-production) | reads the items back and compares them with the committed files |
 
-Status: `PENDING → RUNNING → SUCCEEDED | AWAITING_MANUAL | FAILED`. Production ends with `AWAITING_MANUAL`: merge the PR, then run the listed `apigee-<kind>-<name>-prod` jobs (target server → KVMs → property sets → proxy). One running change per API and environment.
+Status: `PENDING → RUNNING → SUCCEEDED | AWAITING_MANUAL | FAILED`. Production ends with `AWAITING_MANUAL`: merge the PR, then run the listed `release-prod/apigee-<kind>-<name>` jobs (target server → KVMs → property sets → proxy). One running change per API and environment.
 
 ---
 
@@ -240,7 +240,7 @@ Steps marked **cloud** change cloud resources and need the usual explicit approv
 | 5 | OPS: Configuration → Environments – stage, region, owner per environment. SECURITY: rotation policy. | portal |
 | 6 | OPS: Configuration → Drift check → run for each non-production environment. Expect findings on the first run (items created in the console before F7, unmerged portal branches). Resolve or accept each. | portal |
 | 7 | DEV: Configuration → API configuration – fill the `CHANGE-ME` placeholders of every environment the API goes to (secrets: references created by the owning team). | portal |
-| 8 | Production: after the PRs are merged, run the `-prod` jobs of the items, then the proxy's `-prod` job (it checks the configuration first). | Jenkins |
+| 8 | Production: after the PRs are merged, run the `release-prod` jobs of the items, then the proxy's `release-prod` job (it checks the configuration first). | Jenkins |
 
 ### 10.1 IAM
 
@@ -281,7 +281,7 @@ The deploy script was also run against stubbed `gcloud` / `curl`: property set c
 | Feature flags page | **Not built** (backlog). Property sets carry feature switches today. |
 | Automatic secret rotation with KVM refresh | **Not built** (backlog). The rotation policy and the Secrets page show what is due. |
 | Terraform for environments, environment groups and flow hooks | **Not built** (backlog). Environments come from `APIGEE_NONPROD_ENVS` / `APIGEE_PROD_ENV`. |
-| Production drift from the portal when production is in another org | Not possible; the production configuration check runs in the `-prod` pipeline. |
+| Production drift from the portal when production is in another org | Not possible; the production configuration check runs in the `release-prod` pipeline. |
 | Proxy-scoped KVMs / organisation KVMs | Not checked (only environment KVMs are environment configuration). |
 | Comparing secret values | By design not done. |
 

@@ -10,7 +10,7 @@
  *     SQL injection protection sf-sqli-protection-v1 and its log field in sf-logging-v1,
  *     target response handling sf-target-response-v1, README)
  *     to a branch of the APIM repo and opens a pull request to the base branch (merge it!);
- *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual …-prod / …-branch release jobs)
+ *  2. creates the Jenkins jobs for the platform artifacts (automatic job + manual release-prod / release-nonprod release jobs)
  *     the shared truststore job and the F8 promote / rollback jobs;
  *  3. with --deploy: runs the jobs for every environment (default: dev and sandbox).
  * Safe to re-run: commits are no-ops when nothing changed, jobs are updated in place.

@@ -270,9 +270,9 @@ targetservers/dev/…json   kvms/dev/…json   propertysets/dev/…properties   
 1. Run the quality gates locally (the same script as the pipelines – lint, secret scan, unit tests, Spectral):
    `node ci/scripts/quality-gates.js gates --kind proxy --artifact <proxy> --bundle proxies/<proxy>/apiproxy`.
    JavaScript resources need tests in `tests/unit/<proxy>/*.test.js` (`node --test`). Guide 18, section 3.1.
-2. Push, then start **`apigee-proxy-<proxy>-branch`** in Jenkins with your branch and a non-prod environment. It deploys the latest commit of that branch (quality gates, import, deploy, smoke test).
+2. Push, then start **`release-nonprod/apigee-proxy-<proxy>`** in Jenkins with your branch and a non-prod environment. It deploys the latest commit of that branch (quality gates, import, deploy, smoke test).
 3. Review the PR the portal opened to `develop` with your team.
-4. Take the tested revision to the next environments with **Releases → your API → Promote from …** (approvals, change ticket and test evidence as the release policy says). Production: after the approvals, merge into the default branch; the release manager runs the **`…-prod`** job and checks the run in the portal. Something wrong in a non-production environment? **Roll back** there in one action. Guide 18, sections 3.2–3.4.
+4. Take the tested revision to the next environments with **Releases → your API → Promote from …** (approvals, change ticket and test evidence as the release policy says). Production: after the approvals, merge into the default branch; the release manager runs the **`release-prod`** job and checks the run in the portal. Something wrong in a non-production environment? **Roll back** there in one action. Guide 18, sections 3.2–3.4.
 
 See **Guide 09 – Manual release pipelines** for both manual jobs, the CHANGE-ME placeholder files for other environments, and KVM pruning.
 Fill the configuration of each environment before the API goes there: **Configuration → API configuration** (Guide 16, section 3). A proxy is

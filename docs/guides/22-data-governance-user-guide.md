@@ -105,7 +105,7 @@ You get a notification and a dashboard task **Data review: &lt;API&gt;** when a 
    * the debug mask to deploy;
    * *What is live* (missing paths, KVM differences).
 2. **Deploy to &lt;env&gt;**. The portal commits the files, opens a PR, runs `apigee-datagov-platform`, and reads the mask and the KVM back.
-3. Production: **Prepare production deployment**. Then merge the PR and run `apigee-datagov-platform-prod` in Jenkins (it asks for approval).
+3. Production: **Prepare production deployment**. Then merge the PR and run `release-prod/apigee-datagov-platform` in Jenkins (it asks for approval).
 
 Deploy:
 * after the first setup;
@@ -206,7 +206,7 @@ At G2, also check:
 
 ### 7.1 Deployments
 
-You can deploy like DATA (section 1.4). Production always goes through the `-prod` job.
+You can deploy like DATA (section 1.4). Production always goes through the `release-prod` job.
 
 ### 7.2 Log retention
 
@@ -225,7 +225,7 @@ The exact commands are in Guide 21, section 10.
 * how many paths / variables of the expected mask are missing from the live debug mask;
 * whether KVM `data-governance` matches (missing / outdated / extra `A.*` keys).
 
-Production: after the `-prod` job, read the job log (it prints the mask it set and every KVM key written and deleted).
+Production: after the `release-prod` job, read the job log (it prints the mask it set and every KVM key written and deleted).
 
 ### 7.4 Log entries
 
@@ -266,7 +266,7 @@ Every structured log entry now has `dataClass` (null when the proxy is not regis
 | Lint DATA-004 on `name` of a product | It is not personal data: leave the warning, or classify the field `INTERNAL` to make the decision explicit. |
 | Lint DATA-002 | A field is above the API class: raise the API class. |
 | "Which APIs expose card numbers?" | Data Governance → Exposures → term `payment.cardNumber` (or class RESTRICTED). |
-| A field shows in a production trace | OPS: What is live / the `-prod` job log. Is the field marked in the spec? If it is only inherited, mark it and redeploy. |
+| A field shows in a production trace | OPS: What is live / the `release-prod` job log. Is the field marked in the spec? If it is only inherited, mark it and redeploy. |
 | Retention must change | DATA edits the class policy → deploys → OPS updates the bucket. |
 | Approve button disabled | The data review (or the Security review) is pending or has concerns. |
 
@@ -295,7 +295,7 @@ Every structured log entry now has `dataClass` (null when the proxy is not regis
 | Registration step skipped | Dev has no successful data deployment yet. The next environment deployment includes the API. |
 | Registration failed: `Jenkinsfile.datagov` missing | The APIM repo does not have F3 yet → `npm run bootstrap:apim`, merge, **Retry**. |
 | Job fails "environment … does not match" | The file was written for another environment. Deploy from the portal; do not copy files between folders. |
-| Read-back says *Apigee is mocked* / *production* | Expected. Production is checked through the `-prod` job log. |
+| Read-back says *Apigee is mocked* / *production* | Expected. Production is checked through the `release-prod` job log. |
 | Log entries have `dataClass: null` | The proxy has no `A.<proxy>` key (not registered or deployed), or `sf-logging-v1` is the old revision → deploy data governance / redeploy the shared flow. |
 | A field is not masked | It is not marked: inherited classes are not masked. Mark it (`x-pii` / `x-data-term`) in a new version, then deploy. |
 | "RESTRICTED data is never cached" in validation | Remove the cache shared flow from the development request. |

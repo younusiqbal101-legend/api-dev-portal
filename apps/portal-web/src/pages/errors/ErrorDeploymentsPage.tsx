@@ -152,13 +152,13 @@ export default function ErrorDeploymentsPage() {
                 <Descriptions size="small" column={1} bordered>
                   <Descriptions.Item label="Repo file"><Typography.Text code>errors/sets/{setName}.json</Typography.Text></Descriptions.Item>
                   <Descriptions.Item label="Pipeline (portal)"><Typography.Text code>apigee-errors-{setName}</Typography.Text></Descriptions.Item>
-                  <Descriptions.Item label="Production (manual)"><Typography.Text code>apigee-errors-{setName}-prod</Typography.Text></Descriptions.Item>
-                  <Descriptions.Item label="Any branch (manual)"><Typography.Text code>apigee-errors-{setName}-branch</Typography.Text></Descriptions.Item>
+                  <Descriptions.Item label="Production (manual)"><Typography.Text code>release-prod/apigee-errors-{setName}</Typography.Text></Descriptions.Item>
+                  <Descriptions.Item label="Any branch (manual)"><Typography.Text code>release-nonprod/apigee-errors-{setName}</Typography.Text></Descriptions.Item>
                 </Descriptions>
                 <Form.Item name="comment" label="Comment" style={{ marginTop: 12 }}><Input.TextArea rows={2} maxLength={500} /></Form.Item>
                 {isProd && (
                   <Alert type="info" showIcon style={{ marginBottom: 12 }}
-                    message="Production: the portal commits the set and creates the job. Merge the pull request into the default branch, then run the -prod job in Jenkins (it asks for approval)." />
+                    message="Production: the portal commits the set and creates the job. Merge the pull request into the default branch, then run the release-prod job in Jenkins (it asks for approval)." />
                 )}
                 <Button type="primary" loading={busy} disabled={!canDeploy || (!preview.entries.length && !preview.removals.length)} onClick={deploy}>
                   {isProd ? 'Prepare production deployment' : 'Deploy'}

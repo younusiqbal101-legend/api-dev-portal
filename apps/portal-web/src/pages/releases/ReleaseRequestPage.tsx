@@ -95,7 +95,7 @@ export default function ReleaseRequestPage() {
           <Flex vertical gap={16}><Card size="small" title="Request">
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="Revision">
-                {r.revision ? `r${r.revision}` : 'built by the -prod job from the default branch'}{r.from_revision && ` (before: r${r.from_revision})`}
+                {r.revision ? `r${r.revision}` : 'built by the release-prod job from the default branch'}{r.from_revision && ` (before: r${r.from_revision})`}
               </Descriptions.Item>
               <Descriptions.Item label="Release"><Hash h={r.bundle_hash} />{r.release?.spec_version && <Tag style={{ marginLeft: 6 }}>spec {r.release.spec_version}</Tag>}</Descriptions.Item>
               {r.change_ticket && <Descriptions.Item label="Change ticket">{r.change_ticket}</Descriptions.Item>}

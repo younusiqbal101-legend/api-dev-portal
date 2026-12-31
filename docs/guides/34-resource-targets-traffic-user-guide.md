@@ -120,7 +120,7 @@ On the request's **Configuration** tab:
 * **Target servers per environment**: every new server gets `targetservers/<env>/<name>.json`. The non-dev environments start with
   `CHANGE-ME`. Fill the hosts in under **Configuration & environments → API configuration**. The list now shows every target server
   of the API, and no proxy is deployed while one of them is missing or still `CHANGE-ME`.
-* **Production**: run `apigee-targetserver-<name>-prod` for every new server before the proxy's `-prod` job.
+* **Production**: run `release-prod/apigee-targetserver-<name>` for every new server before the proxy's `release-prod` job.
 * **Limits**: deploy the approved proxy limits with **Traffic Deployments** (set `proxy-<name>`), as before.
 
 ## 6. Tester (TESTER)

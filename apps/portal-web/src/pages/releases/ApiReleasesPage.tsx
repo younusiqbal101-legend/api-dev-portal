@@ -167,7 +167,7 @@ export default function ApiReleasesPage() {
         title={action?.type === 'promote' ? `Promote ${proxy} from ${action.env.previous} to ${action.env.name}` : `Roll back ${proxy} in ${action?.env.name}`}>
         <Flex vertical gap={12}>{action?.type === 'promote' && (
           <Alert type="info" showIcon
-            message={action.env.production ? 'Production is built by the -prod job from the default branch; the portal checks that it is the bundle tested before.' : 'The same revision is deployed – nothing is rebuilt.'}
+            message={action.env.production ? 'Production is built by the release-prod job from the default branch; the portal checks that it is the bundle tested before.' : 'The same revision is deployed – nothing is rebuilt.'}
             description={<>Needs: {action.env.requiredApprovals.length ? action.env.requiredApprovals.join(' + ') : 'no approval'}{action.env.rule?.changeTicket ? ' · change ticket' : ''}{action.env.rule?.evidence ? ' · test evidence' : ''}{action.env.rule?.tests ? ' · passing API tests in the previous environment (F9)' : ''}. The configuration of {action.env.name} must be complete (F7).</>} />
         )}
         <Form form={form} layout="vertical">

@@ -5,8 +5,8 @@
  *   - release record: one release per bundle (content hash); where each revision is deployed, by which pipeline, with which
  *     gate result – read from the release record line every pipeline writes into its build description, and from Apigee
  *   - promotion requests: the same revision to the next environment of the path (build once, deploy many) after the
- *     approvals; production through the -prod job from the default branch, then checked against the tested bundle
- *   - rollback: an earlier revision back in one action (production: the manual apigee-rollback-platform-prod job)
+ *     approvals; production through the release-prod job from the default branch, then checked against the tested bundle
+ *   - rollback: an earlier revision back in one action (production: the manual release-prod/apigee-rollback-platform job)
  *   - DORA metrics per environment
  */
 import { config, isMock } from '../../config';
@@ -651,7 +651,7 @@ export const releaseService = {
   },
 
   /**
-   * Production (manual job): finds the -prod build that ran after the approval, records it and checks that it deployed the
+   * Production (manual job): finds the release-prod build that ran after the approval, records it and checks that it deployed the
    * bundle that was tested (promotion) or the requested revision (rollback).
    */
   async checkProduction(id: string, user: AuthUser) {
@@ -662,7 +662,7 @@ export const releaseService = {
     let builds: BuildInfo[] = await jenkinsClient.recentBuilds(r.manual_job, 20);
     if (isMock('jenkins'))
       builds = [{
-        number: 1, result: 'SUCCESS', building: false, timestamp: Date.now(), url: `${config.jenkins.url}/job/${r.manual_job}/1/`,
+        number: 1, result: 'SUCCESS', building: false, timestamp: Date.now(), url: `${config.jenkins.url}/job/${r.manual_job.replace('/', '/job/')}/1/`,
         description: qualityGates().formatRecord({
           kind: 'proxy', artifact: r.proxy_name, env: config.apigee.prodEnv || 'prod', rev: r.revision ?? '1', bundle: r.bundle_hash ?? undefined,
           action: r.type === 'ROLLBACK' ? 'rollback' : 'deploy',

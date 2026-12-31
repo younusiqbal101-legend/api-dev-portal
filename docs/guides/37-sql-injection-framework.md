@@ -158,7 +158,7 @@ only there.
 |---|---|---|
 | Development request (dev only) | `kvms/<dev>/framework/<proxy>/sqli-protection.json` – this API's entry | with the proxy's provisioning |
 | Page → Deployments, non-production | `kvms/<env>/sqli-protection.json` – all approved patterns, general settings and every API that calls the check | `apigee-config-platform`, branch `portal/sqli-<env>`, pull request |
-| Page → Deployments, production | the same file in the production folder | the portal opens the pull request; after the merge an operator runs `apigee-kvm-sqli-protection-prod` |
+| Page → Deployments, production | the same file in the production folder | the portal opens the pull request; after the merge an operator runs `release-prod/apigee-kvm-sqli-protection` |
 
 A deployment always writes everything that is approved. It does not remove other keys.
 

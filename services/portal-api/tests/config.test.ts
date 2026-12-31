@@ -326,7 +326,7 @@ describe('F7 pipeline files', () => {
     for (const f of ['ci/Jenkinsfile.release-prod', 'ci/Jenkinsfile.release-branch']) expect(read(f)).toContain('|propertyset|');
     for (const f of ['ci/Jenkinsfile.config', 'ci/Jenkinsfile.propertyset']) expect(read(f)).toMatch(/\['prod', 'production', 'prd'\]/);
     expect(read('ci/Jenkinsfile.proxy')).toContain('config-check.js');
-    expect(releaseJobName('propertyset', 'customer_core', 'prod')).toBe('apigee-propertyset-customer_core-prod');
+    expect(releaseJobName('propertyset', 'customer_core', 'prod')).toBe('release-prod/apigee-propertyset-customer_core');
   });
 
   it('repository paths', () => {

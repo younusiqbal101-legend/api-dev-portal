@@ -49,7 +49,7 @@ You receive a notification for every configuration change that contains a Secret
 
 1. **Configuration → Secrets** → environment: every reference, which KVM entries use it, *exists*, state, created, age. the age turns red with **rotate** when the version is older than the policy; state **missing** or not `ENABLED` = the reference does not resolve or the version is disabled.
 2. Rotation: the owning team adds a new version in Secret Manager.
-   * Reference ends with `versions/latest`: ask OPS / the developer to apply the KVM again (non-production: the API configuration, **Commit and apply**; production: `apigee-kvm-<name>-prod`).
+   * Reference ends with `versions/latest`: ask OPS / the developer to apply the KVM again (non-production: the API configuration, **Commit and apply**; production: `release-prod/apigee-kvm-<name>`).
    * Fixed version: the developer changes the reference in **API configuration** (3.3).
 3. Disable the old version only after the new one is deployed everywhere.
 
@@ -91,7 +91,7 @@ Open a finding → **Resolve** → choose:
 
 | Choose | When | What happens |
 |---|---|---|
-| **Revert (apply git)** | Somebody changed or deleted something in the console and git is right | The pipeline applies the file from git again (extra KVM entries are removed), then reads it back. Not offered in production: production is fixed with the `-prod` jobs. |
+| **Revert (apply git)** | Somebody changed or deleted something in the console and git is right | The pipeline applies the file from git again (extra KVM entries are removed), then reads it back. Not offered in production: production is fixed with the `release-prod` jobs. |
 | **Bring into git** | The console change is right and should be kept (target servers and property sets only) | The live definition is committed on `portal/config-drift-<env>` with a pull request. Review and merge it. |
 | **Accept** | Known and agreed (e.g. an item used by something outside the portal, a portal branch not merged yet) | Needs a reason. Stays accepted in the next runs while the same finding appears. |
 
@@ -148,7 +148,7 @@ Unsure → ask the architect (4). The rule is in [05 – Development guidelines]
    | `OK` | file complete (and live) | – |
    | `PLATFORM` | platform KVM (errors, traffic, observability) | – |
    | `NOT_IN_GIT` | live, but not in git | Add it in the editor so it is under control (warning, does not block) |
-   | `NOT_LIVE` | file fine, not deployed yet | Commit and apply (non-prod) / run the `-prod` job (prod) |
+   | `NOT_LIVE` | file fine, not deployed yet | Commit and apply (non-prod) / run the `release-prod` job (prod) |
    | `PLACEHOLDER` | file has `CHANGE-ME` | Fill the value |
    | `MISSING` | no file, not live | Add it in the editor |
    | `MISSING_KEYS` | file lacks a key the proxy reads | Add the key |
@@ -156,14 +156,14 @@ Unsure → ask the architect (4). The rule is in [05 – Development guidelines]
 3. In the editor: **Target server** (host name only, port, TLS, key alias / truststore for mutual TLS), **KVM** entries (**Add entry**; a secret entry takes a **Secret Manager reference** – ask Security / the owning team to create the secret first), **Property set** keys (**Add key**).
 4. **APIM task / ticket** and **Comment**, then:
    * non-production: **Commit and apply to <env>** – commit + PR, the pipeline applies the items and reads them back. Merge the PR afterwards (otherwise the next drift check reports it).
-   * production: **Commit for production** – commit + PR. After the PR is approved and merged, the release manager runs the listed `-prod` jobs (8.2).
+   * production: **Commit for production** – commit + PR. After the PR is approved and merged, the release manager runs the listed `release-prod` jobs (8.2).
 5. **Configuration changes** at the bottom lists your changes; open one to see steps, PR, build, files (secrets as references) and the read-back. **FAILED** → read the step error, fix, **Retry** (or a new change).
 
 The portal refuses: `CHANGE-ME`, a secret value instead of a reference, secret-looking plain keys, `http`/non-TLS backends, `localhost` / `example.com` in production, items that are not your API's. A reference to a secret that does not exist is refused too.
 
 ### 3.4 Pipeline says the configuration is incomplete
 
-The proxy build stops with *Configuration for '<env>' is incomplete* (stage *Configuration check*) or, in a `-prod` / `-branch` release, *configuration of <env> is incomplete … Nothing was deployed*, above a table of items and their status. Fix them in **API configuration** for that environment (3.3), then run the build again.
+The proxy build stops with *Configuration for '<env>' is incomplete* (stage *Configuration check*) or, in a `release-prod` / `release-nonprod` release, *configuration of <env> is incomplete … Nothing was deployed*, above a table of items and their status. Fix them in **API configuration** for that environment (3.3), then run the build again.
 
 ### 3.5 Existing APIs (before F7)
 
@@ -235,8 +235,8 @@ Ask OPS for the console changes; never test drift in production.
 ### 8.2 Production run of a configuration change
 
 1. The change shows **Waiting for the production run** with the job list.
-2. After the PR is merged, run in this order: `apigee-targetserver-<name>-prod` → `apigee-kvm-<name>-prod` → `apigee-propertyset-<name>-prod` → then the proxy's `apigee-proxy-<proxy>-prod` (only if the proxy changes too).
-3. Every proxy release (`-prod`, `-branch`) checks the environment's configuration first; when it stops, the build log lists the missing items – send it to the developer.
+2. After the PR is merged, run in this order: `release-prod/apigee-targetserver-<name>` → `release-prod/apigee-kvm-<name>` → `release-prod/apigee-propertyset-<name>` → then the proxy's `release-prod/apigee-proxy-<proxy>` (only if the proxy changes too).
+3. Every proxy release (`release-prod`, `release-nonprod`) checks the environment's configuration first; when it stops, the build log lists the missing items – send it to the developer.
 
 ### 8.3 Emergency bypass
 
@@ -264,9 +264,9 @@ Administrators pass every role check; still follow segregation of duties (Securi
 |---|---|---|
 | New API with environment specific settings | DEV → REVIEWER | property sets in the request (3.2) · G2 check (5) |
 | API goes to the next environment | DEV → OPS | fill the environment (3.3) · all green (2.5) · deploy |
-| Backend moves to a new host | DEV or OPS | API configuration → target server → commit (3.3); production via `-prod` (8.2) |
+| Backend moves to a new host | DEV or OPS | API configuration → target server → commit (3.3); production via `release-prod` (8.2) |
 | Password changed | Owning team → SEC → DEV/OPS | new secret version · re-apply the KVM or change the reference (1.3) |
-| Someone changed production in the console | OPS → SEC | drift check shows it (when production is readable) · fix via a change + `-prod` job · review console access (1.5) |
+| Someone changed production in the console | OPS → SEC | drift check shows it (when production is readable) · fix via a change + `release-prod` job · review console access (1.5) |
 | Pipeline: *configuration … is incomplete* | DEV | 3.4 |
 | Secret too old | SEC | 1.3, 1.4 |
 
@@ -289,7 +289,7 @@ Administrators pass every role check; still follow segregation of duties (Securi
 | Check fails with *HTTP 401/403* reading Apigee | The deployer token cannot read target servers / KVMs / resource files. Check its role (Guide 15, 10.1). The check fails closed on purpose. |
 | `node: not found` / `fetch is not defined` in the check | Node 18+ on the agent (8.1). |
 | Drift check / API configuration: *cannot read …* (403) | The portal service account lacks read access (Guide 15, 10.1). |
-| *The portal cannot read production* when starting a drift check | Production is in another org or `APIGEE_PROD_ENV` is not set. The `-prod` pipeline's check is the safeguard. |
+| *The portal cannot read production* when starting a drift check | Production is in another org or `APIGEE_PROD_ENV` is not set. The `release-prod` pipeline's check is the safeguard. |
 | Every portal change shows as drift next day | The PR was not merged: merge it (the check compares with the base branch). |
 | *Secret Manager reference(s) not found* when saving | Create the secret / version first, or fix the reference. |
 | *is a secret: give its Secret Manager reference* | You pasted a value; enter a reference instead. |

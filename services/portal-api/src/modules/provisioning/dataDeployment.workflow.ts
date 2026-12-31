@@ -1,8 +1,8 @@
 /**
  * DATA_DEPLOYMENT run (F3): commit data/environments/<env>.json and data/logging/retention.json to the APIM repo,
- * create/refresh Jenkins apigee-datagov-platform (+ -prod / -branch), run it for non-production environments and read
+ * create/refresh Jenkins apigee-datagov-platform (+ release-prod / release-nonprod), run it for non-production environments and read
  * the debug mask and the KVM "data-governance" back from Apigee. Production stops after the commit and the job creation:
- * a person runs apigee-datagov-platform-prod from the default branch (with approval).
+ * a person runs release-prod/apigee-datagov-platform from the default branch (with approval).
  * Every step is idempotent (the pipeline replaces the mask and upserts entries), so a failed run can be retried.
  */
 import { config } from '../../config';

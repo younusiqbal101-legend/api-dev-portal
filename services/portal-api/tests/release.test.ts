@@ -31,8 +31,8 @@ const opts = (branchPicker: 'dropdown' | 'text') => ({
 
 describe('manual release jobs', () => {
   it('names jobs so the Jenkinsfile can parse kind and artifact', () => {
-    expect(releaseJobName('proxy', 'orders-v1', 'prod')).toBe('apigee-proxy-orders-v1-prod');
-    expect(releaseJobName('kvm', 'orders-creds', 'branch')).toBe('apigee-kvm-orders-creds-branch');
+    expect(releaseJobName('proxy', 'orders-v1', 'prod')).toBe('release-prod/apigee-proxy-orders-v1');
+    expect(releaseJobName('kvm', 'orders-creds', 'branch')).toBe('release-nonprod/apigee-kvm-orders-creds');
   });
 
   it('prod job is pinned to the default branch, has no BRANCH/TARGET_ENV parameter and no triggers', () => {

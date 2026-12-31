@@ -23,7 +23,7 @@ export const fingerprint = (f: Pick<DriftFinding, 'kind' | 'name' | 'issue'>) =>
 export function resolutionsFor(f: Pick<DriftFinding, 'kind' | 'issue'>, production: boolean): ('REVERT' | 'TO_GIT' | 'ACCEPT')[] {
   const out: ('REVERT' | 'TO_GIT' | 'ACCEPT')[] = [];
   const applyable = ['TARGET_SERVER', 'KVM', 'KVM_ENTRY', 'PROPERTY_SET'].includes(f.kind);
-  // revert = apply the git file again (MISSING_LIVE / DIFFERENT), or prune an extra KVM entry; production only via -prod jobs
+  // revert = apply the git file again (MISSING_LIVE / DIFFERENT), or prune an extra KVM entry; production only via release-prod jobs
   if (!production && applyable && (['MISSING_LIVE', 'DIFFERENT'].includes(f.issue) || (f.kind === 'KVM_ENTRY' && f.issue === 'EXTRA_LIVE'))) out.push('REVERT');
   // live -> git: target servers and property sets only (KVMs can hold secrets, they are never copied into git)
   if (['TARGET_SERVER', 'PROPERTY_SET'].includes(f.kind) && ['DIFFERENT', 'EXTRA_LIVE'].includes(f.issue)) out.push('TO_GIT');

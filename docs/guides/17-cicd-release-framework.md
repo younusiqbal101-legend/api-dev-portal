@@ -9,11 +9,11 @@ This guide describes how framework **F8 CI/CD & Release Management** (Apigee X P
  (published by the portal)    │
                               │      Portal: Releases → API → "Promote"  (approvals, change ticket, test evidence)
                               │        non-prod: apigee-promote-platform  ── deploy the SAME revision N ─────────▶ sit / uat: revision N
-                              │        prod:     apigee-proxy-<p>-prod (default branch, approval in Jenkins) ────▶ prod (bundle hash compared
+                              │        prod:     release-prod/apigee-proxy-<p> (default branch, approval in Jenkins) ────▶ prod (bundle hash compared
                               │                  then "Check production run" in the portal                              with the tested one)
                               │      Portal: Releases → API → "Roll back"
                               │        non-prod: apigee-rollback-platform       ── deploy an earlier revision ─▶
-                              │        prod:     apigee-rollback-platform-prod  (approval + change ticket)
+                              │        prod:     release-prod/apigee-rollback-platform  (approval + change ticket)
  Every deploying pipeline writes ONE line into the build description:
    apim-release kind=proxy artifact=orders-v1 env=uat rev=7 bundle=sha256:… commit=… action=promote gates=pass
  Portal: release record (sync every scheduler tick) + live revisions (what was deployed outside the pipelines) + DORA metrics
@@ -25,18 +25,18 @@ This guide describes how framework **F8 CI/CD & Release Management** (Apigee X P
 
 | Area | Change |
 |---|---|
-| Golden pipeline gates | `ci/scripts/quality-gates.js` (new, no dependencies) is the one gate stage of every proxy and shared flow pipeline: **spec** (OpenAPI in the bundle), **apigeelint** (always blocks), **secret scan**, **JavaScript unit tests** (`tests/unit/<artifact>/*.test.js`), **Spectral** on the spec. It replaces the separate lint stage in `Jenkinsfile.proxy`, `Jenkinsfile.sharedflow` and in `apigee-deploy.sh` (`-prod` / `-branch` jobs). Settings in `ci/quality-gates.json`. |
+| Golden pipeline gates | `ci/scripts/quality-gates.js` (new, no dependencies) is the one gate stage of every proxy and shared flow pipeline: **spec** (OpenAPI in the bundle), **apigeelint** (always blocks), **secret scan**, **JavaScript unit tests** (`tests/unit/<artifact>/*.test.js`), **Spectral** on the spec. It replaces the separate lint stage in `Jenkinsfile.proxy`, `Jenkinsfile.sharedflow` and in `apigee-deploy.sh` (`release-prod` / `release-nonprod` jobs). Settings in `ci/quality-gates.json`. |
 | Secret scan | Proxies, shared flows and the configuration files (`targetservers/`, `kvms/`, `propertysets/`) are scanned before anything is deployed: private keys, service-account keys, Google / AWS / GitHub / Slack tokens, JWTs, credentials in URLs, literal credentials in policies, hard-coded secrets in code, plain secret values in KVM files. Findings show file, line and rule – **never the matched text**. The portal scans the files it generates before it commits them. |
 | Bundle hash = release identity | sha256 over the bundle's files (sorted path + sha256 of each file). The same bundle gives the same hash anywhere: in the pipeline, in the portal, after a re-build. A **release** in the portal is one bundle hash of one API. |
-| Release record | Every deploying pipeline writes one `apim-release …` line into the Jenkins build description (and archives `gates-report.json`). The portal reads it after its own runs and on every scheduler tick (`release-sync`), so deployments by the manual `-prod` / `-branch` jobs are recorded too. |
-| Promotion | **Releases → API → Promote from …** asks for the next environment of the **promotion path**. Non-production: `apigee-promote-platform` deploys the **existing revision** (build once, deploy many – nothing is rebuilt). Production: the request is approved in the portal, then the existing `apigee-proxy-<p>-prod` job deploys from the default branch, and the portal compares its bundle hash with the tested one. |
-| Rollback | **Releases → API → Roll back** to an earlier revision. Non-production in one action (`apigee-rollback-platform`), production with `apigee-rollback-platform-prod` (approval in Jenkins, change / incident ticket required). |
+| Release record | Every deploying pipeline writes one `apim-release …` line into the Jenkins build description (and archives `gates-report.json`). The portal reads it after its own runs and on every scheduler tick (`release-sync`), so deployments by the manual `release-prod` / `release-nonprod` jobs are recorded too. |
+| Promotion | **Releases → API → Promote from …** asks for the next environment of the **promotion path**. Non-production: `apigee-promote-platform` deploys the **existing revision** (build once, deploy many – nothing is rebuilt). Production: the request is approved in the portal, then the existing `release-prod/apigee-proxy-<p>` job deploys from the default branch, and the portal compares its bundle hash with the tested one. |
+| Rollback | **Releases → API → Roll back** to an earlier revision. Non-production in one action (`apigee-rollback-platform`), production with `release-prod/apigee-rollback-platform` (approval in Jenkins, change / incident ticket required). |
 | Release policy | **Releases → Release policy** (ARCHITECT; SECURITY owns the security settings): promotion path, per environment the approvals, change ticket, test evidence and Security approval for sensitive APIs, approvals for production rollbacks, same-bundle rule, gate settings (published to the APIM repo with a PR). Gate settings include `calloutLogging` (F5: every ServiceCallout followed by `sf-callout-log-v1`, default block – [Guide 35](35-target-callout-logging-framework.md)). |
 | Segregation of duties | The requester never approves their own request; a PRODUCT_OWNER approval comes from the API's named product owner; a rejection needs a reason. |
 | DORA metrics | Deployment frequency, lead time, change failure rate, time to restore and % through the pipeline, per environment, on **Releases**. |
 | Deployments outside the pipeline | A revision live in Apigee that no pipeline recorded is shown as **OUTSIDE_PIPELINE** (console import, manual `apigee` call) and lowers *% through the pipeline*. |
 
-What did **not** change: the development request still deploys the first environment (dev / eval); the manual `-prod` and `-branch` jobs and their approval stay; production is still deployed only from the default branch.
+What did **not** change: the development request still deploys the first environment (dev / eval); the manual `release-prod` and `release-nonprod` jobs and their approval stay; production is still deployed only from the default branch.
 
 ---
 
@@ -80,7 +80,7 @@ Exit code 1 = gate failed, 2 = usage error. A developer runs the same command lo
 |---|---|
 | `Jenkinsfile.proxy` (dev, run by the portal) | `Quality gates` stage before the import |
 | `Jenkinsfile.sharedflow` | `Quality gates` stage before the import |
-| `apigee-deploy.sh` (`-prod` / `-branch` jobs, kinds `proxy` / `sharedflow`) | before the import; falls back to apigeelint alone if the branch has no `quality-gates.js` yet |
+| `apigee-deploy.sh` (`release-prod` / `release-nonprod` jobs, kinds `proxy` / `sharedflow`) | before the import; falls back to apigeelint alone if the branch has no `quality-gates.js` yet |
 | `apigee-deploy.sh` (kinds `targetserver`, `kvm`, `propertyset`, `config`) | secret scan of the configuration file |
 | Portal – development request `GIT_COMMIT` step | secret scan of the generated files before they are committed |
 | `apigee-promote-platform` / `apigee-rollback-platform` | no gates: the revision was gated when it was built; the F7 configuration check of the target environment runs |
@@ -131,7 +131,7 @@ apim-release kind=proxy artifact=orders-v1 env=uat rev=7 bundle=sha256:3f… com
 |---|---|---|
 | Development request | `RECORD_DEPLOYMENT` step reads the description of the dev build (falls back to the hash of the generated files) | `PROVISIONING` |
 | Promotion / rollback request | the run reads its build's record | `PROMOTION` / `ROLLBACK` |
-| Manual `-prod` / `-branch` builds | `release-sync` scheduler job and **Releases → API → Check what is live** read the last 30 builds of `apigee-proxy-<p>`, `-prod`, `-branch`, promote and rollback jobs | `PIPELINE` (or by `action`) |
+| Manual `release-prod` / `release-nonprod` builds | `release-sync` scheduler job and **Releases → API → Check what is live** read the last 30 builds of `apigee-proxy-<p>`, `release-prod`, `release-nonprod`, promote and rollback jobs | `PIPELINE` (or by `action`) |
 | Live in Apigee, no record | the same sync lists the deployed revisions per readable environment | `OUTSIDE_PIPELINE` |
 
 Each Jenkins build URL is recorded once (`record_key`). Per API and environment exactly one row is `LIVE`; the one it replaced becomes `REPLACED`, or `ROLLED_BACK` when the replacement was a rollback (this drives the change failure rate). The existing `api_deployments` table (catalog, sandbox, F7) is kept in step.
@@ -171,11 +171,11 @@ Environments of other stages (e.g. `sit`) have no rule by default: the promotion
 | Step | Non-production | Production |
 |---|---|---|
 | `PRECHECK` | revision still exists; `ci/Jenkinsfile.promote` on the base branch | skipped checks |
-| `JENKINS_JOBS` | create / update `apigee-promote-platform` | create / update `apigee-proxy-<p>-prod` (from the default branch) |
+| `JENKINS_JOBS` | create / update `apigee-promote-platform` | create / update `release-prod/apigee-proxy-<p>` (from the default branch) |
 | `RUN_PIPELINE` | run the job: `apigee-deploy.sh` kind `revision` (`ACTION=promote`) – revision exists, F7 configuration check, deploy with `override=true`, wait until READY, release record, smoke test | skipped |
 | `VERIFY` | read the live revisions from Apigee | skipped |
 
-4. Non-production ends `DEPLOYED`; the requester is told which environment is next. Production ends `AWAITING_MANUAL`: OPS and the requester are told to merge, run the `-prod` job (approval in Jenkins) and press **Check production run**. That reads the job's builds since the approval, records the deployment, compares the bundle hash with the tested release (a mismatch notifies OPS and ARCHITECT) and sets `DEPLOYED`, or `FAILED` if the build failed after deploying.
+4. Non-production ends `DEPLOYED`; the requester is told which environment is next. Production ends `AWAITING_MANUAL`: OPS and the requester are told to merge, run the `release-prod` job (approval in Jenkins) and press **Check production run**. That reads the job's builds since the approval, records the deployment, compares the bundle hash with the tested release (a mismatch notifies OPS and ARCHITECT) and sets `DEPLOYED`, or `FAILED` if the build failed after deploying.
 
 ---
 
@@ -187,10 +187,10 @@ Environments of other stages (e.g. `sit`) have no rule by default: the promotion
 | Target revision | any existing revision of the proxy | a revision recorded before in production |
 | Ticket | optional | change / incident ticket required |
 | Approval in the portal | none (fastest restore) | `rollbackApprovals` of the policy (default none) |
-| Job | `apigee-rollback-platform` run by the portal | `apigee-rollback-platform-prod` run by a person: approval stage (`APIGEE_PROD_APPROVERS`) and `CHANGE_TICKET` parameter required |
+| Job | `apigee-rollback-platform` run by the portal | `release-prod/apigee-rollback-platform` run by a person: approval stage (`APIGEE_PROD_APPROVERS`) and `CHANGE_TICKET` parameter required |
 | Recorded | after the run | **Check production run** |
 
-`ci/Jenkinsfile.rollback` serves both jobs: a job name ending in `-prod` switches it to production mode (production globals, approval, ticket). OPS is notified of every rollback request.
+`ci/Jenkinsfile.rollback` serves both jobs: a job name ending in `release-prod` switches it to production mode (production globals, approval, ticket). OPS is notified of every rollback request.
 
 ---
 
@@ -226,7 +226,7 @@ The formulas are in `doraMetrics()` (`release.standard.ts`) and tested. Deployme
 
 | Framework role | Portal role | In the portal |
 |---|---|---|
-| OPS – owns pipelines, agents, credentials, gates | OPS | requests promotions / rollbacks, approves where the policy says, runs the `-prod` jobs, checks production runs, watches OUTSIDE_PIPELINE |
+| OPS – owns pipelines, agents, credentials, gates | OPS | requests promotions / rollbacks, approves where the policy says, runs the `release-prod` jobs, checks production runs, watches OUTSIDE_PIPELINE |
 | ARCH – defines gates and promotion policy | ARCHITECT | edits the release policy, publishes gate settings, requests and approves |
 | DEV – keeps the build green | DEVELOPER | fixes gate failures, requests promotions and non-production rollbacks, attaches evidence |
 | TEST – test suites and evidence | TESTER (F9; REVIEWER before F9) | attaches test evidence; REVIEWER approves uat by default |
@@ -264,7 +264,7 @@ Do this after F7 (Guide 15, section 10). Cloud and Jenkins changes need the plat
 
 1. **Migrate**: `npm run seed` (applies `014_releases.sql`; demo data unchanged).
 2. **Jenkins agents** (label `apigee`): Node.js 18+ (`node --test`, `npx`), `unzip`, `jq`, `curl`, `git`; outbound access to the npm registry for `apigeelint` and Spectral (or a mirror).
-3. **APIM repo**: `npm run bootstrap:apim` – commits `ci/scripts/quality-gates.js`, `ci/quality-gates.json`, `ci/Jenkinsfile.promote`, `ci/Jenkinsfile.rollback` and the updated Jenkinsfiles / `apigee-deploy.sh`; creates `apigee-promote-platform`, `apigee-rollback-platform` and (with manual pipelines on) `apigee-rollback-platform-prod`. Merge the PR into the base branch **and** promote it to the default branch (production jobs read the default branch).
+3. **APIM repo**: `npm run bootstrap:apim` – commits `ci/scripts/quality-gates.js`, `ci/quality-gates.json`, `ci/Jenkinsfile.promote`, `ci/Jenkinsfile.rollback` and the updated Jenkinsfiles / `apigee-deploy.sh`; creates `apigee-promote-platform`, `apigee-rollback-platform` and (with manual pipelines on) `release-prod/apigee-rollback-platform`. Merge the PR into the base branch **and** promote it to the default branch (production jobs read the default branch).
 4. **Secret scan the repository once**: `node ci/scripts/quality-gates.js scan proxies sharedflows kvms targetservers propertysets` – fix every finding before the first gated build (otherwise the next deployment of that API stops).
 5. **Release policy**: ARCHITECT opens **Releases → Release policy**, checks the path and the rules, **Save**; SECURITY checks the secret scan and *Security for sensitive APIs*; then **Publish gate settings** and merge that PR.
 6. **Spectral** (optional): export the ruleset (Governance Rulesets → Export for Spectral), commit `.spectral.yaml` to the repo root, set `spectral` to `warn` first.

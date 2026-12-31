@@ -106,7 +106,7 @@ expected format.
 **First deployment:** follow the checklist in [Guide 39](39-target-response-framework.md#7-setup-checklist-go-live). Deploy
 `sf-target-response-v1` in an environment before any newly generated proxy.
 
-**Release of an API to production:** run `apigee-kvm-target-responses-prod` before the proxy's `-prod` job. The entry is already in git;
+**Release of an API to production:** run `release-prod/apigee-kvm-target-responses` before the proxy's `release-prod` job. The entry is already in git;
 there is nothing to fill in. Without it the proxy release stops and names the missing entry.
 
 **Finding backend errors:** Logs Explorer, target log entries (`logType` = `apim.target`): the field `errorCode` holds the backend's code, `status`

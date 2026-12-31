@@ -158,7 +158,7 @@ Generated proxies answer `Cache-Control: no-store` for every response. The devel
 6. create the KVM (409 = exists), upsert keys matching `^A\.[a-z][a-z0-9-]{2,62}$`;
 7. `prune: true` → page through the KVM and delete `A.*` keys not in the file.
 
-`Jenkinsfile.datagov` refuses production; production runs through `apigee-datagov-platform-prod` (`Jenkinsfile.release-prod`, approval in Jenkins). `Jenkinsfile.release-prod` / `-branch` accept the kind `datagov`.
+`Jenkinsfile.datagov` refuses production; production runs through `release-prod/apigee-datagov-platform` (`Jenkinsfile.release-prod`, approval in Jenkins). `Jenkinsfile.release-prod` / `release-nonprod` accept the kind `datagov`.
 
 ---
 
@@ -224,7 +224,7 @@ Server-side lists: `DATA_STAFF` (read), `DATA_OWNERS = [DATA]` (catalogue, polic
 | Development request | `dataIssues` (cache rule) in validation; `GIT_COMMIT` adds `data/registrations/<dev>/<proxy>.json` **once dev has a successful data deployment**; `JENKINS_PIPELINES` creates `apigee-datagov-platform`; new step **DATA_REGISTER** before `DEPLOY_PROXY` (skipped until then) – runs the job with `DATA_FILE`, reads back, records the registration |
 | F5 observability | `sf-logging-v1` reads the class; `LOG_SCHEMA.dataClass` |
 | F8 releases | release jobs accept `datagov` |
-| Platform artifacts / bootstrap | `Jenkinsfile.datagov`, updated `apigee-deploy.sh`, `sf-logging-v1` with the two new policies; `apigee-datagov-platform` (+ `-prod` / `-branch`) |
+| Platform artifacts / bootstrap | `Jenkinsfile.datagov`, updated `apigee-deploy.sh`, `sf-logging-v1` with the two new policies; `apigee-datagov-platform` (+ `release-prod` / `release-nonprod`) |
 | Health (Admin → Health) | new check *Data governance (F3)* (OK / WARN, never FAIL): KVM exists, debug mask readable and hiding `authorization`, a successful deployment per environment |
 
 ---
@@ -234,10 +234,10 @@ Server-side lists: `DATA_STAFF` (read), `DATA_OWNERS = [DATA]` (catalogue, polic
 Do this after F2 (Guide 19, section 10). Cloud and Jenkins changes need the platform owner's OK.
 
 1. **Migrate**: `npm run seed` (applies `016_data_governance.sql`; adds the demo user `data@example.com`). Give the DATA role to the data governance team (**Admin → Users & Roles**).
-2. **APIM repo and jobs**: `npm run bootstrap:apim` – commits `ci/Jenkinsfile.datagov`, the updated `apigee-deploy.sh`, release Jenkinsfiles and `sf-logging-v1`; creates `apigee-datagov-platform` (and `-prod` / `-branch`). Merge the PR.
+2. **APIM repo and jobs**: `npm run bootstrap:apim` – commits `ci/Jenkinsfile.datagov`, the updated `apigee-deploy.sh`, release Jenkinsfiles and `sf-logging-v1`; creates `apigee-datagov-platform` (and `release-prod` / `release-nonprod`). Merge the PR.
 3. **Redeploy `sf-logging-v1`** (`npm run bootstrap:apim -- --deploy`, or Admin → Platform artifacts) so log entries carry `dataClass`.
 4. **Catalogue and policies**: DATA checks the seeded terms and the class policies (retention per class with Legal / the DPO).
-5. **First deployment per environment**: **Data Governance → Deployments → Deploy to &lt;env&gt;** (eval / dev first). Production: **Prepare production deployment**, merge the PR, run `apigee-datagov-platform-prod`. From now on development requests register their APIs in dev automatically.
+5. **First deployment per environment**: **Data Governance → Deployments → Deploy to &lt;env&gt;** (eval / dev first). Production: **Prepare production deployment**, merge the PR, run `release-prod/apigee-datagov-platform`. From now on development requests register their APIs in dev automatically.
 6. **Log retention** (OPS, once per project, then on change): from `data/logging/retention.json` create the buckets and sinks, e.g.
    ```
    gcloud logging buckets create apim-logs-confidential --location=global --retention-days=30
@@ -253,7 +253,7 @@ Do this after F2 (Guide 19, section 10). Cloud and Jenkins changes need the plat
 
 | Who | Needs | Why |
 |---|---|---|
-| Jenkins deployer SA (prod credentials for `-prod`) | `apigee.environments.getDebugmask`, `apigee.environments.updateDebugmask` (in *Apigee Environment Admin*); `apigee.keyvaluemaps.create/list`, `apigee.keyvaluemapentries.create/get/list/update/delete` | set the mask, write and prune the KVM |
+| Jenkins deployer SA (prod credentials for `release-prod`) | `apigee.environments.getDebugmask`, `apigee.environments.updateDebugmask` (in *Apigee Environment Admin*); `apigee.keyvaluemaps.create/list`, `apigee.keyvaluemapentries.create/get/list/update/delete` | set the mask, write and prune the KVM |
 | Portal SA | `apigee.environments.getDebugmask`, `apigee.keyvaluemapentries.list` on non-production environments (*Apigee Read-only Admin*) | read-back, *What is live*, health |
 | OPS (person) | `logging.buckets.create/update`, `logging.sinks.create/update` (*Logs Configuration Writer*) | retention buckets and sinks |
 

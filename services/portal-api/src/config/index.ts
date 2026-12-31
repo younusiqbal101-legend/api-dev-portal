@@ -52,15 +52,15 @@ const EnvSchema = z.object({
   JENKINS_USER: z.string().default(''),
   JENKINS_API_TOKEN: z.string().default(''),
   JENKINS_FOLDER: z.string().default('apigee'),
-  /** Folders inside JENKINS_FOLDER for the manual …-branch and …-prod jobs. Empty = directly in JENKINS_FOLDER. */
-  JENKINS_BRANCH_FOLDER: z.string().regex(/^[A-Za-z0-9_-]{0,60}$/).default(''),
-  JENKINS_PROD_FOLDER: z.string().regex(/^[A-Za-z0-9_-]{0,60}$/).default(''),
+  /** Folders inside JENKINS_FOLDER for the manual jobs. Job names are the same in every folder, so these cannot be empty. */
+  JENKINS_BRANCH_FOLDER: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/, 'needs a folder name').default('release-nonprod'),
+  JENKINS_PROD_FOLDER: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/, 'needs a folder name').default('release-prod'),
   /** Folder inside JENKINS_FOLDER for the jobs the portal runs. Empty = directly in JENKINS_FOLDER. */
   JENKINS_PORTAL_FOLDER: z.string().regex(/^[A-Za-z0-9_-]{0,60}$/).default(''),
   JENKINS_GIT_CREDENTIALS_ID: z.string().default('github-apim'),
   JENKINS_BUILD_TIMEOUT_SEC: z.coerce.number().default(1200),
   JENKINS_TRUSTSTORE_JOB: z.string().default('apigee-truststore'),
-  /** Create the manual release jobs (…-prod from the default branch, …-branch for any branch to non-prod). */
+  /** Create the manual release jobs (release-prod from the default branch, release-nonprod for any branch to non-prod). */
   JENKINS_MANUAL_PIPELINES: z.enum(['true', 'false']).default('true'),
   /** true once sf-mtls-cert-binding-v1 accepting several fingerprints per app is deployed: enables certificate renewal with overlap */
   APIGEE_CERT_BINDING_MULTI: z.enum(['true', 'false']).default('false'),
@@ -106,6 +106,9 @@ const prodLike = nonProdEnvs.filter((e) => PROD_NAMES.includes(e.toLowerCase()))
 if (env.APIGEE_PROD_ENV && nonProdEnvs.includes(env.APIGEE_PROD_ENV)) prodLike.push(env.APIGEE_PROD_ENV);
 if (prodLike.length) throw new Error(`APIGEE_NONPROD_ENVS must not contain production environments: ${prodLike.join(', ')}`);
 
+const jenkinsFolders = [env.JENKINS_BRANCH_FOLDER, env.JENKINS_PROD_FOLDER, env.JENKINS_PORTAL_FOLDER];
+if (new Set(jenkinsFolders).size !== 3) throw new Error('JENKINS_BRANCH_FOLDER, JENKINS_PROD_FOLDER and JENKINS_PORTAL_FOLDER must be three different folders');
+
 /** "false" / "true" / a hop count / an address list ("loopback", "10.0.0.0/8, loopback") as Express accepts it. */
 export function parseTrustProxy(v: string): boolean | number | string {
   const t = v.trim();
@@ -133,7 +136,7 @@ export const config = {
     hostnames: { dev: env.APIGEE_HOSTNAME_DEV, sandbox: env.APIGEE_HOSTNAME_SANDBOX } as Record<string, string>,
     baseUrl: 'https://apigee.googleapis.com/v1',
     proxyServiceAccount: env.APIGEE_PROXY_SERVICE_ACCOUNT,
-    /** targets offered by the manual branch pipeline; production is deployed only by the …-prod job */
+    /** targets offered by the manual branch pipeline; production is deployed only by the release-prod job */
     nonProdEnvs,
     /** repo folder holding production target server / KVM files (targetservers/prod, kvms/prod) */
     prodConfigFolder: 'prod',

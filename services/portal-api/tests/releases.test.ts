@@ -13,7 +13,7 @@ import { jobName, rollbackProdJobXml } from '../src/integrations/jenkins/jenkins
 import type { EnvironmentRef } from '../src/modules/config/config.standard';
 import {
   changedFields, defaultPolicy, doraMetrics, isSensitive, nextInPath, normalizePolicy, policyProblems, portalEnvOf, previousInPath, PROMOTE_JOB, proxyBundleHash, proxyJobs,
-  QUALITY_GATES_SCRIPT, qualityGates, requiredApprovals, ROLLBACK_JOB, ROLLBACK_PROD_JOB, sourceOf, StageName,
+  QUALITY_GATES_SCRIPT, qualityGates, requiredApprovals, revisionJobParams, ROLLBACK_JOB, ROLLBACK_PROD_JOB, sourceOf, StageName,
 } from '../src/modules/releases/release.standard';
 import { partnerConfig } from './generator.test';
 
@@ -200,12 +200,12 @@ describe('F8 release records', () => {
   });
 
   it('maps a record to the portal environment and the deployment source', () => {
-    expect(portalEnvOf({ artifact: 'a', env: 'prod-1', rev: '3' }, 'apigee-proxy-a-prod', ENVS)).toBe('prod');
+    expect(portalEnvOf({ artifact: 'a', env: 'prod-1', rev: '3' }, 'release-prod/apigee-proxy-a', ENVS)).toBe('prod');
     expect(portalEnvOf({ artifact: 'a', env: 'whatever', rev: '3' }, ROLLBACK_PROD_JOB, ENVS)).toBe('prod');
     expect(portalEnvOf({ artifact: 'a', env: 'uat', rev: '3' }, PROMOTE_JOB, ENVS)).toBe('uat');
     expect(portalEnvOf({ artifact: 'a', env: 'unknown', rev: '3' }, 'apigee-proxy-a', ENVS)).toBeNull();
     expect([sourceOf('promote'), sourceOf('rollback'), sourceOf('deploy'), sourceOf(undefined)]).toEqual(['PROMOTION', 'ROLLBACK', 'PIPELINE', 'PIPELINE']);
-    expect(proxyJobs('a')).toEqual(['apigee-proxy-a', 'apigee-proxy-a-branch', 'apigee-proxy-a-prod', 'apigee-promote-platform', 'apigee-rollback-platform', 'apigee-rollback-platform-prod']);
+    expect(proxyJobs('a')).toEqual(['apigee-proxy-a', 'release-nonprod/apigee-proxy-a', 'release-prod/apigee-proxy-a', 'apigee-promote-platform', 'apigee-rollback-platform', 'release-prod/apigee-rollback-platform']);
   });
 });
 
@@ -313,14 +313,18 @@ describe('F8 pipeline files', () => {
   it('promotion refuses production; the production rollback asks for approval and a change ticket', () => {
     expect(read('ci/Jenkinsfile.promote')).toMatch(/\['prod', 'production', 'prd'\]/);
     const rb = read('ci/Jenkinsfile.rollback');
-    expect(rb).toContain("JOB_BASE_NAME.endsWith('-prod')");
+    // the pipeline recognises the production job by its CHANGE_TICKET parameter: only that job may have it
+    expect(rb).toContain("env.PRODUCTION = params.CHANGE_TICKET != null ? 'true' : 'false'");
+    expect(rollbackProdJobXml('https://github.com/o/r.git', 'main')).toContain('<name>CHANGE_TICKET</name>');
+    expect(rollbackProdJobXml('https://github.com/o/r.git', 'main')).not.toContain('<name>APIGEE_ENV</name>');
+    expect(Object.keys(revisionJobParams({ kind: 'proxy', name: 'a', revision: '1', env: 'dev', requestId: 'r' }))).not.toContain('CHANGE_TICKET');
     expect(rb).toContain("stage('Approval')");
     expect(rb).toContain('CHANGE_TICKET is required');
     for (const f of ['ci/Jenkinsfile.promote', 'ci/Jenkinsfile.rollback']) expect(read(f)).toContain('KIND=revision');
   });
 
   it('job names and the production rollback job definition', () => {
-    expect([PROMOTE_JOB, ROLLBACK_JOB, ROLLBACK_PROD_JOB]).toEqual(['apigee-promote-platform', 'apigee-rollback-platform', 'apigee-rollback-platform-prod']);
+    expect([PROMOTE_JOB, ROLLBACK_JOB, ROLLBACK_PROD_JOB]).toEqual(['apigee-promote-platform', 'apigee-rollback-platform', 'release-prod/apigee-rollback-platform']);
     expect(jobName('promote', 'platform')).toBe(PROMOTE_JOB);
     const xml = rollbackProdJobXml('https://github.com/o/r.git', 'main');
     expect(xml).toContain('<scriptPath>ci/Jenkinsfile.rollback</scriptPath>');

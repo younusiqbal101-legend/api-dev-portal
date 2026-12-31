@@ -170,7 +170,7 @@ node ci/scripts/oas-diff.js --old old.json --new new.json
 
 When a version is retired you get a **retirement task** (notification, dashboard, **API Inventory & Versions → Retirement tasks**). The task text lists the recorded deployments and products.
 
-1. Undeploy the proxy in every listed environment. Production goes through the `-prod` job only.
+1. Undeploy the proxy in every listed environment. Production goes through the `release-prod` job only.
 2. Remove the API products from the remaining apps, then delete the products.
 3. Open the API in the drawer, **Consumer impact**: traffic in the last 30 days must be 0. Apps with traffic that the portal does not know about are listed separately; chase their owners.
 4. **Mark done** with a note of what you did (for example "undeployed from eval and prod, product orders-v1-product deleted").

@@ -40,14 +40,16 @@ describe('platform artifacts', () => {
     const branch = parse('Jenkinsfile.release-branch');
     for (const a of PLATFORM_ARTIFACTS) {
       const jobs = platformReleaseJobs(a);
-      expect(jobs.prod.match(prod)?.slice(1)).toEqual([a.kind, a.name]);
-      expect(jobs.branch.match(branch)?.slice(1)).toEqual([a.kind, a.name]);
+      expect(jobs.prod.split('/')[1].match(prod)?.slice(1)).toEqual([a.kind, a.name]);
+      expect(jobs.branch.split('/')[1].match(branch)?.slice(1)).toEqual([a.kind, a.name]);
       // apigee-deploy.sh: proxies/<name>/apiproxy and sharedflows/<name>/sharedflowbundle
       expect(a.path).toBe(a.kind === 'proxy' ? `proxies/${a.name}/apiproxy` : `sharedflows/${a.name}/sharedflowbundle`);
     }
+    // the whole rest is the artifact: "tag-prod" must never be released as "tag"
+    for (const re of [prod, branch]) for (const a of ['tag', 'tag-prod', 'tag-branch']) expect(`apigee-errors-${a}`.match(re)?.slice(1)).toEqual(['errors', a]);
     expect(platformReleaseJobs(PLATFORM_ARTIFACTS.find((a) => a.name === 'sf-error-handler-v1')!)).toEqual({
-      prod: 'apigee-sharedflow-sf-error-handler-v1-prod',
-      branch: 'apigee-sharedflow-sf-error-handler-v1-branch',
+      prod: 'release-prod/apigee-sharedflow-sf-error-handler-v1',
+      branch: 'release-nonprod/apigee-sharedflow-sf-error-handler-v1',
     });
   });
 });

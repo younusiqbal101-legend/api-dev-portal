@@ -92,7 +92,7 @@ You run dashboards, alerts, alert routing and retention, and you are first in li
 2. Add a comment → **Deploy to <env>**.
 3. The detail page shows the steps: commit and PR → Jenkins jobs → pipeline → read-back from Apigee. **Retry** if a step failed (it resumes where it stopped).
 4. Check **What is live**.
-5. Production: choose `prod` → **Prepare production deployment**. The release manager merges the PR and runs `apigee-observability-platform-prod` (section 10.2).
+5. Production: choose `prod` → **Prepare production deployment**. The release manager merges the PR and runs `release-prod/apigee-observability-platform` (section 10.2).
 
 Deploy again whenever you change settings. New APIs get their dashboard and alerts with their development request; a deployment also refreshes them.
 
@@ -221,15 +221,15 @@ In a non-production environment with the hooks attached:
 
 ### 10.1 One-time setup
 
-1. `npm run bootstrap:apim` → merge the PR (it brings the shared flows, `ci/Jenkinsfile.observability`, `observability/datacollectors.json`, the release Jenkinsfiles) and creates the jobs `apigee-observability-platform`, `-prod`, `-branch`.
+1. `npm run bootstrap:apim` → merge the PR (it brings the shared flows, `ci/Jenkinsfile.observability`, `observability/datacollectors.json`, the release Jenkinsfiles) and creates the jobs `apigee-observability-platform`, `release-prod`, `release-nonprod`.
 2. `npm run bootstrap:apim -- --deploy` creates the data collectors per environment before it deploys the shared flows. Without it: run `apigee-observability-platform` with `OBS_SCOPE=collectors`.
 3. IAM for the Jenkins deployer and the portal service account: Guide 13, 8.1.
 
 ### 10.2 Production run
 
 1. OPS prepares the production deployment (2.3) → PR on `portal/observability-prod`.
-2. Production shared flows first, through their `apigee-sharedflow-<name>-prod` jobs (same order as 1.1).
-3. Merge the PR, then run **`apigee-observability-platform-prod`** (default branch, approval step). The build log lists the collectors, salt, trace, metrics, alerts, dashboards and hooks it set.
+2. Production shared flows first, through their `release-prod/apigee-sharedflow-<name>` jobs (same order as 1.1).
+3. Merge the PR, then run **`release-prod/apigee-observability-platform`** (default branch, approval step). The build log lists the collectors, salt, trace, metrics, alerts, dashboards and hooks it set.
 
 ---
 
@@ -254,7 +254,7 @@ Administrators pass every role check; still follow segregation of duties.
 | Tune an alert | OPS | Settings thresholds / channels (2.2) · Deploy (2.3) |
 | Add a log field | ARCH → DATA / SEC → portal developers | 1.2 |
 | Something breaks after attaching the hooks | ARCH / OPS | DETACH + Deploy (1.3) |
-| Promote to production | OPS → release manager | Prepare production (2.3) · shared flows `-prod` · merge · `-prod` job (10.2) |
+| Promote to production | OPS → release manager | Prepare production (2.3) · shared flows `release-prod` · merge · `release-prod` job (10.2) |
 
 ## 13. First pilot (end to end)
 

@@ -51,22 +51,21 @@ export function jobName(kind: PipelineKind, artifact: string) {
 export type ReleaseKind = Exclude<PipelineKind, 'truststore' | 'config' | 'promote' | 'rollback'>;
 export type ReleaseMode = 'prod' | 'branch';
 
-/** Manual release job name: apigee-<kind>-<artifact>-prod | -branch (the Jenkinsfile parses kind/artifact from it). */
+/**
+ * Jobs are named apigee-<kind>-<artifact> in every folder; the folder says what a job is for. In the portal a manual job is
+ * always written with its folder, e.g. release-prod/apigee-proxy-orders-v1 (JENKINS_PROD_FOLDER) or
+ * release-nonprod/apigee-proxy-orders-v1 (JENKINS_BRANCH_FOLDER); a name without a folder is the job the portal runs
+ * (JENKINS_PORTAL_FOLDER). The release Jenkinsfiles read the kind and artifact from JOB_BASE_NAME.
+ */
 export function releaseJobName(kind: ReleaseKind, artifact: string, mode: ReleaseMode) {
-  return `apigee-${kind}-${artifact}-${mode}`;
+  return manualJob(`apigee-${kind}-${artifact}`, mode);
 }
 
-/**
- * Folder inside JENKINS_FOLDER that holds a job, from its name: …-branch and …-prod jobs (JENKINS_BRANCH_FOLDER /
- * JENKINS_PROD_FOLDER, so production can have its own permissions), every other job is run by the portal
- * (JENKINS_PORTAL_FOLDER). '' = directly in JENKINS_FOLDER.
- * Job names stay the same in every folder: the release Jenkinsfiles read the kind and artifact from JOB_BASE_NAME.
- */
-export function jobFolder(name: string): string {
-  if (name.endsWith('-prod')) return config.jenkins.prodFolder;
-  if (name.endsWith('-branch')) return config.jenkins.branchFolder;
-  return config.jenkins.portalFolder;
-}
+/** A job name in the folder of the manual production or branch jobs. */
+export const manualJob = (name: string, mode: ReleaseMode) => `${mode === 'prod' ? config.jenkins.prodFolder : config.jenkins.branchFolder}/${name}`;
+
+/** True for the manual production jobs. */
+export const isProdJob = (job: string) => job.startsWith(`${config.jenkins.prodFolder}/`);
 
 export function folderXml(description: string) {
   return `<?xml version='1.1' encoding='UTF-8'?>
@@ -184,7 +183,7 @@ export function releaseJobXml(
 }
 
 /**
- * F8: manual PRODUCTION rollback job (apigee-rollback-platform-prod, ci/Jenkinsfile.rollback). Never triggered by the portal:
+ * F8: manual PRODUCTION rollback job (release-prod/apigee-rollback-platform, ci/Jenkinsfile.rollback). Never triggered by the portal:
  * the portal shows the parameters, a person starts it and approves it in Jenkins.
  */
 export function rollbackProdJobXml(repoUrl: string, defaultBranch: string) {
@@ -196,6 +195,7 @@ export function rollbackProdJobXml(repoUrl: string, defaultBranch: string) {
       { type: 'choice', name: 'ARTIFACT_KIND', choices: ['proxy', 'sharedflow'], description: 'proxy or shared flow' },
       { type: 'string', name: 'ARTIFACT_NAME', value: '', description: 'Proxy / shared flow name' },
       { type: 'string', name: 'REVISION', value: '', description: 'Revision to roll back to (shown in the portal: Releases → API)' },
+      // only the production job has this parameter: the pipeline recognises a production rollback by it
       { type: 'string', name: 'CHANGE_TICKET', value: '', description: 'Change / incident ticket (required)' },
       { type: 'string', name: 'REQUEST_ID', value: '', description: 'Portal rollback request (optional)' },
       { type: 'string', name: 'APIGEE_ORG', value: config.apigee.org, description: 'Apigee org (APIGEE_PROD_ORG wins when set)' },
@@ -218,9 +218,15 @@ export class JenkinsClient {
   });
   private folderPath = config.jenkins.folder ? `/job/${encodeURIComponent(config.jenkins.folder)}` : '';
 
-  /** Path of a job; folder '' = directly in JENKINS_FOLDER. */
-  private jobPath(name: string, folder = jobFolder(name)): string {
-    return `${this.folderPath}${folder ? `/job/${encodeURIComponent(folder)}` : ''}/job/${encodeURIComponent(name)}`;
+  /** Path of a job: "<folder>/<name>" for a manual job, "<name>" for a job the portal runs (JENKINS_PORTAL_FOLDER). */
+  private jobPath(job: string): string {
+    const full = job.includes('/') || !config.jenkins.portalFolder ? job : `${config.jenkins.portalFolder}/${job}`;
+    return this.itemPath(full);
+  }
+
+  /** Path of an item (folder or job) below JENKINS_FOLDER. */
+  private itemPath(item: string): string {
+    return this.folderPath + item.split('/').map((s) => `/job/${encodeURIComponent(s)}`).join('');
   }
 
   /**
@@ -242,10 +248,9 @@ export class JenkinsClient {
     if (this.folderPath) {
       try {
         const { data } = await this.http.get(`${this.folderPath}/api/json`, { params: { tree: 'jobs[name,description]' } });
-        // the portal's jobs still directly in JENKINS_FOLDER although they have a folder of their own; the description tells
-        // a manual job from a portal-run job whose artifact name happens to end in -prod / -branch
+        // the portal's jobs still directly in JENKINS_FOLDER although they have a folder of their own
         misplacedJobs = ((data.jobs ?? []) as { name: string; description?: string | null }[])
-          .filter((j) => (j.description?.startsWith('MANUAL') ? jobFolder(j.name) : j.description?.startsWith('Generated by API Developer Portal') && config.jenkins.portalFolder))
+          .filter((j) => j.description?.startsWith('MANUAL') || (j.description?.startsWith('Generated by API Developer Portal') && config.jenkins.portalFolder))
           .map((j) => j.name);
       } catch (e: any) {
         if (e.response?.status !== 404) throw e;
@@ -275,10 +280,14 @@ export class JenkinsClient {
     return (await this.hasPlugin('git-parameter')) ? 'dropdown' : 'text';
   }
 
-  async jobExists(name: string, folder = jobFolder(name)) {
+  async jobExists(job: string) {
     if (isMock('jenkins')) return false;
+    return this.itemExists(this.jobPath(job));
+  }
+
+  private async itemExists(path: string) {
     try {
-      await this.http.get(`${this.jobPath(name, folder)}/api/json`);
+      await this.http.get(`${path}/api/json`);
       return true;
     } catch (e: any) {
       if (e.response?.status === 404) return false;
@@ -288,24 +297,24 @@ export class JenkinsClient {
 
   /** Creates a job the portal runs, or updates its config when it already exists (always in JENKINS_PORTAL_FOLDER). Returns true if newly created. */
   async upsertJob(kind: PipelineKind, name: string, params: Record<string, string>, repoUrl: string): Promise<boolean> {
-    return this.upsertJobXml(name, jobConfigXml(kind, params, repoUrl), config.jenkins.portalFolder);
+    return this.upsertJobXml(name, jobConfigXml(kind, params, repoUrl));
   }
 
-  /** Creates or updates the manual …-prod and …-branch jobs of one artifact. They are never triggered by the portal. */
+  /** Creates or updates the manual production and branch jobs of one artifact. They are never triggered by the portal. */
   async upsertReleaseJobs(kind: ReleaseKind, artifact: string, repoUrl: string, defaultBranch: string) {
     const branchPicker = await this.branchPicker();
     const out: { job: string; created: boolean }[] = [];
     for (const mode of ['prod', 'branch'] as const) {
       const job = releaseJobName(kind, artifact, mode);
       const xml = releaseJobXml(mode, kind, artifact, { repoUrl, defaultBranch, nonProdEnvs: config.apigee.nonProdEnvs, branchPicker });
-      out.push({ job, created: await this.upsertJobXml(job, xml, jobFolder(job)) });
+      out.push({ job, created: await this.upsertJobXml(job, xml) });
     }
     return out;
   }
 
-  /** F8: creates or updates the manual production rollback job (apigee-rollback-platform-prod). */
+  /** F8: creates or updates the manual production rollback job (release-prod/apigee-rollback-platform). */
   async upsertRollbackProdJob(name: string, repoUrl: string, defaultBranch: string) {
-    return this.upsertJobXml(name, rollbackProdJobXml(repoUrl, defaultBranch), jobFolder(name));
+    return this.upsertJobXml(name, rollbackProdJobXml(repoUrl, defaultBranch));
   }
 
   /** F8: the latest builds of a job, newest first ([] when the job does not exist, or in mock mode). */
@@ -339,32 +348,34 @@ export class JenkinsClient {
 
   /** Creates a folder inside JENKINS_FOLDER when it does not exist yet. */
   private async ensureFolder(folder: string) {
-    if (await this.jobExists(folder, '')) return;
+    const path = this.itemPath(folder);
+    if (await this.itemExists(path)) return;
     const xml = folderXml(
       folder === config.jenkins.portalFolder
         ? 'Jobs run by the API Developer Portal: deployments to non-production, promotion and rollback. Do not start, rename or move them by hand.'
         : folder === config.jenkins.prodFolder
-        ? 'Manual production jobs (…-prod): default branch only, with approval. Created by the API Developer Portal; never started by it.'
-        : 'Manual jobs (…-branch): any branch to a non-production environment. Created by the API Developer Portal; never started by it.',
+        ? 'Manual production jobs: default branch only, with approval. Created by the API Developer Portal; never started by it.'
+        : 'Manual jobs: any branch to a non-production environment. Created by the API Developer Portal; never started by it.',
     );
     try {
       await this.http.post(`${this.folderPath}/createItem`, xml, { headers: XML_HEADERS, params: { name: folder } });
     } catch (e) {
-      if (!(await this.jobExists(folder, ''))) throw e; // another run created it in the meantime
+      if (!(await this.itemExists(path))) throw e; // another run created it in the meantime
     }
   }
 
-  private async upsertJobXml(name: string, xml: string, folder: string): Promise<boolean> {
+  private async upsertJobXml(job: string, xml: string): Promise<boolean> {
     if (isMock('jenkins')) {
-      logger.info({ name }, '[jenkins:mock] upsert job');
+      logger.info({ name: job }, '[jenkins:mock] upsert job');
       return true;
     }
-    if (await this.jobExists(name, folder)) {
-      await this.http.post(`${this.jobPath(name, folder)}/config.xml`, xml, { headers: XML_HEADERS });
+    if (await this.jobExists(job)) {
+      await this.http.post(`${this.jobPath(job)}/config.xml`, xml, { headers: XML_HEADERS });
       return false;
     }
+    const [name, folder = config.jenkins.portalFolder] = job.split('/').reverse();
     if (folder) await this.ensureFolder(folder);
-    const parent = `${this.folderPath}${folder ? `/job/${encodeURIComponent(folder)}` : ''}`;
+    const parent = folder ? this.itemPath(folder) : this.folderPath;
     await this.http.post(`${parent}/createItem`, xml, { headers: XML_HEADERS, params: { name } });
     return true;
   }
@@ -375,8 +386,7 @@ export class JenkinsClient {
       await sleep(300);
       return { job: name, number: 1, result: 'SUCCESS', url: `${config.jenkins.url}/job/${name}/1/` };
     }
-    // the folder is explicit: an artifact name may end in -prod / -branch
-    const jobPath = this.jobPath(name, config.jenkins.portalFolder);
+    const jobPath = this.jobPath(name);
     const trigger = await this.http.post(`${jobPath}/buildWithParameters`, null, { params });
     const queueLocation: string = trigger.headers.location;
     const queueId = queueLocation?.match(/\/queue\/item\/(\d+)/)?.[1];

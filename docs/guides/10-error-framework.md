@@ -7,7 +7,7 @@ The error framework gives every proxy the same, localised error response. Error 
  ─────────────────────────────            ───────────────────                  ───────────────────────────
  Error Systems ─┐                         errors/sets/<set>.json               KVM "error-catalog"
  Error Catalogue├─▶ review ─▶ Deploy ─▶   apigee-errors-<set>  ───────────▶   PAYMENTS.E1001 = {json}
- Task Tracking ─┘   (APPROVED)            apigee-errors-<set>-prod (manual)    PAYMENTS.DEFAULT, GLOBAL.DEFAULT
+ Task Tracking ─┘   (APPROVED)            release-prod/apigee-errors-<set> (manual)    PAYMENTS.DEFAULT, GLOBAL.DEFAULT
                                                                                        ▲
                                                            proxy FaultRule ─▶ sf-error-handler-v1
 ```
@@ -219,7 +219,7 @@ The selection gives the set its name, and the files and jobs are named after the
 
 | Selection | Set name | Repo file | Jenkins jobs |
 |---|---|---|---|
-| one proxy | `proxy-orders-v1` | `errors/sets/proxy-orders-v1.json` | `apigee-errors-proxy-orders-v1` (portal), `…-prod`, `…-branch` (manual) |
+| one proxy | `proxy-orders-v1` | `errors/sets/proxy-orders-v1.json` | `apigee-errors-proxy-orders-v1` (portal), `release-prod`, `release-nonprod` (manual) |
 | one APIM task | `task-apim-1234` | `errors/sets/task-apim-1234.json` | `apigee-errors-task-apim-1234`, … |
 | one tag | `tag-payments` | … | `apigee-errors-tag-payments`, … |
 | one system | `system-payments` | … | `apigee-errors-system-payments`, … |
@@ -237,9 +237,9 @@ You can type a different set name before deploying. The portal also writes one r
   3. runs `apigee-errors-<set>` with `APIGEE_ENV=<env>`,
   4. reads the KVM back from Apigee and checks that every entry holds the deployed version,
   5. updates *Live in environments* on each error.
-* **Production.** The portal commits the set, creates `apigee-errors-<set>-prod` and marks the deployment **AWAITING_MANUAL**. Then:
+* **Production.** The portal commits the set, creates `release-prod/apigee-errors-<set>` and marks the deployment **AWAITING_MANUAL**. Then:
   1. merge the pull request into the default branch,
-  2. run the `-prod` job in Jenkins (default branch only, with an approval step; see Guide 09),
+  2. run the `release-prod` job in Jenkins (default branch only, with an approval step; see Guide 09),
   3. click **Check what is live → prod**.
 
   The portal can read production only if `APIGEE_PROD_ENV` is set in the portal and production is in the same Apigee org.
@@ -261,7 +261,7 @@ The pipeline writes and updates only the entries in the set and deletes only the
 | `npm run bootstrap:apim` again. Merge the PR: it adds `sf-error-handler-v1`, `ci/Jenkinsfile.errors` and the `errors` support in `ci/scripts/apigee-deploy.sh`. | portal server, GitHub |
 | Deploy `sf-error-handler-v1` to each non-production environment: **Admin → Integration Health → Platform artifacts** (or `npm run bootstrap:apim -- --deploy`) | portal (admin) |
 | Deploy the set `all` once per environment, so `GLOBAL.DEFAULT` exists everywhere | Error Deployments |
-| Production: run `apigee-sharedflow-sf-error-handler-v1-prod`, then `apigee-errors-all-prod` (both manual, default branch, approval step; Guide 09) | Jenkins |
-| Test a changed `sf-error-handler-v1` from a feature branch: `apigee-sharedflow-sf-error-handler-v1-branch` with `BRANCH=<branch>`, `TARGET_ENV=<non-prod env>` | Jenkins |
+| Production: run `release-prod/apigee-sharedflow-sf-error-handler-v1`, then `release-prod/apigee-errors-all` (both manual, default branch, approval step; Guide 09) | Jenkins |
+| Test a changed `sf-error-handler-v1` from a feature branch: `release-nonprod/apigee-sharedflow-sf-error-handler-v1` with `BRANCH=<branch>`, `TARGET_ENV=<non-prod env>` | Jenkins |
 | `ERROR_KVM_NAME` (default `error-catalog`), optional `APIGEE_PROD_ENV` / `APIGEE_PROD_ORG` for production verification | portal `.env` |
 | The Jenkins deployer service account already has `roles/apigee.environmentAdmin`, which covers KVM entries. For **Check what is live**, `portal-api` needs `apigee.keyvaluemapentries.list` (add `roles/apigee.environmentAdmin` or a custom role with that permission). | GCP |

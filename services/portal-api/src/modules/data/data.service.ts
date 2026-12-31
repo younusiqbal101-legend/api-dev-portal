@@ -6,7 +6,7 @@
  *   - the data view of a design (fields, effective class, masks, suggestions) and the DATA review state
  *   - exposures (data flow register, light): which APIs expose a term / a class, through which fields
  *   - data deployments: commit data/environments/<env>.json (+ data/logging/retention.json) and run Jenkins
- *     apigee-datagov-platform (non-production) or prepare apigee-datagov-platform-prod (production)
+ *     apigee-datagov-platform (non-production) or prepare release-prod/apigee-datagov-platform (production)
  *   - registration of one API by its development request (data/registrations/<env>/<proxy>.json)
  *   - coverage KPIs and what is live in an environment (debug mask + KVM data-governance)
  */
@@ -28,7 +28,7 @@ import {
 } from './data.standard';
 import type { PolicyUpdateInput, TermCreateInput, TermUpdateInput } from './data.schema';
 
-/** apigee-datagov-platform (+ -prod / -branch). DATA_FILE: the file to apply (default: the environment file). */
+/** apigee-datagov-platform (+ release-prod / release-nonprod). DATA_FILE: the file to apply (default: the environment file). */
 export const DATA_JOB = jobName('datagov', DATA_ARTIFACT);
 export const dataJobParams = (branch: string, env: string, file = '') => ({ BRANCH: branch, APIGEE_ENV: env, APIGEE_ORG: config.apigee.org, ARTIFACT_NAME: DATA_ARTIFACT, DATA_FILE: file });
 
@@ -420,7 +420,7 @@ export const dataService = {
     const expected = await this.buildEnvironment(env, 'status');
     const last = await queryOne<DataDeploymentRow>(`${DEP_SELECT} WHERE d.environment=$1 AND d.scope='all' ORDER BY d.created_at DESC LIMIT 1`, [env]);
     if (isProdFolder(env))
-      return { environment: env, production: true, mocked: isMock('apigee'), expected: { apis: expected.apis, masked: expected.masked }, checks: [], lastDeployment: last, note: 'Production is checked after the -prod job (the portal reads non-production only).' };
+      return { environment: env, production: true, mocked: isMock('apigee'), expected: { apis: expected.apis, masked: expected.masked }, checks: [], lastDeployment: last, note: 'Production is checked after the release-prod job (the portal reads non-production only).' };
     const mask = await apigeeClient.getDebugMask(env).then((m) => ({ m, error: null as string | null })).catch((e) => ({ m: null, error: errText(e) }));
     const kvm = await apigeeClient.listKvmEntries(env, DATA_KVM).then((l) => ({ l, error: null as string | null })).catch((e) => ({ l: null, error: errText(e) }));
     const missing = mask.m ? maskMissing(expected.content.debugMask, mask.m) : null;

@@ -64,8 +64,8 @@ export function platformJobParams(a: PlatformArtifact, opts: { branch: string; e
 }
 
 /**
- * Manual release jobs of an artifact (Guide 09): …-prod deploys the latest default-branch commit to production after
- * approval, …-branch deploys any branch to a non-production environment. Created by bootstrap and by platform
+ * Manual release jobs of an artifact (Guide 09): release-prod deploys the latest default-branch commit to production after
+ * approval, release-nonprod deploys any branch to a non-production environment. Created by bootstrap and by platform
  * deployments, never run by the portal. The bundle paths match ci/scripts/apigee-deploy.sh.
  */
 export function platformReleaseJobs(a: PlatformArtifact) {

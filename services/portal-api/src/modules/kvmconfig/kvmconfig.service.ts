@@ -4,7 +4,7 @@
  *               DRAFT → SUBMITTED → APPROVED (or REJECTED); a removal is a change of its own (approved → REMOVED)
  *   copy        approved / current values of one environment become drafts in another (secrets need their value)
  *   deployments approved snapshots of a selection (KVMs, APIM tasks, entries) are merged into kvms/<env>/<kvm>.json and
- *               applied through the F7 configuration change (source KVM_CATALOGUE); production waits for the -prod job
+ *               applied through the F7 configuration change (source KVM_CATALOGUE); production waits for the release-prod job
  *   live check  what is in the environment KVM compared with the catalogue (secret values are never read or compared)
  */
 import { config, isMock } from '../../config';
@@ -496,7 +496,7 @@ export const kvmConfigService = {
   async live(environment: string, kvm: string) {
     const env = environmentOf(environment);
     notReserved(kvm);
-    if (!env.apigeeEnv || !env.readable) return { environment: env.name, kvm, readable: false, reason: 'This environment cannot be read from the portal (production: run the -prod job and check in Apigee)' };
+    if (!env.apigeeEnv || !env.readable) return { environment: env.name, kvm, readable: false, reason: 'This environment cannot be read from the portal (production: run the release-prod job and check in Apigee)' };
     if (isMock('apigee')) return { environment: env.name, kvm, readable: false, reason: 'Apigee is in mock mode' };
     const maps = (await apigeeClient.listKvms(env.apigeeEnv)) ?? [];
     const entries = await query<EntryRow>(`SELECT * FROM kvm_entries WHERE environment=$1 AND kvm_name=$2 ORDER BY key_name`, [env.name, kvm]);

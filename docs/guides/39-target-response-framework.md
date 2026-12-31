@@ -40,7 +40,7 @@ Tell the consumers of an existing API before its proxy is generated again if the
 | Generator | `FC-TargetResponse-<endpoint>` as the first response step of **every** TargetEndpoint, `default` included. `success.codes` lets every status reach it. The FaultRule `backend-error` and the policy `AM-Error-Backend` are gone |
 | Generic fault handling | `AM-Error-Default` runs only when no framework has built an answer yet (`errfw.result.source = null`), so it never replaces the error object of a shared flow |
 | KVM files | `kvms/<env>/framework/<proxy>/target-responses.json` for dev and every release environment, always with the same content |
-| Pipelines | `config-check.js` refuses a proxy release when its entry is missing for the environment. `apigee-deploy.sh` (`-prod` / `-branch` jobs) now also applies the KVM files under `framework/` (section 6) |
+| Pipelines | `config-check.js` refuses a proxy release when its entry is missing for the environment. `apigee-deploy.sh` (`release-prod` / `release-nonprod` jobs) now also applies the KVM files under `framework/` (section 6) |
 | Target log (F5) | New field `errorCode`: the backend's code when the answer was an error |
 | Error catalogue | Migration `026_target_response.sql`: error system `BACKEND` with `DEFAULT` and `UNEXPECTED_RESPONSE` |
 | Documentation | Generated README and the Confluence developer pages (Southbound and Mediation) list the rules of every endpoint |
@@ -139,10 +139,10 @@ The rules describe the backend's contract, so they are the same in every environ
 | Environment | How the entry gets there |
 |---|---|
 | dev | provisioning runs `apigee-kvm-target-responses` |
-| production and other release environments | `apigee-kvm-target-responses-prod` / `-branch`, before the proxy's job |
+| production and other release environments | `release-prod/apigee-kvm-target-responses` / `release-nonprod`, before the proxy's job |
 
 **A gap that was closed on the way.** The release jobs only read `kvms/<env>/<kvm>.json`, not the files per API under
-`kvms/<env>/framework/<proxy>/`, and no release job was created for those KVMs. Guide 25 describes `-prod` jobs for `target-auth`,
+`kvms/<env>/framework/<proxy>/`, and no release job was created for those KVMs. Guide 25 describes `release-prod` jobs for `target-auth`,
 but they could not apply its file. Now `apigee-deploy.sh` applies the files of all APIs, the shared file wins when both hold a key,
 files that still contain `CHANGE-ME` are skipped with a message, and provisioning creates the jobs for `target-responses` and
 `target-auth`.

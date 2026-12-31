@@ -14,8 +14,8 @@ export const REL_EVIDENCE: Role[] = ['DEVELOPER', 'OPS', 'ARCHITECT', 'REVIEWER'
 
 const SOURCE: Record<string, { color: string; label: string; tip: string }> = {
   PROVISIONING: { color: 'blue', label: 'development request', tip: 'Deployed to dev by the development request (portal)' },
-  PIPELINE: { color: 'geekblue', label: 'pipeline', tip: 'Deployed by a Jenkins pipeline (dev job, -branch or -prod release job)' },
-  PROMOTION: { color: 'green', label: 'promotion', tip: 'The same revision promoted from the previous environment, or the -prod job of a promotion' },
+  PIPELINE: { color: 'geekblue', label: 'pipeline', tip: 'Deployed by a Jenkins pipeline (dev job, release-nonprod or release-prod release job)' },
+  PROMOTION: { color: 'green', label: 'promotion', tip: 'The same revision promoted from the previous environment, or the release-prod job of a promotion' },
   ROLLBACK: { color: 'volcano', label: 'rollback', tip: 'Rolled back to an earlier revision' },
   OUTSIDE_PIPELINE: { color: 'red', label: 'outside pipeline', tip: 'Live in Apigee, but no pipeline deployed it (console or manual API call)' },
   NOT_RECORDED: { color: 'default', label: 'not recorded', tip: 'Deployed before the release record existed – use "Check what is live"' },

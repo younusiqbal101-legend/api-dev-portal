@@ -4,7 +4,7 @@
  *   proxy limits     read: staff · write: DEVELOPER, ARCHITECT (ceilings: ARCHITECT only) · approve: ARCHITECT
  *   consumer limits  read: staff, consumers (own apps) · write: PRODUCT_OWNER, ARCHITECT, DEVELOPER
  *                    approve: the API's PRODUCT_OWNER (+ ARCHITECT above the ceiling) · emergency suspension: SECURITY
- *   deployments      read: staff · deploy: DEVELOPER, ARCHITECT, SECURITY · production: Jenkins …-prod job
+ *   deployments      read: staff · deploy: DEVELOPER, ARCHITECT, SECURITY · production: Jenkins release-prod job
  * ADMIN passes every role check (middleware/auth).
  */
 import { Router } from 'express';

@@ -4,7 +4,7 @@
  *   EDITOR        values from Configuration → API configuration; branch portal/config-<proxy>-<env> + PR
  *   DRIFT_REVERT  no commit: re-applies the item from the base branch (git is right, the console change is undone)
  *   DRIFT_TO_GIT  commit only (the live state is right): branch portal/config-drift-<env> + PR, nothing applied
- * Production stops after the commit with AWAITING_MANUAL: run apigee-<kind>-<name>-prod after the merge.
+ * Production stops after the commit with AWAITING_MANUAL: run release-prod/apigee-<kind>-<name> after the merge.
  * Every step is idempotent, so a failed run can be retried.
  */
 import { config } from '../../config';
@@ -66,7 +66,7 @@ registerWorkflow({
             (c.secret_refs.length ? `* Secret Manager references (values are never in git): ${c.secret_refs.map((r) => `\`${r}\``).join(', ')}\n` : '') +
             (c.task_ref ? `* Task: ${c.task_ref}\n` : '') +
             (c.source === 'DRIFT_TO_GIT' ? '\nThis copies what is live in the environment into git (drift accepted as the new truth).\n' : '') +
-            `\nMerge into the default branch before running the production jobs (\`apigee-<kind>-<name>-prod\`).`,
+            `\nMerge into the default branch before running the production jobs (\`release-prod/apigee-<kind>-<name>\`).`,
         );
         await query('UPDATE config_changes SET commit_sha=$2, pr_url=$3 WHERE id=$1', [c.id, commit.commitSha, prUrl]);
         return { branch, commitSha: commit.commitSha, commitUrl: commit.url, prUrl, files: c.files.length };

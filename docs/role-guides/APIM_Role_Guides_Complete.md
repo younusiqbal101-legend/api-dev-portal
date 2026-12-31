@@ -14,7 +14,7 @@ Markers: **[NOW]** = available today in the portal, GitHub repository and Jenkin
 > - **Traffic & consumption framework (F4) [NOW]**: tiers (product owner), proxy and operation defaults with ceilings (developer, new **ARCHITECT** role), consumer limits that raise, lower or suspend one app (approved by the API's product owner, plus an architect above a ceiling), temporary limits (max 90 days, reminders), emergency suspension by Security, deployment of limit sets through Jenkins, **My Limits** for consumers. Approved quota requests become consumer limits. Manuals: [Guide 11](../guides/11-traffic-framework.md), [Guide 12](../guides/12-traffic-framework-user-guide.md).
 > - **Observability & logging framework (F5) [NOW]**: flow hooks apply trace context (`X-Correlation-ID`, W3C `traceparent`), analytics dimensions and one structured log entry per call (log standard `apim-log v1`, no keys, tokens, payloads or raw IPs) to every proxy; dashboards and alerts as code per API; new **OPS** role with **Observability** (What is live, Settings, Deployments, Log standard, Find a call); runbook links per error code. Manuals: [Guide 13](../guides/13-observability-framework.md), [Guide 14](../guides/14-observability-framework-user-guide.md).
 > - **Configuration, environments & secrets framework (F7) [NOW]**: every environment's target servers, KVMs and new **property sets** in git (`targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/`), secrets only as Secret Manager references; no proxy is deployed while its configuration is missing or still `CHANGE-ME` (`ci/scripts/config-check.js`); **Configuration & environments** pages: Environments (matrix), API configuration (completeness and editor, changes applied through git), Drift check (git vs Apigee: revert, bring into git, accept), Secrets (age against the rotation policy, set by Security). Manuals: [Guide 15](../guides/15-config-environments-framework.md), [Guide 16](../guides/16-config-environments-user-guide.md).
-> - **CI/CD & release management framework (F8) [NOW]**: one golden quality-gate stage in every proxy and shared flow pipeline (`ci/scripts/quality-gates.js`: spec, apigeelint, **secret scan**, JavaScript unit tests, Spectral; settings published from the portal); every deployment writes a **release record** (revision, bundle hash, commit, gate result) that the portal reads; **Releases** pages: overview with DORA metrics, per API what runs where (also deployments made outside the pipeline), **promotion** of the *same revision* to the next environment with the approvals, change ticket and test evidence of the **release policy** (architect; Security owns the security settings), production through the `-prod` job with a bundle comparison, **rollback** in one action (production: `apigee-rollback-platform-prod` with approval and ticket). Manuals: [Guide 17](../guides/17-cicd-release-framework.md), [Guide 18](../guides/18-cicd-release-user-guide.md).
+> - **CI/CD & release management framework (F8) [NOW]**: one golden quality-gate stage in every proxy and shared flow pipeline (`ci/scripts/quality-gates.js`: spec, apigeelint, **secret scan**, JavaScript unit tests, Spectral; settings published from the portal); every deployment writes a **release record** (revision, bundle hash, commit, gate result) that the portal reads; **Releases** pages: overview with DORA metrics, per API what runs where (also deployments made outside the pipeline), **promotion** of the *same revision* to the next environment with the approvals, change ticket and test evidence of the **release policy** (architect; Security owns the security settings), production through the `release-prod` job with a bundle comparison, **rollback** in one action (production: `release-prod/apigee-rollback-platform` with approval and ticket). Manuals: [Guide 17](../guides/17-cicd-release-framework.md), [Guide 18](../guides/18-cicd-release-user-guide.md).
 > - **API security profiles framework (F2) [NOW]**: every new API picks one of five approved **security profiles** (`internal-apikey`, `internal-jwt`, `partner-mtls-oauth`, `public-pkce`, `system-gcp`); `sf-security-baseline-v1` applies it to every call from the Pre-proxy flow hook (threat protection + authentication), the proxy has no authentication of its own and refuses calls the baseline did not authenticate; scopes and object checks (token claim = path parameter) per operation are generated; **Security Profiles** pages (Security owns profiles, environment settings and exceptions of at most 180 days; coverage KPIs; OWASP API Top 10 matrix) and a `security` quality gate. Manuals: [Guide 19](../guides/19-security-profiles-framework.md), [Guide 20](../guides/20-security-profiles-user-guide.md).
 > - **Data governance & privacy framework (F3) [NOW]**: every API and field carries a **data class** (PUBLIC < INTERNAL < CONFIDENTIAL < RESTRICTED); designers mark fields with catalogue terms (`x-data-term`), `x-data-classification` or `x-pii` (lint DATA-001…004); a new **DATA** role owns the **field catalogue** and the class policies (log retention, DATA review, caching) and reviews CONFIDENTIAL / RESTRICTED designs before approval; sensitive fields are masked in Apigee debug sessions per environment, every log entry carries `dataClass` for retention by class, RESTRICTED APIs are never cached; coverage and exposures ("which APIs expose national ids?"). Manuals: [Guide 21](../guides/21-data-governance-framework.md), [Guide 22](../guides/22-data-governance-user-guide.md).
 > - **API design governance framework (F1, Next) [NOW]**: a shared **standards library** (`api-standards/v1/common.yaml`: `Error`, `Money`, `Address`, `Pagination`, `ProblemDetails`, paging / idempotency / correlation parameters, standard error responses) referenced with `$ref` and bundled at upload (lint LIB-001…003); `Idempotency-Key` on every create (IDEM-001); a **naming registry** that warns about duplicate APIs and base paths (NAME-001/002); time-boxed **rule waivers** (≤ 180 days) requested by designers and decided by the rule owner – ARCHITECT, SECURITY or DATA, never the requester; a mandatory 9-item **review checklist** to approve; the **architect** (portal role ARCHITECT) owns the style guide, the ruleset and the library; design KPIs. Manuals: [Guide 23](../guides/23-design-governance-framework.md), [Guide 24](../guides/24-design-governance-user-guide.md).
@@ -89,7 +89,7 @@ The guides describe two layers:
 | 5 Dev review | Configuration and security checked; approval starts provisioning to dev | Dev Reviewer | Portal development review **[NOW]** | **G2** |
 | 6 Test | Mock, functional, contract, negative, E2E, performance tests | Tester | generated contract + negative tests in every pipeline, scenarios and defects in **Testing & Quality** (F9) **[NOW]**; Newman / apickli suites, Prism, k6, ZAP **[TARGET]** | — |
 | 7 Secure | Security tests, data checks, findings closed | Security | SonarQube, ZAP **[TARGET]**; portal security role **[NOW]** | **G3** |
-| 8 Deploy | Promotion through non-prod, preprod and production | DevOps, Release Manager | Jenkins `…-branch` and `…-prod` jobs **[NOW]** | **G4** |
+| 8 Deploy | Promotion through non-prod, preprod and production | DevOps, Release Manager | Jenkins `release-nonprod` and `release-prod` jobs **[NOW]** | **G4** |
 | 9 Publish | Confluence pages and catalog listing (designer requests, PUBLISHER approves), consumer onboarding | Designer, Publisher, Product Owner, Consumer, Security | Portal API Publishing, catalog and onboarding **[NOW]** | **G5** |
 | 10 Operate / retire | SLOs, analytics, versioning, deprecation | Product Owner, DevOps | Apigee Analytics, Cloud Monitoring | — |
 
@@ -105,9 +105,9 @@ The guides describe two layers:
 | Quota request | SUBMITTED → APPROVED (becomes an approved consumer limit; the API team deploys it) or REJECTED |
 | Proxy limits (F4) | DRAFT → SUBMITTED → APPROVED by an architect (or REJECTED → DRAFT); a change to an approved version is version n+1 |
 | Consumer limit (F4) | DRAFT → SUBMITTED → product owner approves (→ architect approves when above a ceiling) → APPROVED → ENDED; REJECTED goes back to the author. Emergency suspension by Security is APPROVED at once |
-| Traffic deployment (F4) | PENDING → RUNNING → SUCCEEDED (non-production) or AWAITING MANUAL (production `…-prod` job); FAILED → Retry |
+| Traffic deployment (F4) | PENDING → RUNNING → SUCCEEDED (non-production) or AWAITING MANUAL (production `release-prod` job); FAILED → Retry |
 | Certificate renewal | SUBMITTED → PROVISIONING → OVERLAP (old and new certificate work) → FINISHING → COMPLETED (or REJECTED; FAILED → Retry) |
-| Release (Jenkins) | `…-branch` run to a non-prod environment; `…-prod` run with approval to production |
+| Release (Jenkins) | `release-nonprod` run to a non-prod environment; `release-prod` run with approval to production |
 
 **[NOW]** **Discover → API Lifecycle** shows these flows together for each API as one graph: the design trunk, a branch per development request and per consumer, publishing, and rework branches that merge back at the resubmission. The step that is waiting is ringed and names the people who can act, how long it has waited and where a rejection sends the work.
 
@@ -118,14 +118,14 @@ The guides describe two layers:
 | Environment | Deployed by | How | Who approves |
 |---|---|---|---|
 | dev | Portal automation | Automatically after development review (G2) | Dev Reviewer |
-| sandbox | Portal automation / `…-branch` job | Consumer onboarding; branch job | Release Manager for branch runs |
+| sandbox | Portal automation / `release-nonprod` job | Consumer onboarding; branch job | Release Manager for branch runs |
 | sit, uat, perf | Portal promotion (`apigee-promote-platform`) **[NOW]** | **Releases → API → Promote**: the revision tested in the previous environment (build once, deploy many) | Release policy (default: uat REVIEWER + test evidence) |
 | preprod | Portal promotion **[NOW]** | same, same Apigee org only | Release policy (default: OPS + change ticket + evidence) |
-| prod | `…-prod` job after an approved portal promotion **[NOW]** | Default branch only; approval step in Jenkins; the portal compares the bundle with the tested one | Release policy (default: API product owner + change ticket + evidence; Security for sensitive APIs) + Jenkins approver group |
+| prod | `release-prod` job after an approved portal promotion **[NOW]** | Default branch only; approval step in Jenkins; the portal compares the bundle with the tested one | Release policy (default: API product owner + change ticket + evidence; Security for sensitive APIs) + Jenkins approver group |
 
 Production values for target servers, KVMs and property sets live in `targetservers/prod/`, `kvms/prod/` and `propertysets/prod/`; the deploy script refuses any file still containing `CHANGE-ME`, and every proxy deployment first checks that the configuration the proxy uses exists in the target environment (F7) **[NOW]**. Fill the values in **Configuration → API configuration**; the daily **drift check** reports changes made in the Apigee console.
 
-The **promotion path** and its approvals are the architect's **release policy** (**Releases → Release Policy**, F8). The `…-branch` job stays for trying a branch in a non-production environment; promotions use the portal so the tested revision is what moves on **[NOW]**.
+The **promotion path** and its approvals are the architect's **release policy** (**Releases → Release Policy**, F8). The `release-nonprod` job stays for trying a branch in a non-production environment; promotions use the portal so the tested revision is what moves on **[NOW]**.
 
 ## RACI across the lifecycle
 
@@ -217,7 +217,7 @@ In the portal the **designer requests publishing** and a user with the **PUBLISH
 | DATA | Data governance | Field catalogue (terms, classes, purposes, retention, aliases), class policies, data review of designs (cleared / concerns – approval waits for it), data deployments, coverage and exposures (F3); decision on waivers of `DATA-*` rules (F1); sign-off of patterns that handle classified data (F6); DATA retirement tasks: retention, data registrations (F10) |
 | PRODUCT_OWNER | API Product Owner | Onboarding approvals and quota requests for their APIs; deprecate, remind consumers and retire their APIs; tier catalogue and approval of consumer limits (F4); approval of production releases of their APIs (F8); plan APIs, inventory, consumer impact and retirement tasks of their APIs (F10) |
 | ARCHITECT | Solution / platform architect | Ceilings and approval of proxy traffic defaults; second approval of consumer limits above a ceiling; can raise consumer limits and deploy limit sets (F4); owns the log standard and flow hooks, observability settings and deployments (F5); same rights as OPS for configuration (F7); release policy and gate settings, promotions and rollbacks (F8); security deployments and exception requests (F2); data deployments (F3); style guide and rulesets, standards library, decision on waivers of design rules, design KPIs (F1); pattern library, decision and publication of pattern proposals, pattern KPIs (F6); versioning policy, breaking-change rules and the `compat` gate setting (F10); owner of `sf-config-lookup-v1` and KVM naming, KVM configuration like OPS |
-| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3); deployment of the pattern shared flows, environment target-auth KVMs, pattern proposals (F6); OPS retirement tasks: undeploy, revoke products, check zero traffic (F10); KVM configuration: author, review (never their own change), deploy, production `-prod` runs, live check |
+| OPS | Operations / SRE | Observability settings and deployments per environment, What is live, Find a call, runbook links in the error catalogue, read access to the error catalogue (F5); environment matrix, drift checks and their resolution, configuration changes (F7); promotions, rollbacks, production runs and checks, approvals the release policy gives OPS (F8); security deployments, What is live, exception requests (F2); data deployments, What is live, log buckets per class (F3); deployment of the pattern shared flows, environment target-auth KVMs, pattern proposals (F6); OPS retirement tasks: undeploy, revoke products, check zero traffic (F10); KVM configuration: author, review (never their own change), deploy, production `release-prod` runs, live check |
 | DEVELOPER | API Developer | Development form, provisioning; proxy traffic defaults, consumer limits and deployment of limit sets (F4); runbook links, API monitoring links and Find a call (F5); property sets and the API's configuration per environment (F7); promotion and rollback requests, test evidence (F8); security profile and object checks in the development form, exception requests (F2); patterns tab (backend authentication, cache, idempotency) and pattern proposals (F6); **KVM Configuration**: enter environment KVM values (environment, APIM task, KVM, key, value, *Secret* → Secret Manager), submit, copy to other environments, deploy approved values, read them with `sf-config-lookup-v1` |
 | REVIEWER | API Development Reviewer | Development review (G2), retry provisioning; approval of promotions into uat (default) and test evidence (F8); pattern hints and the checklist item against hand-written equivalents, pattern proposals (F6); approval / rejection of KVM configuration changes (never their own) |
 | TESTER | API Tester (QA) | Testing & Quality: generated suites and coverage, runs (sync), business scenarios (write, submit), defect register (report, verify / close / reopen / reject – never their own fix or report), KPIs (F9); release pages and test evidence (F8) |
@@ -234,7 +234,7 @@ Testers, DevOps and Release Managers work mainly in GitHub, Jenkins and Apigee; 
 | Portal YAML Generator | Designer | YAML from BRD, user stories, solution design and target specifications; standard or pass-through | **[NOW]** |
 | Confluence (two folders) | Designer, Developer, reviewers | **Design pages** (what was agreed): published by the designer after the approval and completed there. **Developer pages** (what was built): published with the deployment to dev. What people write stays | **[NOW]** |
 | GitHub `apigee-apim` | Developer, Dev Reviewer, DevOps, Release | Proxy bundles, target servers, KVMs, products, apps, tests; PRs to `develop`; default branch for prod | **[NOW]** |
-| Jenkins folder `apigee` | DevOps, Release, Developer | Per-artifact jobs: auto and `apigee-truststore` in `apigee/deploy-portal`, `…-branch` in `apigee/release-nonprod`, `…-prod` in `apigee/release-prod` | **[NOW]** |
+| Jenkins folder `apigee` | DevOps, Release, Developer | Per-artifact jobs: auto and `apigee-truststore` in `apigee/deploy-portal`, manual branch jobs in `apigee/release-nonprod`, manual production jobs in `apigee/release-prod` (same job name in each folder) | **[NOW]** |
 | Apigee X (orgs, environments, products, apps) | Developer, DevOps, Release | Runtime and management | **[NOW]** |
 | Google Secret Manager | Developer, DevOps | KVM secrets and client secrets | **[NOW]** |
 | apigeelint | Developer, Dev Reviewer, pipelines | Proxy static checks | **[NOW]** |
@@ -814,7 +814,7 @@ Step by step: [Guide 14, section 3](../guides/14-observability-framework-user-gu
 ## Configuration per environment (F7) **[NOW]**
 
 1. In the development form (Target & KVM tab) add **Property sets (F7)** for non-secret settings that differ per environment; read them as `propertyset.<name>.<key>`. Secrets stay in encrypted KVM entries.
-2. Before the API goes to an environment: **Configuration → API configuration → <API> → <environment>**. Fix every `MISSING`, `PLACEHOLDER` and `MISSING_KEYS`, then **Commit and apply** (non-production) or **Commit for production** (the release manager runs the `-prod` jobs). A proxy is not deployed while its configuration is incomplete.
+2. Before the API goes to an environment: **Configuration → API configuration → <API> → <environment>**. Fix every `MISSING`, `PLACEHOLDER` and `MISSING_KEYS`, then **Commit and apply** (non-production) or **Commit for production** (the release manager runs the `release-prod` jobs). A proxy is not deployed while its configuration is incomplete.
 3. Never change configuration in the Apigee console: the daily drift check reports it.
 
 Step by step: [Guide 16](../guides/16-config-environments-user-guide.md), section 3.
@@ -823,7 +823,7 @@ Step by step: [Guide 16](../guides/16-config-environments-user-guide.md), sectio
 
 1. Values your proxy reads from an environment KVM (timeouts, switches, partner ids, partner API keys) are entered on **Configuration & environments → KVM Configuration → New entry**: environment, APIM task, KVM name, key name, value; tick **Secret** for passwords / keys / tokens (the value goes to Secret Manager, never shown again).
 2. **Submit for review** – another person (REVIEWER, OPS or ARCHITECT) approves; you cannot approve your own change.
-3. **KVM Deployments**: choose the environment and the KVMs / APIM tasks / entries, **Preview**, **Deploy**. Production stops for the `apigee-kvm-<kvm>-prod` job. Take values on with **Copy to another environment** (secrets need the target environment's value).
+3. **KVM Deployments**: choose the environment and the KVMs / APIM tasks / entries, **Preview**, **Deploy**. Production stops for the `release-prod/apigee-kvm-<kvm>` job. Take values on with **Copy to another environment** (secrets need the target environment's value).
 4. In the proxy use the FlowCallout shown on the entry (**Use in a proxy**): `sf-config-lookup-v1` with `config.input.kvm` and `config.input.key`; the value is in `config.value` (secrets in `private.config.value`, or `assignTo` starting with `private.`). No KeyValueMapOperations or literals in the proxy.
 
 Step by step: [Guide 32](../guides/32-kvm-configuration-user-guide.md), section 1.
@@ -886,7 +886,7 @@ Step by step: [Guide 26](../guides/26-mediation-patterns-user-guide.md), section
 3. Put custom logic in **shared flows** or policies prefixed `X-`; generated files are overwritten if the request is provisioned again. Document custom logic in the README.
 4. Lint locally: `npx apigeelint -s proxies/<proxy>/apiproxy -f table.js --profile apigeex` — zero errors.
 5. Write tests (see section 7) under `tests/`.
-6. Push and deploy your branch to a non-prod environment with **`apigee-proxy-<proxy>-branch`** (BRANCH = your branch, TARGET_ENV = dev or sandbox). It lints, imports, deploys and runs the smoke test.
+6. Push and deploy your branch to a non-prod environment with **`release-nonprod/apigee-proxy-<proxy>`** (BRANCH = your branch, TARGET_ENV = dev or sandbox). It lints, imports, deploys and runs the smoke test.
 7. Open or update the PR to `develop`; request review from the development reviewer and a peer.
 
 ## Development standards you must follow (D7 summary)
@@ -1351,7 +1351,7 @@ Step by step: [Guide 18](../guides/18-cicd-release-user-guide.md), section 5.
 ## Step by step: security profiles and exceptions (F2) **[NOW]**
 
 1. **Security Profiles → Profiles**: keep the five profiles' parameters current (IdP issuer and JWKS per environment, RS256 / ES256, threat ceilings); every change needs a reason and is kept in the history.
-2. **Environments**: save the settings per environment and deploy (**Deploy to <env>**, production **Prepare production deployment** + the `-prod` job). Switch on *Require a security profile* only when Coverage shows no legacy proxy without an exception.
+2. **Environments**: save the settings per environment and deploy (**Deploy to <env>**, production **Prepare production deployment** + the `release-prod` job). Switch on *Require a security profile* only when Coverage shows no legacy proxy without an exception.
 3. **Security Exceptions**: **Decide** requests (never your own; you may shorten the end date, never extend it), **Revoke** when no longer needed; redeploy the environments concerned.
 4. **Releases → Release Policy → Security profiles (F2)**: move the gate from *warn* to *block* when coverage allows; only you can weaken it.
 5. Weekly: **Coverage** (% with a profile, exceptions ending in 14 days, client certificates expiring in 30 days) and **Standard & OWASP** for audits.
@@ -1375,7 +1375,7 @@ Step by step: [Guide 20](../guides/20-security-profiles-user-guide.md), section 
 1. **Data governance → Field Catalogue**: keep the business terms current (class, personal data, purposes, retention, owner, aliases); every change needs a reason and is kept in the history.
 2. **Classes & retention**: log retention, DATA review and caching per class (RESTRICTED always reviewed and never cached).
 3. Data review: open the design's **Data** tab (class and masking per field, *looks personal*, suggestions), then **Data review** → *Cleared* or *Concerns*; the design reviewer cannot approve before. Never your own design.
-4. **Deployments → Deploy to <env>** after setup, policy / term changes and regularly; production through `apigee-datagov-platform-prod`. OPS creates the log buckets per class from `data/logging/retention.json`.
+4. **Deployments → Deploy to <env>** after setup, policy / term changes and regularly; production through `release-prod/apigee-datagov-platform`. OPS creates the log buckets per class from `data/logging/retention.json`.
 5. Weekly: **Coverage** (classified, suspected unmarked personal data, restricted without approval, mask coverage) and **Exposures** for questions like "which APIs expose national ids?".
 
 Security keeps its own review and the DPO reference for RESTRICTED. Step by step: [Guide 22](../guides/22-data-governance-user-guide.md), section 1.
@@ -1457,20 +1457,20 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 | Source control | `apigee-apim` repository, branch protection, CODEOWNERS, bot access |
 | CI/CD | Jenkins folder `apigee`, shared scripts, agents, credentials, per-artifact jobs |
 | Platform | Apigee orgs, environments, env groups, hostnames, load balancers, mTLS trust config |
-| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`, the F2 shared flows `sf-security-baseline-v1`, `sf-authz-claim-match-v1` and future shared flows; each has manual `…-prod` and `…-branch` jobs **[NOW]** |
-| Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `apigee-traffic-<set>-prod`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
-| Security profiles (F2) | `sf-security-baseline-v1`, `sf-authz-claim-match-v1` before `sf-hook-preproxy-v1` (Pre-proxy hook with continueOnError=false), `apigee-security-platform` (+ `-prod`), KVM `security-profiles`, AUTH error set, IAM for KVM entries ([Guide 19, section 10](../guides/19-security-profiles-framework.md#10-setup-checklist-go-live)) **[NOW]** |
+| Platform artifacts | `oauth-token-v1`, `sf-mtls-cert-binding-v1`, `sf-error-handler-v1`, `sf-traffic-policy-v1` (F4), the F5 shared flows `sf-trace-context-v1`, `sf-analytics-dimensions-v1`, `sf-logging-v1`, `sf-hook-preproxy-v1`, `sf-hook-postproxy-v1`, the F2 shared flows `sf-security-baseline-v1`, `sf-authz-claim-match-v1` and future shared flows; each has manual `release-prod` and `release-nonprod` jobs **[NOW]** |
+| Traffic limit sets (F4) | Jobs `apigee-traffic-<set>` (portal, non-prod) and `release-prod/apigee-traffic-<set>`; KVM `traffic-limits`; IAM for KVM writes and app lookups ([Guide 11, section 7](../guides/11-traffic-framework.md#7-setup-checklist-go-live)) **[NOW]** |
+| Security profiles (F2) | `sf-security-baseline-v1`, `sf-authz-claim-match-v1` before `sf-hook-preproxy-v1` (Pre-proxy hook with continueOnError=false), `apigee-security-platform` (+ `release-prod`), KVM `security-profiles`, AUTH error set, IAM for KVM entries ([Guide 19, section 10](../guides/19-security-profiles-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Mediation patterns (F6) | `sf-target-auth-v1`, `sf-cache-v1`, `sf-idempotency-v1` after `sf-error-handler-v1` (bootstrap PR + deploy), KVM `target-auth` per environment (`kvms/<env>/framework/<proxy>/target-auth.json`, KVM job created at provisioning, CHANGE-ME placeholders filled before the first deployment), migration `018_mediation_patterns.sql` ([Guide 25, section 7](../guides/25-mediation-patterns-framework.md#7-setup-checklist-go-live)) **[NOW]** |
 | Design governance (F1) | No cloud or Jenkins change: migration `017_design_governance.sql`, the standards library `templates/api-standards/` shipped with the portal under `TEMPLATES_DIR` ([Guide 23, section 9](../guides/23-design-governance-framework.md#9-setup-checklist-go-live)) **[NOW]** |
-| Data governance (F3) | `sf-logging-v1` with `AM-DataKey` / `KVM-DataGetClass` (redeploy), `apigee-datagov-platform` (+ `-prod`), KVM `data-governance`, debug mask per environment, Cloud Logging bucket + sink per class from `data/logging/retention.json`, IAM for the debug mask ([Guide 21, section 10](../guides/21-data-governance-framework.md#10-setup-checklist-go-live)) **[NOW]** |
-| CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |
-| KVM configuration | Deploy `sf-config-lookup-v1` after `sf-error-handler-v1` in every environment; KVM Configuration deployments run `apigee-config-platform` (non-prod) and `apigee-kvm-<kvm>-prod` (production, after the merge); review changes (never your own), live check ([Guide 31](../guides/31-kvm-configuration-framework.md)) **[NOW]** |
-| SQL injection protection | Deploy `sf-sqli-protection-v1` after `sf-error-handler-v1` in every environment, then the settings (**Security → SQL Injection → Deployments**) before an API that uses them is promoted; production through `apigee-kvm-sqli-protection-prod` after the merge ([Guide 37](../guides/37-sql-injection-framework.md)) **[NOW]** |
-| Target response handling | Deploy `sf-target-response-v1` after `sf-error-handler-v1` and `sf-target-logging-v1` in every environment, before any newly generated proxy; per release `apigee-kvm-target-responses-prod` before the proxy's job ([Guide 39](../guides/39-target-response-framework.md)) **[NOW]** |
-| Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `-prod`, `-branch`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |
+| Data governance (F3) | `sf-logging-v1` with `AM-DataKey` / `KVM-DataGetClass` (redeploy), `apigee-datagov-platform` (+ `release-prod`), KVM `data-governance`, debug mask per environment, Cloud Logging bucket + sink per class from `data/logging/retention.json`, IAM for the debug mask ([Guide 21, section 10](../guides/21-data-governance-framework.md#10-setup-checklist-go-live)) **[NOW]** |
+| CI/CD & releases (F8) | `ci/scripts/quality-gates.js` (golden gate stage) and `ci/quality-gates.json`, `apigee-promote-platform`, `apigee-rollback-platform` (+ `release-prod`), agents with Node 18+ / `unzip`, release records in build descriptions ([Guide 17, section 10](../guides/17-cicd-release-framework.md#10-setup-checklist-go-live)) **[NOW]** |
+| KVM configuration | Deploy `sf-config-lookup-v1` after `sf-error-handler-v1` in every environment; KVM Configuration deployments run `apigee-config-platform` (non-prod) and `release-prod/apigee-kvm-<kvm>` (production, after the merge); review changes (never your own), live check ([Guide 31](../guides/31-kvm-configuration-framework.md)) **[NOW]** |
+| SQL injection protection | Deploy `sf-sqli-protection-v1` after `sf-error-handler-v1` in every environment, then the settings (**Security → SQL Injection → Deployments**) before an API that uses them is promoted; production through `release-prod/apigee-kvm-sqli-protection` after the merge ([Guide 37](../guides/37-sql-injection-framework.md)) **[NOW]** |
+| Target response handling | Deploy `sf-target-response-v1` after `sf-error-handler-v1` and `sf-target-logging-v1` in every environment, before any newly generated proxy; per release `release-prod/apigee-kvm-target-responses` before the proxy's job ([Guide 39](../guides/39-target-response-framework.md)) **[NOW]** |
+| Configuration (F7) | `ci/scripts/config-check.js` before every proxy deployment, `apigee-config-platform` (non-prod), `apigee-propertyset-<name>` (+ `release-prod`, `release-nonprod`), daily drift check with OPS, IAM ([Guide 15, section 10](../guides/15-config-environments-framework.md#10-setup-checklist-go-live)) **[NOW]** |
 | Secrets and identities | Secret Manager, service accounts and roles, key rotation |
 | Portal integrations | Apigee, GitHub, Jenkins, Confluence, SMTP; Integration Health |
-| Observability | Pipeline health, provisioning failures; F5 (with OPS): flow hooks, data collectors, IP-hash salt, trace config, dashboards and alerts as code through `apigee-observability-platform` (+ `-prod`), IAM for Monitoring / Logging ([Guide 13, section 8](../guides/13-observability-framework.md#8-setup-checklist-go-live)) **[NOW]** |
+| Observability | Pipeline health, provisioning failures; F5 (with OPS): flow hooks, data collectors, IP-hash salt, trace config, dashboards and alerts as code through `apigee-observability-platform` (+ `release-prod`), IAM for Monitoring / Logging ([Guide 13, section 8](../guides/13-observability-framework.md#8-setup-checklist-go-live)) **[NOW]** |
 | Infrastructure as code | Terraform for the platform **[TARGET]** |
 
 ## The delivery platform at a glance
@@ -1479,8 +1479,8 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 |---|---|
 | Repository | `apigee-apim`; base branch `develop`; default branch `main`; portal pushes `portal/<proxy>` branches |
 | Layout | `proxies/<name>/apiproxy/`, `sharedflows/<name>/sharedflowbundle/`, `targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/`, `products/`, `apps/<env>/`, `tests/smoke/`, `ci/` |
-| Jenkins jobs per artifact | Auto job (used by portal provisioning to dev), `…-branch` (any branch → any non-prod env), `…-prod` (default branch → production, approval) |
-| Kinds | `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset`; plus `apigee-truststore` for partner certificates, `apigee-config-platform` (F7, non-prod) and `apigee-promote-platform` / `apigee-rollback-platform` (+ `-prod`) (F8, kind `revision`) |
+| Jenkins jobs per artifact | Auto job (used by portal provisioning to dev), `release-nonprod` (any branch → any non-prod env), `release-prod` (default branch → production, approval) |
+| Kinds | `proxy`, `sharedflow`, `targetserver`, `kvm`, `propertyset`; plus `apigee-truststore` for partner certificates, `apigee-config-platform` (F7, non-prod) and `apigee-promote-platform` / `apigee-rollback-platform` (+ `release-prod`) (F8, kind `revision`) |
 | Service accounts | `portal-api`, `apigee-deployer`, `apigee-network`, `apigee-proxy-runtime` |
 | Jenkins credentials | `apigee-deployer-sa`, `apigee-network-sa`, `github-apim` |
 | Global properties | `APIGEE_PROD_ENV` (required for prod jobs), `APIGEE_PROD_ORG`, `APIGEE_PROD_CREDENTIALS_ID`, `APIGEE_PROD_PROXY_SERVICE_ACCOUNT`, `APIGEE_PROD_APPROVERS` |
@@ -1491,7 +1491,7 @@ You own the machinery that turns approved designs into running APIs: the APIM re
 1. Create the Apigee environment and attach it to the instance; add it to an environment group with its hostname (Terraform **[TARGET]**; console/gcloud with change record **[NOW]**).
 2. Configure DNS and the load balancer route; for partner hosts configure the ServerTlsPolicy and TrustConfig `apigee-<env>-partners`.
 3. Deploy platform artifacts to the new environment: `npm run bootstrap:apim -- --deploy --envs <env>`.
-4. Add the environment to `APIGEE_NONPROD_ENVS` (non-prod) so the `…-branch` job offers it.
+4. Add the environment to `APIGEE_NONPROD_ENVS` (non-prod) so the `release-nonprod` job offers it.
 5. Configure debug data masking for classified fields **[TARGET]**.
 6. Observability (F5): OPS saves the environment's settings and deploys them (**Observability → Settings / Deployments**); this attaches the flow hooks and creates the dashboards and alerts **[NOW]**.
 7. Configuration (F7): add the environment to the matrix (**Configuration → Environments**: stage, region, owner, daily drift check), fill `targetservers/<env>/`, `kvms/<env>/`, `propertysets/<env>/` for the APIs going there, run a first drift check **[NOW]**.
@@ -1523,24 +1523,24 @@ After fixing, ask the developer or reviewer to click **Retry provisioning**.
 ## Step by step: maintain platform shared flows
 
 1. Change in `sharedflows/<name>/` on a feature branch; version name changes for breaking behaviour (`sf-<purpose>-v2`).
-2. Lint; deploy to dev with `apigee-sharedflow-<name>-branch`.
+2. Lint; deploy to dev with `release-nonprod/apigee-sharedflow-<name>`.
 3. Regression: redeploy and test a set of reference proxies that use the flow.
-4. PR review by the CoE; merge; release to production with `apigee-sharedflow-<name>-prod` **before** proxies that need the new version.
+4. PR review by the CoE; merge; release to production with `release-prod/apigee-sharedflow-<name>` **before** proxies that need the new version.
 5. Announce changes to tenants.
 
-**Partner certificate renewal** needs the version of `sf-mtls-cert-binding-v1` that accepts a comma-separated list of fingerprints in the app attribute `certFingerprint` (it fails closed when none matches). Deploy it to every environment that serves partners (`npm run bootstrap:apim -- --deploy` for dev and sandbox; the `…-prod` job for production), then set `APIGEE_CERT_BINDING_MULTI=true` in the portal and restart it. Until then Security can only reject renewal requests.
+**Partner certificate renewal** needs the version of `sf-mtls-cert-binding-v1` that accepts a comma-separated list of fingerprints in the app attribute `certFingerprint` (it fails closed when none matches). Deploy it to every environment that serves partners (`npm run bootstrap:apim -- --deploy` for dev and sandbox; the `release-prod` job for production), then set `APIGEE_CERT_BINDING_MULTI=true` in the portal and restart it. Until then Security can only reject renewal requests.
 
 ## Step by step: production configuration readiness
 
 Before any first production release:
 
-1. `APIGEE_PROD_ENV` (and optional prod properties) set in Jenkins global properties; `…-prod` jobs refuse to run until then.
+1. `APIGEE_PROD_ENV` (and optional prod properties) set in Jenkins global properties; `release-prod` jobs refuse to run until then.
 2. Production service account and credentials (`APIGEE_PROD_CREDENTIALS_ID`) created with least privilege.
 3. `APIGEE_PROD_APPROVERS` set to the release approver group.
 4. Production secrets created in Secret Manager; teams reference them in `kvms/prod/` files.
 5. Production hostnames, certificates, mTLS trust config and Cloud Armor policy **[TARGET]** in place.
-6. Platform artifacts released to production with their `…-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `apigee-errors-all-prod`, before the first API release **[NOW]**. F5: OPS prepares the production observability deployment, you merge its PR and run `apigee-observability-platform-prod` (data collectors before `sf-analytics-dimensions-v1`; again after the hook wrappers to attach the hooks) **[NOW]**. With the traffic framework: `sf-traffic-policy-v1` after `sf-error-handler-v1`, then the traffic sets with `apigee-traffic-<set>-prod` (merge the portal's PR first) **[NOW]**.
-7. Configuration (F7): production configuration of each API merged (no `CHANGE-ME`); run `apigee-targetserver-…-prod` → `apigee-kvm-…-prod` → `apigee-propertyset-…-prod` before the proxy's `-prod` job, which checks the configuration first. `SKIP_CONFIG_CHECK=true` only with an approved change ticket **[NOW]**.
+6. Platform artifacts released to production with their `release-prod` jobs (shared flows, then `oauth-token-v1`), and the error set `all` with `release-prod/apigee-errors-all`, before the first API release **[NOW]**. F5: OPS prepares the production observability deployment, you merge its PR and run `release-prod/apigee-observability-platform` (data collectors before `sf-analytics-dimensions-v1`; again after the hook wrappers to attach the hooks) **[NOW]**. With the traffic framework: `sf-traffic-policy-v1` after `sf-error-handler-v1`, then the traffic sets with `release-prod/apigee-traffic-<set>` (merge the portal's PR first) **[NOW]**.
+7. Configuration (F7): production configuration of each API merged (no `CHANGE-ME`); run `release-prod/apigee-targetserver-…` → `release-prod/apigee-kvm-…` → `release-prod/apigee-propertyset-…` before the proxy's `release-prod` job, which checks the configuration first. `SKIP_CONFIG_CHECK=true` only with an approved change ticket **[NOW]**.
 
 ## Pipelines: current and target
 
@@ -1567,7 +1567,7 @@ Plan the target items as a backlog in this order: PR checks (lint, unit, secrets
 
 1. The bootstrap PR brings `ci/scripts/oas-diff.js`, the gate `compat` in `quality-gates.js` and the default-branch fetch in `Jenkinsfile.proxy` (merging needs the owner's OK). The gate compares `contracts/<proxy>.json` with the default branch: SKIP for new APIs and proxies generated before F10, FAIL / WARN for VER-001 depending on `breakingChanges` in the release policy.
 2. If the fetch of the default branch fails, the gate is skipped – check the agent's Git access.
-3. Retirement tasks (OPS): undeploy every listed deployment (production only through the `-prod` job), remove the products from the remaining apps and delete them, check zero traffic under **Consumer impact**, then **Mark done** with a note.
+3. Retirement tasks (OPS): undeploy every listed deployment (production only through the `release-prod` job), remove the products from the remaining apps and delete them, check zero traffic under **Consumer impact**, then **Mark done** with a note.
 4. Consumer impact traffic needs `apigee.environments.getStats` (*Apigee Analytics Viewer*) for the portal's service account – an IAM change, with the owner's OK ([Guide 29](../guides/29-api-lifecycle-framework.md), section 12).
 
 ## Operate the platform
@@ -1612,7 +1612,7 @@ The Release Manager owns **gate G4 — Release ready** and runs promotions beyon
 | Release calendar and freeze periods | Product owner (business readiness, communication) |
 | Promotion to sit, uat, perf, preprod and prod | Tester (test summary), Security (G3), DevOps (environments) |
 | Change records in ITSM | Developer (release notes, run order, rollback revision) |
-| Running the `…-branch` and `…-prod` jobs (or approving them) | Operations (hyper-care) |
+| Running the `release-nonprod` and `release-prod` jobs (or approving them) | Operations (hyper-care) |
 | Rollback decisions | Consumers (notices for changes and outages) |
 
 ## Promotion path and rules
@@ -1625,13 +1625,13 @@ The Release Manager owns **gate G4 — Release ready** and runs promotions beyon
 | uat | portal promotion **[NOW]** | – (the sit revision) | SIT tests green; no open critical/high; test evidence | release policy (default: REVIEWER) |
 | perf | portal promotion **[NOW]** | – | Tier 1–2, new or changed | release policy |
 | preprod | portal promotion **[NOW]** (same Apigee org) | – | UAT accepted; G3 cleared; change ticket; evidence | release policy (default: OPS) |
-| prod **[NOW]** | approved portal promotion, then `apigee-<kind>-<name>-prod` | default branch only | G4 met; change approved; release merged to the default branch | release policy (default: API product owner, + Security for sensitive APIs) and the `APIGEE_PROD_APPROVERS` group |
+| prod **[NOW]** | approved portal promotion, then `release-prod/apigee-<kind>-<name>` | default branch only | G4 met; change approved; release merged to the default branch | release policy (default: API product owner, + Security for sensitive APIs) and the `APIGEE_PROD_APPROVERS` group |
 
 The environments sit, uat, perf and preprod are **[TARGET]** until they exist in the environment matrix; the promotion path follows whatever environments exist.
 
 Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent checks and record that in the release record. The portal keeps the release record itself (F8): revision, bundle hash, commit, gate result, approvers and evidence per environment.
 
-> **Preprod note.** In the target topology preprod lives in the production Apigee organization. The current `…-branch` job deploys to environments listed in `APIGEE_NONPROD_ENVS` within the job's org. Running preprod in the prod org needs an org parameter or a dedicated preprod job — raise this with DevOps (RG08) before the first preprod release.
+> **Preprod note.** In the target topology preprod lives in the production Apigee organization. The current `release-nonprod` job deploys to environments listed in `APIGEE_NONPROD_ENVS` within the job's org. Running preprod in the prod org needs an org parameter or a dedicated preprod job — raise this with DevOps (RG08) before the first preprod release.
 
 
 ## Gate G4 — Release readiness checklist
@@ -1652,10 +1652,10 @@ Until sit/uat/perf/preprod exist, use **dev** and **sandbox** for the equivalent
 1. Confirm entry criteria for the target environment; the target's configuration must be complete (**Configuration → API configuration**, F7) – otherwise the request is refused.
 2. **Releases → <API> → Promote from <previous>** (or the developer requests it): change ticket and test evidence as the policy asks.
 3. Approvers approve in the portal; the run deploys the **same revision** that was tested before (`apigee-promote-platform`), checks Apigee and records it **[NOW]**.
-4. Shared flows, target servers and KVMs of a new API are still deployed with their `…-branch` jobs first (target server → KVMs → property sets → shared flows).
+4. Shared flows, target servers and KVMs of a new API are still deployed with their `release-nonprod` jobs first (target server → KVMs → property sets → shared flows).
 5. Hand over to the tester; the portal keeps environment, revision, build URL and approvers in the release record.
 
-The `…-branch` job (any branch → a non-production environment) stays for trying a branch.
+The `release-nonprod` job (any branch → a non-production environment) stays for trying a branch.
 
 ## Step by step: production release **[NOW]**
 
@@ -1668,7 +1668,7 @@ The `…-branch` job (any branch → a non-production environment) stays for try
 
 ### During the window
 
-1. Open `apigee-<kind>-<name>-prod` → **Build with Parameters** (no branch or environment choice — it always uses the latest commit of the default branch).
+1. Open `release-prod/apigee-<kind>-<name>` → **Build with Parameters** (no branch or environment choice — it always uses the latest commit of the default branch).
 2. The job checks out the default branch and verifies it is the latest commit; if someone pushed meanwhile it stops — re-run.
 3. **Approval step**: check artifact, org, environment and commit hash against the change record; an approver from `APIGEE_PROD_APPROVERS` approves (30-minute timeout).
 4. Run order for a new API: **target server → KVMs → shared flows → proxy**. For KVMs leave **PRUNE_ENTRIES** off unless deleting keys is intended (the approval step warns when on).
@@ -1691,7 +1691,7 @@ The `…-branch` job (any branch → a non-production environment) stays for try
 | Error rate or latency above threshold in the first 15 minutes | Roll back immediately; then investigate |
 | Wrong configuration value | Fix the `prod` file on `main` and re-run the KVM/target job, or roll back |
 
-**How (F8) [NOW]:** **Releases → <API> → Roll back** in the environment, pick the previous revision. Non-production runs at once. Production: give the change / incident ticket, then run `apigee-rollback-platform-prod` with the parameters shown on the request (Jenkins approval, `CHANGE_TICKET` required) and press **Check production run**. Never roll back in the Apigee console – it shows up as a deployment outside the pipeline. Alternatively revert the commit on `main` and re-run the `…-prod` job. Restore previous target server/KVM values from the previous commit. Record the rollback in the change and open a problem ticket.
+**How (F8) [NOW]:** **Releases → <API> → Roll back** in the environment, pick the previous revision. Non-production runs at once. Production: give the change / incident ticket, then run `release-prod/apigee-rollback-platform` with the parameters shown on the request (Jenkins approval, `CHANGE_TICKET` required) and press **Check production run**. Never roll back in the Apigee console – it shows up as a deployment outside the pipeline. Alternatively revert the commit on `main` and re-run the `release-prod` job. Restore previous target server/KVM values from the previous commit. Record the rollback in the change and open a problem ticket.
 
 ## Emergency changes
 

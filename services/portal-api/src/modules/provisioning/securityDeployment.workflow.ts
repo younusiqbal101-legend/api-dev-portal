@@ -1,8 +1,8 @@
 /**
  * SECURITY_DEPLOYMENT run (F2): commit security/environments/<env>.json and security/exceptions.json to the APIM repo,
- * create/refresh Jenkins apigee-security-platform (+ -prod / -branch), run it for non-production environments and read
+ * create/refresh Jenkins apigee-security-platform (+ release-prod / release-nonprod), run it for non-production environments and read
  * the KVM "security-profiles" back from Apigee. Production stops after the commit and the job creation: a person runs
- * apigee-security-platform-prod from the default branch (with approval).
+ * release-prod/apigee-security-platform from the default branch (with approval).
  * Every step is idempotent (the pipeline upserts entries), so a failed run can be retried.
  */
 import { config } from '../../config';

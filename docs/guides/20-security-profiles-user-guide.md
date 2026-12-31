@@ -67,7 +67,7 @@ You own the profiles, the environment settings, the exceptions and the OWASP con
 
 1. **Deployments** → choose the environment. The preview shows the files, the proxies, the exceptions and anything **skipped**. A proxy is skipped when it cannot be resolved there, for example because the IdP is missing.
 2. Non-production: click **Deploy to &lt;env&gt;**. The portal commits, runs `apigee-security-platform` and reads the KVM back.
-3. Production: click **Prepare production deployment** → merge the PR → run `apigee-security-platform-prod` in Jenkins (approval) → check **Environments → What is live**.
+3. Production: click **Prepare production deployment** → merge the PR → run `release-prod/apigee-security-platform` in Jenkins (approval) → check **Environments → What is live**.
 
 ### 1.4 Exceptions
 
@@ -231,7 +231,7 @@ Deploy to an environment like Security (1.3) after profile, settings or exceptio
 
 * Each deployment has its own page with the steps, PR, build and read-back.
 * If a run fails, use **Retry**: it is resumable.
-* Production: merge the PR, then run the `-prod` job.
+* Production: merge the PR, then run the `release-prod` job.
 
 ### 7.2 What is live
 
@@ -321,7 +321,7 @@ You can request an exception (4.3), for example during an incident. Security dec
 | "A security deployment to … is already running" | wait for it, or open it and **Retry** if it failed. |
 | A proxy is listed as **skipped** | it cannot be resolved there (IdP missing for that environment, or profile retired) → fix the profile, then deploy again. |
 | SECURITY_REGISTER failed: `Jenkinsfile.security` missing | the APIM repo does not have F2 yet → `npm run bootstrap:apim`, merge, then **Retry** the request. |
-| Read-back "skipped" | Apigee is mocked, or the environment is production (checked by OPS with What is live after the `-prod` job). |
+| Read-back "skipped" | Apigee is mocked, or the environment is production (checked by OPS with What is live after the `release-prod` job). |
 | Exception request refused | end date in the past or more than 180 days ahead, or an open request already exists for that proxy and rule. |
 | "Segregation of duties: you cannot decide your own exception request" | another Security member decides. |
 | Everything is 401 after go-live | the AUTH errors are not deployed (generic error instead of `AUTH.*`), or keys / tokens are sent in the wrong place → check the README section *Security profile (F2)*. |

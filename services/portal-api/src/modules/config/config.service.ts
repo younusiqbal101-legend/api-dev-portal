@@ -507,7 +507,7 @@ export const configService = {
     if (!e.readable || !e.apigeeEnv)
       throw InvalidState(
         e.production
-          ? 'The portal cannot read production (APIGEE_PROD_ENV not set, or production is in another org). Production is checked by the -prod pipeline before every proxy release (ci/scripts/config-check.js).'
+          ? 'The portal cannot read production (APIGEE_PROD_ENV not set, or production is in another org). Production is checked by the release-prod pipeline before every proxy release (ci/scripts/config-check.js).'
           : `${e.name} cannot be read`,
       );
     const running = await queryOne(`SELECT id FROM config_drift_runs WHERE environment=$1 AND status='RUNNING' AND created_at > now() - interval '30 minutes'`, [e.name]);

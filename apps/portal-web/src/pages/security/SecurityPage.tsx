@@ -340,7 +340,7 @@ function EnvironmentTab({ env, prod }: { env: string; prod?: string }) {
             )}
           </>
         )}
-        {env === prod && <Alert type="warning" showIcon style={{ marginTop: 12 }} message="Production: saved settings are applied by the manual -prod Jenkins job after the pull request is merged." />}
+        {env === prod && <Alert type="warning" showIcon style={{ marginTop: 12 }} message="Production: saved settings are applied by the manual release-prod Jenkins job after the pull request is merged." />}
       </Col>
     </Row>
   );
@@ -517,7 +517,7 @@ function DeploymentsTab({ env, prod }: { env: string; prod?: string }) {
           </Col>
           <Col xs={24} xl={10}>
             <Input.TextArea rows={2} maxLength={500} placeholder="Comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} style={{ marginBottom: 12 }} />
-            {env === prod && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: merge the pull request, then run the -prod job in Jenkins (it asks for approval)." />}
+            {env === prod && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Production: merge the pull request, then run the release-prod job in Jenkins (it asks for approval)." />}
             <Button type="primary" loading={busy} disabled={!can} onClick={deploy}>{env === prod ? 'Prepare production deployment' : `Deploy to ${env}`}</Button>
             {!can && <div><Typography.Text type="secondary">Deploying needs the SECURITY, OPS or architect role.</Typography.Text></div>}
           </Col>

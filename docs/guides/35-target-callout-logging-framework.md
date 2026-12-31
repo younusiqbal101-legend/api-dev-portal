@@ -165,7 +165,7 @@ Every step that changes Apigee, the APIM repository or Jenkins needs the usual e
 9. Proxies get `FC-TargetLogFault` with their next development request (regeneration). Until then their failed backend
    calls are logged by the fallback (reduced entry).
 
-Production: the same with the `-prod` jobs. Payload logging stays off unless SECURITY / DATA record a reason.
+Production: the same with the `release-prod` jobs. Payload logging stays off unless SECURITY / DATA record a reason.
 
 ## 7. Rollback
 
