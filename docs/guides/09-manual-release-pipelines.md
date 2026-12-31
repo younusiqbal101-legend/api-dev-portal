@@ -67,10 +67,27 @@ The build description and log show exactly what was deployed, for example `proxy
 
 1. **Build with Parameters** and choose:
    - **BRANCH**:
-     - With the **Git Parameter** plugin, this is a dropdown filled from the repository every time you open the page, so new branches appear on their own.
+     - With the **Git Parameter** plugin, this is a dropdown filled from the repository every time you open the page, so new branches appear on their own. It lists only the default branch and the branches of the artifact (section 3.1).
      - Without the plugin, it is a text box. The job then checks that the branch exists before doing anything.
    - **TARGET_ENV**: one of the non-production environments in the portal setting `APIGEE_NONPROD_ENVS` (default: dev and sandbox). `prod`, `production`, `prd` and the value of `APIGEE_PROD_ENV` are always refused.
 2. The job checks out the latest commit of that branch, deploys, and runs the smoke test (for proxies).
+
+### 3.1 Which branches the dropdown lists
+
+The default branch is always there. In addition:
+
+| Job | Branches of the portal | Branches people create |
+|---|---|---|
+| Proxy | `portal/<api>`, `portal/config-<api>-…` | the name contains the API's name |
+| Target server, KVM, property set, shared flow of an API | the same, for every API whose development request creates it; `portal/config-drift-…`; for KVMs `portal/kvm-config-…` | the name contains the artifact's or the API's name |
+| Platform shared flow, `oauth-token-v1` | `portal/bootstrap…` | the name contains the artifact's name |
+| Error set, traffic limit set | `portal/errors-<set>`, `portal/traffic-<set>` | the name contains `errors` / `traffic` |
+| Observability, security, data governance | `portal/observability-…`, `portal/security-…`, `portal/data-…` | the name contains `observability` / `security` / `data` |
+
+* **Name your own branch after the API**, e.g. `feature/ABC-12-booking-v1-paging`. The version may be left out (`feature/booking-paging`). **A branch that is not in the list cannot be deployed with the job**: rename it, or create a new branch with a fitting name from it.
+* The KVMs `target-responses` and `target-auth` hold entries of every API, so their jobs list the branches of all APIs.
+* When the portal does not know where a target server, property set or shared flow comes from, the job lists every branch.
+* The portal sets the list when it creates or updates the job (`branchFilter` in the job; rule in `jenkins/releaseBranches.ts`). Do not change it in Jenkins: the next update overwrites it.
 
 ---
 

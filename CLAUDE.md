@@ -165,6 +165,9 @@ Frontend: `cd apps/portal-web && npm install && npm run dev` (:5173, proxies /ap
   production jobs live in `JENKINS_BRANCH_FOLDER` / `JENKINS_PROD_FOLDER` inside `JENKINS_FOLDER`, jobs the portal runs in `JENKINS_PORTAL_FOLDER`.
   In code, database and messages a manual job is always `<folder>/<name>` (`releaseJobName`, `manualJob`, `isProdJob`), a bare name is the
   portal's job. The release Jenkinsfiles parse the job name; `Jenkinsfile.rollback` knows production by the parameter `CHANGE_TICKET`; every job path goes through the client's `jobPath` – never build one elsewhere. Setup and move: Guide 09, section 8.
+- Branch dropdown of the manual branch jobs (`integrations/jenkins/releaseBranches.ts`, `modules/releases/release.related.ts`): default branch + the artifact's own
+  branches. The Git Parameter plugin refuses a branch that is not listed, so an unknown origin lists every branch; a new `portal/…` branch prefix
+  that changes files of an artifact must be added there (tested). The filter has exactly one group.
 - New governance rule → `modules/governance/rules.ts` + guideline doc + test. New page → route in `App.tsx` + menu in `AppLayout.tsx`.
 - TypeScript strict; zod validation at the edge; parameterised SQL; forward-only migrations (`db/migrations/NNN_*.sql`).
 

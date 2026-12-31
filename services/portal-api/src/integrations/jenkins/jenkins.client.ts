@@ -8,6 +8,7 @@ import axios, { AxiosInstance } from 'axios';
 import { config, isMock } from '../../config';
 import { logger } from '../../common/logger';
 import { esc } from '../../modules/generator/xml';
+import { branchFilter, releaseBranchPattern, type RelatedBranches } from './releaseBranches';
 
 export type PipelineKind =
   | 'proxy' | 'sharedflow' | 'targetserver' | 'kvm' | 'propertyset' | 'truststore' | 'errors' | 'traffic' | 'observability' | 'config'
@@ -78,7 +79,7 @@ export type ParamDef =
   | { type: 'string'; name: string; value: string; description?: string }
   | { type: 'boolean'; name: string; value: boolean; description?: string }
   | { type: 'choice'; name: string; choices: string[]; description?: string }
-  | { type: 'gitBranch'; name: string; defaultBranch: string; description?: string };
+  | { type: 'gitBranch'; name: string; defaultBranch: string; filter: string; description?: string };
 
 function paramXml(p: ParamDef): string {
   const desc = `<description>${esc(p.description ?? '')}</description>`;
@@ -92,8 +93,8 @@ function paramXml(p: ParamDef): string {
         .map((c) => `<string>${esc(c)}</string>`)
         .join('')}</a></choices></hudson.model.ChoiceParameterDefinition>`;
     case 'gitBranch':
-      // Git Parameter plugin: lists the repository's branches (git ls-remote) every time "Build with Parameters" opens
-      return `<net.uaznia.lukanus.hudson.plugins.gitparameter.GitParameterDefinition plugin="git-parameter"><name>${esc(p.name)}</name>${desc}<uuid>${crypto.randomUUID()}</uuid><type>PT_BRANCH</type><branch></branch><tagFilter>*</tagFilter><branchFilter>origin/(.*)</branchFilter><sortMode>ASCENDING_SMART</sortMode><defaultValue>${esc(p.defaultBranch)}</defaultValue><selectedValue>DEFAULT</selectedValue><quickFilterEnabled>true</quickFilterEnabled><listSize>15</listSize><requiredParameter>true</requiredParameter></net.uaznia.lukanus.hudson.plugins.gitparameter.GitParameterDefinition>`;
+      // Git Parameter plugin: lists the matching branches (git ls-remote) every time "Build with Parameters" opens
+      return `<net.uaznia.lukanus.hudson.plugins.gitparameter.GitParameterDefinition plugin="git-parameter"><name>${esc(p.name)}</name>${desc}<uuid>${crypto.randomUUID()}</uuid><type>PT_BRANCH</type><branch></branch><tagFilter>*</tagFilter><branchFilter>${esc(p.filter)}</branchFilter><sortMode>ASCENDING_SMART</sortMode><defaultValue>${esc(p.defaultBranch)}</defaultValue><selectedValue>DEFAULT</selectedValue><quickFilterEnabled>true</quickFilterEnabled><listSize>15</listSize><requiredParameter>true</requiredParameter></net.uaznia.lukanus.hudson.plugins.gitparameter.GitParameterDefinition>`;
   }
 }
 
@@ -145,7 +146,7 @@ export function releaseJobXml(
   mode: ReleaseMode,
   kind: ReleaseKind,
   artifact: string,
-  opts: { repoUrl: string; defaultBranch: string; nonProdEnvs: string[]; branchPicker: 'dropdown' | 'text' },
+  opts: { repoUrl: string; defaultBranch: string; nonProdEnvs: string[]; branchPicker: 'dropdown' | 'text'; related?: RelatedBranches },
 ) {
   const common: ParamDef[] = [
     { type: 'string', name: 'APIGEE_ORG', value: config.apigee.org, description: 'Apigee org (prod uses the APIGEE_PROD_ORG global property when set)' },
@@ -169,7 +170,10 @@ export function releaseJobXml(
   }
   const branchParam: ParamDef =
     opts.branchPicker === 'dropdown'
-      ? { type: 'gitBranch', name: 'BRANCH', defaultBranch: opts.defaultBranch, description: 'Branch to deploy (latest commit)' }
+      ? {
+          type: 'gitBranch', name: 'BRANCH', defaultBranch: opts.defaultBranch, filter: branchFilter(releaseBranchPattern(kind, artifact, opts.defaultBranch, opts.related)),
+          description: `Branch to deploy (latest commit). Listed: the default branch and the branches of ${artifact}`,
+        }
       : { type: 'string', name: 'BRANCH', value: opts.defaultBranch, description: 'Branch to deploy (latest commit), e.g. feature/new-resource' };
   return pipelineJobXml({
     description:
@@ -301,12 +305,12 @@ export class JenkinsClient {
   }
 
   /** Creates or updates the manual production and branch jobs of one artifact. They are never triggered by the portal. */
-  async upsertReleaseJobs(kind: ReleaseKind, artifact: string, repoUrl: string, defaultBranch: string) {
+  async upsertReleaseJobs(kind: ReleaseKind, artifact: string, repoUrl: string, defaultBranch: string, related: RelatedBranches = {}) {
     const branchPicker = await this.branchPicker();
     const out: { job: string; created: boolean }[] = [];
     for (const mode of ['prod', 'branch'] as const) {
       const job = releaseJobName(kind, artifact, mode);
-      const xml = releaseJobXml(mode, kind, artifact, { repoUrl, defaultBranch, nonProdEnvs: config.apigee.nonProdEnvs, branchPicker });
+      const xml = releaseJobXml(mode, kind, artifact, { repoUrl, defaultBranch, nonProdEnvs: config.apigee.nonProdEnvs, branchPicker, related });
       out.push({ job, created: await this.upsertJobXml(job, xml) });
     }
     return out;

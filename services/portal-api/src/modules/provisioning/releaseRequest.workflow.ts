@@ -16,6 +16,7 @@ import { jenkinsClient, releaseJobName } from '../../integrations/jenkins/jenkin
 import { notify, notifyRole } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { findEnvironment } from '../config/config.standard';
+import { relatedBranches } from '../releases/release.related';
 import { ReleaseRequestRow, releaseService } from '../releases/release.service';
 import { nextInPath, PROMOTE_JOB, qualityGates, revisionJobParams, ROLLBACK_JOB, ROLLBACK_PROD_JOB } from '../releases/release.standard';
 
@@ -66,7 +67,7 @@ registerWorkflow({
         let manualParams: Record<string, string>;
         if (r.type === 'PROMOTION') {
           manualJob = releaseJobName('proxy', r.proxy_name, 'prod');
-          if (config.jenkins.manualPipelines) await jenkinsClient.upsertReleaseJobs('proxy', r.proxy_name, repo, defaultBranch);
+          if (config.jenkins.manualPipelines) await jenkinsClient.upsertReleaseJobs('proxy', r.proxy_name, repo, defaultBranch, await relatedBranches('proxy', r.proxy_name));
           manualParams = {};
         } else {
           manualJob = ROLLBACK_PROD_JOB;
