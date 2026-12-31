@@ -107,13 +107,39 @@ async function developerInput(d: { id: string; title: string; version: string; s
 export const designPagesUrl = (confluence: any): string | null => (confluence?.layout === 2 ? confluence.url : null);
 const conflictCount = (t: { pages: { conflicts: unknown[] }[] }) => t.pages.reduce((n, p) => n + p.conflicts.length, 0);
 
+/**
+ * Turn a raw Confluence/axios failure into a clear, actionable message for the person publishing. AppErrors raised on
+ * purpose (e.g. a page that belongs to another API) pass through unchanged. The common operational failures — an expired
+ * or wrong API token, a missing/incorrect space, Confluence being unreachable — get their own message naming what to fix,
+ * instead of a bare "Request failed with status code 404".
+ */
 async function confluenceErrors<T>(designId: string, write: () => Promise<T>): Promise<T> {
   try {
     return await write();
   } catch (e: any) {
     if (e instanceof AppError) throw e;
-    logger.error({ err: e?.message, status: e?.response?.status, designId }, 'confluence publish failed');
-    throw BadRequest(`Confluence page generation failed: ${e.message}`);
+    const status: number | undefined = e?.response?.status;
+    const body = e?.response?.data;
+    const detail: string =
+      (typeof body === 'string' ? body : body?.message || body?.errors?.[0]?.title || body?.errors?.[0]?.detail || '') || '';
+    const baseUrl = config.confluence.baseUrl;
+    logger.error({ err: e?.message, status, detail, code: e?.code, designId }, 'confluence publish failed');
+
+    // Confluence unreachable (wrong base URL, server down, DNS/timeout)
+    if (!status && (['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET'].includes(e?.code) || /timeout/i.test(e?.message ?? ''))) {
+      throw BadRequest(`Could not reach Confluence at ${baseUrl}. Check that the server is online and CONFLUENCE_BASE_URL is correct, then publish again.`);
+    }
+    // Token / access problems. On Confluence Cloud an expired or wrong token comes back as 401, a 403
+    // ("caller cannot access Confluence"), or a 404 on the v2 API — all mean the same thing in practice.
+    if (status === 401 || status === 403 || status === 404 || /cannot access Confluence/i.test(detail)) {
+      throw BadRequest(
+        `Confluence rejected the request (HTTP ${status ?? '?'}). This is almost always an expired or invalid Confluence API token, ` +
+          `or the token's account cannot access Confluence or the space "${config.confluence.spaceKey}". ` +
+          `Create a new API token for the Confluence account and set CONFLUENCE_API_TOKEN in the portal's .env (and confirm CONFLUENCE_SPACE_KEY), then publish again.`,
+      );
+    }
+    // A page the portal tried to touch changed under it, or any other Confluence-side rejection
+    throw BadRequest(`Confluence publish failed (HTTP ${status ?? '?'})${detail ? `: ${detail}` : `: ${e.message}`}. Check the portal's Confluence settings and try again.`);
   }
 }
 
