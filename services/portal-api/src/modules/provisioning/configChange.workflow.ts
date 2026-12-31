@@ -11,6 +11,7 @@ import { config } from '../../config';
 import { query, queryOne } from '../../db/pool';
 import { registerWorkflow, StepContext } from './engine';
 import { githubClient } from '../../integrations/github/github.client';
+import { relatedBranches } from '../releases/release.related';
 import { jenkinsClient, releaseJobName } from '../../integrations/jenkins/jenkins.client';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
@@ -82,7 +83,7 @@ registerWorkflow({
         const releaseJobs: string[] = [];
         if (config.jenkins.manualPipelines) {
           const defaultBranch = await githubClient.defaultBranch();
-          for (const i of c.items) releaseJobs.push(...(await jenkinsClient.upsertReleaseJobs(i.kind, i.name, repo, defaultBranch)).map((j) => j.job));
+          for (const i of c.items) releaseJobs.push(...(await jenkinsClient.upsertReleaseJobs(i.kind, i.name, repo, defaultBranch, await relatedBranches(i.kind, i.name))).map((j) => j.job));
         }
         const manualJobs = e.production && c.apply ? c.items.map((i) => releaseJobName(i.kind, i.name, 'prod')) : [];
         await query('UPDATE config_changes SET job_name=$2, manual_jobs=$3 WHERE id=$1', [c.id, e.production ? null : CONFIG_JOB, manualJobs]);

@@ -27,6 +27,7 @@ import { designInput, designPagesUrl } from '../designs/designs.service';
 import { notify } from '../notifications/notification.service';
 import { audit } from '../audit/audit.service';
 import { logger } from '../../common/logger';
+import { relatedBranches } from '../releases/release.related';
 import { releaseService } from '../releases/release.service';
 import { sqliService } from '../sqli/sqli.service';
 import { proxyBundleHash, qualityGates } from '../releases/release.standard';
@@ -196,12 +197,10 @@ registerWorkflow({
         const releaseJobs: { job: string; created: boolean }[] = [];
         if (config.jenkins.manualPipelines) {
           const defaultBranch = await githubClient.defaultBranch();
-          const release = async (kind: ReleaseKind, name: string) => releaseJobs.push(...(await jenkinsClient.upsertReleaseJobs(kind, name, repo, defaultBranch)));
+          const release = async (kind: ReleaseKind, name: string) => releaseJobs.push(...(await jenkinsClient.upsertReleaseJobs(kind, name, repo, defaultBranch, await relatedBranches(kind, name))));
           for (const t of newTargetServers(cfg)) await release('targetserver', t.serverName);
-          for (const k of cfg.kvms.filter((x) => x.isNew)) {
-            // same rule as dev: KVM jobs only when they do not exist yet
-            if (!(await jenkinsClient.jobExists(releaseJobName('kvm', k.name, 'prod')))) await release('kvm', k.name);
-          }
+          // also when the jobs exist: the branch job then lists this API's branch as well
+          for (const k of cfg.kvms.filter((x) => x.isNew)) await release('kvm', k.name);
           // framework KVMs with a file per environment (target-responses, target-auth): one pair of jobs, shared by all APIs
           for (const f of frameworkKvms(cfg, ENV()).filter((x) => x.release))
             if (!(await jenkinsClient.jobExists(releaseJobName('kvm', f.kvm, 'prod')))) await release('kvm', f.kvm);

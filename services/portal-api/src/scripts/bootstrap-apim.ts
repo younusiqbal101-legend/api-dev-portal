@@ -82,7 +82,7 @@ async function main() {
     const created = await jenkinsClient.upsertJob(a.kind, job, jobParams(a, jobBranch, ENVS[0]), repo);
     console.log(`  Jenkins job ${job} ${created ? 'created' : 'updated'}`);
     if (config.jenkins.manualPipelines)
-      for (const r of await jenkinsClient.upsertReleaseJobs(a.kind, a.name, repo, defaultBranch))
+      for (const r of await jenkinsClient.upsertReleaseJobs(a.kind, a.name, repo, defaultBranch, { platform: true }))
         console.log(`  Jenkins job ${r.job} ${r.created ? 'created' : 'updated'} (manual release, never run by the portal)`);
   }
   // F5: one observability job for the platform (settings, data collectors, hooks, dashboards); run by the portal

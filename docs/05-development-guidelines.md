@@ -36,7 +36,7 @@ Part B covers development of the portal code base itself.
 | Jenkins job for the whole platform | `apigee-{purpose}-platform` | `apigee-config-platform` |
 | Jenkins folder | `deploy-portal` (run by the portal) · `release-{environment}` (started by hand), kebab-case | `release-nonprod`, `release-prod` |
 | Jenkins tab (view) | the Apigee or portal term, plural | *API proxies*, *Shared flows* |
-| Git branch | `portal/{proxy}` · `feature/{ticket}-{desc}` | `portal/customer-accounts-v1` |
+| Git branch | `portal/{proxy}` · `feature/{ticket}-{api}-{desc}` – the API's name is needed for the branch list of the Jenkins jobs | `portal/customer-accounts-v1`, `feature/ABC-12-customer-accounts-paging` |
 
 ### 2.1 Policy name prefixes
 | Prefix | Policy type | Prefix | Policy type |

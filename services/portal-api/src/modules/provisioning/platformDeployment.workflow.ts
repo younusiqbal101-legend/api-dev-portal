@@ -49,7 +49,7 @@ registerWorkflow({
       const params = platformJobParams(a, { branch, env: environment, org: config.apigee.org, serviceAccount: config.apigee.proxyServiceAccount });
       await jenkinsClient.upsertJob(a.kind, job, params, githubClient.cloneUrl); // idempotent: creates the job if bootstrap never did
       const releaseJobs = config.jenkins.manualPipelines
-        ? await jenkinsClient.upsertReleaseJobs(a.kind, a.name, githubClient.cloneUrl, await githubClient.defaultBranch())
+        ? await jenkinsClient.upsertReleaseJobs(a.kind, a.name, githubClient.cloneUrl, await githubClient.defaultBranch(), { platform: true })
         : [];
       const r = await jenkinsClient.runAndWait(job, params);
       if (r.result !== 'SUCCESS') throw new Error(`Jenkins ${job} #${r.number} finished with ${r.result} (${r.url})`);
